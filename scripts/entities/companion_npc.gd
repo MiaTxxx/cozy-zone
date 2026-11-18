@@ -1,0 +1,96 @@
+extends CharacterBody2D
+
+const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
+
+@export var location_role: String = "station"
+@export var visible_when_met: bool = false
+@export var hide_when_met: bool = false
+
+@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+@onready var body_shape: CollisionShape2D = $CollisionShape2D
+@onready var interact_area: Area2D = $InteractArea
+@onready var marker_label: Label = $MarkerLabel
+
+
+func _ready() -> void:
+	add_to_group("giftable_npcs")
+	sprite.sprite_frames = SpriteHelper.load_gender_frames(GameState.get_companion_gender())
+	sprite.play("idle_down")
+	GameState.state_changed.connect(_refresh_state)
+	DialogueManager.dialogue_finished.connect(_on_dialogue_finished)
+	_refresh_state()
+
+
+func _on_dialogue_finished(_story_id: String) -> void:
+	_refresh_state()
+
+
+func _refresh_state() -> void:
+	var met := bool(GameState.get_flag("met_companion", false))
+	var should_show := true
+	if hide_when_met and met:
+		should_show = false
+	elif visible_when_met and not met:
+		should_show = false
+
+	visible = should_show
+	body_shape.disabled = not should_show
+	interact_area.monitorable = should_show
+
+	if not should_show:
+		marker_label.visible = false
+		return
+
+	if location_role == "station":
+		marker_label.text = "!"
+		marker_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3, 1.0))
+		marker_label.visible = not met
+	else:
+		var has_flower_gift := GameState.get_item_count("wildflower") > 0 and not bool(GameState.get_flag("gave_flower", false))
+		var has_tea_party := GameState.get_item_count("honey_pastry") > 0 and not bool(GameState.get_flag("tea_party_done", false))
+		var has_sketch_gift := GameState.get_item_count("season_sketch") > 0 and not bool(GameState.get_flag("gave_sketch", false))
+		if met and (has_flower_gift or has_tea_party or has_sketch_gift):
+			marker_label.text = "♥"
+			marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+			marker_label.visible = true
+		else:
+			marker_label.visible = false
+
+
+func get_npc_id() -> String:
+	return "companion"
+
+
+func get_interaction_prompt() -> String:
+	return "与%s聊天 · %s" % [GameState.get_companion_name(), GameState.get_npc_heart_text("companion")]
+
+
+func receive_gift() -> Dictionary:
+	var result := GameState.give_gift("companion", GameState.get_companion_name())
+	if bool(result.get("ok", false)) and marker_label != null:
+		marker_label.text = "♥"
+		marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+		marker_label.visible = true
+		var tw := create_tween()
+		tw.tween_interval(1.5)
+		tw.tween_callback(_refresh_state)
+	return result
+
+
+func interact(player_node: Node2D) -> void:
+	if not visible:
+		return
+
+	var diff := player_node.global_position - global_position
+	if absf(diff.x) > absf(diff.y):
+		sprite.play("idle_right" if diff.x >= 0.0 else "idle_left")
+	else:
+		sprite.play("idle_down" if diff.y >= 0.0 else "idle_up")
+
+	if location_role == "station":
+		if not bool(GameState.get_flag("met_companion", false)):
+			DialogueManager.start_story("companion_station_first")
+		else:
+			DialogueManager.start_story("companion_station_repeat")
+	else:
+		DialogueManager.start_story("companion_yard_greet")

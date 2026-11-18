@@ -1,0 +1,1134 @@
+extends CharacterBody2D
+
+const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
+
+const MOVE_SPEED := 72.0
+const BOAT_MOVE_SPEED := 84.0
+const SKI_MOVE_SPEED := 124.0
+const SKI_DOWNHILL_VEL := Vector2(0.0, 38.0)
+const STEP_INTERVAL := 0.32
+const BOAT_TEX := preload("res://assets/sprites/props/sunnyside/coracle_water_strip4.png")
+
+var facing: Vector2 = Vector2.DOWN
+var facing_dir_name: String = "down"
+var pause_open: bool = false
+var is_boating: bool = false
+var boat_water_bounds: Rect2 = Rect2()
+var is_skiing: bool = false
+var is_sitting: bool = false
+var is_lying_in_bed: bool = false
+var _seat_return_pos: Vector2 = Vector2.ZERO
+var _active_seat: Node = null
+var _bed_quilt_sprite: Sprite2D = null
+var _seat_tween: Tween = null
+var _rest_energy_accum: float = 0.0
+var _last_dialogue_end_msec: int = 0
+var _active_target: Node = null
+var _step_timer: float = 0.0
+var _walk_bob_phase: float = 0.0
+var _is_swinging_tool: bool = false
+var _is_performing_action: bool = false
+var _action_lock_timer: float = 0.0
+var _f_tool_held: bool = false
+var _mouse_tool_held: bool = false
+var _invincible_timer: float = 0.0
+
+@onready var target_reticle: TargetReticle = $TargetReticle
+@onready var boat_sprite: AnimatedSprite2D = $BoatSprite
+@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+@onready var held_tool_sprite: Sprite2D = $HeldToolSprite
+@onready var interaction_finder: Area2D = $InteractionFinder
+@onready var prompt_label: Label = $PromptLabel
+@onready var prompt_icon: Sprite2D = $PromptIcon
+@onready var tool_flash: Sprite2D = $ToolFlash
+@onready var action_burst_sprite: AnimatedSprite2D = $ActionBurstSprite
+@onready var camera: Camera2D = $Camera2D
+
+var _tool_tween: Tween = null
+var _swing_tween: Tween = null
+var _classic_lunge_tween: Tween = null
+var _hit_tween: Tween = null
+var _tool_tex_cache: Dictionary = {}
+var _dust_tex: Texture2D = null
+
+func _ready() -> void:
+	add_to_group("player")
+	_build_boat_frames()
+	_build_action_burst_frames()
+	_preload_tool_textures()
+	_refresh_appearance()
+	_refresh_held_tool()
+	_apply_world_camera_zoom()
+	_apply_camera_scale()
+	sprite.play("idle_down")
+	prompt_label.visible = false
+	if target_reticle != null:
+		target_reticle.clear_target()
+	_update_finder_position()
+	DialogueManager.dialogue_finished.connect(_on_dialogue_finished)
+	GameState.outfit_changed.connect(_refresh_appearance)
+	GameState.tool_changed.connect(_on_active_tool_changed)
+	GameState.day_started.connect(_on_day_started_wake)
+
+func _apply_world_camera_zoom() -> void:
+	if camera == null or get_parent() == null or get_parent().get_parent() == null:
+		return
+	var zoom_value: Variant = get_parent().get_parent().get("camera_zoom")
+	if zoom_value == null:
+		return
+	var z := float(zoom_value)
+	if z > 0.0:
+		camera.zoom = Vector2(z, z)
+
+
+func _apply_camera_scale() -> void:
+	if camera == null:
+		return
+	var z := maxf(0.01, camera.zoom.x)
+	prompt_label.scale = Vector2(1.0 / z, 1.0 / z)
+	prompt_icon.scale = Vector2(2.4 / z, 2.4 / z)
+	if target_reticle != null:
+		target_reticle.set_size_scale(4.0 / z)
+
+
+func _preload_tool_textures() -> void:
+	for tool_id in GameState.TOOL_ORDER:
+		var meta: Dictionary = GameState.TOOL_META.get(tool_id, {})
+		var path := str(meta.get("icon", ""))
+		if ResourceLoader.exists(path):
+			_tool_tex_cache[tool_id] = load(path) as Texture2D
+	if ResourceLoader.exists("res://assets/ui/tools/hammer.png"):
+		_tool_tex_cache["hammer"] = load("res://assets/ui/tools/hammer.png") as Texture2D
+
+
+func _on_active_tool_changed(_tool_id: String) -> void:
+	_refresh_held_tool()
+	if interaction_finder != null and not _is_control_blocked():
+		_refresh_interactable()
+
+func _get_tool_rest_transform() -> Dictionary:
+	match facing_dir_name:
+		"up":
+			return {"pos": Vector2(5.0, -5.5), "rot": 0.12, "flip": false, "z": -1}
+		"left":
+			return {"pos": Vector2(-5.5, -5.0), "rot": 0.18, "flip": true, "z": 1}
+		"right":
+			return {"pos": Vector2(5.5, -5.0), "rot": -0.18, "flip": false, "z": 1}
+		_:
+			return {"pos": Vector2(5.5, -4.5), "rot": -0.2, "flip": false, "z": 1}
+
+
+func _refresh_held_tool() -> void:
+	if held_tool_sprite == null:
+		return
+	if is_boating or is_skiing or is_sitting or is_lying_in_bed:
+		held_tool_sprite.visible = false
+		return
+	var tex: Texture2D = _tool_tex_cache.get(GameState.active_tool, null) as Texture2D
+	if tex == null:
+		held_tool_sprite.visible = false
+		return
+	held_tool_sprite.texture = tex
+	held_tool_sprite.visible = true
+	if not _is_swinging_tool:
+		var rest := _get_tool_rest_transform()
+		held_tool_sprite.position = rest["pos"]
+		held_tool_sprite.rotation = float(rest["rot"])
+		held_tool_sprite.flip_h = bool(rest["flip"])
+		held_tool_sprite.z_index = int(rest["z"])
+		held_tool_sprite.scale = Vector2(0.72, 0.72)
+
+func _refresh_appearance() -> void:
+	if sprite == null:
+		return
+	sprite.sprite_frames = SpriteHelper.load_player_frames(
+		GameState.player_gender,
+		GameState.player_outfit_style,
+		GameState.player_hair_style
+	)
+	var anim_prefix := "walk_" if velocity.length() > 0.01 else "idle_"
+	var anim_name := anim_prefix + facing_dir_name
+	if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(anim_name):
+		sprite.play(anim_name)
+
+
+func _build_boat_frames() -> void:
+	if boat_sprite == null or BOAT_TEX == null:
+		return
+	var frames := SpriteFrames.new()
+	frames.add_animation("row")
+	frames.set_animation_speed("row", 6.0)
+	frames.set_animation_loop("row", true)
+	var fw := int(BOAT_TEX.get_width() / 4)
+	var fh := BOAT_TEX.get_height()
+	for i in range(4):
+		var at := AtlasTexture.new()
+		at.atlas = BOAT_TEX
+		at.region = Rect2(i * fw, 0, fw, fh)
+		frames.add_frame("row", at)
+	boat_sprite.sprite_frames = frames
+
+
+func _build_action_burst_frames() -> void:
+	if action_burst_sprite == null:
+		return
+	var frames := SpriteFrames.new()
+	var specs := [
+		["axe", "res://assets/sprites/characters/action_axe_strip10.png", 10],
+		["mining", "res://assets/sprites/characters/action_mining_strip10.png", 10],
+		["dig", "res://assets/sprites/characters/action_dig_strip13.png", 13],
+		["casting", "res://assets/sprites/characters/action_casting_strip15.png", 15],
+		["caught", "res://assets/sprites/characters/action_caught_strip10.png", 10],
+		["hammer", "res://assets/sprites/characters/action_hammer_strip23.png", 23],
+		["sword", "res://assets/sprites/characters/action_sword_strip10.png", 10],
+		["watering", "res://assets/sprites/characters/action_watering_strip5.png", 5],
+	]
+	for spec in specs:
+		var anim_name := str(spec[0])
+		var path := str(spec[1])
+		var count := int(spec[2])
+		if not ResourceLoader.exists(path):
+			continue
+		var tex := load(path) as Texture2D
+		if tex == null:
+			continue
+		frames.add_animation(anim_name)
+		frames.set_animation_speed(anim_name, 14.0)
+		frames.set_animation_loop(anim_name, false)
+		for i in range(count):
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(i * 96, 0, 96, 64)
+			frames.add_frame(anim_name, at)
+	action_burst_sprite.sprite_frames = frames
+	action_burst_sprite.animation_finished.connect(_on_action_burst_finished)
+
+
+func _on_action_burst_finished() -> void:
+	if action_burst_sprite != null:
+		action_burst_sprite.visible = false
+	if sprite != null:
+		sprite.visible = true
+	_refresh_held_tool()
+
+func _on_dialogue_finished(_story_id: String) -> void:
+	_last_dialogue_end_msec = Time.get_ticks_msec()
+
+
+func set_camera_limits(left: int, top: int, right: int, bottom: int) -> void:
+	camera.limit_left = left
+	camera.limit_top = top
+	camera.limit_right = right
+	camera.limit_bottom = bottom
+
+
+func _is_control_blocked() -> bool:
+	return DialogueManager.is_active or SceneManager.is_transitioning or pause_open or get_tree().paused
+
+
+func _physics_process(delta: float) -> void:
+	if is_skiing and GameState.current_scene_id != "tiny_ski":
+		is_skiing = false
+	if _is_control_blocked():
+		velocity = Vector2.ZERO
+		_step_timer = 0.08
+		_walk_bob_phase = 0.0
+		_is_performing_action = false
+		_action_lock_timer = 0.0
+		_f_tool_held = false
+		_mouse_tool_held = false
+		sprite.visible = true
+		if not is_sitting and not is_lying_in_bed:
+			sprite.position = Vector2.ZERO
+			sprite.rotation = 0.0
+		if action_burst_sprite != null:
+			action_burst_sprite.visible = false
+		sprite.play("idle_" + facing_dir_name)
+		prompt_label.visible = false
+		prompt_icon.visible = false
+		tool_flash.visible = false
+		if target_reticle != null:
+			target_reticle.clear_target()
+		_refresh_held_tool()
+		return
+
+	if _invincible_timer > 0.0:
+		_invincible_timer -= delta
+		if sprite != null:
+			sprite.modulate = Color(1.0, 0.55, 0.55, 1.0) if _invincible_timer > 0.0 else Color.WHITE
+	else:
+		if sprite != null and sprite.modulate != Color.WHITE:
+			sprite.modulate = Color.WHITE
+
+	if _action_lock_timer > 0.0:
+		_action_lock_timer -= delta
+		if _action_lock_timer <= 0.0:
+			_action_lock_timer = 0.0
+			_is_performing_action = false
+
+	if _f_tool_held and not Input.is_key_pressed(KEY_F):
+		_f_tool_held = false
+	if _mouse_tool_held and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_mouse_tool_held = false
+
+	var input_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if is_sitting or is_lying_in_bed:
+		velocity = Vector2.ZERO
+		prompt_icon.visible = false
+		if target_reticle != null:
+			target_reticle.clear_target()
+		if held_tool_sprite != null:
+			held_tool_sprite.visible = false
+		prompt_label.text = "[WASD / E] 起身"
+		prompt_label.visible = true
+		_rest_energy_accum += delta * (4.0 if is_lying_in_bed else 2.5)
+		if _rest_energy_accum >= 1.0:
+			var gain := floorf(_rest_energy_accum)
+			_rest_energy_accum -= gain
+			GameState.restore_energy(gain)
+		if input_vec.length() > 0.15:
+			exit_seat()
+		return
+	if is_boating:
+		if input_vec.length() > 0.01:
+			velocity = input_vec.normalized() * BOAT_MOVE_SPEED
+			_update_facing(input_vec)
+			_update_finder_position()
+			sprite.play("walk_" + facing_dir_name)
+		else:
+			velocity = Vector2.ZERO
+			sprite.play("idle_" + facing_dir_name)
+		if boat_sprite != null:
+			boat_sprite.flip_h = (facing_dir_name == "left")
+	elif is_skiing:
+		if input_vec.length() > 0.01:
+			velocity = input_vec.normalized() * SKI_MOVE_SPEED + SKI_DOWNHILL_VEL
+			_update_facing(input_vec)
+		else:
+			velocity = SKI_DOWNHILL_VEL
+			facing = Vector2.DOWN
+			facing_dir_name = "down"
+		_update_finder_position()
+		sprite.play("walk_" + facing_dir_name)
+	elif _is_performing_action:
+		velocity = Vector2.ZERO
+		if sprite.visible:
+			sprite.play("idle_" + facing_dir_name)
+	else:
+		if input_vec.length() > 0.01:
+			var move_speed := MOVE_SPEED * (0.55 if GameState.energy <= 0.0 else 1.0)
+			velocity = input_vec.normalized() * move_speed
+			_update_facing(input_vec)
+			_update_finder_position()
+			sprite.play("walk_" + facing_dir_name)
+		else:
+			velocity = Vector2.ZERO
+			sprite.play("idle_" + facing_dir_name)
+
+	move_and_slide()
+	if is_boating and boat_water_bounds.size.x > 0.0 and boat_water_bounds.size.y > 0.0:
+		global_position = global_position.clamp(boat_water_bounds.position, boat_water_bounds.end)
+
+	var is_walking := (not is_boating and not is_skiing and not _is_performing_action and input_vec.length() > 0.01 and get_real_velocity().length() > 8.0)
+	if is_walking:
+		_walk_bob_phase += delta * 12.5
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+	elif not _is_performing_action:
+		_walk_bob_phase = 0.0
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+
+	_sync_held_tool_pose(is_walking)
+
+	if not is_boating and not _is_performing_action and (input_vec.length() > 0.01 or is_skiing) and get_real_velocity().length() > 8.0:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = STEP_INTERVAL * (0.72 if is_skiing else 1.0)
+			var surf := _detect_surface()
+			AudioManager.play_footstep(surf)
+			_spawn_step_puff(surf)
+	else:
+		_step_timer = 0.08
+	_refresh_interactable()
+
+	if not _is_performing_action and not is_boating and not is_skiing and (_f_tool_held or _mouse_tool_held):
+		use_active_tool_in_front()
+
+func _sync_held_tool_pose(is_walking: bool) -> void:
+	if held_tool_sprite == null:
+		return
+	if is_boating or is_skiing:
+		held_tool_sprite.visible = false
+		return
+	if not held_tool_sprite.visible:
+		_refresh_held_tool()
+	if _is_swinging_tool:
+		return
+	var rest := _get_tool_rest_transform()
+	var base_pos: Vector2 = rest["pos"]
+	var base_rot: float = float(rest["rot"])
+	if is_walking and sprite != null:
+		var f := sprite.frame
+		base_pos.y += -1.0 if (f in [2, 3, 6, 7]) else 0.0
+		base_rot += (0.09 if f < 4 else -0.09)
+	held_tool_sprite.position = base_pos
+	held_tool_sprite.rotation = base_rot
+	held_tool_sprite.flip_h = bool(rest["flip"])
+	held_tool_sprite.z_index = int(rest["z"])
+	held_tool_sprite.scale = Vector2(0.72, 0.72)
+
+
+func _on_day_started_wake(_report: Dictionary) -> void:
+	if is_sitting or is_lying_in_bed:
+		exit_seat(true)
+
+
+func _ensure_bed_quilt_sprite() -> Sprite2D:
+	if _bed_quilt_sprite != null and is_instance_valid(_bed_quilt_sprite):
+		return _bed_quilt_sprite
+	var img := Image.create(14, 10, false, Image.FORMAT_RGBA8)
+	var dark := Color(0.45, 0.15, 0.22, 1.0)
+	var red := Color(0.89, 0.23, 0.27, 1.0)
+	var fold := Color(0.96, 0.88, 0.84, 1.0)
+	var shade := Color(0.66, 0.16, 0.20, 1.0)
+	for y in range(10):
+		for x in range(14):
+			if x == 0 or x == 13 or y == 9:
+				img.set_pixel(x, y, dark)
+			elif y <= 1:
+				img.set_pixel(x, y, fold)
+			elif y == 2:
+				img.set_pixel(x, y, dark)
+			elif y >= 7:
+				img.set_pixel(x, y, shade)
+			else:
+				img.set_pixel(x, y, red)
+	var sp := Sprite2D.new()
+	sp.name = "BedQuiltOverlay"
+	sp.texture = ImageTexture.create_from_image(img)
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.z_index = 2
+	sp.position = Vector2(0.0, 3.0)
+	sp.visible = false
+	add_child(sp)
+	_bed_quilt_sprite = sp
+	return sp
+
+
+func _dir_vec_for_name(dir_name: String) -> Vector2:
+	match dir_name:
+		"up":
+			return Vector2.UP
+		"left":
+			return Vector2.LEFT
+		"right":
+			return Vector2.RIGHT
+		_:
+			return Vector2.DOWN
+
+
+func enter_seat(seat_pos: Vector2, seat_facing: String = "down", seat_node: Node = null, lie_down: bool = false) -> void:
+	if is_boating or is_skiing:
+		return
+	if not is_sitting and not is_lying_in_bed:
+		_seat_return_pos = global_position
+	is_sitting = not lie_down
+	is_lying_in_bed = lie_down
+	_active_seat = seat_node
+	_rest_energy_accum = 0.0
+	velocity = Vector2.ZERO
+	collision_mask = 0
+	z_index = 1
+	facing_dir_name = seat_facing
+	facing = _dir_vec_for_name(seat_facing)
+	_update_finder_position()
+	if held_tool_sprite != null:
+		held_tool_sprite.visible = false
+	var sh := get_node_or_null("Shadow") as CanvasItem
+	if sh != null:
+		sh.visible = false
+	if sprite != null:
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+		if lie_down:
+			sprite.offset = Vector2(0.0, -15.0)
+			sprite.scale = Vector2(0.38, 0.36)
+			sprite.play("idle_down")
+		else:
+			sprite.offset = Vector2(0.0, -20.0)
+			sprite.scale = Vector2(0.41, 0.35)
+			sprite.play("idle_" + facing_dir_name)
+	var quilt := _ensure_bed_quilt_sprite()
+	quilt.visible = lie_down
+	if _seat_tween != null and _seat_tween.is_valid():
+		_seat_tween.kill()
+	_seat_tween = create_tween()
+	_seat_tween.tween_property(self, "global_position", seat_pos, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	AudioManager.play_sfx("step_wood_stone", 0.92, 1.02, -5.0)
+
+
+func exit_seat(instant: bool = false) -> void:
+	if not is_sitting and not is_lying_in_bed:
+		return
+	is_sitting = false
+	is_lying_in_bed = false
+	_active_seat = null
+	_rest_energy_accum = 0.0
+	if _bed_quilt_sprite != null and is_instance_valid(_bed_quilt_sprite):
+		_bed_quilt_sprite.visible = false
+	var sh := get_node_or_null("Shadow") as CanvasItem
+	if sh != null:
+		sh.visible = true
+	if sprite != null:
+		sprite.offset = Vector2(0.0, -24.0)
+		sprite.scale = Vector2(0.4, 0.4)
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+	collision_mask = 1
+	z_index = 0
+	if _seat_tween != null and _seat_tween.is_valid():
+		_seat_tween.kill()
+	if instant or _seat_return_pos == Vector2.ZERO:
+		if _seat_return_pos != Vector2.ZERO:
+			global_position = _seat_return_pos
+	else:
+		_seat_tween = create_tween()
+		_seat_tween.tween_property(self, "global_position", _seat_return_pos, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_refresh_held_tool()
+
+func enter_boat(bounds: Rect2) -> void:
+	is_boating = true
+	is_skiing = false
+	boat_water_bounds = bounds
+	collision_mask = 0
+	if boat_sprite != null:
+		boat_sprite.visible = true
+		boat_sprite.play("row")
+	if bounds.size.x > 0.0 and bounds.size.y > 0.0:
+		global_position = global_position.clamp(bounds.position, bounds.end)
+	_refresh_held_tool()
+
+
+func exit_boat(land_pos: Vector2) -> void:
+	is_boating = false
+	collision_mask = 1
+	if boat_sprite != null:
+		boat_sprite.visible = false
+	global_position = land_pos
+	_refresh_held_tool()
+
+func _get_dust_texture() -> Texture2D:
+	if _dust_tex != null:
+		return _dust_tex
+	var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	_dust_tex = ImageTexture.create_from_image(img)
+	return _dust_tex
+
+
+func _spawn_step_puff(surface: String) -> void:
+	var parent_node := get_parent()
+	if parent_node == null:
+		return
+	var base_col := Color(0.86, 0.96, 0.80, 0.76)
+	match surface:
+		"dirt":
+			base_col = Color(0.95, 0.85, 0.66, 0.82)
+		"snow":
+			base_col = Color(0.94, 0.98, 1.0, 0.86)
+		"wood_stone":
+			base_col = Color(0.88, 0.86, 0.82, 0.52)
+	var back_dir := -facing.normalized()
+	var side_dir := Vector2(-back_dir.y, back_dir.x)
+	var tex := _get_dust_texture()
+	for i in range(2):
+		var sgn := -1.0 if i == 0 else 1.0
+		var puff := Sprite2D.new()
+		puff.texture = tex
+		puff.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		puff.z_index = -1
+		puff.modulate = base_col
+		puff.position = position + back_dir * 4.0 + side_dir * (sgn * 2.2) + Vector2(0.0, 1.5)
+		parent_node.add_child(puff)
+		var drift := puff.position + back_dir * 4.5 + side_dir * (sgn * 3.2) + Vector2(0.0, -4.5)
+		var tw := puff.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(puff, "position", drift, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(puff, "modulate:a", 0.0, 0.28)
+		tw.chain().tween_callback(puff.queue_free)
+
+
+func _detect_surface() -> String:
+	if GameState.current_scene_id == "cottage_interior" or GameState.current_scene_id == "tiny_city":
+		return "wood_stone"
+	if GameState.current_scene_id == "tiny_ski":
+		return "snow"
+	var ysort := get_parent()
+	if ysort == null or ysort.get_parent() == null:
+		return "grass"
+	var ground := ysort.get_parent().get_node_or_null("GroundLayer") as TileMapLayer
+	if ground == null:
+		return "grass"
+	var cell := ground.local_to_map(ground.to_local(global_position))
+	var c := ground.get_cell_atlas_coords(cell)
+	if c in [Vector2i(6, 0), Vector2i(7, 0), Vector2i(6, 1), Vector2i(7, 2), Vector2i(0, 3), Vector2i(6, 5), Vector2i(3, 8), Vector2i(4, 8), Vector2i(5, 8), Vector2i(6, 8), Vector2i(7, 8)]:
+		return "wood_stone"
+	if c.y == 1 or c.y == 6 or c == Vector2i(4, 5):
+		return "snow" if GameState.current_season == "winter" else "dirt"
+	return "snow" if GameState.current_season == "winter" else "grass"
+
+func _update_facing(vec: Vector2) -> void:
+	if absf(vec.x) > absf(vec.y):
+		if vec.x > 0.0:
+			facing = Vector2.RIGHT
+			facing_dir_name = "right"
+		else:
+			facing = Vector2.LEFT
+			facing_dir_name = "left"
+	else:
+		if vec.y > 0.0:
+			facing = Vector2.DOWN
+			facing_dir_name = "down"
+		else:
+			facing = Vector2.UP
+			facing_dir_name = "up"
+
+
+func _update_finder_position() -> void:
+	interaction_finder.position = facing * 10.0
+
+
+func _resolve_interactable(area: Area2D) -> Node:
+	if area == null or not area.monitoring:
+		pass
+	if area.has_method("interact"):
+		return area
+	var parent := area.get_parent()
+	if parent != null and parent.has_method("interact"):
+		return parent
+	return null
+
+
+func _refresh_interactable() -> void:
+	var areas := interaction_finder.get_overlapping_areas()
+	var best: Node = null
+	var best_dist := INF
+	for a in areas:
+		if not a.monitorable:
+			continue
+		var candidate := _resolve_interactable(a)
+		if candidate == null:
+			continue
+		if candidate is CanvasItem and not (candidate as CanvasItem).visible:
+			continue
+		var d := global_position.distance_squared_to(a.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = candidate
+
+	_active_target = best
+	prompt_label.visible = (_active_target != null)
+	if _active_target == null:
+		prompt_icon.visible = false
+		if target_reticle != null:
+			target_reticle.clear_target()
+		return
+
+	var prompt_text := "互动"
+	if _active_target.has_method("get_interaction_prompt"):
+		prompt_text = str(_active_target.get_interaction_prompt())
+
+	var t_kind := str(_active_target.get("kind")) if _active_target.get("kind") != null else ""
+	var is_tool_gather := t_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot"]
+	var on_cd := bool(_active_target.call("is_on_cooldown")) if _active_target.has_method("is_on_cooldown") else false
+	var matched := _tool_matches_candidate(GameState.active_tool, _active_target)
+	var sug := _suggested_tool_label(_active_target)
+
+	if is_tool_gather:
+		if on_cd:
+			prompt_label.text = prompt_text
+		else:
+			if matched:
+				prompt_label.text = "[左键/F] " + prompt_text
+			elif not sug.is_empty():
+				var hits_sfx := str(_active_target.call("get_hits_suffix")) if _active_target.has_method("get_hits_suffix") else ""
+				prompt_label.text = "[E] 智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
+			else:
+				prompt_label.text = "[E] " + prompt_text
+	elif ("plot_id" in _active_target) or ("animal_id" in _active_target) or (str(_active_target.get("actor_id")) == "skeleton" and int(_active_target.get("sparring_hits_left")) > 0):
+		if matched:
+			prompt_label.text = "[左键/F] " + prompt_text
+		elif not sug.is_empty():
+			prompt_label.text = "[E] %s · 需[%s]" % [prompt_text, sug]
+		else:
+			prompt_label.text = "[E] " + prompt_text
+	else:
+		prompt_label.text = "[E] " + prompt_text
+
+	if target_reticle != null:
+		target_reticle.clear_target()
+
+	var hide_icon: bool = (_active_target.get("hide_prompt_icon") == true) or t_kind == "facility" or t_kind == "chest"
+	var icon: Variant = null
+	if not hide_icon and _active_target.has_method("get_interaction_icon"):
+		icon = _active_target.get_interaction_icon()
+	if icon is Texture2D and not str((icon as Texture2D).resource_path).ends_with("search.png"):
+		prompt_icon.texture = icon
+		prompt_icon.visible = true
+	else:
+		prompt_icon.visible = false
+
+func play_tool_flash(icon: Texture2D) -> void:
+	if icon == null:
+		return
+	tool_flash.texture = icon
+	tool_flash.position = Vector2(0, -14)
+	tool_flash.modulate.a = 1.0
+	tool_flash.visible = true
+	if _tool_tween != null and _tool_tween.is_valid():
+		_tool_tween.kill()
+	_tool_tween = create_tween().set_parallel(true)
+	_tool_tween.tween_property(tool_flash, "position:y", -24.0, 0.45)
+	_tool_tween.tween_property(tool_flash, "modulate:a", 0.0, 0.45)
+	_tool_tween.chain().tween_callback(_hide_tool_flash)
+
+
+func _hide_tool_flash() -> void:
+	tool_flash.visible = false
+
+
+func set_action_lock(duration_sec: float) -> void:
+	if duration_sec > _action_lock_timer:
+		_action_lock_timer = duration_sec
+		_is_performing_action = true
+
+
+func release_action_lock() -> void:
+	_action_lock_timer = 0.0
+	_is_performing_action = false
+
+
+func _burst_anim_for_tool(tool_id: String) -> String:
+	match tool_id:
+		"axe":
+			return "axe"
+		"pickaxe":
+			return "mining"
+		"shovel":
+			return "dig"
+		"rod":
+			return "casting"
+		"sword":
+			return "sword"
+		"water":
+			return "watering"
+		"hammer":
+			return "hammer"
+		_:
+			return ""
+
+
+func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable = Callable()) -> void:
+	if tool_id in GameState.TOOL_ORDER and GameState.active_tool != tool_id:
+		GameState.set_active_tool(tool_id)
+
+	if lock_sec > 0.0:
+		_is_performing_action = true
+		_action_lock_timer = maxf(_action_lock_timer, lock_sec)
+
+	var icon_path := "res://assets/ui/tools/%s.png" % tool_id
+	if GameState.TOOL_META.has(tool_id):
+		icon_path = str(GameState.TOOL_META[tool_id].get("icon", icon_path))
+	var icon_tex: Texture2D = _tool_tex_cache.get(tool_id, null) as Texture2D
+	if icon_tex == null and ResourceLoader.exists(icon_path):
+		icon_tex = load(icon_path) as Texture2D
+	if icon_tex != null:
+		play_tool_flash(icon_tex)
+
+	var burst_name := _burst_anim_for_tool(tool_id)
+	var use_burst := (
+		GameState.player_outfit_style == "sunnyside"
+		and not burst_name.is_empty()
+		and action_burst_sprite != null
+		and action_burst_sprite.sprite_frames != null
+		and action_burst_sprite.sprite_frames.has_animation(burst_name)
+		and not is_boating
+		and not is_skiing
+	)
+
+	if use_burst:
+		sprite.visible = false
+		if held_tool_sprite != null:
+			held_tool_sprite.visible = false
+		action_burst_sprite.flip_h = (facing_dir_name == "left")
+		action_burst_sprite.visible = true
+		action_burst_sprite.frame = 0
+		var fc := maxi(1, action_burst_sprite.sprite_frames.get_frame_count(burst_name))
+		action_burst_sprite.speed_scale = maxf(0.85, (float(fc) / maxf(0.24, lock_sec)) / 14.0)
+		action_burst_sprite.play(burst_name)
+	else:
+		if action_burst_sprite != null:
+			action_burst_sprite.visible = false
+		sprite.visible = true
+		if not is_boating and not is_skiing:
+			if _classic_lunge_tween != null and _classic_lunge_tween.is_valid():
+				_classic_lunge_tween.kill()
+			var swing_sign_c := -1.0 if facing_dir_name == "left" else 1.0
+			_classic_lunge_tween = create_tween()
+			_classic_lunge_tween.set_parallel(true)
+			_classic_lunge_tween.tween_property(sprite, "position", -facing * 1.5 + Vector2(0, -1.0), 0.08)
+			_classic_lunge_tween.tween_property(sprite, "rotation", -0.10 * swing_sign_c, 0.08)
+			_classic_lunge_tween.chain().set_parallel(true)
+			_classic_lunge_tween.tween_property(sprite, "position", facing * 2.5, 0.12).set_trans(Tween.TRANS_BACK)
+			_classic_lunge_tween.tween_property(sprite, "rotation", 0.12 * swing_sign_c, 0.12)
+			_classic_lunge_tween.chain().set_parallel(true)
+			_classic_lunge_tween.tween_property(sprite, "position", Vector2.ZERO, 0.12)
+			_classic_lunge_tween.tween_property(sprite, "rotation", 0.0, 0.12)
+
+		if held_tool_sprite != null and icon_tex != null and not is_boating and not is_skiing:
+			held_tool_sprite.texture = icon_tex
+			held_tool_sprite.visible = true
+			var rest := _get_tool_rest_transform()
+			var base_pos: Vector2 = rest["pos"]
+			var base_rot: float = float(rest["rot"])
+			var swing_sign := -1.0 if facing_dir_name == "left" else 1.0
+			held_tool_sprite.flip_h = bool(rest["flip"])
+			held_tool_sprite.z_index = 2 if facing_dir_name != "up" else -1
+			_is_swinging_tool = true
+			if _swing_tween != null and _swing_tween.is_valid():
+				_swing_tween.kill()
+			_swing_tween = create_tween()
+			_swing_tween.set_parallel(true)
+			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot - 0.95 * swing_sign, 0.09)
+			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(1.06, 1.06), 0.09)
+			_swing_tween.chain().set_parallel(true)
+			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot + 1.25 * swing_sign, 0.13).set_trans(Tween.TRANS_BACK)
+			_swing_tween.tween_property(held_tool_sprite, "position", base_pos + facing * 5.5, 0.13)
+			_swing_tween.chain().set_parallel(true)
+			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot, 0.11)
+			_swing_tween.tween_property(held_tool_sprite, "position", base_pos, 0.11)
+			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.72, 0.72), 0.11)
+			_swing_tween.chain().tween_callback(func() -> void:
+				_is_swinging_tool = false
+				_refresh_held_tool()
+			)
+
+	if tool_id == "sword" and get_parent() != null:
+		ToolVfxHelper.spawn_slash_arc(get_parent(), global_position, facing, Color(1.0, 0.94, 0.68, 0.95))
+
+	if on_hit.is_valid():
+		if _hit_tween != null and _hit_tween.is_valid():
+			_hit_tween.kill()
+		var hit_delay := minf(0.14, maxf(0.05, lock_sec * 0.42))
+		_hit_tween = create_tween()
+		_hit_tween.tween_interval(hit_delay)
+		_hit_tween.tween_callback(on_hit)
+
+func _tool_matches_candidate(tool_id: String, cand: Node) -> bool:
+	if cand == null or not cand.has_method("interact"):
+		return false
+	var cand_kind := str(cand.get("kind")) if cand.get("kind") != null else ""
+	match tool_id:
+		"axe":
+			return cand_kind == "tree"
+		"pickaxe":
+			return cand_kind == "ore" or cand_kind == "boulder"
+		"shovel":
+			return cand_kind == "dig"
+		"rod":
+			return cand_kind == "fish_spot"
+		"sword":
+			if cand_kind == "bramble":
+				return true
+			return str(cand.get("actor_id")) == "skeleton" and int(cand.get("sparring_hits_left")) > 0
+		"seed", "water", "harvest":
+			if "plot_id" in cand:
+				var plot := GameState.get_farm_plot(str(cand.get("plot_id")))
+				if tool_id == "seed":
+					return plot.is_empty()
+				if tool_id == "water":
+					return not plot.is_empty() and int(plot.get("stage", 0)) < GameState.FARM_MAX_STAGE and not bool(plot.get("watered", false))
+				if tool_id == "harvest":
+					return not plot.is_empty() and int(plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE
+			if tool_id == "harvest":
+				return ("animal_id" in cand) or cand_kind == "forage"
+			return false
+		_:
+			return false
+
+
+func _suggested_tool_label(cand: Node) -> String:
+	if cand == null:
+		return ""
+	var cand_kind := str(cand.get("kind")) if cand.get("kind") != null else ""
+	match cand_kind:
+		"tree":
+			return "伐木斧"
+		"ore", "boulder":
+			return "采矿镐"
+		"dig":
+			return "寻宝铲"
+		"fish_spot":
+			return "垂钓竿"
+		"bramble":
+			return "练习木剑"
+		"forage":
+			return "采收篮"
+	if "plot_id" in cand:
+		var plot := GameState.get_farm_plot(str(cand.get("plot_id")))
+		if plot.is_empty():
+			return "播种袋"
+		if int(plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE:
+			return "采收篮"
+		if not bool(plot.get("watered", false)):
+			return "洒水壶"
+		return ""
+	if "animal_id" in cand:
+		return "采收篮"
+	if str(cand.get("actor_id")) == "skeleton" and int(cand.get("sparring_hits_left")) > 0:
+		return "练习木剑"
+	return ""
+
+
+func _tool_action_duration(tool_id: String, target: Node = null) -> float:
+	if target != null and str(target.get("kind")) == "fish_spot":
+		return 1.25
+	match tool_id:
+		"axe":
+			return 0.36
+		"pickaxe":
+			return 0.34
+		"shovel":
+			return 0.40
+		"rod":
+			return 0.42
+		"sword":
+			return 0.28
+		_:
+			return 0.32
+
+
+func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:
+	if _invincible_timer > 0.0 or _is_control_blocked():
+		return
+	GameState.damage_health(amount)
+	_invincible_timer = 1.0
+	AudioManager.play_sfx("step_wood_stone", 0.68, 0.78)
+	if sprite != null:
+		sprite.modulate = Color(1.0, 0.4, 0.4, 1.0)
+	var knock_dir := (global_position - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2.DOWN
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", global_position + knock_dir * 10.0, 0.10).set_trans(Tween.TRANS_QUAD)
+	if camera != null:
+		var cam_tw := create_tween()
+		cam_tw.tween_property(camera, "offset", Vector2(2.0, -1.0), 0.05)
+		cam_tw.tween_property(camera, "offset", Vector2(-2.0, 1.0), 0.05)
+		cam_tw.tween_property(camera, "offset", Vector2.ZERO, 0.08)
+	if GameState.health <= 0.0:
+		_on_player_died()
+
+
+func _on_player_died() -> void:
+	GameState.handle_player_death()
+	GameState.set_health(maxf(1.0, GameState.max_health * 0.6))
+	_invincible_timer = 2.0
+	SceneManager.transition_to("cottage_yard", "DefaultSpawn")
+
+
+func _hit_monsters_in_front() -> bool:
+	if GameState.active_tool != "sword":
+		return false
+	var hit_any := false
+	var power := GameState.get_tool_power("sword") * 8
+	for raw_monster in get_tree().get_nodes_in_group("monsters"):
+		if not (raw_monster is Node2D):
+			continue
+		var monster := raw_monster as Node2D
+		if not is_instance_valid(monster):
+			continue
+		var to_monster := monster.global_position - global_position
+		if to_monster.length() > 42.0:
+			continue
+		if to_monster.length() > 0.1 and to_monster.normalized().dot(facing.normalized()) < 0.1:
+			continue
+		if monster.has_method("take_damage"):
+			monster.call("take_damage", power, global_position)
+			hit_any = true
+	if hit_any:
+		GameState.add_skill_xp("combat", 2)
+		AudioManager.play_sfx("step_wood_stone", 1.1, 1.2)
+	return hit_any
+
+
+func use_active_tool_in_front() -> void:
+	if is_boating or is_skiing or _is_performing_action:
+		return
+	if _hit_monsters_in_front():
+		play_tool_action("sword", 0.28)
+		return
+	_refresh_interactable()
+	var areas := interaction_finder.get_overlapping_areas()
+	var matched: Node = null
+	var best_dist := INF
+	var fallback_cand: Node = null
+	var fallback_dist := INF
+	for a in areas:
+		if not a.monitorable:
+			continue
+		var cand := _resolve_interactable(a)
+		if cand == null:
+			continue
+		if cand is CanvasItem and not (cand as CanvasItem).visible:
+			continue
+		var d := global_position.distance_squared_to(a.global_position)
+		if _tool_matches_candidate(GameState.active_tool, cand) and d < best_dist:
+			best_dist = d
+			matched = cand
+		elif d < fallback_dist:
+			fallback_dist = d
+			fallback_cand = cand
+
+	if matched != null:
+		var active_id := GameState.active_tool
+		var dur := _tool_action_duration(active_id, matched)
+		play_tool_action(active_id, dur, func() -> void:
+			if not is_instance_valid(matched):
+				return
+			if matched.has_method("apply_tool_hit"):
+				matched.apply_tool_hit(self, active_id)
+			elif matched.has_method("interact"):
+				matched.interact(self)
+		)
+		return
+
+	if fallback_cand != null:
+		var f_kind := str(fallback_cand.get("kind")) if fallback_cand.get("kind") != null else ""
+		if (f_kind == "facility" or f_kind == "chest") and fallback_cand.has_method("interact"):
+			fallback_cand.interact(self)
+			return
+		var sug := _suggested_tool_label(fallback_cand)
+		if not sug.is_empty():
+			GameState.toast_requested.emit("目标需要[%s]（或按 [E] 智能使用）" % sug)
+		AudioManager.play_sfx("ui_click", 1.05, 1.15, -6.0)
+		play_tool_action(GameState.active_tool, 0.24)
+		return
+
+	AudioManager.play_sfx("ui_click", 1.05, 1.15, -6.0)
+	play_tool_action(GameState.active_tool, 0.26)
+
+
+func _open_crafting_menu() -> void:
+	var top: Node = self
+	while top.get_parent() != null and top.get_parent() != get_tree().root:
+		top = top.get_parent()
+	var scene_res := load("res://scenes/ui/crafting_menu.tscn") as PackedScene
+	if scene_res == null:
+		return
+	var menu := scene_res.instantiate()
+	top.add_child(menu)
+	if menu.has_method("open_shop"):
+		menu.call("open_shop")
+
+
+func _open_quest_journal() -> void:
+	var top: Node = self
+	while top.get_parent() != null and top.get_parent() != get_tree().root:
+		top = top.get_parent()
+	var scene_res := load("res://scenes/ui/quest_board.tscn") as PackedScene
+	if scene_res == null:
+		return
+	var board := scene_res.instantiate()
+	top.add_child(board)
+	if board.has_method("open_board"):
+		board.call("open_board", "journal")
+
+
+func _try_gift_nearby() -> void:
+	var best: Node2D = null
+	var best_dist := INF
+	for npc in get_tree().get_nodes_in_group("giftable_npcs"):
+		if not (npc is Node2D):
+			continue
+		var node2d := npc as Node2D
+		if not node2d.visible:
+			continue
+		var d := global_position.distance_squared_to(node2d.global_position)
+		if d < best_dist and d <= 48.0 * 48.0:
+			best_dist = d
+			best = node2d
+	if best == null:
+		GameState.toast_requested.emit("附近没有可以互赠礼物的人")
+		return
+	if best.has_method("receive_gift"):
+		best.call("receive_gift")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_control_blocked():
+		return
+	if event.is_action_pressed("interact"):
+		if Time.get_ticks_msec() - _last_dialogue_end_msec < 160:
+			return
+		if is_sitting or is_lying_in_bed:
+			exit_seat()
+			get_viewport().set_input_as_handled()
+			return
+		if _is_performing_action:
+			return
+		_refresh_interactable()
+		if _active_target != null and _active_target.has_method("interact"):
+			_active_target.interact(self)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.keycode == KEY_F:
+		if is_sitting or is_lying_in_bed:
+			return
+		if event.pressed:
+			_f_tool_held = true
+			if not event.echo:
+				use_active_tool_in_front()
+		else:
+			_f_tool_held = false
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_8:
+		var tool_index := int(event.keycode - KEY_1)
+		if tool_index >= 0 and tool_index < GameState.TOOL_ORDER.size():
+			GameState.set_active_tool(GameState.TOOL_ORDER[tool_index])
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]:
+		var hotbar_index := 0
+		if event.keycode == KEY_0:
+			hotbar_index = 1
+		elif event.keycode == KEY_MINUS:
+			hotbar_index = 2
+		elif event.keycode == KEY_EQUAL:
+			hotbar_index = 3
+		GameState.use_hotbar_slot(hotbar_index)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:
+		_open_crafting_menu()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_J:
+		_open_quest_journal()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
+		_try_gift_nearby()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X:
+		var eaten := GameState.eat_best_food()
+		if not eaten.is_empty():
+			var icon_path := GameState.get_item_icon(str(eaten.get("item", "")))
+			if ResourceLoader.exists(icon_path):
+				play_tool_flash(load(icon_path) as Texture2D)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if is_sitting or is_lying_in_bed:
+			return
+		if event.pressed:
+			if Time.get_ticks_msec() - _last_dialogue_end_msec < 160:
+				return
+			_mouse_tool_held = true
+			use_active_tool_in_front()
+		else:
+			_mouse_tool_held = false
+		get_viewport().set_input_as_handled()

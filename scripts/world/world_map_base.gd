@@ -1,0 +1,675 @@
+extends Node2D
+
+const HUD_SCENE_PATH := "res://scenes/ui/hud.tscn"
+const PAUSE_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
+const BACKPACK_SCENE_PATH := "res://scenes/ui/backpack_modal.tscn"
+const SEASONAL_SHADER := preload("res://resources/shaders/seasonal_world.gdshader")
+const SeasonalWeatherFX := preload("res://scripts/world/seasonal_weather_fx.gd")
+const WORLD_GRADE_SHADER := preload("res://resources/shaders/world_grade.gdshader")
+const SoftShadow := preload("res://scripts/utils/soft_shadow.gd")
+
+@export var scene_id: String = "station_path"
+@export var map_width_tiles: int = 36
+@export var map_height_tiles: int = 22
+@export var trigger_intro_if_unseen: bool = false
+@export var indoor_scene: bool = false
+@export var disable_ground_season_shader: bool = false
+@export var camera_zoom: float = 3.0
+
+var _hud: CanvasLayer = null
+var _cc_restore_nodes: Dictionary = {}
+var _pause_menu: CanvasLayer = null
+var _backpack_modal: CanvasLayer = null
+var _player: CharacterBody2D = null
+var _weather_fx: CanvasLayer = null
+var _season_material: ShaderMaterial = null
+var _season_weights: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0)
+var _target_season_weights: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0)
+var _anim_time: float = 0.0
+var _wetness: float = 0.0
+var _target_wetness: float = 0.0
+var _cloud_dim: float = 0.0
+var _target_cloud_dim: float = 0.0
+var _snow_frost: float = 0.0
+var _target_snow_frost: float = 0.0
+var _night_tint: CanvasModulate = null
+var _day_summary: CanvasLayer = null
+var _grade_material: ShaderMaterial = null
+var _world_lights_root: Node2D = null
+var _world_lights: Array[Dictionary] = []
+var _glow_tex: Texture2D = null
+var _glow_mat: CanvasItemMaterial = null
+const DAY_SUMMARY_SCENE := preload("res://scenes/ui/day_summary.tscn")
+const MACHINE_SCENE := preload("res://scenes/entities/machine_node.tscn")
+
+
+func _ready() -> void:
+	GameState.current_scene_id = scene_id
+	AudioManager.set_scene_audio(scene_id)
+	_player = get_node_or_null("YSortRoot/Player") as CharacterBody2D
+	_place_player()
+
+	if _player != null and _player.has_method("set_camera_limits"):
+		_player.set_camera_limits(0, 0, map_width_tiles * 16, map_height_tiles * 16)
+	_setup_seasonal_world()
+	_setup_world_grade()
+	_setup_world_lights()
+	_add_actor_shadows()
+	_apply_overhead_label_scale()
+
+	if ResourceLoader.exists(HUD_SCENE_PATH):
+		var hud_packed := load(HUD_SCENE_PATH) as PackedScene
+		if hud_packed != null:
+			_hud = hud_packed.instantiate() as CanvasLayer
+			add_child(_hud)
+			if _hud.has_method("show_area_banner"):
+				_hud.show_area_banner(SceneManager.get_scene_title(scene_id))
+			if _hud.has_signal("settings_requested"):
+				_hud.connect("settings_requested", _on_settings_requested)
+			if _hud.has_signal("backpack_requested"):
+				_hud.connect("backpack_requested", toggle_backpack)
+			if _hud.has_signal("quest_journal_requested"):
+				_hud.connect("quest_journal_requested", _on_quest_journal_requested)
+	if ResourceLoader.exists(PAUSE_SCENE_PATH):
+		var pause_packed := load(PAUSE_SCENE_PATH) as PackedScene
+		if pause_packed != null:
+			_pause_menu = pause_packed.instantiate() as CanvasLayer
+			add_child(_pause_menu)
+			if _pause_menu.has_method("bind_player") and _player != null:
+				_pause_menu.bind_player(_player)
+
+	if ResourceLoader.exists(BACKPACK_SCENE_PATH):
+		var bp_packed := load(BACKPACK_SCENE_PATH) as PackedScene
+		if bp_packed != null:
+			_backpack_modal = bp_packed.instantiate() as CanvasLayer
+			add_child(_backpack_modal)
+			if _backpack_modal.has_method("bind_player") and _player != null:
+				_backpack_modal.bind_player(_player)
+
+	DialogueManager.bench_moment_triggered.connect(_on_bench_moment_triggered)
+	GameState.season_changed.connect(_on_season_changed)
+	GameState.weather_changed.connect(_on_weather_changed)
+	GameState.clock_changed.connect(_on_clock_changed)
+	GameState.day_started.connect(_on_day_started)
+	_setup_day_night()
+	_spawn_placed_machines()
+	_setup_community_restoration()
+	call_deferred("_try_heart_event")
+
+	if trigger_intro_if_unseen and not bool(GameState.get_flag("intro_seen", false)):
+		if ResourceLoader.exists("res://scenes/ui/dialogue_box.tscn"):
+			call_deferred("_start_intro")
+
+
+func _start_intro() -> void:
+	if not DialogueManager.is_active and not SceneManager.is_transitioning:
+		DialogueManager.start_story("intro_arrival")
+
+
+const CC_ANCHOR := Vector2(232, 211)
+const CC_RESTORATION := {
+	"spring_crops": [
+		{"tex": "res://assets/sprites/interior/potted_sunflower.png", "offset": Vector2(-46, -10), "scale": 1.0},
+		{"tex": "res://assets/sprites/interior/potted_sunflower.png", "offset": Vector2(46, -10), "scale": 1.0},
+	],
+	"mining": [
+		{"tex": "res://assets/sprites/props/stone_lantern.png", "offset": Vector2(50, 26), "scale": 0.9},
+	],
+	"fishing": [
+		{"tex": "res://assets/sprites/props/wooden_bench.png", "offset": Vector2(-56, 26), "scale": 0.9},
+	],
+	"forage": [
+		{"tex": "res://assets/sprites/props/wildflower_pickable.png", "offset": Vector2(-22, 30), "scale": 1.0},
+	],
+}
+
+
+func _setup_community_restoration() -> void:
+	# Each finished bundle physically restores a corner of the community center, so
+	# collection progress is something you can walk past instead of only a checklist.
+	if scene_id != "station_path":
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for bundle_id in CC_RESTORATION.keys():
+		var idx := 0
+		for spec in (CC_RESTORATION[bundle_id] as Array):
+			var spr := Sprite2D.new()
+			spr.name = "CC_Restore_%s_%d" % [bundle_id, idx]
+			spr.texture = load(str(spec["tex"])) as Texture2D
+			spr.position = CC_ANCHOR + (spec["offset"] as Vector2)
+			spr.scale = Vector2.ONE * float(spec.get("scale", 1.0))
+			spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ysort.add_child(spr)
+			_cc_restore_nodes[spr] = bundle_id
+			idx += 1
+	GameState.bundle_completed.connect(_on_bundle_completed)
+	_refresh_community_restoration()
+
+
+func _on_bundle_completed(_bundle_id: String) -> void:
+	_refresh_community_restoration()
+
+
+func _refresh_community_restoration() -> void:
+	for raw_node in _cc_restore_nodes.keys():
+		if not is_instance_valid(raw_node):
+			continue
+		var spr := raw_node as Sprite2D
+		if spr == null:
+			continue
+		var bundle_id := str(_cc_restore_nodes[spr])
+		spr.visible = GameState.is_bundle_completed(bundle_id)
+
+
+func _process(delta: float) -> void:
+	_anim_time += delta
+	_season_weights = _season_weights.lerp(_target_season_weights, clampf(delta * 1.8, 0.0, 1.0))
+	_wetness = lerpf(_wetness, _target_wetness, clampf(delta * 2.0, 0.0, 1.0))
+	_cloud_dim = lerpf(_cloud_dim, _target_cloud_dim, clampf(delta * 2.0, 0.0, 1.0))
+	_snow_frost = lerpf(_snow_frost, _target_snow_frost, clampf(delta * 2.0, 0.0, 1.0))
+	_sync_season_shader()
+	_update_world_lights(GameState.clock_minutes)
+	if not DialogueManager.is_active and not SceneManager.is_transitioning:
+		GameState.tick_clock(delta)
+		GameState.tick_gatherables(delta)
+
+
+func _setup_seasonal_world() -> void:
+	_season_weights = GameState.get_season_weights(GameState.current_season)
+	_target_season_weights = _season_weights
+	var w_params := _get_weather_shader_targets(GameState.current_weather)
+	_wetness = w_params.x
+	_target_wetness = w_params.x
+	_cloud_dim = w_params.y
+	_target_cloud_dim = w_params.y
+	_snow_frost = GameState.get_snow_weather_intensity(GameState.current_weather)
+	_target_snow_frost = _snow_frost
+	_season_material = ShaderMaterial.new()
+	_season_material.shader = SEASONAL_SHADER
+	_sync_season_shader()
+
+	if not disable_ground_season_shader and not indoor_scene:
+		var ground := get_node_or_null("GroundLayer") as CanvasItem
+		if ground != null:
+			ground.material = _season_material
+		var decor := get_node_or_null("DecorLayer") as CanvasItem
+		if decor != null:
+			decor.material = _season_material
+
+		var ysort := get_node_or_null("YSortRoot")
+		if ysort != null:
+			for child in ysort.get_children():
+				if child is CharacterBody2D:
+					continue
+				if "flower" in str(child.name).to_lower():
+					continue
+				if child.has_method("bind_season_material") and str(child.get("kind")) == "tree":
+					child.call("bind_season_material", _season_material)
+					continue
+				var spr := child.get_node_or_null("Sprite2D") as CanvasItem
+				var c_kind := str(child.get("kind"))
+				if spr == null and (c_kind in ["boulder", "bramble"] or (c_kind == "forage" and str(child.get("variant")) == "apple_bush")):
+					spr = child.get_node_or_null("MainSprite") as CanvasItem
+				if spr != null:
+					spr.material = _season_material
+	var legacy_petals := get_node_or_null("PetalParticles") as GPUParticles2D
+	if legacy_petals != null:
+		legacy_petals.emitting = false
+		legacy_petals.visible = false
+
+	if not indoor_scene:
+		_weather_fx = SeasonalWeatherFX.new()
+		_weather_fx.name = "SeasonalWeatherFX"
+		add_child(_weather_fx)
+
+func _camera_zoom() -> float:
+	if _player == null:
+		return 4.0
+	var cam := _player.get_node_or_null("Camera2D") as Camera2D
+	return cam.zoom.x if cam != null else 4.0
+
+
+func _setup_world_grade() -> void:
+	if indoor_scene or get_node_or_null("WorldGradeLayer") != null:
+		return
+	var grade_layer := CanvasLayer.new()
+	grade_layer.name = "WorldGradeLayer"
+	grade_layer.layer = 14
+	add_child(grade_layer)
+	var grade_rect := ColorRect.new()
+	grade_rect.name = "GradeRect"
+	grade_rect.color = Color.WHITE
+	grade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_grade_material = ShaderMaterial.new()
+	_grade_material.shader = WORLD_GRADE_SHADER
+	grade_rect.material = _grade_material
+	grade_layer.add_child(grade_rect)
+
+
+func _get_warm_glow_texture() -> Texture2D:
+	if _glow_tex != null:
+		return _glow_tex
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var center := Vector2(31.5, 31.5)
+	for y in range(sz):
+		for x in range(sz):
+			var d := center.distance_to(Vector2(float(x), float(y))) / 31.5
+			if d >= 1.0:
+				img.set_pixel(x, y, Color(1.0, 0.85, 0.55, 0.0))
+			else:
+				var falloff := pow(1.0 - d, 2.35)
+				var core := pow(maxf(0.0, 1.0 - d * 1.6), 2.0) * 0.35
+				img.set_pixel(x, y, Color(1.0, clampf(0.82 + core, 0.0, 1.0), clampf(0.50 + core, 0.0, 1.0), clampf(falloff, 0.0, 1.0)))
+	_glow_tex = ImageTexture.create_from_image(img)
+	return _glow_tex
+
+
+func _add_warm_glow(world_pos: Vector2, radius_scale: float, base_color: Color, always_warm: bool = false) -> void:
+	if _world_lights_root == null:
+		return
+	if _glow_mat == null:
+		_glow_mat = CanvasItemMaterial.new()
+		_glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_glow_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var sp := Sprite2D.new()
+	sp.texture = _get_warm_glow_texture()
+	sp.material = _glow_mat
+	sp.position = world_pos
+	sp.scale = Vector2(radius_scale, radius_scale * 0.88)
+	sp.modulate = Color(base_color.r, base_color.g, base_color.b, 0.05)
+	_world_lights_root.add_child(sp)
+	_world_lights.append({
+		"node": sp,
+		"color": base_color,
+		"always_warm": always_warm,
+		"seed": float(_world_lights.size()) * 1.73,
+	})
+
+
+func _setup_world_lights() -> void:
+	if indoor_scene or get_node_or_null("WorldLights") != null:
+		return
+	_world_lights_root = Node2D.new()
+	_world_lights_root.name = "WorldLights"
+	_world_lights_root.z_index = 18
+	add_child(_world_lights_root)
+	_world_lights.clear()
+
+	var decor := get_node_or_null("DecorLayer") as TileMapLayer
+	if decor != null:
+		for cell in decor.get_used_cells():
+			var ac := decor.get_cell_atlas_coords(cell)
+			var is_pastoral_lamp := (not disable_ground_season_shader and ac == Vector2i(6, 4))
+			var is_city_lamp := (scene_id == "tiny_city" and ac == Vector2i(2, 7))
+			if is_pastoral_lamp or is_city_lamp:
+				var lpos := decor.to_global(decor.map_to_local(cell))
+				_add_warm_glow(lpos, 1.35 if is_pastoral_lamp else 1.05, Color(1.0, 0.80, 0.40, 1.0), false)
+
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		for child in ysort.get_children():
+			if not (child is Node2D):
+				continue
+			var n2d := child as Node2D
+			var cname := str(child.name)
+			if cname == "Cottage":
+				_add_warm_glow(n2d.position + Vector2(-16.0, -24.0), 0.92, Color(1.0, 0.78, 0.38, 1.0), false)
+				_add_warm_glow(n2d.position + Vector2(16.0, -24.0), 0.92, Color(1.0, 0.78, 0.38, 1.0), false)
+				_add_warm_glow(n2d.position + Vector2(0.0, -10.0), 0.78, Color(1.0, 0.82, 0.46, 1.0), false)
+			elif cname == "StationShelter":
+				_add_warm_glow(n2d.position + Vector2(-14.0, -18.0), 0.88, Color(1.0, 0.80, 0.42, 1.0), false)
+				_add_warm_glow(n2d.position + Vector2(14.0, -18.0), 0.88, Color(1.0, 0.80, 0.42, 1.0), false)
+			elif cname.begins_with("StoneLantern"):
+				_add_warm_glow(n2d.position + Vector2(0.0, -13.0), 0.90, Color(1.0, 0.78, 0.38, 1.0), false)
+			elif cname in ["WoodsCampfire", "HillCampfire", "Furnace"]:
+				_add_warm_glow(n2d.position + Vector2(0.0, -6.0), 1.20, Color(1.0, 0.66, 0.28, 1.0), true)
+			elif cname == "WoodPavilion":
+				_add_warm_glow(n2d.position + Vector2(0.0, -24.0), 1.05, Color(1.0, 0.80, 0.44, 1.0), false)
+			elif cname == "Windmill":
+				_add_warm_glow(n2d.position + Vector2(0.0, -22.0), 0.95, Color(1.0, 0.78, 0.40, 1.0), false)
+
+	_update_world_lights(GameState.clock_minutes)
+
+
+func _get_evening_lamp_factor(minutes: int) -> float:
+	if minutes < 1020:
+		return 0.0
+	if minutes < 1140:
+		return clampf(float(minutes - 1020) / 120.0, 0.0, 1.0)
+	return 1.0
+
+
+func _update_world_lights(minutes: int) -> void:
+	if _world_lights.is_empty():
+		return
+	var lamp_k := _get_evening_lamp_factor(minutes)
+	for entry in _world_lights:
+		var sp := entry["node"] as Sprite2D
+		if sp == null or not is_instance_valid(sp):
+			continue
+		var base_col: Color = entry["color"]
+		var is_fire := bool(entry["always_warm"])
+		var seed_v := float(entry["seed"])
+		var pulse := sin(_anim_time * (5.2 if is_fire else 2.8) + seed_v) * (0.045 if is_fire else 0.025)
+		var day_alpha := 0.20 if is_fire else 0.045
+		var night_alpha := 0.48 if is_fire else 0.42
+		var alpha := clampf(lerpf(day_alpha, night_alpha, lamp_k) + pulse * maxf(0.25, lamp_k), 0.0, 0.62)
+		sp.modulate = Color(base_col.r, base_col.g, base_col.b, alpha)
+
+
+func _add_actor_shadows() -> void:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for child in ysort.get_children():
+		if not (child is CharacterBody2D) or str(child.name) == "Player":
+			continue
+		if child.get_node_or_null("Shadow") != null:
+			continue
+		var shadow := SoftShadow.new()
+		shadow.name = "Shadow"
+		shadow.position = Vector2(0, 1)
+		shadow.radius = Vector2(7, 2.8)
+		child.add_child(shadow)
+
+
+func _apply_overhead_label_scale() -> void:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var inv_zoom := 1.0 / maxf(0.01, _camera_zoom())
+	for child in ysort.get_children():
+		var label := child.get_node_or_null("MarkerLabel") as Label
+		if label != null:
+			label.scale = Vector2(inv_zoom, inv_zoom)
+
+
+func _get_weather_shader_targets(weather_id: String) -> Vector2:
+	match weather_id:
+		"overcast":
+			return Vector2(0.08, 0.36)
+		"rainy":
+			return Vector2(0.58, 0.55)
+		"thunderstorm":
+			return Vector2(0.88, 0.78)
+		"light_snow":
+			return Vector2(0.0, 0.18)
+		"heavy_snow":
+			return Vector2(0.0, 0.34)
+		_:
+			return Vector2(0.0, 0.0)
+
+
+func _on_season_changed(new_season: String) -> void:
+	_target_season_weights = GameState.get_season_weights(new_season)
+
+
+func _try_heart_event() -> void:
+	if DialogueManager.is_active or SceneManager.is_transitioning:
+		return
+	var event_id := GameState.try_heart_events(scene_id)
+	if event_id.is_empty():
+		return
+	DialogueManager.start_story(event_id)
+
+
+func _spawn_placed_machines() -> void:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for raw in GameState.placed_machines:
+		var record: Dictionary = raw
+		if str(record.get("scene_id", "")) != scene_id:
+			continue
+		var node := MACHINE_SCENE.instantiate()
+		node.name = "Machine_" + str(record.get("uid", "x"))
+		node.set("uid", str(record.get("uid", "")))
+		node.position = Vector2(float(record.get("x", 0.0)), float(record.get("y", 0.0)))
+		ysort.add_child(node)
+
+
+func place_machine_near_player(item_id: String) -> bool:
+	if not GameState.is_machine_item(item_id) or GameState.get_item_count(item_id) <= 0:
+		return false
+	if _player == null or not is_instance_valid(_player):
+		return false
+	var facing: Vector2 = _player.get("facing")
+	if facing == Vector2.ZERO:
+		facing = Vector2.DOWN
+	var target_pos: Vector2 = _player.global_position + facing.normalized() * 20.0
+	for raw in GameState.placed_machines:
+		var record: Dictionary = raw
+		if str(record.get("scene_id", "")) == scene_id and target_pos.distance_to(Vector2(float(record.get("x", 0.0)), float(record.get("y", 0.0)))) < 18.0:
+			GameState.toast_requested.emit("这里已经有设备了，换个位置吧")
+			return false
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = target_pos
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	var hits := get_world_2d().direct_space_state.intersect_point(query, 1)
+	if not hits.is_empty():
+		GameState.toast_requested.emit("这里被挡住了，面向空地再放置吧")
+		return false
+	var uid := GameState.place_machine(item_id, scene_id, target_pos)
+	if uid.is_empty():
+		return false
+	GameState.consume_item(item_id, 1)
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		var node := MACHINE_SCENE.instantiate()
+		node.name = "Machine_" + uid
+		node.set("uid", uid)
+		node.position = target_pos
+		ysort.add_child(node)
+	AudioManager.play_sfx("step_wood_stone", 0.9, 1.0)
+	GameState.toast_requested.emit("已放置%s" % str(GameState.ITEM_NAMES.get(item_id, item_id)))
+	return true
+
+
+func _setup_day_night() -> void:
+	_night_tint = CanvasModulate.new()
+	_night_tint.name = "DayNightTint"
+	add_child(_night_tint)
+	_apply_clock_tint(GameState.clock_minutes)
+
+
+func _tint_for_minutes(minutes: int) -> Color:
+	var stops := [
+		[360.0, Color(0.80, 0.82, 0.95)],
+		[450.0, Color(0.96, 0.95, 0.97)],
+		[510.0, Color(1.0, 0.98, 0.94)],
+		[990.0, Color(1.0, 1.0, 1.0)],
+		[1110.0, Color(1.0, 0.86, 0.70)],
+		[1200.0, Color(0.78, 0.70, 0.84)],
+		[1290.0, Color(0.62, 0.66, 0.88)],
+		[1440.0, Color(0.52, 0.56, 0.80)],
+		[1560.0, Color(0.46, 0.50, 0.74)],
+	]
+	var m := float(minutes)
+	for i in range(stops.size() - 1):
+		var a: Array = stops[i]
+		var b: Array = stops[i + 1]
+		if m >= float(a[0]) and m <= float(b[0]):
+			var t := (m - float(a[0])) / maxf(1.0, float(b[0]) - float(a[0]))
+			return (a[1] as Color).lerp(b[1] as Color, t)
+	return stops[stops.size() - 1][1] as Color
+
+
+func _apply_clock_tint(minutes: int) -> void:
+	if _night_tint == null:
+		return
+	var tint := _tint_for_minutes(minutes)
+	if indoor_scene:
+		tint = tint.lerp(Color(1.0, 0.96, 0.9), 0.55)
+	_night_tint.color = tint
+	if _grade_material != null:
+		var day_warmth := clampf(1.0 - float(maxi(0, minutes - 990)) / 240.0, 0.15, 1.0) * (1.0 - _cloud_dim * 0.6)
+		var dusk_f := 0.0
+		if minutes >= 1000 and minutes <= 1220:
+			dusk_f = 1.0 - absf(float(minutes - 1110)) / 110.0
+		_grade_material.set_shader_parameter("daylight_warmth", day_warmth)
+		_grade_material.set_shader_parameter("dusk_factor", clampf(dusk_f, 0.0, 1.0))
+	_update_world_lights(minutes)
+
+func _on_clock_changed(minutes: int) -> void:
+	_apply_clock_tint(minutes)
+
+
+func _on_day_started(report: Dictionary) -> void:
+	_apply_clock_tint(GameState.clock_minutes)
+	if DisplayServer.get_name() == "headless":
+		return
+	if _player != null and is_instance_valid(_player):
+		SaveManager.save_game(_player.global_position)
+	if _day_summary != null and is_instance_valid(_day_summary):
+		return
+	_day_summary = DAY_SUMMARY_SCENE.instantiate() as CanvasLayer
+	add_child(_day_summary)
+	if _day_summary.has_method("show_report"):
+		_day_summary.call("show_report", report, GameState.get_date_text(), GameState.get_weekday_name())
+	if _day_summary.has_signal("closed"):
+		_day_summary.connect("closed", func() -> void:
+			_day_summary = null
+		)
+
+
+func _on_weather_changed(new_weather: String) -> void:
+	var w_params := _get_weather_shader_targets(new_weather)
+	_target_wetness = w_params.x
+	_target_cloud_dim = w_params.y
+	_target_snow_frost = GameState.get_snow_weather_intensity(new_weather)
+
+
+func _sync_season_shader() -> void:
+	if _season_material == null:
+		return
+	var day_sun := 1.0
+	var m := GameState.clock_minutes
+	if m >= 1050:
+		day_sun = clampf(1.0 - float(m - 1050) / 180.0, 0.10, 1.0)
+	elif m < 450:
+		day_sun = clampf(0.45 + float(m - 360) / 160.0, 0.45, 1.0)
+	var sun_dapple_val := clampf(day_sun * (1.0 - _wetness * 0.85 - _cloud_dim * 0.55 - _snow_frost * 0.50), 0.05, 1.0)
+	_season_material.set_shader_parameter("anim_time", _anim_time)
+	_season_material.set_shader_parameter("w_spring", _season_weights.x)
+	_season_material.set_shader_parameter("w_summer", _season_weights.y)
+	_season_material.set_shader_parameter("w_autumn", _season_weights.z)
+	_season_material.set_shader_parameter("w_winter", _season_weights.w)
+	_season_material.set_shader_parameter("wetness", _wetness)
+	_season_material.set_shader_parameter("cloud_dim", _cloud_dim)
+	_season_material.set_shader_parameter("snow_frost", _snow_frost)
+	_season_material.set_shader_parameter("sun_dapple", sun_dapple_val)
+
+func set_season_immediate(season_id: String) -> void:
+	GameState.set_season(season_id, false)
+	_season_weights = GameState.get_season_weights(season_id)
+	_target_season_weights = _season_weights
+	_sync_season_shader()
+	if _weather_fx != null and _weather_fx.has_method("set_immediate_season"):
+		_weather_fx.set_immediate_season(season_id)
+
+
+func set_weather_immediate(weather_id: String) -> void:
+	GameState.set_weather(weather_id, false)
+	var w_params := _get_weather_shader_targets(GameState.current_weather)
+	_wetness = w_params.x
+	_target_wetness = w_params.x
+	_cloud_dim = w_params.y
+	_target_cloud_dim = w_params.y
+	_snow_frost = GameState.get_snow_weather_intensity(GameState.current_weather)
+	_target_snow_frost = _snow_frost
+	_sync_season_shader()
+	if _weather_fx != null and _weather_fx.has_method("set_immediate_weather"):
+		_weather_fx.set_immediate_weather(GameState.current_weather)
+	AudioManager.set_scene_audio(scene_id)
+func _place_player() -> void:
+	if _player == null:
+		return
+	if GameState.use_saved_pos:
+		_player.global_position = GameState.pending_saved_pos
+		GameState.use_saved_pos = false
+	else:
+		var spawns := get_node_or_null("Spawns")
+		if spawns != null:
+			var target := spawns.get_node_or_null(GameState.pending_spawn_name) as Node2D
+			if target == null:
+				target = spawns.get_node_or_null("DefaultSpawn") as Node2D
+			if target != null:
+				_player.global_position = target.global_position
+	var cam := _player.get_node_or_null("Camera2D") as Camera2D
+	if cam != null:
+		cam.reset_smoothing()
+
+func _on_bench_moment_triggered() -> void:
+	if bool(GameState.get_flag("sunset_bench_seen", false)):
+		AudioManager.play_sfx("dialogue_open", 0.9, 0.95)
+	# Extra flourish handled by camera & SeasonalWeatherFX
+	if _player != null:
+		var cam := _player.get_node_or_null("Camera2D") as Camera2D
+		if cam != null:
+			var tw := create_tween()
+			tw.tween_property(cam, "offset", Vector2(0, -14), 0.8).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(cam, "offset", Vector2.ZERO, 1.2).set_trans(Tween.TRANS_SINE)
+
+
+func _on_settings_requested() -> void:
+	if SceneManager.is_transitioning or DialogueManager.is_active:
+		return
+	if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
+		_backpack_modal.close_modal()
+	if _pause_menu != null and _pause_menu.has_method("toggle_menu"):
+		_pause_menu.toggle_menu()
+
+
+func open_backpack() -> void:
+	if SceneManager.is_transitioning:
+		return
+	if _pause_menu != null and _pause_menu.visible and _pause_menu.has_method("close_menu"):
+		_pause_menu.close_menu()
+	if _backpack_modal != null and _backpack_modal.has_method("open_modal"):
+		_backpack_modal.open_modal()
+
+
+func toggle_backpack() -> void:
+	if SceneManager.is_transitioning or DialogueManager.is_active:
+		return
+	if _pause_menu != null and _pause_menu.visible:
+		return
+	if _backpack_modal != null and _backpack_modal.has_method("toggle_modal"):
+		_backpack_modal.toggle_modal()
+
+
+func _on_quest_journal_requested() -> void:
+	if SceneManager.is_transitioning or DialogueManager.is_active or get_tree().paused:
+		return
+	if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
+		_backpack_modal.close_modal()
+	var scene_res := load("res://scenes/ui/quest_board.tscn") as PackedScene
+	if scene_res == null:
+		return
+	var board := scene_res.instantiate()
+	add_child(board)
+	if board.has_method("open_board"):
+		board.call("open_board", "journal")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause_menu"):
+		if SceneManager.is_transitioning:
+			return
+		if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
+			_backpack_modal.close_modal()
+			get_viewport().set_input_as_handled()
+			return
+		if _pause_menu != null and _pause_menu.has_method("toggle_menu"):
+			_pause_menu.toggle_menu()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_B or event.keycode == KEY_I:
+			if DialogueManager.is_active or SceneManager.is_transitioning:
+				return
+			toggle_backpack()
+			get_viewport().set_input_as_handled()

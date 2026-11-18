@@ -1,0 +1,395 @@
+extends CanvasLayer
+
+const DISC_UNLOCKED := preload("res://assets/ui/sunnyside/itemdisc_01.png")
+const DISC_LOCKED := preload("res://assets/ui/sunnyside/itemdisc_02.png")
+const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
+
+var _player: CharacterBody2D = null
+var _selected_item_id: String = ""
+var _outfit_buttons: Dictionary = {}
+var _filter: String = "owned"
+
+@onready var coin_summary_label: Label = $Root/CenterPanel/Margin/VBox/HeaderRow/CoinBox/CoinSummaryLabel
+@onready var codex_summary_label: Label = $Root/CenterPanel/Margin/VBox/HeaderRow/CodexSummaryLabel
+@onready var close_btn: Button = $Root/CenterPanel/Margin/VBox/HeaderRow/CloseButton
+@onready var outfit_bar: HBoxContainer = $Root/CenterPanel/Margin/VBox/OutfitBoard/OutfitBar
+@onready var item_grid: GridContainer = $Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid
+@onready var hotbar_row: HBoxContainer = $Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow
+@onready var detail_label: Label = $Root/CenterPanel/Margin/VBox/DetailBoard/DetailLabel
+@onready var skills_label: Label = $Root/CenterPanel/Margin/VBox/SkillsBoard/SkillsLabel
+@onready var friendship_label: Label = $Root/CenterPanel/Margin/VBox/SkillsBoard/FriendshipLabel
+@onready var eat_btn: Button = $Root/CenterPanel/Margin/VBox/ActionRow/EatButton
+@onready var ship_btn: Button = $Root/CenterPanel/Margin/VBox/ActionRow/ShipButton
+@onready var ship_all_btn: Button = $Root/CenterPanel/Margin/VBox/FilterRow/ShipAllButton
+@onready var place_btn: Button = $Root/CenterPanel/Margin/VBox/ActionRow/PlaceButton
+@onready var action_status_label: Label = $Root/CenterPanel/Margin/VBox/ActionRow/ActionStatusLabel
+@onready var all_btn: Button = $Root/CenterPanel/Margin/VBox/FilterRow/AllButton
+@onready var owned_btn: Button = $Root/CenterPanel/Margin/VBox/FilterRow/OwnedButton
+@onready var codex_btn: Button = $Root/CenterPanel/Margin/VBox/FilterRow/CodexButton
+
+
+func _ready() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	close_btn.pressed.connect(close_modal)
+	all_btn.pressed.connect(_set_filter.bind("all"))
+	owned_btn.pressed.connect(_set_filter.bind("owned"))
+	codex_btn.pressed.connect(_set_filter.bind("codex"))
+	eat_btn.pressed.connect(_on_eat_selected)
+	ship_btn.pressed.connect(_on_ship_selected)
+	ship_all_btn.pressed.connect(_on_ship_all)
+	place_btn.pressed.connect(_on_place_selected)
+	_build_outfit_buttons()
+	_rebuild_grid()
+	GameState.state_changed.connect(_refresh_if_visible)
+	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_visible())
+	GameState.codex_changed.connect(_refresh_if_visible)
+	GameState.outfit_changed.connect(_refresh_outfit_buttons)
+	GameState.skill_changed.connect(func(_s: String, _l: int, _x: int) -> void: _refresh_if_visible())
+	GameState.friendship_changed.connect(func(_n: String, _p: int, _h: int) -> void: _refresh_if_visible())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("pause_menu"):
+		close_modal()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
+		close_modal()
+		get_viewport().set_input_as_handled()
+
+
+func bind_player(player_node: CharacterBody2D) -> void:
+	_player = player_node
+
+
+func toggle_modal() -> void:
+	if visible:
+		close_modal()
+	else:
+		open_modal()
+
+
+func open_modal() -> void:
+	visible = true
+	_rebuild_grid()
+	_refresh_outfit_buttons()
+	AudioManager.play_sfx("ui_click")
+	if _player != null:
+		_player.set("pause_open", true)
+	get_tree().paused = true
+
+
+func close_modal() -> void:
+	var was_visible := visible
+	visible = false
+	if was_visible:
+		AudioManager.play_sfx("ui_cancel")
+	if _player != null:
+		_player.set("pause_open", false)
+	get_tree().paused = false
+
+
+func _refresh_if_visible() -> void:
+	if visible:
+		_rebuild_grid()
+		_refresh_outfit_buttons()
+
+
+func _build_outfit_buttons() -> void:
+	_outfit_buttons.clear()
+	var classic_btn := Button.new()
+	classic_btn.name = "ClassicOutfitButton"
+	classic_btn.text = "经典外观"
+	classic_btn.toggle_mode = true
+	classic_btn.focus_mode = Control.FOCUS_NONE
+	classic_btn.add_theme_font_size_override("font_size", 13)
+	classic_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		GameState.set_player_appearance("classic", GameState.player_hair_style)
+	)
+	outfit_bar.add_child(classic_btn)
+	_outfit_buttons["classic"] = classic_btn
+
+	for hair_id in GameState.SUNNYSIDE_HAIRS:
+		var h_btn := Button.new()
+		h_btn.name = "HairButton_%s" % hair_id
+		h_btn.text = str(GameState.HAIR_NAMES.get(hair_id, hair_id))
+		h_btn.toggle_mode = true
+		h_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h_btn.focus_mode = Control.FOCUS_NONE
+		h_btn.add_theme_font_size_override("font_size", 13)
+		h_btn.pressed.connect(_on_hair_selected.bind(hair_id))
+		outfit_bar.add_child(h_btn)
+		_outfit_buttons[hair_id] = h_btn
+	_refresh_outfit_buttons()
+
+
+func _on_hair_selected(hair_id: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	GameState.set_player_appearance("sunnyside", hair_id)
+
+
+func _refresh_outfit_buttons() -> void:
+	if _outfit_buttons.is_empty():
+		return
+	var is_classic := (GameState.player_outfit_style != "sunnyside")
+	var c_btn := _outfit_buttons.get("classic") as Button
+	if c_btn != null:
+		c_btn.button_pressed = is_classic
+	for hair_id in GameState.SUNNYSIDE_HAIRS:
+		var h_btn := _outfit_buttons.get(hair_id) as Button
+		if h_btn != null:
+			h_btn.button_pressed = (not is_classic and GameState.player_hair_style == hair_id)
+
+
+func _rebuild_hotbar() -> void:
+	if hotbar_row == null:
+		return
+	for child in hotbar_row.get_children():
+		child.free()
+	var title := Label.new()
+	title.text = "快捷栏\n拖入物品"
+	title.custom_minimum_size = Vector2(86, 0)
+	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_color_override("font_color", Color(0.36, 0.28, 0.2, 1))
+	hotbar_row.add_child(title)
+	for i in range(GameState.HOTBAR_SIZE):
+		var item_id := GameState.get_hotbar_id(i)
+		var cnt := GameState.get_item_count(item_id) if not item_id.is_empty() else 0
+		var slot := InventorySlotScript.new()
+		slot.name = "HotbarSlot_%d" % i
+		slot.custom_minimum_size = Vector2(38, 38)
+		slot.flat = true
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.configure("hotbar", i, item_id, cnt)
+		slot.tooltip_text = "点击使用/选中；可拖拽排序或拖入新物品"
+		slot.pressed.connect(_on_hotbar_clicked.bind(i))
+		slot.swap_requested.connect(_on_swap_requested)
+		var disc := TextureRect.new()
+		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disc.texture = DISC_UNLOCKED if cnt > 0 else DISC_LOCKED
+		slot.add_child(disc)
+		if cnt > 0:
+			var icon := TextureRect.new()
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			icon.set_anchors_preset(Control.PRESET_CENTER)
+			icon.offset_left = -13.0
+			icon.offset_top = -13.0
+			icon.offset_right = 13.0
+			icon.offset_bottom = 13.0
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var icon_path := GameState.get_item_icon(item_id)
+			if ResourceLoader.exists(icon_path):
+				icon.texture = load(icon_path) as Texture2D
+			slot.add_child(icon)
+			var count_lbl := Label.new()
+			count_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			count_lbl.offset_top = -13.0
+			count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			count_lbl.text = str(cnt)
+			count_lbl.add_theme_font_size_override("font_size", 10)
+			count_lbl.add_theme_color_override("font_outline_color", Color(0.16, 0.1, 0.08, 1))
+			count_lbl.add_theme_constant_override("outline_size", 2)
+			count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.add_child(count_lbl)
+		hotbar_row.add_child(slot)
+
+
+func _on_swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int) -> void:
+	if from_kind == "item" and to_kind == "item":
+		GameState.swap_inventory_order(from_index, to_index)
+	elif from_kind == "item" and to_kind == "hotbar":
+		var item_id := str(GameState.inventory_order[from_index]) if from_index < GameState.inventory_order.size() else ""
+		GameState.set_hotbar_slot(to_index, item_id)
+	elif from_kind == "hotbar" and to_kind == "hotbar":
+		GameState.swap_hotbar_slots(from_index, to_index)
+	elif from_kind == "hotbar" and to_kind == "item":
+		GameState.set_hotbar_slot(from_index, "")
+	_rebuild_grid()
+
+
+func _on_hotbar_clicked(index: int) -> void:
+	GameState.use_hotbar_slot(index)
+	_rebuild_grid()
+
+
+func _set_filter(mode: String) -> void:
+	_filter = mode
+	AudioManager.play_sfx("ui_click")
+	_rebuild_grid()
+
+
+func _matches_filter(unlocked: bool) -> bool:
+	match _filter:
+		"all":
+			return true
+		"codex":
+			return not unlocked
+		_:
+			return unlocked
+
+
+func _rebuild_grid() -> void:
+	if item_grid == null:
+		return
+	for child in item_grid.get_children():
+		child.free()
+
+	var all_keys: Array = []
+	for order_id in GameState.inventory_order:
+		if GameState.DEFAULT_INVENTORY.has(order_id) and not (order_id in all_keys):
+			all_keys.append(order_id)
+	for default_key in GameState.DEFAULT_INVENTORY.keys():
+		if not (str(default_key) in all_keys):
+			all_keys.append(str(default_key))
+	var unlocked_total := 0
+	for slot_index in range(all_keys.size()):
+		var item_id := str(all_keys[slot_index])
+		var cnt := GameState.get_item_count(item_id)
+		var unlocked := (item_id in GameState.unlocked_codex) or cnt > 0
+		if unlocked:
+			unlocked_total += 1
+
+		var slot := InventorySlotScript.new()
+		slot.name = "ItemSlot_%s" % item_id
+		slot.visible = _matches_filter(unlocked)
+		slot.custom_minimum_size = Vector2(82, 72)
+		slot.flat = true
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.configure("item", slot_index, item_id, cnt)
+		slot.pressed.connect(_on_slot_selected.bind(item_id, unlocked))
+		slot.swap_requested.connect(_on_swap_requested)
+
+		var disc := TextureRect.new()
+		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disc.texture = DISC_UNLOCKED if unlocked else DISC_LOCKED
+		disc.modulate = Color(1, 1, 1, 1) if unlocked else Color(0.62, 0.6, 0.64, 0.72)
+		slot.add_child(disc)
+
+		var icon_rect := TextureRect.new()
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.set_anchors_preset(Control.PRESET_CENTER)
+		icon_rect.offset_left = -16.0
+		icon_rect.offset_top = -18.0
+		icon_rect.offset_right = 16.0
+		icon_rect.offset_bottom = 14.0
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon_path := GameState.get_item_icon(item_id)
+		if ResourceLoader.exists(icon_path):
+			icon_rect.texture = load(icon_path) as Texture2D
+		icon_rect.modulate = Color(1, 1, 1, 1) if unlocked else Color(0.14, 0.12, 0.14, 0.42)
+		slot.add_child(icon_rect)
+
+		var badge_lbl := Label.new()
+		badge_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		badge_lbl.offset_top = -20.0
+		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge_lbl.add_theme_font_size_override("font_size", 12)
+		badge_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.12, 0.08, 1.0))
+		badge_lbl.add_theme_constant_override("outline_size", 3)
+		if unlocked:
+			badge_lbl.text = "%s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)).left(4), cnt]
+			badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
+		else:
+			badge_lbl.text = "?"
+			badge_lbl.add_theme_color_override("font_color", Color(0.8, 0.78, 0.82, 0.85))
+		slot.add_child(badge_lbl)
+
+		item_grid.add_child(slot)
+
+	_rebuild_hotbar()
+	if skills_label != null:
+		var skill_parts: Array[String] = []
+		for skill_id in ["farming", "mining", "foraging", "fishing", "combat"]:
+			skill_parts.append(GameState.get_skill_progress_text(skill_id))
+		skills_label.text = "   ".join(skill_parts)
+	if friendship_label != null:
+		friendship_label.text = "友情：" + GameState.get_npc_friendship_summary()
+	if coin_summary_label != null:
+		coin_summary_label.text = "金币 %d" % GameState.coins
+	if ship_all_btn != null:
+		var ship_count := GameState.get_shipping_pending_count()
+		ship_all_btn.text = "全部放入出货箱" if ship_count <= 0 else "出货箱待结算 %d 件" % ship_count
+	if action_status_label != null:
+		action_status_label.text = "当前显示：%s" % ("全部物品" if _filter == "all" else ("仅持有物品" if _filter == "owned" else "未收录图鉴"))
+	if codex_summary_label != null:
+		codex_summary_label.text = "物产图鉴：%d / %d" % [unlocked_total, all_keys.size()]
+	if not _selected_item_id.is_empty():
+		var sel_cnt := GameState.get_item_count(_selected_item_id)
+		var sel_unlocked := (_selected_item_id in GameState.unlocked_codex) or sel_cnt > 0
+		_update_detail_text(_selected_item_id, sel_unlocked)
+	elif action_status_label != null:
+		action_status_label.text = "选中物品后可在此食用或出货。"
+
+
+func _on_eat_selected() -> void:
+	if _selected_item_id.is_empty():
+		return
+	GameState.eat_item(_selected_item_id)
+	_rebuild_grid()
+
+
+func _on_ship_selected() -> void:
+	if _selected_item_id.is_empty():
+		return
+	GameState.ship_item(_selected_item_id, 0)
+	_rebuild_grid()
+
+
+func _on_place_selected() -> void:
+	if _selected_item_id.is_empty() or _player == null:
+		return
+	var world: Node = _player
+	while world != null and not world.has_method("place_machine_near_player"):
+		world = world.get_parent()
+	if world == null:
+		action_status_label.text = "这里不能放置设备"
+		return
+	if bool(world.call("place_machine_near_player", _selected_item_id)):
+		close_modal()
+
+
+func _on_ship_all() -> void:
+	GameState.ship_all_sellable()
+	_rebuild_grid()
+
+
+func _on_slot_selected(item_id: String, unlocked: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_selected_item_id = item_id
+	_update_detail_text(item_id, unlocked)
+
+
+func _update_detail_text(item_id: String, unlocked: bool) -> void:
+	if detail_label == null:
+		return
+	if eat_btn != null:
+		eat_btn.disabled = not unlocked or not GameState.ENERGY_FOOD_RESTORE.has(item_id) or GameState.get_item_count(item_id) <= 0
+	if ship_btn != null:
+		ship_btn.disabled = not unlocked or item_id in GameState.KEEPSAKE_SHORT_NAMES or item_id.ends_with("_seed") or not GameState.ITEM_SELL_PRICES.has(item_id) or GameState.get_item_count(item_id) <= 0
+	if place_btn != null:
+		place_btn.disabled = not unlocked or not GameState.is_machine_item(item_id) or GameState.get_item_count(item_id) <= 0
+	if not unlocked:
+		detail_label.text = "尚未收录的神秘物产（?）——去森林、矿洞、镜湖、集市或滑雪场探索收集即可点亮图鉴！"
+		return
+	var title := str(GameState.ITEM_NAMES.get(item_id, item_id))
+	var cnt := GameState.get_item_count(item_id)
+	var price_str := "纪念信物（珍藏保留）"
+	if item_id.ends_with("_seed"):
+		price_str = "田园/集市菜园种子（可在对应苗床按 E 播种）"
+	elif item_id == "wildflower":
+		price_str = "花匠调茶山花（保留供花谷茶叙使用）"
+	elif GameState.ITEM_SELL_PRICES.has(item_id):
+		price_str = "出货单价 %d 金币（可在出货木箱一键出售）" % int(GameState.ITEM_SELL_PRICES[item_id])
+	detail_label.text = "【%s】 当前持有：%d   ·   %s" % [title, cnt, price_str]

@@ -1,0 +1,128 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/fishing_minigame.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_9patch.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/fish.png" id="3"]
+
+[node name="FishingMinigame" type="CanvasLayer"]
+process_mode = 3
+layer = 60
+visible = false
+script = ExtResource("1")
+
+[node name="Root" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="NinePatchRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -220.0
+offset_right = 190.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="Root/Panel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 12.0
+offset_right = -20.0
+offset_bottom = 74.0
+grow_horizontal = 2
+theme_override_constants/separation = 0
+
+[node name="TitleLabel" type="Label" parent="Root/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 21
+text = "鱼儿上钩了！"
+horizontal_alignment = 1
+
+[node name="FishLabel" type="Label" parent="Root/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.3, 0.2, 1)
+theme_override_font_sizes/font_size = 14
+text = "目标：鲜鱼"
+horizontal_alignment = 1
+
+[node name="TrackBg" type="ColorRect" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 92.0
+offset_top = 92.0
+offset_right = 156.0
+offset_bottom = 372.0
+color = Color(0.12, 0.22, 0.3, 0.9)
+
+[node name="Bar" type="ColorRect" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 92.0
+offset_top = 152.0
+offset_right = 156.0
+offset_bottom = 214.0
+color = Color(0.42, 0.86, 0.4, 0.85)
+
+[node name="Fish" type="TextureRect" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 108.0
+offset_top = 168.0
+offset_right = 140.0
+offset_bottom = 200.0
+texture_filter = 1
+texture = ExtResource("3")
+stretch_mode = 5
+
+[node name="ProgressBg" type="ColorRect" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 214.0
+offset_top = 92.0
+offset_right = 254.0
+offset_bottom = 372.0
+color = Color(0.16, 0.14, 0.12, 0.85)
+
+[node name="ProgressFill" type="ColorRect" parent="Root/Panel/ProgressBg"]
+layout_mode = 0
+offset_top = 168.0
+offset_right = 40.0
+offset_bottom = 280.0
+color = Color(0.95, 0.78, 0.3, 0.95)
+
+[node name="HintLabel" type="Label" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 382.0
+offset_right = 360.0
+offset_bottom = 406.0
+theme_override_colors/font_color = Color(0.4, 0.32, 0.24, 1)
+theme_override_font_sizes/font_size = 12
+text = "按住 F / 鼠标左键 抬杆"
+horizontal_alignment = 1
+
+[node name="TimeLabel" type="Label" parent="Root/Panel"]
+layout_mode = 0
+offset_left = 232.0
+offset_top = 340.0
+offset_right = 356.0
+offset_bottom = 374.0
+theme_override_colors/font_color = Color(0.56, 0.34, 0.1, 1)
+theme_override_font_sizes/font_size = 20
+text = "30%"
+horizontal_alignment = 2

@@ -1,0 +1,231 @@
+extends CanvasLayer
+
+var _player: CharacterBody2D = null
+var _syncing_ui: bool = false
+
+@onready var status_label: Label = $Root/CenterPanel/Margin/VBox/StatusLabel
+@onready var save_btn: Button = $Root/CenterPanel/Margin/VBox/SaveButton
+@onready var resume_btn: Button = $Root/CenterPanel/Margin/VBox/ResumeButton
+@onready var title_btn: Button = $Root/CenterPanel/Margin/VBox/ReturnTitleButton
+@onready var bgm_slider: HSlider = $Root/CenterPanel/Margin/VBox/BGMRow/BGMSlider
+@onready var bgm_val_label: Label = $Root/CenterPanel/Margin/VBox/BGMRow/BGMValueLabel
+@onready var sfx_slider: HSlider = $Root/CenterPanel/Margin/VBox/SFXRow/SFXSlider
+@onready var sfx_val_label: Label = $Root/CenterPanel/Margin/VBox/SFXRow/SFXValueLabel
+@onready var mute_btn: Button = $Root/CenterPanel/Margin/VBox/MuteToggleButton
+@onready var spring_btn: Button = $Root/CenterPanel/Margin/VBox/SeasonRow/SpringButton
+@onready var summer_btn: Button = $Root/CenterPanel/Margin/VBox/SeasonRow/SummerButton
+@onready var autumn_btn: Button = $Root/CenterPanel/Margin/VBox/SeasonRow/AutumnButton
+@onready var winter_btn: Button = $Root/CenterPanel/Margin/VBox/SeasonRow/WinterButton
+@onready var season_auto_btn: Button = $Root/CenterPanel/Margin/VBox/SeasonAutoButton
+@onready var sunny_btn: Button = $Root/CenterPanel/Margin/VBox/WeatherRow/SunnyButton
+@onready var overcast_btn: Button = $Root/CenterPanel/Margin/VBox/WeatherRow/OvercastButton
+@onready var rainy_btn: Button = $Root/CenterPanel/Margin/VBox/WeatherRow/RainyButton
+@onready var storm_btn: Button = $Root/CenterPanel/Margin/VBox/WeatherRow/StormButton
+@onready var light_snow_btn: Button = $Root/CenterPanel/Margin/VBox/SnowWeatherRow/LightSnowButton
+@onready var heavy_snow_btn: Button = $Root/CenterPanel/Margin/VBox/SnowWeatherRow/HeavySnowButton
+@onready var weather_auto_btn: Button = $Root/CenterPanel/Margin/VBox/WeatherAutoButton
+
+
+func _ready() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_wipe_button()
+	save_btn.pressed.connect(_on_save_pressed)
+	resume_btn.pressed.connect(_on_resume_pressed)
+	title_btn.pressed.connect(_on_return_title_pressed)
+	bgm_slider.value_changed.connect(_on_bgm_slider_changed)
+	sfx_slider.value_changed.connect(_on_sfx_slider_changed)
+	mute_btn.pressed.connect(_on_mute_toggled)
+	AudioManager.audio_settings_changed.connect(_sync_audio_controls)
+	spring_btn.pressed.connect(_on_pick_season.bind("spring"))
+	summer_btn.pressed.connect(_on_pick_season.bind("summer"))
+	autumn_btn.pressed.connect(_on_pick_season.bind("autumn"))
+	winter_btn.pressed.connect(_on_pick_season.bind("winter"))
+	season_auto_btn.pressed.connect(_on_toggle_season_auto)
+	GameState.season_changed.connect(_on_season_state_changed)
+	sunny_btn.pressed.connect(_on_pick_weather.bind("sunny"))
+	overcast_btn.pressed.connect(_on_pick_weather.bind("overcast"))
+	rainy_btn.pressed.connect(_on_pick_weather.bind("rainy"))
+	storm_btn.pressed.connect(_on_pick_weather.bind("thunderstorm"))
+	light_snow_btn.pressed.connect(_on_pick_weather.bind("light_snow"))
+	heavy_snow_btn.pressed.connect(_on_pick_weather.bind("heavy_snow"))
+	weather_auto_btn.pressed.connect(_on_toggle_weather_auto)
+	GameState.weather_changed.connect(_on_weather_state_changed)
+	_sync_audio_controls()
+
+
+var _wipe_btn: Button = null
+var _wipe_armed: bool = false
+
+
+func _build_wipe_button() -> void:
+	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
+	_wipe_btn = Button.new()
+	_wipe_btn.name = "WipeSaveButton"
+	_wipe_btn.text = "🗑 清除所有存档数据"
+	_wipe_btn.custom_minimum_size = Vector2(0, 34)
+	_wipe_btn.add_theme_font_size_override("font_size", 15)
+	_wipe_btn.pressed.connect(_on_wipe_pressed)
+	vbox.add_child(_wipe_btn)
+	vbox.move_child(_wipe_btn, title_btn.get_index())
+
+
+func _on_wipe_pressed() -> void:
+	if not _wipe_armed:
+		_wipe_armed = true
+		_wipe_btn.text = "⚠ 再点一次：删除存档并回到标题"
+		status_label.text = "这会删除全部存档进度，操作不可撤销。"
+		return
+	_wipe_armed = false
+	_wipe_btn.text = "🗑 清除所有存档数据"
+	var removed := SaveManager.delete_save()
+	GameState.reset_new_game("旅人", "boy", "spring", "sunny", false)
+	status_label.text = "存档已删除，正在返回标题…" if removed else "没有找到存档，正在返回标题…"
+	close_menu()
+	if DialogueManager.is_active:
+		DialogueManager.force_close()
+	SceneManager.return_to_title()
+
+
+func bind_player(player_node: CharacterBody2D) -> void:
+	_player = player_node
+
+
+func toggle_menu() -> void:
+	if visible:
+		close_menu()
+	else:
+		open_menu()
+
+
+func _sync_audio_controls() -> void:
+	_syncing_ui = true
+	var bgm_pct := int(round(AudioManager.bgm_volume * 100.0))
+	var sfx_pct := int(round(AudioManager.sfx_volume * 100.0))
+	bgm_slider.value = bgm_pct
+	bgm_val_label.text = "%d%%" % bgm_pct
+	sfx_slider.value = sfx_pct
+	sfx_val_label.text = "%d%%" % sfx_pct
+	mute_btn.text = "🔇 全局声音：静音" if AudioManager.muted else "🔊 全局声音：开启"
+	spring_btn.button_pressed = (GameState.current_season == "spring")
+	summer_btn.button_pressed = (GameState.current_season == "summer")
+	autumn_btn.button_pressed = (GameState.current_season == "autumn")
+	winter_btn.button_pressed = (GameState.current_season == "winter")
+	season_auto_btn.text = "🔄 四季自动流转：开启" if GameState.auto_season_cycle else "⏸ 四季自动流转：锁定当前"
+	sunny_btn.button_pressed = (GameState.current_weather == "sunny")
+	overcast_btn.button_pressed = (GameState.current_weather == "overcast")
+	rainy_btn.button_pressed = (GameState.current_weather == "rainy")
+	storm_btn.button_pressed = (GameState.current_weather == "thunderstorm")
+	light_snow_btn.button_pressed = (GameState.current_weather == "light_snow")
+	heavy_snow_btn.button_pressed = (GameState.current_weather == "heavy_snow")
+	weather_auto_btn.text = "🌦 每日天气流转：开启" if GameState.auto_weather_cycle else "📌 每日天气流转：锁定当前"
+	_syncing_ui = false
+
+
+func open_menu() -> void:
+	visible = true
+	var skill_parts: Array[String] = []
+	for skill_id in ["farming", "mining", "foraging", "fishing", "combat"]:
+		skill_parts.append(GameState.get_skill_progress_text(skill_id))
+	# Explicit break so CJK autowrap never splits a word like 战斗 in half.
+	status_label.text = "%s  ·  %s  ·  %s\n%s  ·  %s" % [
+		skill_parts[0], skill_parts[1], skill_parts[2], skill_parts[3], skill_parts[4]
+	]
+	save_btn.disabled = DialogueManager.is_active
+	save_btn.text = "保存进度（对话中暂不可用）" if DialogueManager.is_active else "保存进度"
+	_sync_audio_controls()
+	AudioManager.play_sfx("ui_click")
+	if _player != null:
+		_player.set("pause_open", true)
+	get_tree().paused = true
+	resume_btn.grab_focus()
+
+
+func close_menu() -> void:
+	var was_visible := visible
+	visible = false
+	if was_visible:
+		AudioManager.play_sfx("ui_cancel")
+	if _player != null:
+		_player.set("pause_open", false)
+	get_tree().paused = false
+
+
+func _on_bgm_slider_changed(value: float) -> void:
+	if _syncing_ui:
+		return
+	var pct := int(round(value))
+	bgm_val_label.text = "%d%%" % pct
+	AudioManager.set_bgm_volume(float(pct) / 100.0)
+
+
+func _on_sfx_slider_changed(value: float) -> void:
+	if _syncing_ui:
+		return
+	var pct := int(round(value))
+	sfx_val_label.text = "%d%%" % pct
+	AudioManager.set_sfx_volume(float(pct) / 100.0)
+
+
+func _on_mute_toggled() -> void:
+	AudioManager.set_muted(not AudioManager.muted)
+	_sync_audio_controls()
+	AudioManager.play_sfx("ui_click")
+
+
+func _on_season_state_changed(_s: String) -> void:
+	_sync_audio_controls()
+
+
+func _on_pick_season(season_id: String) -> void:
+	AudioManager.play_sfx("dialogue_open", 0.98, 1.06, -3.0)
+	GameState.set_season(season_id, true)
+	_sync_audio_controls()
+
+
+func _on_toggle_season_auto() -> void:
+	AudioManager.play_sfx("ui_click")
+	GameState.set_auto_season_cycle(not GameState.auto_season_cycle)
+	_sync_audio_controls()
+
+
+
+func _on_weather_state_changed(_w: String) -> void:
+	_sync_audio_controls()
+
+
+func _on_pick_weather(weather_id: String) -> void:
+	AudioManager.play_sfx("dialogue_open", 0.96, 1.04, -3.0)
+	GameState.set_weather(weather_id, true)
+	_sync_audio_controls()
+
+
+func _on_toggle_weather_auto() -> void:
+	AudioManager.play_sfx("ui_click")
+	GameState.set_auto_weather_cycle(not GameState.auto_weather_cycle)
+	_sync_audio_controls()
+func _on_save_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	var pos := _player.global_position if _player != null else Vector2.ZERO
+	if SaveManager.save_game(pos):
+		status_label.text = "进度已保存！"
+	else:
+		status_label.text = "保存失败，请重试。"
+
+
+
+func _on_resume_pressed() -> void:
+	close_menu()
+
+
+func _on_return_title_pressed() -> void:
+	close_menu()
+	if DialogueManager.is_active:
+		DialogueManager.force_close()
+	SceneManager.return_to_title()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("pause_menu"):
+		close_menu()
+		get_viewport().set_input_as_handled()

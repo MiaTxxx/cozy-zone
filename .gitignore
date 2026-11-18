@@ -1,0 +1,19 @@
+# Godot import cache / editor state
+.godot/
+*.translation
+
+# Build artifacts (exe + installer, > 200 MB)
+build/
+
+# MCP bridge runtime scratch (injected autoload, screenshots)
+.mcp/
+
+# Generated art caches used by the asset tooling
+tools/_raw_cache/
+tools/_preview/
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log

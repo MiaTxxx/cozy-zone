@@ -1,0 +1,282 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/pause_menu.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_9patch.png" id="2"]
+
+[node name="PauseMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 60
+visible = false
+script = ExtResource("1")
+
+[node name="Root" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.06, 0.05, 0.48)
+
+[node name="CenterPanel" type="NinePatchRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -308.0
+offset_right = 240.0
+offset_bottom = 308.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2")
+patch_margin_left = 4
+patch_margin_top = 4
+patch_margin_right = 4
+patch_margin_bottom = 4
+
+[node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="Label" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 24
+text = "游戏设置与菜单"
+horizontal_alignment = 1
+
+[node name="SettingsHint" type="Label" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.44, 0.34, 0.24, 1)
+theme_override_font_sizes/font_size = 12
+text = "季节、天气、自动流转、音量与存档都在这里设置"
+horizontal_alignment = 1
+
+[node name="SaveButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "保存进度"
+
+[node name="SeasonRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Label" type="Label" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "当前季节"
+
+[node name="SpringButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "🌸 春"
+
+[node name="SummerButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "🌿 夏"
+
+[node name="AutumnButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "🍁 秋"
+
+[node name="WinterButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "❄️ 冬"
+
+[node name="SeasonAutoButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "🔄 四季自动流转：开启"
+
+
+[node name="WeatherRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Label" type="Label" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "当前天气"
+
+[node name="SunnyButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "☀️ 晴"
+
+[node name="OvercastButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "☁️ 阴"
+
+[node name="RainyButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "🌧️ 雨"
+
+[node name="StormButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "⛈️ 雷雨"
+
+
+[node name="SnowWeatherRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Spacer" type="Control" parent="Root/CenterPanel/Margin/VBox/SnowWeatherRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+
+[node name="LightSnowButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SnowWeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "❄️ 小雪"
+
+[node name="HeavySnowButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SnowWeatherRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "🌨️ 大雪"
+[node name="WeatherAutoButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "🌦 每日天气流转：开启"
+[node name="BGMRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="Root/CenterPanel/Margin/VBox/BGMRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "背景音乐"
+
+[node name="BGMSlider" type="HSlider" parent="Root/CenterPanel/Margin/VBox/BGMRow"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 1.0
+value = 80.0
+
+[node name="BGMValueLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/BGMRow"]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "80%"
+horizontal_alignment = 2
+
+[node name="SFXRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="Root/CenterPanel/Margin/VBox/SFXRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "环境音效"
+
+[node name="SFXSlider" type="HSlider" parent="Root/CenterPanel/Margin/VBox/SFXRow"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 1.0
+value = 85.0
+
+[node name="SFXValueLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/SFXRow"]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 16
+text = "85%"
+horizontal_alignment = 2
+
+[node name="MuteToggleButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "🔊 全局声音：开启"
+[node name="ResumeButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "继续游玩"
+
+[node name="ReturnTitleButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "返回标题画面"
+
+[node name="StatusLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.24, 0.36, 0.18, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 3

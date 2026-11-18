@@ -1,0 +1,663 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud_wood_frame_9slice.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/heart_icon.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/flower_icon.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/gold_coins.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/ui/tools/stopwatch.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/ui/tools/search.png" id="7"]
+[ext_resource type="Script" path="res://scripts/ui/stat_bar.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/ui/day_clock_bar.gd" id="9"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud_recess_slot_9slice.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud_status_icons.png" id="11"]
+[ext_resource type="Texture2D" path="res://assets/ui/wood_button_normal_9slice.png" id="12"]
+[ext_resource type="Texture2D" path="res://assets/ui/wood_button_hover_9slice.png" id="13"]
+[ext_resource type="Texture2D" path="res://assets/ui/wood_button_pressed_9slice.png" id="14"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_season"]
+atlas = ExtResource("11")
+region = Rect2(0, 16, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_weather"]
+atlas = ExtResource("11")
+region = Rect2(0, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_luck"]
+atlas = ExtResource("11")
+region = Rect2(80, 16, 16, 16)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_wood_normal"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+texture = ExtResource("12")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_wood_hover"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+texture = ExtResource("13")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_wood_pressed"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+texture = ExtResource("14")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[node name="HUD" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1")
+
+[node name="Root" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopLeftCard" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = 330.0
+offset_bottom = 108.0
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="Margin" type="MarginContainer" parent="Root/TopLeftCard"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Root/TopLeftCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="TitleAreaLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.11, 0.06, 1)
+theme_override_colors/font_shadow_color = Color(1, 0.98, 0.92, 0.75)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 17
+text = "林间小站"
+[node name="DateLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.24, 0.16, 1)
+theme_override_font_sizes/font_size = 12
+text = "📅 第 1 年 · 春季 1 日"
+
+[node name="PlayerLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.19, 0.14, 1)
+theme_override_font_sizes/font_size = 12
+text = "主角：林阳   伙伴：苏晴"
+
+[node name="StatsRow" type="HBoxContainer" parent="Root/TopLeftCard/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="HeartIcon" type="TextureRect" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+texture = ExtResource("3")
+stretch_mode = 5
+
+[node name="AffectionLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.12, 0.10, 1)
+theme_override_font_sizes/font_size = 14
+text = "苏晴 · 好感 0"
+
+[node name="Spacer" type="Control" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+custom_minimum_size = Vector2(8, 0)
+layout_mode = 2
+
+[node name="FlowerIcon" type="TextureRect" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(15, 15)
+layout_mode = 2
+texture = ExtResource("4")
+stretch_mode = 5
+
+[node name="FlowerLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.16, 0.32, 0.10, 1)
+theme_override_font_sizes/font_size = 14
+text = "野花 0"
+[node name="KeepsakeLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+visible = false
+layout_mode = 2
+text = "信物：暂无"
+
+[node name="CoinLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox/StatsRow"]
+visible = false
+layout_mode = 2
+text = "金币 20"
+
+[node name="WishLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+text = "心愿：在林间小站与等候的伙伴打招呼"
+
+[node name="QuestLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+custom_minimum_size = Vector2(292, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.16, 0.08, 1)
+theme_override_font_sizes/font_size = 13
+text = "委托：风车集市委托板上有新的委托"
+clip_text = true
+text_overrun_behavior = 3
+[node name="FarmLabel" type="Label" parent="Root/TopLeftCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+text = "田园：🥕 0 · 🥬 0 · 🎃 0 · 🌻 0"
+
+[node name="AreaBanner" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -110.0
+offset_top = 18.0
+offset_right = 110.0
+offset_bottom = 60.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="AreaBannerLabel" type="Label" parent="Root/AreaBanner"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.22, 0.11, 0.06, 1)
+theme_override_font_sizes/font_size = 20
+text = "林间小站"
+horizontal_alignment = 1
+vertical_alignment = 1
+[node name="ToastPill" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -156.0
+offset_right = 220.0
+offset_bottom = -118.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="ToastLabel" type="Label" parent="Root/ToastPill"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.18, 0.30, 0.11, 1)
+theme_override_font_sizes/font_size = 16
+text = "采摘了山野花 (+1)"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ClockPanel" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 128.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="MainRow" type="HBoxContainer" parent="Root/ClockPanel"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 6
+[node name="ClockBar" type="Control" parent="Root/ClockPanel/MainRow"]
+custom_minimum_size = Vector2(74, 66)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 1
+script = ExtResource("9")
+
+[node name="RightCol" type="VBoxContainer" parent="Root/ClockPanel/MainRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="TopStatusRow" type="HBoxContainer" parent="Root/ClockPanel/MainRow/RightCol"]
+layout_mode = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="ClockDayLabel" type="Label" parent="Root/ClockPanel/MainRow/RightCol/TopStatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.24, 0.13, 0.07, 1)
+theme_override_font_sizes/font_size = 14
+text = "春 1日 · 周一"
+[node name="SeasonIcon" type="TextureRect" parent="Root/ClockPanel/MainRow/RightCol/TopStatusRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 1
+texture = SubResource("AtlasTexture_season")
+stretch_mode = 5
+
+[node name="WeatherIcon" type="TextureRect" parent="Root/ClockPanel/MainRow/RightCol/TopStatusRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 1
+texture = SubResource("AtlasTexture_weather")
+stretch_mode = 5
+
+[node name="LuckIcon" type="TextureRect" parent="Root/ClockPanel/MainRow/RightCol/TopStatusRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 1
+texture = SubResource("AtlasTexture_luck")
+stretch_mode = 5
+
+[node name="ClockTimeSlot" type="NinePatchRect" parent="Root/ClockPanel/MainRow/RightCol"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+texture = ExtResource("10")
+patch_margin_left = 4
+patch_margin_top = 4
+patch_margin_right = 4
+patch_margin_bottom = 4
+
+[node name="ClockTimeLabel" type="Label" parent="Root/ClockPanel/MainRow/RightCol/ClockTimeSlot"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.20, 0.10, 0.05, 1)
+theme_override_font_sizes/font_size = 18
+text = "06:00 清晨"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GoldTray" type="NinePatchRect" parent="Root/ClockPanel/MainRow/RightCol"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+texture = ExtResource("10")
+patch_margin_left = 4
+patch_margin_top = 4
+patch_margin_right = 4
+patch_margin_bottom = 4
+
+[node name="HBox" type="HBoxContainer" parent="Root/ClockPanel/MainRow/RightCol/GoldTray"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 5.0
+offset_right = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 4
+
+[node name="CoinIcon" type="TextureRect" parent="Root/ClockPanel/MainRow/RightCol/GoldTray/HBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("5")
+stretch_mode = 5
+
+[node name="GoldDigitsLabel" type="Label" parent="Root/ClockPanel/MainRow/RightCol/GoldTray/HBox"]
+texture_filter = 2
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.34, 0.18, 0.03, 1)
+theme_override_font_sizes/font_size = 16
+text = "20 G"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="TopRightBar" type="HBoxContainer" parent="Root"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 132.0
+offset_right = -12.0
+offset_bottom = 164.0
+grow_horizontal = 0
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="QuestButton" type="Button" parent="Root/TopRightBar"]
+texture_filter = 2
+custom_minimum_size = Vector2(52, 32)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "打开委托手账 [J]"
+theme_override_colors/font_color = Color(1, 0.99, 0.95, 1)
+theme_override_colors/font_outline_color = Color(0.20, 0.10, 0.05, 1)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "J"
+icon = ExtResource("7")
+expand_icon = true
+
+[node name="BackpackButton" type="Button" parent="Root/TopRightBar"]
+texture_filter = 2
+custom_minimum_size = Vector2(98, 32)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "按 B 键直接打开行囊"
+theme_override_colors/font_color = Color(1, 0.99, 0.95, 1)
+theme_override_colors/font_outline_color = Color(0.20, 0.10, 0.05, 1)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "行囊 [B]"
+
+[node name="SettingsButton" type="Button" parent="Root/TopRightBar"]
+texture_filter = 2
+custom_minimum_size = Vector2(74, 32)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "季节、天气、自动流转、音量与存档"
+theme_override_colors/font_color = Color(1, 0.99, 0.95, 1)
+theme_override_colors/font_outline_color = Color(0.20, 0.10, 0.05, 1)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "设置"
+[node name="VitalityDock" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -84.0
+offset_top = -172.0
+offset_right = -12.0
+offset_bottom = -14.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="HealthPanel" type="VBoxContainer" parent="Root/VitalityDock"]
+custom_minimum_size = Vector2(32, 156)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+alignment = 2
+
+[node name="HealthBar" type="Control" parent="Root/VitalityDock/HealthPanel"]
+custom_minimum_size = Vector2(28, 140)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 1
+tooltip_text = "生命 100 / 100"
+script = ExtResource("8")
+fill_color = Color(0.84, 0.26, 0.22, 1)
+low_color = Color(0.96, 0.14, 0.12, 1)
+segment_count = 8
+low_threshold = 0.25
+vertical = true
+emblem_text = "H"
+
+[node name="HealthLabel" type="Label" parent="Root/VitalityDock/HealthPanel"]
+texture_filter = 2
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.20, 0.10, 0.08, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "100"
+horizontal_alignment = 1
+[node name="EnergyPanel" type="VBoxContainer" parent="Root/VitalityDock"]
+custom_minimum_size = Vector2(32, 156)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+alignment = 2
+
+[node name="EnergyBar" type="Control" parent="Root/VitalityDock/EnergyPanel"]
+custom_minimum_size = Vector2(28, 140)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 1
+tooltip_text = "体力 270 / 270 · 按 [X] 进食"
+script = ExtResource("8")
+fill_color = Color(0.35, 0.78, 0.30, 1)
+low_color = Color(0.90, 0.24, 0.20, 1)
+segment_count = 8
+low_threshold = 0.2
+vertical = true
+emblem_text = "E"
+
+[node name="EnergyLabel" type="Label" parent="Root/VitalityDock/EnergyPanel"]
+texture_filter = 2
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 1, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.16, 0.12, 0.06, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "270"
+horizontal_alignment = 1
+[node name="ToolBeltBg" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -316.0
+offset_top = -78.0
+offset_right = 316.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="ActionRow" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -306.0
+offset_top = -72.0
+offset_right = 306.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ToolBelt" type="HBoxContainer" parent="Root/ActionRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Divider" type="ColorRect" parent="Root/ActionRow"]
+custom_minimum_size = Vector2(2, 36)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.62, 0.5, 0.36, 0.55)
+
+[node name="HotbarRow" type="HBoxContainer" parent="Root/ActionRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="ActiveToolBanner" type="NinePatchRect" parent="Root"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -316.0
+offset_top = -114.0
+offset_right = 316.0
+offset_bottom = -82.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="ActiveToolLabel" type="Label" parent="Root/ActiveToolBanner"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.22, 0.11, 0.06, 1)
+theme_override_font_sizes/font_size = 15
+text = "【1】播种袋 · [F/左键] 挥动 · [E] 智能互动"
+horizontal_alignment = 1
+vertical_alignment = 1
+[node name="SkiTimerBanner" type="NinePatchRect" parent="Root"]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -196.0
+offset_top = 68.0
+offset_right = 196.0
+offset_bottom = 108.0
+grow_horizontal = 2
+texture = ExtResource("2")
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
+
+[node name="HBox" type="HBoxContainer" parent="Root/SkiTimerBanner"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="StopwatchIcon" type="TextureRect" parent="Root/SkiTimerBanner/HBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(20, 24)
+layout_mode = 2
+texture = ExtResource("6")
+stretch_mode = 5
+
+[node name="GlyphRow" type="HBoxContainer" parent="Root/SkiTimerBanner/HBox"]
+layout_mode = 2
+theme_override_constants/separation = 1
+alignment = 1

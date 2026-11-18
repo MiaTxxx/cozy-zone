@@ -1,0 +1,192 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/world/world_map_base.gd" id="1_pl3wk"]
+[ext_resource type="TileSet" path="res://assets/tilesets/sunnyside_interior.tres" id="2_xyv7u"]
+[ext_resource type="Texture2D" path="res://assets/sprites/interior/rug_crimson.png" id="3_uerhe"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="4_tfvq8"]
+[ext_resource type="Script" path="res://scripts/entities/player.gd" id="5_wan0k"]
+[ext_resource type="Texture2D" path="res://assets/sprites/interior/wall_painting.png" id="6_ficw1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/interior/potted_sunflower.png" id="7_7ay7g"]
+[ext_resource type="PackedScene" path="res://scenes/entities/chair.tscn" id="8_f6vvb"]
+[ext_resource type="Script" path="res://scripts/entities/chair_interactable.gd" id="9_0lqd8"]
+[ext_resource type="PackedScene" path="res://scenes/entities/gatherable_node.tscn" id="10_t0d8y"]
+[ext_resource type="Script" path="res://scripts/entities/gatherable_node.gd" id="11_uq67u"]
+[ext_resource type="PackedScene" path="res://scenes/entities/portal_zone.tscn" id="12_b8xey"]
+[ext_resource type="Script" path="res://scripts/entities/portal_zone.gd" id="13_j7ykx"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_gvtjk"]
+size = Vector2(320, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_7uf84"]
+size = Vector2(320, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3qmjn"]
+size = Vector2(16, 240)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_mlscu"]
+size = Vector2(16, 240)
+
+[node name="CottageInterior" type="Node2D" unique_id=1239203598]
+script = ExtResource("1_pl3wk")
+scene_id = "cottage_interior"
+map_width_tiles = 18
+map_height_tiles = 13
+indoor_scene = true
+disable_ground_season_shader = true
+camera_zoom = 4.0
+
+[node name="GroundLayer" type="TileMapLayer" parent="." unique_id=1309291242]
+tile_map_data = PackedByteArray("AAAAAAAAAAABAAAAAAABAAAAAAABAAAAAAACAAAAAAABAAAAAAADAAAAAAABAAAAAAAEAAAAAAACAAAAAAAFAAAAAAADAAAAAAAGAAAAAAABAAAAAAAHAAAAAAABAAAAAAAIAAAAAAABAAAAAAAJAAAAAAABAAAAAAAKAAAAAAABAAAAAAALAAAAAAABAAAAAAAMAAAAAAACAAAAAAANAAAAAAADAAAAAAAOAAAAAAABAAAAAAAPAAAAAAABAAAAAAAQAAAAAAABAAAAAAARAAAAAAABAAAAAAAAAAEAAAABAAEAAAABAAEAAAABAAEAAAACAAEAAAABAAEAAAADAAEAAAABAAEAAAAEAAEAAAACAAEAAAAFAAEAAAADAAEAAAAGAAEAAAABAAEAAAAHAAEAAAABAAEAAAAIAAEAAAABAAEAAAAJAAEAAAABAAEAAAAKAAEAAAABAAEAAAALAAEAAAABAAEAAAAMAAEAAAACAAEAAAANAAEAAAADAAEAAAAOAAEAAAABAAEAAAAPAAEAAAABAAEAAAAQAAEAAAABAAEAAAARAAEAAAABAAEAAAAAAAIAAAABAAEAAAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAADAAIAAAAAAAAAAAAEAAIAAAAAAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAAAAAAAAAAHAAIAAAAAAAAAAAAIAAIAAAAAAAAAAAAJAAIAAAAAAAAAAAAKAAIAAAAAAAAAAAALAAIAAAAAAAAAAAAMAAIAAAAAAAAAAAANAAIAAAAAAAAAAAAOAAIAAAAAAAAAAAAPAAIAAAAAAAAAAAAQAAIAAAAAAAAAAAARAAIAAAABAAEAAAAAAAMAAAABAAEAAAABAAMAAAAAAAAAAAACAAMAAAAAAAAAAAADAAMAAAAAAAAAAAAEAAMAAAAAAAAAAAAFAAMAAAAAAAAAAAAGAAMAAAAAAAAAAAAHAAMAAAAAAAAAAAAIAAMAAAAAAAAAAAAJAAMAAAAAAAAAAAAKAAMAAAAAAAAAAAALAAMAAAAAAAAAAAAMAAMAAAAAAAAAAAANAAMAAAAAAAAAAAAOAAMAAAAAAAAAAAAPAAMAAAAAAAAAAAAQAAMAAAAAAAAAAAARAAMAAAABAAEAAAAAAAQAAAABAAEAAAABAAQAAAAAAAAAAAACAAQAAAAAAAAAAAADAAQAAAAAAAAAAAAEAAQAAAAAAAAAAAAFAAQAAAAAAAAAAAAGAAQAAAAAAAAAAAAHAAQAAAAAAAAAAAAIAAQAAAAAAAAAAAAJAAQAAAAAAAAAAAAKAAQAAAAAAAAAAAALAAQAAAAAAAAAAAAMAAQAAAAAAAAAAAANAAQAAAAAAAAAAAAOAAQAAAAAAAAAAAAPAAQAAAAAAAAAAAAQAAQAAAAAAAAAAAARAAQAAAABAAEAAAAAAAUAAAABAAEAAAABAAUAAAAAAAAAAAACAAUAAAAAAAAAAAADAAUAAAAAAAAAAAAEAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAAAAAAAAAAIAAUAAAAAAAAAAAAJAAUAAAAAAAAAAAAKAAUAAAAAAAAAAAALAAUAAAAAAAAAAAAMAAUAAAAAAAAAAAANAAUAAAAAAAAAAAAOAAUAAAAAAAAAAAAPAAUAAAAAAAAAAAAQAAUAAAAAAAAAAAARAAUAAAABAAEAAAAAAAYAAAABAAEAAAABAAYAAAAAAAAAAAACAAYAAAAAAAAAAAADAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAAIAAYAAAAAAAAAAAAJAAYAAAAAAAAAAAAKAAYAAAAAAAAAAAALAAYAAAAAAAAAAAAMAAYAAAAAAAAAAAANAAYAAAAAAAAAAAAOAAYAAAAAAAAAAAAPAAYAAAAAAAAAAAAQAAYAAAAAAAAAAAARAAYAAAAAAAAAAAAAAAcAAAABAAEAAAABAAcAAAAAAAAAAAACAAcAAAAAAAAAAAADAAcAAAAAAAAAAAAEAAcAAAAAAAAAAAAFAAcAAAAAAAAAAAAGAAcAAAAAAAAAAAAHAAcAAAAAAAAAAAAIAAcAAAAAAAAAAAAJAAcAAAAAAAAAAAAKAAcAAAAAAAAAAAALAAcAAAAAAAAAAAAMAAcAAAAAAAAAAAANAAcAAAAAAAAAAAAOAAcAAAAAAAAAAAAPAAcAAAAAAAAAAAAQAAcAAAAAAAAAAAARAAcAAAAAAAAAAAAAAAgAAAABAAEAAAABAAgAAAAAAAAAAAACAAgAAAAAAAAAAAADAAgAAAAAAAAAAAAEAAgAAAAAAAAAAAAFAAgAAAAAAAAAAAAGAAgAAAAAAAAAAAAHAAgAAAAAAAAAAAAIAAgAAAAAAAAAAAAJAAgAAAAAAAAAAAAKAAgAAAAAAAAAAAALAAgAAAAAAAAAAAAMAAgAAAAAAAAAAAANAAgAAAAAAAAAAAAOAAgAAAAAAAAAAAAPAAgAAAAAAAAAAAAQAAgAAAAAAAAAAAARAAgAAAABAAEAAAAAAAkAAAABAAEAAAABAAkAAAAAAAAAAAACAAkAAAAAAAAAAAADAAkAAAAAAAAAAAAEAAkAAAAAAAAAAAAFAAkAAAAAAAAAAAAGAAkAAAAAAAAAAAAHAAkAAAAAAAAAAAAIAAkAAAAAAAAAAAAJAAkAAAAAAAAAAAAKAAkAAAAAAAAAAAALAAkAAAAAAAAAAAAMAAkAAAAAAAAAAAANAAkAAAAAAAAAAAAOAAkAAAAAAAAAAAAPAAkAAAAAAAAAAAAQAAkAAAAAAAAAAAARAAkAAAABAAEAAAAAAAoAAAABAAEAAAABAAoAAAAAAAAAAAACAAoAAAAAAAAAAAADAAoAAAAAAAAAAAAEAAoAAAAAAAAAAAAFAAoAAAAAAAAAAAAGAAoAAAAAAAAAAAAHAAoAAAAAAAAAAAAIAAoAAAAAAAAAAAAJAAoAAAAAAAAAAAAKAAoAAAAAAAAAAAALAAoAAAAAAAAAAAAMAAoAAAAAAAAAAAANAAoAAAAAAAAAAAAOAAoAAAAAAAAAAAAPAAoAAAAAAAAAAAAQAAoAAAAAAAAAAAARAAoAAAABAAEAAAAAAAsAAAABAAEAAAABAAsAAAAAAAAAAAACAAsAAAAAAAAAAAADAAsAAAAAAAAAAAAEAAsAAAAAAAAAAAAFAAsAAAAAAAAAAAAGAAsAAAAAAAAAAAAHAAsAAAAAAAAAAAAIAAsAAAAAAAAAAAAJAAsAAAAAAAAAAAAKAAsAAAAAAAAAAAALAAsAAAAAAAAAAAAMAAsAAAAAAAAAAAANAAsAAAAAAAAAAAAOAAsAAAAAAAAAAAAPAAsAAAAAAAAAAAAQAAsAAAAAAAAAAAARAAsAAAABAAEAAAAAAAwAAAABAAEAAAABAAwAAAABAAEAAAACAAwAAAABAAEAAAADAAwAAAABAAEAAAAEAAwAAAABAAEAAAAFAAwAAAABAAEAAAAGAAwAAAABAAEAAAAHAAwAAAABAAEAAAAIAAwAAAAAAAAAAAAJAAwAAAAAAAAAAAAKAAwAAAABAAEAAAALAAwAAAABAAEAAAAMAAwAAAABAAEAAAANAAwAAAABAAEAAAAOAAwAAAABAAEAAAAPAAwAAAABAAEAAAAQAAwAAAABAAEAAAARAAwAAAABAAEAAAA=")
+tile_set = ExtResource("2_xyv7u")
+
+[node name="DecorLayer" type="TileMapLayer" parent="." unique_id=360640138]
+tile_map_data = PackedByteArray("AAAIAAwAAAAAAAAAAAAJAAwAAAAAAAAAAAA=")
+tile_set = ExtResource("2_xyv7u")
+collision_enabled = false
+
+[node name="RugCrimson" type="Sprite2D" parent="." unique_id=213040666]
+position = Vector2(144, 115.2)
+scale = Vector2(1.4, 1.2)
+texture = ExtResource("3_uerhe")
+
+[node name="YSortRoot" type="Node2D" parent="." unique_id=1591831704]
+y_sort_enabled = true
+
+[node name="Player" type="CharacterBody2D" parent="YSortRoot" unique_id=1590104713 instance=ExtResource("4_tfvq8")]
+y_sort_enabled = true
+collision_layer = 2
+script = ExtResource("5_wan0k")
+
+[node name="WallPainting" type="Sprite2D" parent="YSortRoot" unique_id=892280428]
+z_index = 1
+position = Vector2(144, 20.8)
+scale = Vector2(1.2, 1.2)
+texture = ExtResource("6_ficw1")
+
+[node name="PottedSunflower_1" type="Sprite2D" parent="YSortRoot" unique_id=421563951]
+position = Vector2(35.2, 40)
+texture = ExtResource("7_7ay7g")
+
+[node name="PottedSunflower_2" type="Sprite2D" parent="YSortRoot" unique_id=196508374]
+position = Vector2(249.6, 40)
+texture = ExtResource("7_7ay7g")
+
+[node name="WoodChair_1" type="StaticBody2D" parent="YSortRoot" unique_id=1825192877 instance=ExtResource("8_f6vvb")]
+y_sort_enabled = true
+position = Vector2(120, 115.2)
+collision_mask = 0
+script = ExtResource("9_0lqd8")
+seat_facing = "right"
+
+[node name="WoodChair_2" type="StaticBody2D" parent="YSortRoot" unique_id=603653522 instance=ExtResource("8_f6vvb")]
+y_sort_enabled = true
+position = Vector2(168, 115.2)
+collision_mask = 0
+script = ExtResource("9_0lqd8")
+seat_facing = "left"
+
+[node name="BedRed" type="Area2D" parent="YSortRoot" unique_id=183440128 instance=ExtResource("10_t0d8y")]
+y_sort_enabled = true
+position = Vector2(48, 57.6)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("11_uq67u")
+node_id = "interior_bed"
+kind = "facility"
+variant = "bed_red"
+reward_item = ""
+cooldown_sec = 0.0
+facility_story_id = "facility_bed"
+prompt_title = "在红格暖床小憩"
+
+[node name="Wardrobe" type="Area2D" parent="YSortRoot" unique_id=2118801157 instance=ExtResource("10_t0d8y")]
+y_sort_enabled = true
+position = Vector2(104, 52.8)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("11_uq67u")
+node_id = "interior_wardrobe"
+kind = "facility"
+variant = "wardrobe"
+reward_item = ""
+cooldown_sec = 0.0
+facility_story_id = "facility_wardrobe"
+prompt_title = "打开换装衣橱"
+
+[node name="Bookshelf" type="Area2D" parent="YSortRoot" unique_id=1624935865 instance=ExtResource("10_t0d8y")]
+y_sort_enabled = true
+position = Vector2(184, 52.8)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("11_uq67u")
+node_id = "interior_bookshelf"
+kind = "facility"
+variant = "bookshelf"
+reward_item = ""
+cooldown_sec = 0.0
+facility_story_id = "open_backpack"
+prompt_title = "翻阅物产图鉴书架"
+
+[node name="DiningTable" type="Area2D" parent="YSortRoot" unique_id=846836554 instance=ExtResource("10_t0d8y")]
+y_sort_enabled = true
+position = Vector2(144, 108.8)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("11_uq67u")
+node_id = "interior_table"
+kind = "facility"
+variant = "dining_table"
+reward_item = ""
+cooldown_sec = 0.0
+facility_story_id = "facility_stove"
+prompt_title = "田园料理餐桌"
+
+[node name="Spawns" type="Node2D" parent="." unique_id=962981151]
+
+[node name="DefaultSpawn" type="Marker2D" parent="Spawns" unique_id=1533739960]
+position = Vector2(144, 134.4)
+
+[node name="FromYard" type="Marker2D" parent="Spawns" unique_id=1939825344]
+position = Vector2(144, 134.4)
+
+[node name="FromFarm" type="Marker2D" parent="Spawns" unique_id=1962744977]
+position = Vector2(214.4, 112)
+
+[node name="Portals" type="Node2D" parent="." unique_id=1264683122]
+
+[node name="ToCottageYard" type="Area2D" parent="Portals" unique_id=2091908579 instance=ExtResource("12_b8xey")]
+position = Vector2(144, 198.4)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("13_j7ykx")
+target_scene_id = "cottage_yard"
+target_spawn_name = "FromInterior"
+portal_size = Vector2(44, 16)
+
+[node name="ToFarmGarden" type="Area2D" parent="Portals" unique_id=135003549 instance=ExtResource("12_b8xey")]
+position = Vector2(278.4, 112)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("13_j7ykx")
+target_scene_id = "cottage_yard"
+target_spawn_name = "FromInteriorFarm"
+portal_size = Vector2(16, 40)
+
+[node name="WorldBounds" type="StaticBody2D" parent="." unique_id=2092293821]
+collision_mask = 0
+
+[node name="Edge_0" type="CollisionShape2D" parent="WorldBounds" unique_id=830583435]
+position = Vector2(144, -8)
+shape = SubResource("RectangleShape2D_gvtjk")
+
+[node name="Edge_1" type="CollisionShape2D" parent="WorldBounds" unique_id=1978151839]
+position = Vector2(144, 216)
+shape = SubResource("RectangleShape2D_7uf84")
+
+[node name="Edge_2" type="CollisionShape2D" parent="WorldBounds" unique_id=495479062]
+position = Vector2(-8, 104)
+shape = SubResource("RectangleShape2D_3qmjn")
+
+[node name="Edge_3" type="CollisionShape2D" parent="WorldBounds" unique_id=138853921]
+position = Vector2(296, 104)
+shape = SubResource("RectangleShape2D_mlscu")

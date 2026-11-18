@@ -1,0 +1,986 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/world/world_map_base.gd" id="1_6xuq7"]
+[ext_resource type="TileSet" path="res://assets/tilesets/pastoral_tileset.tres" id="2_3nyck"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="3_rq0va"]
+[ext_resource type="Script" path="res://scripts/entities/player.gd" id="4_gdiqd"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/stone_lantern.png" id="5_mfam0"]
+[ext_resource type="Script" path="res://scripts/utils/soft_shadow.gd" id="6_8whmg"]
+[ext_resource type="PackedScene" path="res://scenes/entities/gatherable_node.tscn" id="7_3ro54"]
+[ext_resource type="Script" path="res://scripts/entities/gatherable_node.gd" id="8_36kar"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/bush_large.png" id="9_xc7d2"]
+[ext_resource type="PackedScene" path="res://scenes/entities/bench.tscn" id="10_kecuw"]
+[ext_resource type="Script" path="res://scripts/entities/bench_interactable.gd" id="11_x8vm6"]
+[ext_resource type="PackedScene" path="res://scenes/entities/signpost.tscn" id="12_obcwi"]
+[ext_resource type="Script" path="res://scripts/entities/interactable_sign.gd" id="13_wqgim"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/sunnyside/mine_entrance.png" id="14_ap4ew"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/sunnyside/minecart.png" id="15_gh6oh"]
+[ext_resource type="PackedScene" path="res://scenes/entities/sunnyside_actor_npc.tscn" id="16_g1l8n"]
+[ext_resource type="Script" path="res://scripts/entities/sunnyside_actor_npc.gd" id="17_188jt"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/skeleton_idle_strip6.png" id="18_wfnre"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/skeleton_attack_strip7.png" id="19_abv3i"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/skeleton_hurt_strip7.png" id="20_1cuwx"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/goblin_idle_strip8.png" id="21_2jyrb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/goblin_walk_strip8.png" id="22_e0n7c"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/lumberjack_idle.png" id="23_ebg5w"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/lumberjack_axe.png" id="24_3qhk6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/vfx/fire_01_strip4.png" id="25_jx0t1"]
+[ext_resource type="PackedScene" path="res://scenes/entities/farm_animal.tscn" id="26_6okhp"]
+[ext_resource type="Script" path="res://scripts/entities/farm_animal.gd" id="27_kdlu4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/animals/blinking.png" id="28_kl4d7"]
+[ext_resource type="PackedScene" path="res://scenes/entities/flower_pickup.tscn" id="29_t4yg3"]
+[ext_resource type="Script" path="res://scripts/entities/flower_pickup.gd" id="30_7r2l4"]
+[ext_resource type="PackedScene" path="res://scenes/entities/portal_zone.tscn" id="31_kum2e"]
+[ext_resource type="Script" path="res://scripts/entities/portal_zone.gd" id="32_t6ohc"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/petal_particle.png" id="33_hk1nx"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_d5hig"]
+size = Vector2(14, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_djcxi"]
+size = Vector2(14, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_0husj"]
+size = Vector2(14, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ha4ay"]
+size = Vector2(14, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_6woen"]
+size = Vector2(22, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wo4fh"]
+size = Vector2(22, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_y3ndk"]
+size = Vector2(40, 20)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_odc7g"]
+size = Vector2(14, 12)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7d43a"]
+atlas = ExtResource("25_jx0t1")
+region = Rect2(0, 0, 5, 10)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vfm23"]
+atlas = ExtResource("25_jx0t1")
+region = Rect2(5, 0, 5, 10)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a7a4j"]
+atlas = ExtResource("25_jx0t1")
+region = Rect2(10, 0, 5, 10)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gkpvy"]
+atlas = ExtResource("25_jx0t1")
+region = Rect2(15, 0, 5, 10)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_gn03d"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_7d43a")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_vfm23")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_a7a4j")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_gkpvy")
+}],
+"loop": 1,
+"name": &"default",
+"speed": 8.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_eohif"]
+size = Vector2(640, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_qwmpv"]
+size = Vector2(640, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vtfss"]
+size = Vector2(16, 416)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_yujaf"]
+size = Vector2(16, 416)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_7wmby"]
+emission_shape = 3
+emission_box_extents = Vector3(304, 192, 1)
+direction = Vector3(0.7, 1, 0)
+spread = 22.0
+initial_velocity_min = 6.0
+initial_velocity_max = 14.0
+gravity = Vector3(3, 5, 0)
+
+[node name="WhisperingWoods" type="Node2D" unique_id=617978918]
+script = ExtResource("1_6xuq7")
+scene_id = "whispering_woods"
+map_width_tiles = 38
+map_height_tiles = 24
+
+[node name="GroundLayer" type="TileMapLayer" parent="." unique_id=1717409003]
+scale = Vector2(0.5, 0.5)
+tile_map_data = PackedByteArray("AAAAAAAAAAABAAAAAAABAAAAAAAAAAAAAAACAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAFAAAAAAADAAAAAAAGAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAKAAAAAAAAAAAAAAALAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAANAAAAAAAEAAAAAAAOAAAAAAAAAAAAAAAPAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAARAAAAAAAAAAAAAAASAAAAAAAGAAEAAAATAAAAAAAGAAEAAAAUAAAAAAAAAAAAAAAVAAAAAAAAAAAAAAAWAAAAAAAEAAcAAAAXAAAAAAAAAAAAAAAYAAAAAAAEAAcAAAAZAAAAAAAGAAcAAAAaAAAAAAACAAAAAAAbAAAAAAAAAAAAAAAcAAAAAAAFAAAAAAAdAAAAAAABAAAAAAAeAAAAAAAAAAAAAAAfAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAhAAAAAAAAAAAAAAAiAAAAAAADAAAAAAAjAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAlAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAABAAEAAAAAAAAAAAACAAEAAAAAAAAAAAADAAEAAAAFAAAAAAAEAAEAAAAAAAAAAAAFAAEAAAAAAAAAAAAGAAEAAAAAAAAAAAAHAAEAAAAAAAAAAAAIAAEAAAAAAAAAAAAJAAEAAAAEAAAAAAAKAAEAAAAGAAcAAAALAAEAAAAAAAAAAAAMAAEAAAAAAAAAAAANAAEAAAADAAAAAAAOAAEAAAAAAAAAAAAPAAEAAAABAAAAAAAQAAEAAAAAAAAAAAARAAEAAAAAAAAAAAASAAEAAAAGAAEAAAATAAEAAAAGAAEAAAAUAAEAAAAAAAAAAAAVAAEAAAAAAAAAAAAWAAEAAAACAAAAAAAXAAEAAAAAAAAAAAAYAAEAAAAAAAAAAAAZAAEAAAAAAAAAAAAaAAEAAAAAAAAAAAAbAAEAAAAAAAAAAAAcAAEAAAAEAAAAAAAdAAEAAAAGAAcAAAAeAAEAAAAAAAAAAAAfAAEAAAAAAAAAAAAgAAEAAAAAAAAAAAAhAAEAAAAAAAAAAAAiAAEAAAAAAAAAAAAjAAEAAAAAAAAAAAAkAAEAAAAAAAAAAAAlAAEAAAADAAAAAAAAAAIAAAAEAAAAAAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAADAAIAAAAEAAcAAAAEAAIAAAAAAAAAAAAFAAIAAAAEAAcAAAAGAAIAAAAAAAAAAAAHAAIAAAAAAAAAAAAIAAIAAAAGAAcAAAAJAAIAAAAAAAAAAAAKAAIAAAAEAAAAAAALAAIAAAAAAAAAAAAMAAIAAAAAAAAAAAANAAIAAAACAAAAAAAOAAIAAAAAAAAAAAAPAAIAAAAAAAAAAAAQAAIAAAAAAAAAAAARAAIAAAAAAAAAAAASAAIAAAAGAAEAAAATAAIAAAAGAAEAAAAUAAIAAAAAAAAAAAAVAAIAAAAAAAAAAAAWAAIAAAAAAAAAAAAXAAIAAAACAAAAAAAYAAIAAAAAAAAAAAAZAAIAAAAAAAAAAAAaAAIAAAAAAAAAAAAbAAIAAAAAAAAAAAAcAAIAAAAAAAAAAAAdAAIAAAAAAAAAAAAeAAIAAAAAAAAAAAAfAAIAAAAAAAAAAAAgAAIAAAAAAAAAAAAhAAIAAAAFAAAAAAAiAAIAAAAAAAAAAAAjAAIAAAAAAAAAAAAkAAIAAAAAAAAAAAAlAAIAAAAAAAAAAAAAAAMAAAADAAAAAAABAAMAAAAAAAAAAAACAAMAAAAAAAAAAAADAAMAAAAAAAAAAAAEAAMAAAAGAAcAAAAFAAMAAAAAAAAAAAAGAAMAAAAAAAAAAAAHAAMAAAAEAAAAAAAIAAMAAAAAAAAAAAAJAAMAAAAGAAcAAAAKAAMAAAAAAAAAAAALAAMAAAAAAAAAAAAMAAMAAAAAAAAAAAANAAMAAAAAAAAAAAAOAAMAAAAAAAAAAAAPAAMAAAAFAAAAAAAQAAMAAAAAAAAAAAARAAMAAAAAAAAAAAASAAMAAAAGAAEAAAATAAMAAAAGAAEAAAAUAAMAAAACAAAAAAAVAAMAAAAAAAAAAAAWAAMAAAAAAAAAAAAXAAMAAAAAAAAAAAAYAAMAAAAAAAAAAAAZAAMAAAAEAAcAAAAaAAMAAAAAAAAAAAAbAAMAAAAAAAAAAAAcAAMAAAAAAAAAAAAdAAMAAAAAAAAAAAAeAAMAAAAAAAAAAAAfAAMAAAABAAAAAAAgAAMAAAADAAAAAAAhAAMAAAAAAAAAAAAiAAMAAAAAAAAAAAAjAAMAAAAAAAAAAAAkAAMAAAAAAAAAAAAlAAMAAAAAAAAAAAAAAAQAAAACAAAAAAABAAQAAAAEAAAAAAACAAQAAAABAAAAAAADAAQAAAAAAAAAAAAEAAQAAAADAAAAAAAFAAQAAAAAAAAAAAAGAAQAAAAAAAAAAAAHAAQAAAACAAAAAAAIAAQAAAAEAAAAAAAJAAQAAAABAAAAAAAKAAQAAAAAAAAAAAALAAQAAAADAAAAAAAMAAQAAAAAAAAAAAANAAQAAAAAAAAAAAAOAAQAAAACAAAAAAAPAAQAAAAEAAAAAAAQAAQAAAABAAAAAAARAAQAAAAAAAAAAAASAAQAAAAGAAEAAAATAAQAAAAGAAEAAAAUAAQAAAAAAAAAAAAVAAQAAAACAAAAAAAWAAQAAAAEAAAAAAAXAAQAAAAAAAAAAAAYAAQAAAAAAAAAAAAZAAQAAAADAAAAAAAaAAQAAAAAAAAAAAAbAAQAAAAAAAAAAAAcAAQAAAACAAAAAAAdAAQAAAAEAAAAAAAeAAQAAAAAAAAAAAAfAAQAAAAAAAAAAAAgAAQAAAADAAAAAAAhAAQAAAAAAAAAAAAiAAQAAAAAAAAAAAAjAAQAAAACAAAAAAAkAAQAAAAAAAAAAAAlAAQAAAAAAAAAAAAAAAUAAAAAAAAAAAABAAUAAAAAAAAAAAACAAUAAAAAAAAAAAADAAUAAAAAAAAAAAAEAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAAAAAAAAAAIAAUAAAAAAAAAAAAJAAUAAAAAAAAAAAAKAAUAAAAAAAAAAAALAAUAAAAAAAAAAAAMAAUAAAAAAAAAAAANAAUAAAAAAAAAAAAOAAUAAAABAAAAAAAPAAUAAAAAAAAAAAAQAAUAAAAAAAAAAAARAAUAAAAGAAcAAAASAAUAAAAGAAEAAAATAAUAAAAGAAEAAAAUAAUAAAAAAAAAAAAVAAUAAAAAAAAAAAAWAAUAAAAAAAAAAAAXAAUAAAAAAAAAAAAYAAUAAAAAAAAAAAAZAAUAAAAAAAAAAAAaAAUAAAAAAAAAAAAbAAUAAAAEAAAAAAAcAAUAAAAAAAAAAAAdAAUAAAAAAAAAAAAeAAUAAAAHAAcAAAAfAAUAAAAAAAAAAAAgAAUAAAAAAAAAAAAhAAUAAAADAAAAAAAiAAUAAAADAAAAAAAjAAUAAAAAAAAAAAAkAAUAAAAAAAAAAAAlAAUAAAAAAAAAAAAAAAYAAAAAAAAAAAABAAYAAAAAAAAAAAACAAYAAAAFAAAAAAADAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAAIAAYAAAAAAAAAAAAJAAYAAAAGAAEAAAAKAAYAAAAGAAEAAAALAAYAAAAGAAEAAAAMAAYAAAAGAAEAAAANAAYAAAAGAAEAAAAOAAYAAAAGAAEAAAAPAAYAAAAGAAEAAAAQAAYAAAAGAAEAAAARAAYAAAAGAAEAAAASAAYAAAAGAAEAAAATAAYAAAAGAAEAAAAUAAYAAAADAAAAAAAVAAYAAAAAAAAAAAAWAAYAAAAGAAcAAAAXAAYAAAADAAAAAAAYAAYAAAAAAAAAAAAZAAYAAAAGAAcAAAAaAAYAAAAAAAAAAAAbAAYAAAAAAAAAAAAcAAYAAAAGAAcAAAAdAAYAAAAAAAAAAAAeAAYAAAAAAAAAAAAfAAYAAAAAAAAAAAAgAAYAAAAAAAAAAAAhAAYAAAAAAAAAAAAiAAYAAAAAAAAAAAAjAAYAAAAHAAcAAAAkAAYAAAAAAAAAAAAlAAYAAAABAAAAAAAAAAcAAAAAAAAAAAABAAcAAAAAAAAAAAACAAcAAAAAAAAAAAADAAcAAAAAAAAAAAAEAAcAAAAFAAAAAAAFAAcAAAAAAAAAAAAGAAcAAAAAAAAAAAAHAAcAAAAAAAAAAAAIAAcAAAAGAAcAAAAJAAcAAAAGAAEAAAAKAAcAAAAGAAEAAAALAAcAAAABAAAAAAAMAAcAAAAAAAAAAAANAAcAAAAAAAAAAAAOAAcAAAAAAAAAAAAPAAcAAAAFAAAAAAAQAAcAAAAAAAAAAAARAAcAAAAAAAAAAAASAAcAAAAGAAEAAAATAAcAAAAGAAEAAAAUAAcAAAAAAAAAAAAVAAcAAAAAAAAAAAAWAAcAAAABAAAAAAAXAAcAAAAAAAAAAAAYAAcAAAAEAAAAAAAZAAcAAAAFAAcAAAAaAAcAAAAFAAAAAAAbAAcAAAAAAAAAAAAcAAcAAAAAAAAAAAAdAAcAAAAAAAAAAAAeAAcAAAAGAAcAAAAfAAcAAAAAAAAAAAAgAAcAAAAHAAcAAAAhAAcAAAABAAAAAAAiAAcAAAAAAAAAAAAjAAcAAAAEAAAAAAAkAAcAAAAAAAAAAAAlAAcAAAACAAAAAAAAAAgAAAAAAAAAAAABAAgAAAAGAAcAAAACAAgAAAABAAAAAAADAAgAAAAAAAAAAAAEAAgAAAAAAAAAAAAFAAgAAAAAAAAAAAAGAAgAAAAAAAAAAAAHAAgAAAAAAAAAAAAIAAgAAAAAAAAAAAAJAAgAAAAGAAEAAAAKAAgAAAAGAAEAAAALAAgAAAAFAAAAAAAMAAgAAAAAAAAAAAANAAgAAAAAAAAAAAAOAAgAAAAHAAcAAAAPAAgAAAAEAAAAAAAQAAgAAAAAAAAAAAARAAgAAAAAAAAAAAASAAgAAAAGAAEAAAATAAgAAAAGAAEAAAAUAAgAAAABAAAAAAAVAAgAAAAAAAAAAAAWAAgAAAAAAAAAAAAXAAgAAAAAAAAAAAAYAAgAAAAAAAAAAAAZAAgAAAAAAAAAAAAaAAgAAAAFAAcAAAAbAAgAAAAAAAAAAAAcAAgAAAAFAAcAAAAdAAgAAAAFAAAAAAAeAAgAAAAAAAAAAAAfAAgAAAAAAAAAAAAgAAgAAAAHAAcAAAAhAAgAAAAEAAAAAAAiAAgAAAAAAAAAAAAjAAgAAAAAAAAAAAAkAAgAAAAAAAAAAAAlAAgAAAAGAAcAAAAAAAkAAAAAAAAAAAABAAkAAAAFAAAAAAACAAkAAAAAAAAAAAADAAkAAAABAAAAAAAEAAkAAAAEAAAAAAAFAAkAAAAFAAAAAAAGAAkAAAAAAAAAAAAHAAkAAAAAAAAAAAAIAAkAAAAEAAAAAAAJAAkAAAAGAAEAAAAKAAkAAAAGAAEAAAALAAkAAAAAAAAAAAAMAAkAAAAEAAAAAAANAAkAAAAFAAAAAAAOAAkAAAAAAAAAAAAPAAkAAAAAAAAAAAAQAAkAAAAHAAAAAAARAAkAAAAHAAAAAAASAAkAAAAHAAAAAAATAAkAAAAHAAAAAAAUAAkAAAAHAAAAAAAVAAkAAAAHAAAAAAAWAAkAAAAHAAAAAAAXAAkAAAAGAAcAAAAYAAkAAAAAAAAAAAAZAAkAAAACAAAAAAAaAAkAAAAAAAAAAAAbAAkAAAAGAAcAAAAcAAkAAAAAAAAAAAAdAAkAAAACAAAAAAAeAAkAAAAAAAAAAAAfAAkAAAAGAAcAAAAgAAkAAAAAAAAAAAAhAAkAAAAAAAAAAAAiAAkAAAAAAAAAAAAjAAkAAAAGAAcAAAAkAAkAAAAHAAcAAAAlAAkAAAAAAAAAAAAAAAoAAAAAAAAAAAABAAoAAAAAAAAAAAACAAoAAAAFAAAAAAADAAoAAAAGAAcAAAAEAAoAAAAAAAAAAAAFAAoAAAAAAAAAAAAGAAoAAAAAAAAAAAAHAAoAAAAAAAAAAAAIAAoAAAAAAAAAAAAJAAoAAAAGAAEAAAAKAAoAAAAGAAEAAAALAAoAAAACAAAAAAAMAAoAAAAAAAAAAAANAAoAAAAAAAAAAAAOAAoAAAAAAAAAAAAPAAoAAAAAAAAAAAAQAAoAAAAHAAAAAAARAAoAAAAHAAAAAAASAAoAAAAHAAAAAAATAAoAAAAHAAAAAAAUAAoAAAAHAAAAAAAVAAoAAAAHAAAAAAAWAAoAAAAHAAAAAAAXAAoAAAAEAAAAAAAYAAoAAAAAAAAAAAAZAAoAAAAAAAAAAAAaAAoAAAAAAAAAAAAbAAoAAAAFAAAAAAAcAAoAAAAGAAcAAAAdAAoAAAAAAAAAAAAeAAoAAAAAAAAAAAAfAAoAAAAAAAAAAAAgAAoAAAAAAAAAAAAhAAoAAAAAAAAAAAAiAAoAAAADAAAAAAAjAAoAAAABAAAAAAAkAAoAAAACAAAAAAAlAAoAAAAAAAAAAAAAAAsAAAAFAAAAAAABAAsAAAADAAAAAAACAAsAAAAEAAAAAAADAAsAAAAAAAAAAAAEAAsAAAABAAAAAAAFAAsAAAAAAAAAAAAGAAsAAAAAAAAAAAAHAAsAAAAAAAAAAAAIAAsAAAAAAAAAAAAJAAsAAAAGAAEAAAAKAAsAAAAGAAEAAAALAAsAAAAGAAEAAAAMAAsAAAAGAAEAAAANAAsAAAAGAAEAAAAOAAsAAAAGAAEAAAAPAAsAAAAGAAEAAAAQAAsAAAAHAAAAAAARAAsAAAAHAAAAAAASAAsAAAAHAAAAAAATAAsAAAAHAAAAAAAUAAsAAAAHAAAAAAAVAAsAAAAHAAAAAAAWAAsAAAAHAAAAAAAXAAsAAAAGAAEAAAAYAAsAAAAGAAEAAAAZAAsAAAAGAAEAAAAaAAsAAAAGAAEAAAAbAAsAAAAGAAEAAAAcAAsAAAAGAAEAAAAdAAsAAAAGAAEAAAAeAAsAAAAGAAEAAAAfAAsAAAAGAAEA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AAAeAA8AAAAAAAAAAAAfAA8AAAAAAAAAAAAgAA8AAAAAAAAAAAAhAA8AAAAAAAAAAAAiAA8AAAADAAAAAAAjAA8AAAAFAAAAAAAkAA8AAAAAAAAAAAAlAA8AAAAAAAAAAAAAABAAAAAAAAAAAAABABAAAAAEAAcAAAACABAAAAAAAAAAAAADABAAAAAAAAAAAAAEABAAAAAAAAAAAAAFABAAAAAAAAAAAAAGABAAAAAAAAAAAAAHABAAAAAGAAcAAAAIABAAAAAAAAAAAAAJABAAAAAAAAAAAAAKABAAAAAEAAAAAAALABAAAAAAAAAAAAAMABAAAAAAAAAAAAANABAAAAAFAAcAAAAOABAAAAAAAAAAAAAPABAAAAAFAAcAAAAQABAAAAAAAAAAAAARABAAAAAAAAAAAAASABAAAAAFAAAAAAATABAAAAAGAAEAAAAUABAAAAAGAAEAAAAVABAAAAAAAAAAAAAWABAAAAAAAAAAAAAXABAAAAACAAAAAAAYABAAAAAAAAAAAAAZABAAAAAAAAAAAAAaABAAAAAAAAAAAAAbABAAAAAAAAAAAAAcABAAAAAAAAAAAAAdABAAAAABAAAAAAAeABAAAAADAAAAAAAfABAAAAAAAAAAAAAgABAAAAAAAAAAAAAhABAAAAAAAAAAAAAiABAAAAAAAAAAAAAjABAAAAADAAAAAAAkABAAAAAAAAAAAAAlABAAAAAAAAAAAAAAABEAAAAAAAAAAAABABEAAAAGAAcAAAACABEAAAAEAAcAAAADABEAAAAFAAAAAAAEABEAAAAAAAAAAAAFABEAAAAAAAAAAAAGABEAAAAAAAAAAAAHABEAAAAAAAAAAAAIABEAAAAGAAcAAAAJABEAAAAAAAAAAAAKABEAAAAAAAAAAAALABEAAAAAAAAAAAAMABEAAAAAAAAAAAANABEAAAAAAAAAAAAOABEAAAAFAAcAAAAPABEAAAAGAAcAAAAQABEAAAAAAAAAAAARABEAAAAAAAAAAAASABEAAAAAAAAAAAATABEAAAAGAAEAAAAUABEAAAAGAAEAAAAVABEAAAAAAAAAAAAWABEAAAAGAAcAAAAXABEAAAAAAAAAAAAYABEAAAAAAAAAAAAZABEAAAAAAAAAAAAaABEAAAAAAAAAAAAbABEAAAAAAAAAAAAcABEAAAAAAAAAAAAdABEAAAAGAAcAAAAeABEAAAAAAAAAAAAfABEAAAAAAAAAAAAgABEAAAAAAAAAAAAhABEAAAAAAAAAAAAiABEAAAAAAAAAAAAjABEAAAAAAAAAAAAkABEAAAAAAAAAAAAlABEAAAAAAAAAAAAAABIAAAAAAAAAAAABABIAAAAFAAAAAAACABIAAAACAAAAAAADABIAAAACAAAAAAAEABIAAAAEAAcAAAAFABIAAAAEAAcAAAAGABIAAAAEAAcAAAAHABIAAAAAAAAAAAAIABIAAAAAAAAAAAAJABIAAAAAAAAAAAAKABIAAAAAAAAAAAALABIAAAAAAAAAAAAMABIAAAAAAAAAAAANABIAAAAAAAAAAAAOABIAAAAAAAAAAAAPABIAAAAAAAAAAAAQABIAAAAAAAAAAAARABIAAAAAAAAAAAASABIAAAAAAAAAAAATABIAAAAEAAEAAAAUABIAAAAFAAEAAAAVABIAAAAAAAAAAAAWABIAAAAAAAAAAAAXABIAAAABAAAAAAAYABIAAAABAAAAAAAZABIAAAAAAAAAAAAaABIAAAAAAAAAAAAbABIAAAAGAAcAAAAcABIAAAAAAAAAAAAdABIAAAAAAAAAAAAeABIAAAAAAAAAAAAfABIAAAAAAAAAAAAgABIAAAAAAAAAAAAhABIAAAAAAAAAAAAiABIAAAAAAAAAAAAjABIAAAAAAAAAAAAkABIAAAAEAAAAAAAlABIAAAAEAAAAAAAAABMAAAAAAAAAAAABABMAAAAAAAAAAAACABMAAAAAAAAAAAADABMAAAAAAAAAAAAEABMAAAAAAAAAAAAFABMAAAAEAAAAAAAGABMAAAAAAAAAAAAHABMAAAAAAAAAAAAIABMAAAAEAAAAAAAJABMAAAAAAAAAAAAKABMAAAAAAAAAAAALABMAAAAAAAAAAAAMABMAAAAAAAAAAAANABMAAAAAAAAAAAAOABMAAAAAAAAAAAAPABMAAAAAAAAAAAAQABMAAAAAAAAAAAARABMAAAAAAAAAAAASABMAAAACAAAAAAATABMAAAAEAAEAAAAUABMAAAAFAAEAAAAVABMAAAACAAAAAAAWABMAAAAAAAAAAAAXABMAAAAAAAAAAAAYABMAAAAFAAAAAAAZABMAAAAAAAAAAAAaABMAAAAAAAAAAAAbABMAAAAFAAAAAAAcABMAAAAAAAAAAAAdABMAAAAAAAAAAAAeABMAAAAFAAAAAAAfABMAAAAAAAAAAAAgABMAAAAAAAAAAAAhABMAAAAAAAAAAAAiABMAAAAAAAAAAAAjABMAAAAAAAAAAAAkABMAAAAAAAAAAAAlABMAAAAAAAAAAAAAABQAAAAAAAAAAAABABQAAAADAAAAAAACABQAAAAAAAAAAAADABQAAAAAAAAAAAAEABQAAAAAAAAAAAAFABQAAAAAAAAAAAAGABQAAAAAAAAAAAAHABQAAAAAAAAAAAAIABQAAAAAAAAAAAAJABQAAAAFAAAAAAAKABQAAAAAAAAAAAALABQAAAAAAAAAAAAMABQAAAADAAAAAAANABQAAAAAAAAAAAAOABQAAAAAAAAAAAAPABQAAAAAAAAAAAAQABQAAAAAAAAAAAARABQAAAAAAAAAAAASABQAAAAAAAAAAAATABQAAAAEAAEAAAAUABQAAAAFAAEAAAAVABQAAAAAAAAAAAAWABQAAAAAAAAAAAAXABQAAAADAAAAAAAYABQAAAAGAAcAAAAZABQAAAAAAAAAAAAaABQAAAAAAAAAAAAbABQAAAAAAAAAAAAcABQAAAAAAAAAAAAdABQAAAAAAAAAAAAeABQAAAAAAAAAAAAfABQAAAAFAAAAAAAgABQAAAAAAAAAAAAhABQAAAAAAAAAAAAiABQAAAADAAAAAAAjABQAAAAGAAcAAAAkABQAAAAAAAAAAAAlABQAAAAAAAAAAAAAABUAAAAAAAAAAAABABUAAAAAAAAAAAACABUAAAAAAAAAAAADABUAAAAAAAAAAAAEABUAAAAAAAAAAAAFABUAAAAAAAAAAAAGABUAAAAAAAAAAAAHABUAAAAFAAAAAAAIABUAAAAAAAAAAAAJABUAAAADAAAAAAAKABUAAAAAAAAAAAALABUAAAAAAAAAAAAMABUAAAAAAAAAAAANABUAAAAAAAAAAAAOABUAAAAAAAAAAAAPABUAAAAGAAcAAAAQABUAAAAAAAAAAAARABUAAAAAAAAAAAASABUAAAAAAAAAAAATABUAAAAEAAEAAAAUABUAAAAFAAEAAAAVABUAAAAAAAAAAAAWABUAAAAAAAAAAAAXABUAAAAAAAAAAAAYABUAAAAAAAAAAAAZABUAAAAFAAAAAAAaABUAAAAAAAAAAAAbABUAAAADAAAAAAAcABUAAAAAAAAAAAAdABUAAAAAAAAAAAAeABUAAAAAAAAAAAAfABUAAAAAAAAAAAAgABUAAAAAAAAAAAAhABUAAAAGAAcAAAAiABUAAAAAAAAAAAAjABUAAAAAAAAAAAAkABUAAAAAAAAAAAAlABUAAAAAAAAAAAAAABYAAAAAAAAAAAABABYAAAAAAAAAAAACABYAAAACAAAAAAADABYAAAAAAAAAAAAEABYAAAAGAAcAAAAFABYAAAAAAAAAAAAGABYAAAACAAAAAAAHABYAAAAAAAAAAAAIABYAAAAGAAcAAAAJABYAAAAAAAAAAAAKABYAAAAAAAAAAAALABYAAAAAAAAAAAAMABYAAAAGAAcAAAANABYAAAAAAAAAAAAOABYAAAAAAAAAAAAPABYAAAAAAAAAAAAQABYAAAAGAAcAAAARABYAAAAHAAcAAAASABYAAAAAAAAAAAATABYAAAAEAAEAAAAUABYAAAAFAAEAAAAVABYAAAAAAAAAAAAWABYAAAAAAAAAAAAXABYAAAAAAAAAAAAYABYAAAAAAAAAAAAZABYAAAAAAAAAAAAaABYAAAAAAAAAAAAbABYAAAAAAAAAAAAcABYAAAAAAAAAAAAdABYAAAAHAAcAAAAeABYAAAAAAAAAAAAfABYAAAAAAAAAAAAgABYAAAAAAAAAAAAhABYAAAAAAAAAAAAiABYAAAAAAAAAAAAjABYAAAAAAAAAAAAkABYAAAAAAAAAAAAlABYAAAAAAAAAAAAAABcAAAAAAAAAAAABABcAAAAAAAAAAAACABcAAAAAAAAAAAADABcAAAAAAAAAAAAEABcAAAADAAAAAAAFABcAAAABAAAAAAAGABcAAAACAAAAAAAHABcAAAAAAAAAAAAIABcAAAAAAAAAAAAJABcAAAAAAAAAAAAKABcAAAAAAAAAAAALABcAAAAHAAcAAAAMABcAAAAAAAAAAAANABcAAAAAAAAAAAAOABcAAAAAAAAAAAAPABcAAAAAAAAAAAAQABcAAAAAAAAAAAARABcAAAAAAAAAAAASABcAAAAEAAAAAAATABcAAAAEAAEAAAAUABcAAAAFAAEAAAAVABcAAAAAAAAAAAAWABcAAAAFAAAAAAAXABcAAAAGAAcAAAAYABcAAAAAAAAAAAAZABcAAAAAAAAAAAAaABcAAAAAAAAAAAAbABcAAAAAAAAAAAAcABcAAAAAAAAAAAAdABcAAAADAAAAAAAeABcAAAAAAAAAAAAfABcAAAACAAAAAAAgABcAAAAAAAAAAAAhABcAAAAAAAAAAAAiABcAAAAAAAAAAAAjABcAAAAAAAAAAAAkABcAAAAHAAcAAAAlABcAAAAAAAAAAAA=")
+tile_set = ExtResource("2_3nyck")
+
+[node name="DecorLayer" type="TileMapLayer" parent="." unique_id=467055189]
+scale = Vector2(0.5, 0.5)
+tile_map_data = PackedByteArray("AAAMAAgAAAABAAQAAAAOAA8AAAAAAAQAAAAZAAgAAAAAAAQAAAAbAA8AAAABAAQAAAAeAAgAAAABAAQAAAANABIAAAAAAAQAAAADAAEAAAAHAAMAAAADABYAAAAHAAMAAAAHAAEAAAAHAAMAAAAHABYAAAAHAAMAAAALAAEAAAAHAAMAAAALABYAAAAHAAMAAAAPAAEAAAAHAAMAAAAPABYAAAAHAAMAAAAXAAEAAAAHAAMAAAAXABYAAAAHAAMAAAAbAAEAAAAHAAMAAAAbABYAAAAHAAMAAAAfAAEAAAAHAAMAAAAfABYAAAAHAAMAAAA=")
+tile_set = ExtResource("2_3nyck")
+collision_enabled = false
+
+[node name="YSortRoot" type="Node2D" parent="." unique_id=871902434]
+y_sort_enabled = true
+
+[node name="Player" type="CharacterBody2D" parent="YSortRoot" unique_id=2033682182 instance=ExtResource("3_rq0va")]
+y_sort_enabled = true
+collision_layer = 2
+script = ExtResource("4_gdiqd")
+
+[node name="StoneLantern_1" type="StaticBody2D" parent="YSortRoot" unique_id=1605451987]
+y_sort_enabled = true
+position = Vector2(248, 140.8)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StoneLantern_1" unique_id=1265475226]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("5_mfam0")
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StoneLantern_1" unique_id=295049741]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_d5hig")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/StoneLantern_1" unique_id=1007617959]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(7.7, 4)
+
+[node name="StoneLantern_2" type="StaticBody2D" parent="YSortRoot" unique_id=203663684]
+y_sort_enabled = true
+position = Vector2(376, 140.8)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StoneLantern_2" unique_id=706500546]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("5_mfam0")
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StoneLantern_2" unique_id=2037225314]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_djcxi")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/StoneLantern_2" unique_id=764273845]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(7.7, 4)
+
+[node name="StoneLantern_3" type="StaticBody2D" parent="YSortRoot" unique_id=1630915032]
+y_sort_enabled = true
+position = Vector2(248, 227.2)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StoneLantern_3" unique_id=1273682989]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("5_mfam0")
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StoneLantern_3" unique_id=1323108771]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_0husj")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/StoneLantern_3" unique_id=1560184845]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(7.7, 4)
+
+[node name="StoneLantern_4" type="StaticBody2D" parent="YSortRoot" unique_id=1607525017]
+y_sort_enabled = true
+position = Vector2(376, 227.2)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StoneLantern_4" unique_id=508555897]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("5_mfam0")
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StoneLantern_4" unique_id=271308959]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_ha4ay")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/StoneLantern_4" unique_id=1329703203]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(7.7, 4)
+
+[node name="OakTree_1" type="Area2D" parent="YSortRoot" unique_id=1304926217 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(72, 80)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_1"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_2" type="Area2D" parent="YSortRoot" unique_id=825478353 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(104, 224)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_2"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_3" type="Area2D" parent="YSortRoot" unique_id=175779294 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(88, 312)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_3"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_4" type="Area2D" parent="YSortRoot" unique_id=1459073647 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(208, 64)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_4"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_5" type="Area2D" parent="YSortRoot" unique_id=687732461 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(392, 72)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_5"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_6" type="Area2D" parent="YSortRoot" unique_id=918171580 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(512, 88)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_6"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_7" type="Area2D" parent="YSortRoot" unique_id=1082241320 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(448, 296)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_7"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_8" type="Area2D" parent="YSortRoot" unique_id=557357367 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(536, 288)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_8"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="OakTree_9" type="Area2D" parent="YSortRoot" unique_id=1569493126 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(192, 320)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_oak_9"
+kind = "tree"
+variant = "tall_oak"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐古橡树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="CherryTree_1" type="Area2D" parent="YSortRoot" unique_id=1193621928 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(216, 232)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_cherry_1"
+kind = "tree"
+variant = "tall_cherry"
+reward_amount = 3
+cooldown_sec = 45.0
+prompt_title = "砍伐樱花树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="CherryTree_2" type="Area2D" parent="YSortRoot" unique_id=1331452653 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(432, 104)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "whispering_woods_cherry_2"
+kind = "tree"
+variant = "tall_cherry"
+reward_amount = 3
+cooldown_sec = 45.0
+prompt_title = "砍伐樱花树"
+custom_scale = Vector2(0.66, 0.66)
+
+[node name="BushLarge_1" type="StaticBody2D" parent="YSortRoot" unique_id=345106455]
+y_sort_enabled = true
+position = Vector2(184, 264)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/BushLarge_1" unique_id=409842261]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("9_xc7d2")
+offset = Vector2(0, -12)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/BushLarge_1" unique_id=953906283]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_6woen")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/BushLarge_1" unique_id=1960375259]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(12.1, 4)
+
+[node name="BushLarge_2" type="StaticBody2D" parent="YSortRoot" unique_id=875345627]
+y_sort_enabled = true
+position = Vector2(408, 264)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/BushLarge_2" unique_id=639369500]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("9_xc7d2")
+offset = Vector2(0, -12)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/BushLarge_2" unique_id=1107862430]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_wo4fh")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/BushLarge_2" unique_id=1562688947]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(12.1, 4)
+
+[node name="WoodsBench" type="StaticBody2D" parent="YSortRoot" unique_id=1735362418 instance=ExtResource("10_kecuw")]
+y_sort_enabled = true
+position = Vector2(312, 156.8)
+collision_mask = 0
+script = ExtResource("11_x8vm6")
+custom_story_id = "bench_woods_glade"
+
+[node name="WoodsSign" type="StaticBody2D" parent="YSortRoot" unique_id=12155388 instance=ExtResource("12_obcwi")]
+y_sort_enabled = true
+position = Vector2(275.2, 243.2)
+collision_mask = 0
+script = ExtResource("13_wqgim")
+sign_text = "微风松林
+北上 ↑ 云顶滑雪场 | 东行 → 星光山丘 | 南返 ↓ 林间小站"
+
+[node name="MineEntrance" type="StaticBody2D" parent="YSortRoot" unique_id=1648626752]
+y_sort_enabled = true
+position = Vector2(128, 60.8)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/MineEntrance" unique_id=1830711996]
+texture = ExtResource("14_ap4ew")
+offset = Vector2(0, -16)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/MineEntrance" unique_id=1974707192]
+position = Vector2(0, -2)
+shape = SubResource("RectangleShape2D_y3ndk")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/MineEntrance" unique_id=1180543842]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(22, 7)
+
+[node name="Minecart" type="StaticBody2D" parent="YSortRoot" unique_id=198372706]
+y_sort_enabled = true
+position = Vector2(163.2, 72)
+collision_mask = 0
+
+[node name="Sprite2D" type="Sprite2D" parent="YSortRoot/Minecart" unique_id=348986898]
+texture = ExtResource("15_gh6oh")
+offset = Vector2(0, -10)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/Minecart" unique_id=998123184]
+position = Vector2(0, -2)
+shape = SubResource("RectangleShape2D_odc7g")
+
+[node name="Shadow" type="Node2D" parent="YSortRoot/Minecart" unique_id=772227543]
+z_index = -2
+position = Vector2(0, 1)
+script = ExtResource("6_8whmg")
+radius = Vector2(7.7, 4.2)
+
+[node name="SkeletonNPC" type="CharacterBody2D" parent="YSortRoot" unique_id=1946625733 instance=ExtResource("16_g1l8n")]
+y_sort_enabled = true
+position = Vector2(128, 89.6)
+collision_layer = 8
+collision_mask = 0
+script = ExtResource("17_188jt")
+actor_id = "skeleton"
+story_id = "npc_skeleton_hub"
+prompt_name = "和矿洞小骷髅咔咔切磋"
+idle_texture = ExtResource("18_wfnre")
+idle_frames = 6
+work_texture = ExtResource("19_abv3i")
+work_frames = 7
+hurt_texture = ExtResource("20_1cuwx")
+hurt_frames = 7
+flag_for_bang = "won_skeleton_spar"
+
+[node name="WoodsMineChest" type="Area2D" parent="YSortRoot" unique_id=1847391636 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(99.2, 83.2)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_mine_chest"
+kind = "chest"
+reward_item = "crystal_gem"
+cooldown_sec = 0.0
+prompt_title = "开启矿洞宝箱"
+
+[node name="OreVeinStone" type="Area2D" parent="YSortRoot" unique_id=840268440 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(83.2, 115.2)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_ore_stone"
+kind = "ore"
+variant = "stone"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 50.0
+prompt_title = "开采石脉"
+custom_scale = Vector2(0.8, 0.8)
+
+[node name="OreVeinIron" type="Area2D" parent="YSortRoot" unique_id=1191189558 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(112, 131.2)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_ore_iron"
+kind = "ore"
+variant = "iron"
+reward_item = "iron_ore"
+cooldown_sec = 50.0
+prompt_title = "开采黑铁矿"
+custom_scale = Vector2(0.8, 0.8)
+
+[node name="OreVeinCrystal" type="Area2D" parent="YSortRoot" unique_id=1660822251 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(185.6, 86.4)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_ore_crystal"
+kind = "ore"
+variant = "crystal"
+reward_item = "crystal_gem"
+cooldown_sec = 50.0
+prompt_title = "开采蓝晶矿"
+custom_scale = Vector2(0.8, 0.8)
+
+[node name="OreVeinGold" type="Area2D" parent="YSortRoot" unique_id=328299656 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(195.2, 118.4)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_ore_gold"
+kind = "ore"
+variant = "gold"
+reward_item = "gold_ore"
+cooldown_sec = 50.0
+prompt_title = "开采金矿脉"
+custom_scale = Vector2(0.8, 0.8)
+
+[node name="GoblinNPC" type="CharacterBody2D" parent="YSortRoot" unique_id=971652889 instance=ExtResource("16_g1l8n")]
+y_sort_enabled = true
+position = Vector2(456, 152)
+collision_layer = 8
+collision_mask = 0
+script = ExtResource("17_188jt")
+actor_id = "goblin"
+story_id = "npc_goblin_hub"
+prompt_name = "和蘑菇哥布林咕噜交易"
+idle_texture = ExtResource("21_2jyrb")
+work_texture = ExtResource("22_e0n7c")
+work_frames = 8
+flag_for_bang = "met_goblin"
+
+[node name="LumberjackNPC" type="CharacterBody2D" parent="YSortRoot" unique_id=332584807 instance=ExtResource("16_g1l8n")]
+y_sort_enabled = true
+position = Vector2(472, 216)
+collision_layer = 8
+collision_mask = 0
+script = ExtResource("17_188jt")
+actor_id = "lumberjack"
+story_id = "npc_lumberjack_hub"
+prompt_name = "和樵夫阿木聊聊"
+idle_texture = ExtResource("23_ebg5w")
+idle_frames = 9
+work_texture = ExtResource("24_3qhk6")
+work_frames = 10
+flag_for_bang = "met_lumberjack"
+
+[node name="WoodsTree_1" type="Area2D" parent="YSortRoot" unique_id=759373991 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(408, 176)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_tree_1"
+kind = "tree"
+variant = "tall_pine"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐高大松树"
+custom_scale = Vector2(0.55, 0.55)
+
+[node name="WoodsTree_2" type="Area2D" parent="YSortRoot" unique_id=164514017 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(504, 240)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_tree_2"
+kind = "tree"
+variant = "tall_broadleaf"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐高大阔叶树"
+custom_scale = Vector2(0.64, 0.64)
+
+[node name="MushroomBlue_1" type="Area2D" parent="YSortRoot" unique_id=2006304787 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(376, 120)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_mush_b1"
+variant = "mushroom_blue_01"
+reward_item = "mushroom_blue"
+cooldown_sec = 35.0
+prompt_title = "采集荧光蓝菇"
+
+[node name="MushroomBlue_2" type="Area2D" parent="YSortRoot" unique_id=1676602592 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(416, 288)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_mush_b2"
+variant = "mushroom_blue_02"
+reward_item = "mushroom_blue"
+cooldown_sec = 35.0
+prompt_title = "采集荧光蓝菇"
+
+[node name="MushroomRed_1" type="Area2D" parent="YSortRoot" unique_id=1688838932 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(232, 264)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_mush_r1"
+variant = "mushroom_red_01"
+reward_item = "mushroom_red"
+cooldown_sec = 35.0
+prompt_title = "采集松林红菇"
+
+[node name="MushroomRed_2" type="Area2D" parent="YSortRoot" unique_id=613903618 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(480, 128)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_mush_r2"
+variant = "mushroom_red_01"
+reward_item = "mushroom_red"
+cooldown_sec = 35.0
+prompt_title = "采集松林红菇"
+
+[node name="WoodsCampfire" type="Area2D" parent="YSortRoot" unique_id=1585663829 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(344, 232)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_campfire"
+kind = "facility"
+variant = "campfire"
+reward_item = ""
+cooldown_sec = 0.0
+facility_story_id = "facility_campfire"
+prompt_title = "在松林篝火旁取暖"
+custom_scale = Vector2(0.75, 0.75)
+
+[node name="WoodsCampfireFlame" type="AnimatedSprite2D" parent="YSortRoot" unique_id=380157549]
+z_index = 4
+position = Vector2(344, 227.2)
+scale = Vector2(1.2, 1.2)
+sprite_frames = SubResource("SpriteFrames_gn03d")
+autoplay = "default"
+
+[node name="SunnysideForestOak_1" type="Area2D" parent="YSortRoot" unique_id=1950584884 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(64, 168)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_forest_oak_1"
+kind = "tree"
+variant = "tall_broadleaf"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐深林橡树"
+custom_scale = Vector2(0.64, 0.64)
+
+[node name="SunnysideForestOak_2" type="Area2D" parent="YSortRoot" unique_id=740498235 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(544, 120)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_forest_oak_2"
+kind = "tree"
+variant = "tall_broadleaf"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐深林橡树"
+custom_scale = Vector2(0.64, 0.64)
+
+[node name="WoodsSpruce_1" type="Area2D" parent="YSortRoot" unique_id=1809357303 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(56, 264)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_spruce_1"
+kind = "tree"
+variant = "tall_pine"
+reward_amount = 4
+cooldown_sec = 45.0
+prompt_title = "砍伐云杉松"
+custom_scale = Vector2(0.55, 0.55)
+
+[node name="WoodsSpruce_2" type="Area2D" parent="YSortRoot" unique_id=804443447 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(552, 224)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_spruce_2"
+kind = "tree"
+variant = "tree_spruce"
+reward_amount = 3
+cooldown_sec = 45.0
+prompt_title = "砍伐云杉松"
+custom_scale = Vector2(2.5, 2.5)
+
+[node name="WoodsSapling_1" type="Area2D" parent="YSortRoot" unique_id=1794292407 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(360, 64)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_sapling_1"
+kind = "tree"
+variant = "tall_cypress"
+reward_amount = 3
+cooldown_sec = 45.0
+prompt_title = "砍伐细柏幼树"
+custom_scale = Vector2(0.56, 0.56)
+
+[node name="WoodsSapling_2" type="Area2D" parent="YSortRoot" unique_id=411815452 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(248, 304)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_sapling_2"
+kind = "tree"
+variant = "tall_cypress"
+reward_amount = 3
+cooldown_sec = 45.0
+prompt_title = "砍伐细柏幼树"
+custom_scale = Vector2(0.56, 0.56)
+
+[node name="WoodsBoulder_1" type="Area2D" parent="YSortRoot" unique_id=1992554210 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(72, 152)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_boulder_1"
+kind = "boulder"
+variant = "iron_boulder"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 45.0
+prompt_title = "砸碎矿区含铁巨石"
+
+[node name="WoodsBoulder_2" type="Area2D" parent="YSortRoot" unique_id=1975153793 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(232, 88)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_boulder_2"
+kind = "boulder"
+variant = "boulder_med"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 45.0
+prompt_title = "砸碎林间巨石"
+
+[node name="WoodsBoulder_3" type="Area2D" parent="YSortRoot" unique_id=501872065 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(232, 168)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_boulder_3"
+kind = "boulder"
+variant = "stone_ruin_pillar"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 45.0
+prompt_title = "敲碎古遗迹石柱"
+
+[node name="WoodsBoulder_4" type="Area2D" parent="YSortRoot" unique_id=585242047 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(392, 224)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_boulder_4"
+kind = "boulder"
+variant = "rubble_stone"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 45.0
+prompt_title = "砸碎松林碎石"
+
+[node name="WoodsBoulder_5" type="Area2D" parent="YSortRoot" unique_id=1379958483 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(544, 232)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_boulder_5"
+kind = "boulder"
+variant = "stone_ruin_pillar"
+reward_item = "rock"
+reward_amount = 2
+cooldown_sec = 45.0
+prompt_title = "敲碎古遗迹石柱"
+
+[node name="WoodsBramble_1" type="Area2D" parent="YSortRoot" unique_id=35837997 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(136, 264)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_bramble_1"
+kind = "bramble"
+variant = "round_shrub"
+reward_item = "apple_berry"
+prompt_title = "挥剑修剪果灌木"
+
+[node name="WoodsBramble_2" type="Area2D" parent="YSortRoot" unique_id=402880598 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(360, 288)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_bramble_2"
+kind = "bramble"
+variant = "bramble_bush"
+reward_item = "wildflower"
+prompt_title = "挥剑清理荆棘丛"
+
+[node name="WoodsBramble_3" type="Area2D" parent="YSortRoot" unique_id=1152270424 instance=ExtResource("7_3ro54")]
+y_sort_enabled = true
+position = Vector2(504, 152)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("8_36kar")
+node_id = "woods_bramble_3"
+kind = "bramble"
+variant = "bramble_bush"
+reward_item = "wildflower"
+prompt_title = "挥剑清理荆棘丛"
+
+[node name="BlinkingBushEyes_1" type="Node2D" parent="YSortRoot" unique_id=1265334567 instance=ExtResource("26_6okhp")]
+y_sort_enabled = true
+position = Vector2(184, 256)
+script = ExtResource("27_kdlu4")
+animal_texture = ExtResource("28_kl4d7")
+wander_width = 0.0
+frame_count = 12
+animal_label = "树丛微光"
+
+[node name="BlinkingBushEyes_2" type="Node2D" parent="YSortRoot" unique_id=1227091655 instance=ExtResource("26_6okhp")]
+y_sort_enabled = true
+position = Vector2(408, 256)
+script = ExtResource("27_kdlu4")
+animal_texture = ExtResource("28_kl4d7")
+wander_width = 0.0
+frame_count = 12
+animal_label = "树丛微光"
+
+[node name="woods_flower_1" type="Area2D" parent="YSortRoot" unique_id=2050577510 instance=ExtResource("29_t4yg3")]
+y_sort_enabled = true
+position = Vector2(200, 147.2)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("30_7r2l4")
+flower_id = "woods_flower_1"
+
+[node name="woods_flower_2" type="Area2D" parent="YSortRoot" unique_id=255266437 instance=ExtResource("29_t4yg3")]
+y_sort_enabled = true
+position = Vector2(424, 232)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("30_7r2l4")
+flower_id = "woods_flower_2"
+
+[node name="Spawns" type="Node2D" parent="." unique_id=1062188700]
+
+[node name="DefaultSpawn" type="Marker2D" parent="Spawns" unique_id=524666769]
+position = Vector2(312, 192)
+
+[node name="FromStation" type="Marker2D" parent="Spawns" unique_id=58051681]
+position = Vector2(312, 312)
+
+[node name="FromHill" type="Marker2D" parent="Spawns" unique_id=1871780378]
+position = Vector2(536, 192)
+
+[node name="FromSki" type="Marker2D" parent="Spawns" unique_id=1578942785]
+position = Vector2(296, 72)
+
+[node name="FromMine" type="Marker2D" parent="Spawns" unique_id=1810363866]
+position = Vector2(192, 83.2)
+
+[node name="Portals" type="Node2D" parent="." unique_id=1234859522]
+
+[node name="ToMine" type="Area2D" parent="Portals" unique_id=900036233 instance=ExtResource("31_kum2e")]
+position = Vector2(128, 83.2)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("32_t6ohc")
+target_scene_id = "mine"
+portal_size = Vector2(32, 16)
+
+[node name="ToStationPath" type="Area2D" parent="Portals" unique_id=183738824 instance=ExtResource("31_kum2e")]
+position = Vector2(312, 376)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("32_t6ohc")
+target_scene_id = "station_path"
+target_spawn_name = "FromWoods"
+portal_size = Vector2(56, 16)
+
+[node name="ToStarlightHill" type="Area2D" parent="Portals" unique_id=1510007049 instance=ExtResource("31_kum2e")]
+position = Vector2(600, 192)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("32_t6ohc")
+target_scene_id = "starlight_hill"
+target_spawn_name = "FromWoods"
+
+[node name="ToTinySki" type="Area2D" parent="Portals" unique_id=1260263887 instance=ExtResource("31_kum2e")]
+position = Vector2(296, 8)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("32_t6ohc")
+target_scene_id = "tiny_ski"
+target_spawn_name = "FromWoods"
+portal_size = Vector2(56, 16)
+
+[node name="WorldBounds" type="StaticBody2D" parent="." unique_id=1393974368]
+collision_mask = 0
+
+[node name="Edge_0" type="CollisionShape2D" parent="WorldBounds" unique_id=1713002663]
+position = Vector2(304, -8)
+shape = SubResource("RectangleShape2D_eohif")
+
+[node name="Edge_1" type="CollisionShape2D" parent="WorldBounds" unique_id=800471731]
+position = Vector2(304, 392)
+shape = SubResource("RectangleShape2D_qwmpv")
+
+[node name="Edge_2" type="CollisionShape2D" parent="WorldBounds" unique_id=1715109881]
+position = Vector2(-8, 192)
+shape = SubResource("RectangleShape2D_vtfss")
+
+[node name="Edge_3" type="CollisionShape2D" parent="WorldBounds" unique_id=1133512215]
+position = Vector2(616, 192)
+shape = SubResource("RectangleShape2D_yujaf")
+
+[node name="PetalParticles" type="GPUParticles2D" parent="." unique_id=1587657139]
+z_index = 15
+position = Vector2(304, 192)
+amount = 24
+texture = ExtResource("33_hk1nx")
+lifetime = 5.5
+preprocess = 2.0
+process_material = SubResource("ParticleProcessMaterial_7wmby")

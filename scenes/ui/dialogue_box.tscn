@@ -1,0 +1,111 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/dialogue_box.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_9patch.png" id="2"]
+
+[node name="DialogueBox" type="CanvasLayer"]
+layer = 50
+script = ExtResource("1")
+
+[node name="RootControl" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BottomMargin" type="MarginContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 120.0
+offset_top = -236.0
+offset_right = -120.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Panel" type="NinePatchRect" parent="RootControl/BottomMargin"]
+layout_mode = 2
+mouse_filter = 0
+texture = ExtResource("2")
+patch_margin_left = 4
+patch_margin_top = 4
+patch_margin_right = 4
+patch_margin_bottom = 4
+
+[node name="Margin" type="MarginContainer" parent="RootControl/BottomMargin/Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="HBox" type="HBoxContainer" parent="RootControl/BottomMargin/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="PortraitFrame" type="NinePatchRect" parent="RootControl/BottomMargin/Panel/Margin/HBox"]
+custom_minimum_size = Vector2(128, 128)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("2")
+patch_margin_left = 4
+patch_margin_top = 4
+patch_margin_right = 4
+patch_margin_bottom = 4
+
+[node name="PortraitRect" type="TextureRect" parent="RootControl/BottomMargin/Panel/Margin/HBox/PortraitFrame"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch_mode = 5
+
+[node name="ContentVBox" type="VBoxContainer" parent="RootControl/BottomMargin/Panel/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SpeakerLabel" type="Label" parent="RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.22, 0.14, 1)
+theme_override_font_sizes/font_size = 22
+text = "苏晴"
+
+[node name="BodyLabel" type="Label" parent="RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.22, 0.15, 0.11, 1)
+theme_override_font_sizes/font_size = 19
+text = "对话正文"
+autowrap_mode = 3
+
+[node name="ChoicesBox" type="VBoxContainer" parent="RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ContinueHint" type="Label" parent="RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.36, 0.26, 1)
+theme_override_font_sizes/font_size = 14
+text = "按 [E] / [空格] / 点击继续 ▼    按 [Esc] 离开"
+horizontal_alignment = 2

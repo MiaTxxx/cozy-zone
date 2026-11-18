@@ -1,0 +1,2446 @@
+@tool
+extends SceneTree
+
+const TEST_SAVE_PATH := "user://verify_test_save.json"
+const TEST_AUDIO_SETTINGS_PATH := "user://verify_test_audio_settings.json"
+var _failures: Array[String] = []
+var gs: Node
+var sm: Node
+var dm: Node
+var am: Node
+
+
+func _assert_true(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		push_error("ASSERT FAILED: " + msg)
+
+
+func _assert_eq(actual: Variant, expected: Variant, msg: String) -> void:
+	if actual != expected:
+		var detail := "%s (expected=%s, actual=%s)" % [msg, str(expected), str(actual)]
+		_failures.append(detail)
+		push_error("ASSERT FAILED: " + detail)
+
+
+func _initialize() -> void:
+	process_frame.connect(_run_verification, CONNECT_ONE_SHOT)
+
+
+func _run_verification() -> void:
+	gs = root.get_node("GameState")
+	am = root.get_node("AudioManager")
+	sm = root.get_node("SaveManager")
+	dm = root.get_node("DialogueManager")
+	_test_game_state_and_story_formatting()
+	_test_scenes_structure()
+	_test_story_loop_and_affection()
+	_test_save_and_load_roundtrip()
+	_test_ui_instantiation()
+	_test_audio_system()
+	_test_four_seasons_system()
+	_test_villagers_and_story_arc()
+	_test_seven_maps_and_weather_system()
+	_test_sunnyside_farmstead()
+	await _test_full_asset_pack_expansion()
+	await _test_calendar_snow_and_ecology()
+	await _test_visual_polish()
+	await _test_stardew_hud_title_walk_and_map_polish()
+	await _test_farm_plot_seeding_visuals()
+	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
+		if FileAccess.file_exists(temp_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
+	am._exit_tree()
+	await process_frame
+	await process_frame
+	if _failures.is_empty():
+		print("ALL VERIFICATION CHECKS PASSED!")
+		quit(0)
+	else:
+		push_error("VERIFICATION FAILED with %d error(s)." % _failures.size())
+		quit(1)
+
+
+func _test_game_state_and_story_formatting() -> void:
+	gs.reset_new_game("阿哲", "boy")
+	_assert_eq(gs.game_title, "Cozy Zone", "Fixed game title is Cozy Zone")
+	_assert_eq(gs.player_name, "阿哲", "Custom player name stored")
+	_assert_eq(gs.get_companion_name(), "苏晴", "Boy player gets companion 苏晴")
+	_assert_eq(gs.get_companion_gender(), "girl", "Boy player gets girl companion")
+
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+	var intro: Dictionary = story_data_script.get_story("intro_arrival")
+	var pages: Array = intro.get("pages", [])
+	_assert_true(pages.size() >= 2, "intro_arrival has >=2 pages")
+	var p0 := str(gs.format_story_text(str(pages[0]["text"])))
+	var p1 := str(gs.format_story_text(str(pages[1]["text"])))
+	_assert_true("Cozy Zone" in p0, "Intro page 0 includes Cozy Zone game title")
+	_assert_true("阿哲" in p1, "Intro page 1 includes custom player name")
+
+	# Girl fallback test
+	gs.reset_new_game("", "girl")
+	_assert_eq(gs.game_title, "Cozy Zone", "Game title stays Cozy Zone")
+	_assert_eq(gs.player_name, "苏晴", "Empty girl name falls back to 苏晴")
+	_assert_eq(gs.get_companion_name(), "林阳", "Girl player gets companion 林阳")
+func _test_scenes_structure() -> void:
+	# 1. station_path
+	var stn_packed := load("res://scenes/world/station_path.tscn") as PackedScene
+	_assert_true(stn_packed != null, "station_path.tscn loads")
+	var stn := stn_packed.instantiate()
+	_assert_true(stn.get_node_or_null("Spawns/DefaultSpawn") != null, "station_path has DefaultSpawn")
+	_assert_true(stn.get_node_or_null("Spawns/FromValley") != null, "station_path has FromValley")
+	var stn_portal := stn.get_node_or_null("Portals/ToStreamValley")
+	_assert_true(stn_portal != null, "station_path has ToStreamValley portal")
+	_assert_eq(stn_portal.get("target_scene_id"), "stream_valley", "station portal targets stream_valley")
+	_assert_true(stn.get_node_or_null("YSortRoot/CompanionNPC") != null, "station_path has CompanionNPC")
+	stn.free()
+
+	# 2. stream_valley
+	var val_packed := load("res://scenes/world/stream_valley.tscn") as PackedScene
+	_assert_true(val_packed != null, "stream_valley.tscn loads")
+	var val := val_packed.instantiate()
+	var ground := val.get_node_or_null("GroundLayer") as TileMapLayer
+	_assert_true(ground != null, "stream_valley has GroundLayer")
+	var bridge_atlas := ground.get_cell_atlas_coords(Vector2i(19, 11))
+	_assert_eq(bridge_atlas, Vector2i(0, 3), "stream_valley bridge tile (0,3) placed at stream crossing")
+	var flowers_found := 0
+	var ysort_val := val.get_node_or_null("YSortRoot")
+	for c in ysort_val.get_children():
+		if str(c.name).begins_with("valley_flower_"):
+			flowers_found += 1
+	_assert_eq(flowers_found, 3, "stream_valley has 3 FlowerPickup nodes")
+	val.free()
+
+	# 3. cottage_yard
+	var yard_packed := load("res://scenes/world/cottage_yard.tscn") as PackedScene
+	_assert_true(yard_packed != null, "cottage_yard.tscn loads")
+	var yard := yard_packed.instantiate()
+	_assert_true(yard.get_node_or_null("YSortRoot/BenchInteractable") != null, "cottage_yard has BenchInteractable")
+	_assert_true(yard.get_node_or_null("YSortRoot/CompanionNPC") != null, "cottage_yard has CompanionNPC")
+	yard.free()
+
+
+func _test_story_loop_and_affection() -> void:
+	gs.reset_new_game("阿哲", "boy")
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+
+	# First station meeting choice
+	var stn_story: Dictionary = story_data_script.get_story("companion_station_first")
+	var stn_choices: Array = stn_story.get("choices", [])
+	_assert_eq(stn_choices.size(), 2, "Station meeting has 2 choices")
+	dm.apply_choice_effects(stn_choices[0])
+	_assert_true(bool(gs.get_flag("met_companion", false)), "met_companion flag set")
+	_assert_true(gs.affection > 0, "affection increased after first meeting")
+
+	# Pick flower in valley
+	gs.mark_flower_picked("valley_flower_1")
+	_assert_eq(gs.get_item_count("wildflower"), 1, "Wildflower collected")
+	_assert_true(gs.is_flower_picked("valley_flower_1"), "Picked flower id recorded")
+
+	# Gift flower in yard
+	var yard_story: Dictionary = story_data_script.get_story("companion_yard_greet")
+	var yard_choices: Array = yard_story.get("choices", [])
+	_assert_eq(yard_choices.size(), 3, "Yard greet includes flower gift, seasonal chat, and daily chat")
+	var prev_aff := int(gs.affection)
+	dm.apply_choice_effects(yard_choices[0])
+	_assert_eq(gs.get_item_count("wildflower"), 0, "Wildflower consumed on gift")
+	_assert_true(bool(gs.get_flag("gave_flower", false)), "gave_flower flag set")
+	_assert_eq(gs.affection, prev_aff + 3, "Affection +3 on flower gift")
+
+
+func _test_save_and_load_roundtrip() -> void:
+	gs.current_scene_id = "cottage_yard"
+	var ok_save := bool(sm.save_game(Vector2(210, 140), TEST_SAVE_PATH))
+	_assert_true(ok_save, "SaveManager.save_game returns true")
+	_assert_true(bool(sm.has_save(TEST_SAVE_PATH)), "SaveManager.has_save returns true")
+
+	# Wipe current state completely
+	gs.reset_new_game("路人", "girl")
+	_assert_eq(gs.player_name, "路人", "State wiped before load")
+
+	var loaded: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(loaded.get("ok", false)), "SaveManager.load_game succeeds")
+	_assert_eq(gs.game_title, "Cozy Zone", "Game title strictly Cozy Zone after load")
+	_assert_eq(gs.player_name, "阿哲", "Restored custom player name")
+	_assert_eq(gs.player_gender, "boy", "Restored player gender")
+	_assert_eq(gs.current_scene_id, "cottage_yard", "Restored scene_id")
+	_assert_eq(gs.pending_saved_pos, Vector2(210, 140), "Restored saved player_pos")
+	_assert_true(gs.use_saved_pos, "use_saved_pos enabled on load")
+	_assert_true("valley_flower_1" in gs.picked_flower_ids, "Restored picked_flower_ids")
+	_assert_true(bool(gs.get_flag("gave_flower", false)), "Restored story_flags")
+
+
+func _test_ui_instantiation() -> void:
+	for path in [
+		"res://scenes/ui/title_screen.tscn",
+		"res://scenes/ui/dialogue_box.tscn",
+		"res://scenes/ui/hud.tscn",
+		"res://scenes/ui/pause_menu.tscn",
+	]:
+		var packed := load(path) as PackedScene
+		_assert_true(packed != null, "UI scene loads: " + path)
+		var inst := packed.instantiate()
+		_assert_true(inst != null, "UI scene instantiates: " + path)
+		if path.ends_with("title_screen.tscn"):
+			_assert_true(inst.get_node_or_null("MuteToggleButton") == null, "TitleScreen mute moved into settings")
+			_assert_true(inst.get_node_or_null("SettingsButton") == null, "TitleScreen removed lonely top-right SettingsButton")
+			_assert_true(inst.get_node_or_null("CenterStack") == null, "TitleScreen removed blocking CenterStack form")
+			var logo := inst.get_node_or_null("MainMenuLayer/LogoSign") as TextureRect
+			_assert_true(logo != null and logo.texture != null, "TitleScreen has wooden plaque LogoSign texture")
+			var sub_plaque := inst.get_node_or_null("MainMenuLayer/LogoSign/SubtitlePlaqueLabel") as Label
+			_assert_true(sub_plaque != null and sub_plaque.text == "且行且珍惜", "TitleScreen LogoSign sub-plaque displays 且行且珍惜")
+			var sign_row := inst.get_node_or_null("MainMenuLayer/MenuSignRow")
+			_assert_true(sign_row != null and sign_row.get_child_count() == 4, "TitleScreen MenuSignRow has 4 wooden signs")
+			var c_modal := inst.get_node_or_null("CreationModal") as Control
+			_assert_true(c_modal != null and not c_modal.visible, "TitleScreen CreationModal starts hidden on main menu")
+			var tp := inst.get_node_or_null("MainMenuLayer/GameTitlePreview") as Label
+			_assert_true(tp != null and tp.text == "Cozy Zone", "TitleScreen semantic title is Cozy Zone")
+			_assert_true(inst.get_node_or_null("DynamicScenery") != null, "TitleScreen has DynamicScenery")
+			var bd := inst.get_node_or_null("Backdrop") as TextureRect
+			_assert_true(bd != null and bd.material != null, "TitleScreen Backdrop has dynamic ShaderMaterial")
+			_assert_true(inst.get_node_or_null("SettingsModal/Panel/Margin/VBox/ModalMuteButton") != null, "TitleScreen settings keeps mute control")
+			_assert_true(inst.get_node_or_null("SettingsModal/Panel/Margin/VBox/BGMRow/BGMSlider") != null, "TitleScreen has SettingsModal BGMSlider")
+			_assert_true(inst.get_node_or_null("SettingsModal/Panel/Margin/VBox/SeasonRow/SpringButton") != null, "TitleScreen settings keeps season selection")
+			_assert_true(inst.get_node_or_null("SettingsModal/Panel/Margin/VBox/SeasonRow/WinterButton") != null, "TitleScreen SettingsModal has WinterButton")
+		elif path.ends_with("hud.tscn"):
+			_assert_true(inst.get_node_or_null("Root/TopRightBar/QuestButton") != null, "HUD TopRightBar has QuestButton")
+			_assert_true(inst.get_node_or_null("Root/TopRightBar/BackpackButton") != null, "HUD keeps direct backpack button")
+			_assert_true(inst.get_node_or_null("Root/TopRightBar/SettingsButton") != null, "HUD has SettingsButton")
+			_assert_true(inst.get_node_or_null("Root/ClockPanel/MainRow/ClockBar") != null, "HUD ClockPanel has semicircle ClockBar")
+			_assert_true(inst.get_node_or_null("Root/ClockPanel/MainRow/RightCol/GoldTray/HBox/GoldDigitsLabel") != null, "HUD ClockPanel integrates GoldDigitsLabel")
+			_assert_true(inst.get_node_or_null("Root/VitalityDock/EnergyPanel/EnergyBar") != null, "HUD VitalityDock has vertical EnergyBar")
+			_assert_true(inst.get_node_or_null("Root/VitalityDock/HealthPanel/HealthBar") != null, "HUD VitalityDock has vertical HealthBar")
+		elif path.ends_with("pause_menu.tscn"):
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/RenameRow") == null, "PauseMenu has no RenameRow")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SettingsHint") != null, "PauseMenu explains settings controls")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/BGMRow/BGMSlider") != null, "PauseMenu has BGMSlider")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SFXRow/SFXSlider") != null, "PauseMenu has SFXSlider")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/MuteToggleButton") != null, "PauseMenu has MuteToggleButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SeasonRow/WinterButton") != null, "PauseMenu has WinterButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SeasonAutoButton") != null, "PauseMenu has SeasonAutoButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/WeatherRow/StormButton") != null, "PauseMenu has StormButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SnowWeatherRow/LightSnowButton") != null, "PauseMenu has LightSnowButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SnowWeatherRow/HeavySnowButton") != null, "PauseMenu has HeavySnowButton")
+			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/WeatherAutoButton") != null, "PauseMenu has WeatherAutoButton")
+		inst.free()
+
+
+func _test_audio_system() -> void:
+	_assert_true(am != null, "AudioManager autoload exists")
+	for bus_name in ["BGM", "Ambient", "SFX"]:
+		var idx := AudioServer.get_bus_index(bus_name)
+		_assert_true(idx >= 1, "Audio bus '%s' exists (idx=%d)" % [bus_name, idx])
+
+	var expected_wavs := [
+		"res://assets/audio/bgm/bgm_title.wav",
+		"res://assets/audio/bgm/bgm_meadow.wav",
+		"res://assets/audio/bgm/bgm_cottage.wav",
+		"res://assets/audio/ambient/amb_birds_breeze.wav",
+		"res://assets/audio/ambient/amb_stream_water.wav",
+		"res://assets/audio/ambient/amb_winter_wind.wav",
+		"res://assets/audio/ambient/amb_rain_gentle.wav",
+		"res://assets/audio/ambient/amb_rain_storm.wav",
+		"res://assets/audio/sfx/sfx_step_grass.wav",
+		"res://assets/audio/sfx/sfx_step_dirt.wav",
+		"res://assets/audio/sfx/sfx_step_wood_stone.wav",
+		"res://assets/audio/sfx/sfx_step_snow.wav",
+		"res://assets/audio/sfx/sfx_ui_click.wav",
+		"res://assets/audio/sfx/sfx_ui_cancel.wav",
+		"res://assets/audio/sfx/sfx_dialogue_open.wav",
+		"res://assets/audio/sfx/sfx_dialogue_blip.wav",
+		"res://assets/audio/sfx/sfx_choice_select.wav",
+		"res://assets/audio/sfx/sfx_pickup_flower.wav",
+		"res://assets/audio/sfx/sfx_affection_up.wav",
+		"res://assets/audio/sfx/sfx_portal_transition.wav",
+		"res://assets/audio/sfx/sfx_thunder_rumble.wav",
+	]
+	_assert_eq(expected_wavs.size(), 21, "Checking all 21 audio asset paths")
+	for wav_path in expected_wavs:
+		var wav := load(wav_path) as AudioStreamWAV
+		_assert_true(wav != null, "Audio asset loads as AudioStreamWAV: " + wav_path)
+
+	# Scene BGM & stream ambient switching
+	am.set_scene_audio("station_path")
+	_assert_eq(am.get_current_bgm_id(), "meadow", "station_path plays meadow BGM")
+
+	am.set_scene_audio("stream_valley")
+	_assert_eq(am.get_current_bgm_id(), "meadow", "stream_valley continues meadow BGM")
+	var water_player := am.get_node_or_null("AmbientWater") as AudioStreamPlayer
+	_assert_true(water_player != null and water_player.playing, "stream_valley AmbientWater is playing")
+
+	am.set_scene_audio("cottage_yard")
+	_assert_eq(am.get_current_bgm_id(), "cottage", "cottage_yard switches to cottage BGM")
+
+	# Settings round-trip persistence in isolated path
+	var orig_bgm := float(am.bgm_volume)
+	var orig_sfx := float(am.sfx_volume)
+	var orig_muted := bool(am.muted)
+
+	am.set_bgm_volume(0.35, true, TEST_AUDIO_SETTINGS_PATH)
+	am.set_sfx_volume(0.6, true, TEST_AUDIO_SETTINGS_PATH)
+	am.set_muted(true, true, TEST_AUDIO_SETTINGS_PATH)
+
+	am.set_bgm_volume(0.8, false)
+	am.set_sfx_volume(0.85, false)
+	am.set_muted(false, false)
+	_assert_eq(AudioServer.is_bus_mute(0), false, "Master unmuted before reload")
+
+	var loaded_ok := bool(am.load_settings(TEST_AUDIO_SETTINGS_PATH))
+	_assert_true(loaded_ok, "AudioManager.load_settings succeeds")
+	_assert_true(is_equal_approx(float(am.bgm_volume), 0.35), "Reloaded bgm_volume == 0.35")
+	_assert_true(is_equal_approx(float(am.sfx_volume), 0.6), "Reloaded sfx_volume == 0.6")
+	_assert_eq(bool(am.muted), true, "Reloaded muted == true")
+	_assert_eq(AudioServer.is_bus_mute(0), true, "Master bus muted after reload")
+
+	# Restore original runtime values without polluting user settings
+	am.set_bgm_volume(orig_bgm, false)
+	am.set_sfx_volume(orig_sfx, false)
+	am.set_muted(orig_muted, false)
+
+
+func _test_four_seasons_system() -> void:
+	gs.reset_new_game("阿哲", "boy", "spring")
+	_assert_eq(gs.current_season, "spring", "Initial season is spring")
+	_assert_eq(gs.get_season_weights("spring"), Vector4(1, 0, 0, 0), "Spring weights")
+
+	gs.cycle_next_season(false)
+	_assert_eq(gs.current_season, "summer", "Cycled to summer")
+	gs.cycle_next_season(false)
+	_assert_eq(gs.current_season, "autumn", "Cycled to autumn")
+	gs.cycle_next_season(false)
+	_assert_eq(gs.current_season, "winter", "Cycled to winter")
+	_assert_eq(gs.get_season_weights("winter"), Vector4(0, 0, 0, 1), "Winter weights")
+
+	# Winter ambient wind activates on scene audio
+	am.set_scene_audio("cottage_yard")
+	var winter_player := am.get_node_or_null("AmbientWinter") as AudioStreamPlayer
+	_assert_true(winter_player != null and winter_player.playing, "Winter ambient wind plays in winter")
+
+	# Instantiate world map in winter and verify SeasonalWeatherFX & shader material
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	var wfx := yard.get_node_or_null("SeasonalWeatherFX")
+	_assert_true(wfx != null, "World map mounts SeasonalWeatherFX")
+	var snowflakes_arr: Array = wfx.get("_snowflakes")
+	_assert_true(snowflakes_arr.size() >= 100, "Winter weather has >=100 multi-layer snowflakes")
+	var ground := yard.get_node_or_null("GroundLayer") as CanvasItem
+	_assert_true(ground != null and ground.material is ShaderMaterial, "GroundLayer uses seasonal ShaderMaterial")
+	var player := yard.get_node_or_null("YSortRoot/Player")
+	if player != null and player.has_method("_detect_surface"):
+		player.global_position = Vector2(64, 64)
+		_assert_eq(player._detect_surface(), "snow", "Player detects snow footsteps on winter meadow")
+	yard.free()
+
+	# 28-day season wrap (Stardew calendar)
+	gs.set_season("winter", false)
+	gs.current_day = 28
+	gs.current_year = 1
+	gs.advance_day(1, false)
+	_assert_eq(gs.current_season, "spring", "Winter day 28 wraps to spring")
+	_assert_eq(gs.current_day, 1, "Season wrap resets day to 1")
+	_assert_eq(gs.current_year, 2, "Winter -> spring increments year to 2")
+
+	# Winter save & load persistence
+	gs.set_season("winter", false)
+	gs.set_auto_season_cycle(false)
+	_assert_true(sm.save_game(Vector2(120, 140), TEST_SAVE_PATH), "Saved winter state")
+	gs.set_season("summer", false)
+	gs.set_auto_season_cycle(true)
+	var loaded: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(loaded.get("ok", false)), "Loaded winter save")
+	_assert_eq(gs.current_season, "winter", "Restored winter season from save")
+	_assert_eq(gs.auto_season_cycle, false, "Restored auto_season_cycle=false from save")
+	gs.set_season("spring", false)
+	gs.set_auto_season_cycle(true)
+
+
+func _test_villagers_and_story_arc() -> void:
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+
+	# 1. Verify all 8 new NPC textures & portrait paths exist
+	for npc_id in ["station_master", "painter", "florist", "grandma"]:
+		var sheet_path := "res://assets/sprites/characters/%s_sheet.png" % npc_id
+		var port_path: String = dm._resolve_portrait_path(npc_id)
+		_assert_true(ResourceLoader.exists(sheet_path), "Sheet exists: " + sheet_path)
+		_assert_true(ResourceLoader.exists(port_path), "Portrait exists: " + port_path)
+		var sheet_tex := load(sheet_path) as Texture2D
+		var port_tex := load(port_path) as Texture2D
+		_assert_true(sheet_tex != null and sheet_tex.get_width() == 192 and sheet_tex.get_height() == 256, npc_id + " sheet is 192x256")
+		_assert_true(port_tex != null and port_tex.get_width() == 128 and port_tex.get_height() == 128, npc_id + " portrait is 128x128")
+
+	# 2. Verify villager placement, animations, and shader exemption across all 3 maps
+	gs.reset_new_game("阿哲", "boy", "winter")
+	var map_checks := [
+		{"path": "res://scenes/world/station_path.tscn", "villagers": ["VillagerStationMaster"]},
+		{"path": "res://scenes/world/stream_valley.tscn", "villagers": ["VillagerPainter", "VillagerFlorist"]},
+		{"path": "res://scenes/world/cottage_yard.tscn", "villagers": ["VillagerGrandma"]},
+	]
+	for mc in map_checks:
+		var m_inst := (load(mc["path"]) as PackedScene).instantiate()
+		root.add_child(m_inst)
+		for v_name in mc["villagers"]:
+			var v_node := m_inst.get_node_or_null("YSortRoot/" + str(v_name))
+			_assert_true(v_node != null, "%s has %s" % [mc["path"], v_name])
+			if v_node != null:
+				var anim_sp := v_node.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+				_assert_true(anim_sp != null and anim_sp.material == null, "%s AnimatedSprite2D exempt from seasonal ground shader" % v_name)
+				_assert_true(anim_sp != null and anim_sp.sprite_frames != null and anim_sp.sprite_frames.has_animation("idle_down") and anim_sp.sprite_frames.has_animation("walk_right"), "%s has idle_down & walk_right animations" % v_name)
+		if str(mc["path"]).ends_with("station_path.tscn"):
+			_assert_true(m_inst.get_node_or_null("YSortRoot/station_flower_1") != null, "station_path has station_flower_1")
+		if str(mc["path"]).ends_with("cottage_yard.tscn"):
+			_assert_true(m_inst.get_node_or_null("YSortRoot/CompanionNPC") != null, "cottage_yard retains CompanionNPC")
+		m_inst.free()
+
+	# 3. Full end-to-end wish commission chain & 4-stage romance progression
+	gs.reset_new_game("阿哲", "boy", "spring")
+	_assert_true("林间小站" in gs.get_current_wish_hint(), "Initial wish hint points to 林间小站")
+
+	# Meet companion
+	var stn_first: Dictionary = story_data_script.get_story("companion_station_first")
+	dm.apply_choice_effects(stn_first["choices"][0])
+	_assert_true("周伯" in gs.get_current_wish_hint(), "Wish hint points to 周伯 after meeting companion")
+
+	# Station Master -> Postcard
+	var sm_hub: Dictionary = story_data_script.get_story("npc_station_master_hub")
+	_assert_eq(str(sm_hub["choices"][0]["next_id"]), "npc_station_master_postcard", "Station master offers postcard story")
+	var postcard_node: Dictionary = story_data_script.get_story("npc_station_master_postcard")
+	dm._apply_node_effects(postcard_node)
+	_assert_eq(gs.get_item_count("valley_postcard"), 1, "Received valley_postcard")
+	_assert_true(bool(gs.get_flag("got_postcard", false)), "got_postcard flag set")
+	_assert_true("杏儿" in gs.get_current_wish_hint(), "Wish hint points to 杏儿")
+
+	# Florist -> Verify zero-wildflower fallback exists, then test 2-wildflower tea blending
+	var fl_hub_no_flw: Dictionary = story_data_script.get_story("npc_florist_hub")
+	_assert_eq( str(fl_hub_no_flw["choices"][0]["next_id"]), "npc_florist_tea_from_watering", "Florist provides watering fallback when <2 wildflowers")
+	gs.add_item("wildflower", 2)
+	var fl_hub_with_flw: Dictionary = story_data_script.get_story("npc_florist_hub")
+	_assert_eq(str(fl_hub_with_flw["choices"][0]["next_id"]), "npc_florist_tea_from_flowers", "Florist offers 2-wildflower tea blending")
+	dm.apply_choice_effects(fl_hub_with_flw["choices"][0])
+	_assert_eq(gs.get_item_count("wildflower"), 0, "2 wildflowers consumed for floral tea")
+	_assert_eq(gs.get_item_count("floral_tea"), 1, "Received floral_tea")
+	_assert_true(bool(gs.get_flag("got_floral_tea", false)), "got_floral_tea flag set")
+	_assert_true("梅婶" in gs.get_current_wish_hint(), "Wish hint points to 梅婶")
+
+	# Grandma -> Taste floral tea & receive honey pastry
+	var gm_hub: Dictionary = story_data_script.get_story("npc_grandma_hub")
+	_assert_eq(str(gm_hub["choices"][0]["next_id"]), "npc_grandma_pastry_gift", "Grandma accepts floral tea")
+	gs.set_flag("met_grandma", true)
+	var gm_cold_pages: int = (story_data_script.get_story("npc_grandma_hub").get("pages", []) as Array).size()
+	gs.add_npc_friendship("grandma", 500)
+	var gm_warm_pages: int = (story_data_script.get_story("npc_grandma_hub").get("pages", []) as Array).size()
+	_assert_eq(gm_warm_pages, gm_cold_pages + 1, "Two hearts unlock an extra grandma line")
+	dm.apply_choice_effects(gm_hub["choices"][0])
+	_assert_eq(gs.get_item_count("floral_tea"), 0, "floral_tea consumed by grandma")
+	_assert_eq(gs.get_item_count("honey_pastry"), 1, "Received honey_pastry")
+	_assert_true(bool(gs.get_flag("got_pastry", false)), "got_pastry flag set")
+	_assert_true("茶话会" in gs.get_current_wish_hint(), "Wish hint points to 茶话会")
+
+	# Companion -> Tea party (+4 affection)
+	var aff_before_tea := int(gs.affection)
+	var yard_greet_tea: Dictionary = story_data_script.get_story("companion_yard_greet")
+	var tea_choice: Dictionary = {}
+	for ch in yard_greet_tea["choices"]:
+		if str(ch.get("next_id", "")) == "companion_tea_party":
+			tea_choice = ch
+			break
+	_assert_true(not tea_choice.is_empty(), "Companion yard greet offers tea party choice")
+	dm.apply_choice_effects(tea_choice)
+	var tea_party_node: Dictionary = story_data_script.get_story("companion_tea_party")
+	_assert_true((tea_party_node.get("pages", []) as Array).size() >= 3, "companion_tea_party has >=3 pages")
+	_assert_eq(gs.get_item_count("honey_pastry"), 0, "honey_pastry consumed at tea party")
+	_assert_true(bool(gs.get_flag("tea_party_done", false)), "tea_party_done flag set")
+	_assert_eq(gs.affection, aff_before_tea + 4, "Affection +4 from tea party")
+	_assert_true("沈墨" in gs.get_current_wish_hint(), "Wish hint points to 沈墨")
+
+	# Painter -> Show postcard (kept as souvenir) & receive season_sketch -> Gift to companion
+	var pt_hub: Dictionary = story_data_script.get_story("npc_painter_hub")
+	_assert_eq(str(pt_hub["choices"][0]["next_id"]), "npc_painter_sketch_gift", "Painter reacts to valley_postcard")
+	dm.apply_choice_effects(pt_hub["choices"][0])
+	_assert_eq(gs.get_item_count("valley_postcard"), 1, "valley_postcard kept as souvenir")
+	_assert_eq(gs.get_item_count("season_sketch"), 1, "Received season_sketch")
+	_assert_true(bool(gs.get_flag("got_sketch", false)), "got_sketch flag set")
+	_assert_true("速写" in gs.get_current_wish_hint(), "Wish hint prompts gifting sketch")
+
+	var yard_greet_sk: Dictionary = story_data_script.get_story("companion_yard_greet")
+	var sk_choice: Dictionary = {}
+	for ch in yard_greet_sk["choices"]:
+		if str(ch.get("next_id", "")) == "companion_gift_sketch":
+			sk_choice = ch
+			break
+	_assert_true(not sk_choice.is_empty(), "Companion offers sketch gift choice")
+	dm.apply_choice_effects(sk_choice)
+	_assert_eq(gs.get_item_count("season_sketch"), 0, "season_sketch consumed on gift")
+	_assert_true(bool(gs.get_flag("gave_sketch", false)), "gave_sketch flag set")
+
+	# Bench -> Four seasons promise finale
+	var promise_node: Dictionary = story_data_script.get_story("bench_four_seasons_promise")
+	dm._apply_node_effects(promise_node)
+	_assert_true(bool(gs.get_flag("season_promise_made", false)), "season_promise_made flag set")
+	_assert_true("四季常伴" in gs.get_current_wish_hint(), "Final wish hint reached")
+
+	# 4. Verify spring vs winter (snow) seasonal dialogue differences for all 5 characters
+	var seasonal_prefixes := [
+		"companion_season_",
+		"npc_station_master_season_",
+		"npc_florist_season_",
+		"npc_painter_season_",
+		"npc_grandma_season_",
+	]
+	for prefix in seasonal_prefixes:
+		gs.set_season("spring", false)
+		var sp_node: Dictionary = story_data_script.get_story(prefix + "spring")
+		var sp_text := ""
+		for pg in sp_node.get("pages", []):
+			sp_text += gs.format_story_text(str(pg.get("text", "")))
+
+		gs.set_season("winter", false)
+		var wi_node: Dictionary = story_data_script.get_story(prefix + "winter")
+		var wi_text := ""
+		for pg in wi_node.get("pages", []):
+			wi_text += gs.format_story_text(str(pg.get("text", "")))
+
+		_assert_true(sp_text != wi_text, prefix + " spring and winter dialogues differ")
+		_assert_true("雪" in wi_text, prefix + " winter dialogue references snow (雪)")
+
+	# 5. Save & load roundtrip with new keepsakes & flags
+	_assert_true(sm.save_game(Vector2(250, 180), TEST_SAVE_PATH), "Save with keepsakes succeeds")
+	gs.reset_new_game("路人", "girl", "spring")
+	_assert_eq(gs.get_item_count("valley_postcard"), 0, "Postcard cleared on reset")
+	var reload_res: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(reload_res.get("ok", false)), "Reload with keepsakes succeeds")
+	_assert_eq(gs.get_item_count("valley_postcard"), 1, "Restored valley_postcard count == 1")
+	_assert_true(bool(gs.get_flag("tea_party_done", false)), "Restored tea_party_done flag")
+	_assert_true(bool(gs.get_flag("season_promise_made", false)), "Restored season_promise_made flag")
+	gs.set_season("spring", false)
+
+
+func _test_seven_maps_and_weather_system() -> void:
+	var scene_mgr := root.get_node("SceneManager")
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+
+	# 1. All 10 maps load, mount landmarks & benches, and form a 100% valid bidirectional portal graph
+	var expected_map_ids := [
+		"station_path", "stream_valley", "cottage_yard",
+		"whispering_woods", "starlight_hill", "mirror_lake", "windmill_market",
+		"cottage_interior", "tiny_city", "tiny_ski",
+	]
+	_assert_eq(scene_mgr.SCENES.size(), 11, "SceneManager.SCENES registers 11 world maps including the mine")
+	var map_nodes: Dictionary = {}
+	for sid in expected_map_ids:
+		_assert_true(scene_mgr.SCENES.has(sid), "SceneManager has scene_id: " + sid)
+		var spath := str(scene_mgr.SCENES[sid]["path"])
+		var packed := load(spath) as PackedScene
+		_assert_true(packed != null, "World scene loads: " + spath)
+		if packed != null:
+			var inst := packed.instantiate()
+			_assert_true(inst.get_node_or_null("Spawns/DefaultSpawn") != null, sid + " has DefaultSpawn")
+			map_nodes[sid] = inst
+
+	var total_portals := 0
+	for sid in map_nodes.keys():
+		var m_inst: Node = map_nodes[sid]
+		var portals_root := m_inst.get_node_or_null("Portals")
+		_assert_true(portals_root != null and portals_root.get_child_count() >= 2, sid + " has >=2 portals")
+		if portals_root != null:
+			for portal in portals_root.get_children():
+				if str(portal.name) == "ToMine":
+					continue
+				total_portals += 1
+				var t_scene := str(portal.get("target_scene_id"))
+				var t_spawn := str(portal.get("target_spawn_name"))
+				_assert_true(map_nodes.has(t_scene), "%s portal %s targets valid scene '%s'" % [sid, portal.name, t_scene])
+				if map_nodes.has(t_scene):
+					var dst: Node = map_nodes[t_scene]
+					_assert_true(dst.get_node_or_null("Spawns/" + t_spawn) != null, "%s portal %s resolves target Spawns/%s in %s" % [sid, portal.name, t_spawn, t_scene])
+					var has_reverse := false
+					var dst_portals := dst.get_node_or_null("Portals")
+					if dst_portals != null:
+						for rev_p in dst_portals.get_children():
+							if str(rev_p.get("target_scene_id")) == sid:
+								has_reverse = true
+								break
+					_assert_true(has_reverse, "%s <-> %s portal link is bidirectional" % [sid, t_scene])
+	_assert_eq(total_portals, 28, "Overworld network keeps 28 bidirectional portals")
+	_assert_true(map_nodes.has("whispering_woods") and map_nodes["whispering_woods"].get_node_or_null("Portals/ToMine") != null, "whispering_woods has ToMine portal")
+	_assert_true(map_nodes["whispering_woods"].get_node_or_null("Spawns/FromMine") != null, "whispering_woods has FromMine spawn")
+
+	var mine_inst := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(mine_inst)
+	await process_frame
+	await physics_frame
+	var mine_ground := mine_inst.get_node_or_null("GroundLayer") as TileMapLayer
+	_assert_true(mine_ground != null and mine_ground.get_used_cells().size() > 100, "Mine generates a tiled floor")
+	_assert_true(mine_inst.get_node_or_null("MineWalls") != null, "Mine has solid wall bounds")
+	_assert_true(mine_inst.get_node_or_null("YSortRoot/Player") != null, "Mine mounts the player")
+	_assert_true(mine_inst.get_node_or_null("YSortRoot/Slime_0") != null, "Mine spawns at least one slime")
+	_assert_true(mine_inst.get_node_or_null("Portals/MineExitPortal") != null, "Mine has an exit portal back to the woods")
+	_assert_true(mine_inst.get_node_or_null("YSortRoot/MineElevator") != null, "Mine has an elevator")
+	var elev_scene := load("res://scenes/ui/mine_elevator_ui.tscn") as PackedScene
+	_assert_true(elev_scene != null, "Mine elevator UI scene loads")
+	var elev_ui := elev_scene.instantiate()
+	root.add_child(elev_ui)
+	gs.enter_mine_floor(12)
+	elev_ui.call("open_shop")
+	_assert_true(elev_ui.get_node("Root/Panel/Margin/VBox/Scroll/Grid").get_child_count() >= 3, "Elevator lists unlocked checkpoint floors")
+	elev_ui.call("_close")
+	await process_frame
+	var mine_tint := mine_inst.get_node_or_null("DayNightTint") as CanvasModulate
+	_assert_true(mine_tint != null and mine_tint.color.r < 0.6, "Mine is permanently dim")
+	var mine_rocks := 0
+	for child in mine_inst.get_node("YSortRoot").get_children():
+		if child is Area2D and str(child.get("kind")) in ["ore", "boulder"]:
+			mine_rocks += 1
+	_assert_true(mine_rocks >= 6, "Mine spawns >=6 breakable rocks (found=%d)" % mine_rocks)
+	var ladder_pos := Vector2(240, 140)
+	mine_inst.call("_spawn_ladder", ladder_pos)
+	_assert_true(mine_inst.get_node_or_null("YSortRoot/MineLadder") != null, "Mine can reveal a ladder")
+	var slime_node := mine_inst.get_node("YSortRoot/Slime_0")
+	var rocks_before_slime: int = gs.get_item_count("rock")
+	var coins_before_slime: int = gs.coins
+	slime_node.call("take_damage", 999, Vector2.ZERO)
+	await process_frame
+	_assert_eq(gs.get_item_count("rock"), rocks_before_slime + 1, "Slime death drops stone")
+	_assert_eq(gs.coins, coins_before_slime + 2, "Slime death drops 2 coins")
+	gs.coins = coins_before_slime
+	mine_inst.queue_free()
+	await process_frame
+	_assert_true(map_nodes["whispering_woods"].get_node_or_null("YSortRoot/StoneLantern_1") != null, "whispering_woods mounts StoneLantern_1")
+	_assert_true(map_nodes["whispering_woods"].get_node_or_null("YSortRoot/WoodsBench") != null, "whispering_woods mounts WoodsBench")
+	_assert_true(map_nodes["starlight_hill"].get_node_or_null("YSortRoot/WoodPavilion") != null, "starlight_hill mounts WoodPavilion")
+	_assert_true(map_nodes["starlight_hill"].get_node_or_null("YSortRoot/HillBench") != null, "starlight_hill mounts HillBench")
+	_assert_true(map_nodes["mirror_lake"].get_node_or_null("YSortRoot/WoodPavilion") != null, "mirror_lake mounts WoodPavilion")
+	_assert_true(map_nodes["mirror_lake"].get_node_or_null("YSortRoot/LakeBench") != null, "mirror_lake mounts LakeBench")
+	_assert_true(map_nodes["windmill_market"].get_node_or_null("YSortRoot/Windmill") != null, "windmill_market mounts Windmill")
+	_assert_true(map_nodes["windmill_market"].get_node_or_null("YSortRoot/MarketStall_1") != null, "windmill_market mounts MarketStall_1")
+	_assert_true(map_nodes["windmill_market"].get_node_or_null("YSortRoot/MarketBench") != null, "windmill_market mounts MarketBench")
+
+	for sid in map_nodes.keys():
+		(map_nodes[sid] as Node).free()
+	map_nodes.clear()
+
+	# 2. Weighted random weather sampling & timed auto-evolution
+	var counts := {"sunny": 0, "overcast": 0, "rainy": 0, "thunderstorm": 0, "light_snow": 0, "heavy_snow": 0}
+	for _i in range(320):
+		var picked: String = gs.pick_random_weather(false)
+		_assert_true(counts.has(picked), "Picked valid weather id: " + picked)
+		if counts.has(picked):
+			counts[picked] = int(counts[picked]) + 1
+	for w_key in counts.keys():
+		_assert_true(int(counts[w_key]) > 0, "320 random weather draws hit '%s' (count=%d)" % [w_key, int(counts[w_key])])
+
+	gs.set_weather("sunny", false)
+	gs.set_auto_weather_cycle(true)
+	gs.tomorrow_weather = "rainy"
+	gs.sleep_to_next_day()
+	_assert_eq(gs.current_weather, "rainy", "A new day adopts the forecast weather")
+	_assert_true(gs.tomorrow_weather in gs.WEATHERS, "A fresh forecast is rolled for tomorrow")
+
+	# 3. 4-state weather shader uniforms, rain ambient streams, lightning flash, and weather dialogue
+	var lake_scene := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(lake_scene)
+	var ground_ci := lake_scene.get_node_or_null("GroundLayer") as CanvasItem
+	var smat := ground_ci.material as ShaderMaterial if ground_ci != null else null
+	_assert_true(smat != null, "mirror_lake GroundLayer has seasonal ShaderMaterial")
+
+	lake_scene.set_weather_immediate("sunny")
+	var wet_sun := float(smat.get_shader_parameter("wetness"))
+	var dim_sun := float(smat.get_shader_parameter("cloud_dim"))
+
+	lake_scene.set_weather_immediate("overcast")
+	var wet_ovc := float(smat.get_shader_parameter("wetness"))
+	var dim_ovc := float(smat.get_shader_parameter("cloud_dim"))
+
+	lake_scene.set_weather_immediate("rainy")
+	var wet_rain := float(smat.get_shader_parameter("wetness"))
+	var dim_rain := float(smat.get_shader_parameter("cloud_dim"))
+	var rain_gentle_p := am.get_node_or_null("AmbientRainGentle") as AudioStreamPlayer
+	var lake_water_p := am.get_node_or_null("AmbientWater") as AudioStreamPlayer
+	_assert_true(rain_gentle_p != null and rain_gentle_p.playing, "AmbientRainGentle plays in rainy weather")
+	_assert_true(lake_water_p != null and lake_water_p.playing, "mirror_lake AmbientWater plays alongside rain")
+
+	lake_scene.set_weather_immediate("thunderstorm")
+	var wet_stm := float(smat.get_shader_parameter("wetness"))
+	var dim_stm := float(smat.get_shader_parameter("cloud_dim"))
+	var rain_storm_p := am.get_node_or_null("AmbientRainStorm") as AudioStreamPlayer
+	_assert_true(rain_storm_p != null and rain_storm_p.playing, "AmbientRainStorm plays in thunderstorm weather")
+
+	_assert_true(wet_sun < wet_ovc and wet_ovc < wet_rain and wet_rain < wet_stm, "Shader wetness increases strictly across sunny < overcast < rainy < thunderstorm")
+	_assert_true(dim_sun < dim_ovc and dim_ovc < dim_rain and dim_rain < dim_stm, "Shader cloud_dim increases strictly across sunny < overcast < rainy < thunderstorm")
+
+	var wfx := lake_scene.get_node_or_null("SeasonalWeatherFX")
+	_assert_true(wfx != null and wfx.has_method("trigger_lightning_flash"), "SeasonalWeatherFX exposes trigger_lightning_flash()")
+	if wfx != null:
+		var raindrops_arr: Array = wfx.get("_raindrops")
+		var splashes_arr: Array = wfx.get("_splashes")
+		_assert_eq(raindrops_arr.size(), 220, "SeasonalWeatherFX initializes 220 3-layer raindrops")
+		_assert_eq(splashes_arr.size(), 56, "SeasonalWeatherFX initializes 56 splash ripples")
+		wfx.trigger_lightning_flash()
+		_assert_true(float(wfx.get("_lightning_flash")) > 0.5, "trigger_lightning_flash() sets _lightning_flash > 0.5")
+	lake_scene.free()
+
+	# Weather-linked seasonal dialogue & new scenic bench stories
+	gs.set_season("spring", false)
+	gs.set_weather("sunny", false)
+	var comp_sunny: Dictionary = story_data_script.get_story("companion_season_spring")
+	var sunny_pages := (comp_sunny.get("pages", []) as Array).size()
+
+	for wet_w in ["rainy", "thunderstorm"]:
+		gs.set_weather(wet_w, false)
+		for story_key in [
+			"companion_season_spring",
+			"npc_station_master_season_spring",
+			"npc_florist_season_spring",
+			"npc_painter_season_spring",
+			"npc_grandma_season_spring",
+		]:
+			var st_node: Dictionary = story_data_script.get_story(story_key)
+			var st_pages: Array = st_node.get("pages", [])
+			var combined := ""
+			for pg in st_pages:
+				combined += gs.format_story_text(str(pg.get("text", "")))
+			_assert_true("雨" in combined, "%s under %s includes rain-reactive dialogue" % [story_key, wet_w])
+		var comp_wet: Dictionary = story_data_script.get_story("companion_season_spring")
+		_assert_true((comp_wet.get("pages", []) as Array).size() > sunny_pages, "Rain/storm appends weather flavor page to companion seasonal story")
+
+	for bench_id in ["bench_woods_glade", "bench_starlight_hill", "bench_mirror_lake", "bench_windmill_market"]:
+		var b_node: Dictionary = story_data_script.get_story(bench_id)
+		_assert_true((b_node.get("pages", []) as Array).size() >= 2, bench_id + " has >=2 pages")
+		_assert_eq(int(b_node.get("affection_delta", 0)), 1, bench_id + " grants +1 affection on first sit")
+
+	# 4. Weather save & load roundtrip persistence
+	gs.set_weather("thunderstorm", false)
+	gs.set_auto_weather_cycle(false)
+	_assert_true(sm.save_game(Vector2(180, 160), TEST_SAVE_PATH), "Saved thunderstorm & auto_weather_cycle=false")
+	gs.set_weather("sunny", false)
+	gs.set_auto_weather_cycle(true)
+	var w_load: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(w_load.get("ok", false)), "Loaded thunderstorm save")
+	_assert_eq(gs.current_weather, "thunderstorm", "Restored thunderstorm weather from save")
+	_assert_eq(gs.auto_weather_cycle, false, "Restored auto_weather_cycle=false from save")
+	gs.set_weather("sunny", false)
+	gs.set_auto_weather_cycle(true)
+
+
+func _test_sunnyside_farmstead() -> void:
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+
+	# 1. Imported Sunnyside assets keep their generated dimensions
+	var idle_tex := load("res://assets/sprites/characters/farmer_idle.png") as Texture2D
+	_assert_true(idle_tex != null and idle_tex.get_width() == 432 and idle_tex.get_height() == 48, "farmer_idle.png is 432x48 (9 frames of 48x48)")
+	var watering_tex := load("res://assets/sprites/characters/farmer_watering.png") as Texture2D
+	_assert_true(watering_tex != null and watering_tex.get_width() == 240 and watering_tex.get_height() == 48, "farmer_watering.png is 240x48 (5 frames of 48x48)")
+	var portrait_tex := load("res://assets/sprites/characters/farmer_portrait.png") as Texture2D
+	_assert_true(portrait_tex != null and portrait_tex.get_width() == 128 and portrait_tex.get_height() == 128, "farmer_portrait.png is 128x128")
+	_assert_true(load("res://assets/sprites/farm/soil.png") is Texture2D, "farm soil sprite loads")
+	for crop_id in ["carrot", "cabbage", "pumpkin", "sunflower"]:
+		for stage in range(6):
+			var crop_path := "res://assets/sprites/crops/%s_%02d.png" % [crop_id, stage]
+			_assert_true(ResourceLoader.exists(crop_path), "crop stage sprite exists: " + crop_path)
+	for animal_id in ["chicken", "cow", "sheep", "duck"]:
+		var animal_tex := load("res://assets/sprites/animals/%s.png" % animal_id) as Texture2D
+		_assert_true(animal_tex != null, "animal strip loads: " + animal_id)
+	for tool_id in ["seed", "water", "harvest"]:
+		_assert_true(load("res://assets/ui/tools/%s.png" % tool_id) is Texture2D, "farm tool icon loads: " + tool_id)
+
+	# 2. Farmstead scene layout
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	_assert_eq(int(yard.get("map_width_tiles")), 44, "cottage_yard is 44 tiles wide")
+	_assert_eq(int(yard.get("map_height_tiles")), 22, "cottage_yard keeps 22 tiles height")
+	for node_name in [
+		"FarmerNPC", "FarmPlotCarrot", "FarmPlotCabbage", "FarmPlotPumpkin", "FarmPlotSunflower",
+		"FarmChickenA", "FarmChickenB", "FarmDuck", "FarmSheep", "FarmCow", "FarmSign",
+	]:
+		_assert_true(yard.get_node_or_null("YSortRoot/" + node_name) != null, "cottage_yard has " + node_name)
+	var carrot_plot := yard.get_node_or_null("YSortRoot/FarmPlotCarrot")
+	_assert_eq(str(carrot_plot.get("plot_id")), "yard_plot_carrot", "FarmPlotCarrot plot_id")
+	_assert_eq(str(carrot_plot.get("crop_id")), "carrot", "FarmPlotCarrot crop_id")
+	var chicken := yard.get_node_or_null("YSortRoot/FarmChickenA")
+	var chicken_sprite := chicken.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	_assert_true(
+		chicken_sprite != null and chicken_sprite.sprite_frames != null
+		and chicken_sprite.sprite_frames.has_animation("idle")
+		and chicken_sprite.sprite_frames.get_frame_count("idle") == 4,
+		"FarmChickenA idle animation has 4 frames"
+	)
+	_assert_true(yard.get_node_or_null("YSortRoot/FarmAnimalFree") == null, "farm animals use only the shared strip scenes")
+	yard.free()
+
+	# 3. Seeds pack from 阿禾
+	gs.reset_new_game("农夫测试", "boy", "spring")
+	var hub: Dictionary = story_data_script.get_story("npc_farmer_hub")
+	dm._apply_node_effects(hub)
+	_assert_true(bool(gs.get_flag("met_farmer", false)), "met_farmer flag set on first farmer talk")
+	_assert_eq(gs.get_npc_friendship("farmer"), 25, "First farmer meeting grants 25 farmer friendship")
+	_assert_eq(int(gs.affection), 0, "Villager chat no longer inflates companion affection")
+	var seeds_node: Dictionary = story_data_script.get_story("npc_farmer_seeds")
+	dm._apply_node_effects(seeds_node)
+	for seed_id in ["carrot_seed", "cabbage_seed", "pumpkin_seed", "sunflower_seed"]:
+		_assert_eq(gs.get_item_count(seed_id), 1, "Seed pack grants 1x " + seed_id)
+	_assert_true(bool(gs.get_flag("got_farm_seeds", false)), "got_farm_seeds flag set")
+
+	# 4. Carrot full plant -> water -> grow -> harvest loop
+	gs.current_scene_id = "cottage_yard"
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "plant_crop succeeds on empty carrot bed")
+	_assert_eq(gs.get_item_count("carrot_seed"), 0, "Planting consumes the carrot seed")
+	var carrot_data: Dictionary = gs.get_farm_plot("yard_plot_carrot")
+	_assert_eq(int(carrot_data.get("stage", -1)), 0, "Freshly planted crop is stage 0")
+	_assert_eq(bool(carrot_data.get("watered", true)), false, "Freshly planted crop is unwatered")
+	_assert_true(not gs.plant_crop("yard_plot_carrot", "carrot"), "Occupied bed rejects a second planting")
+	_assert_true(gs.water_crop("yard_plot_carrot"), "water_crop succeeds on unwatered crop")
+	_assert_eq(bool(gs.get_farm_plot("yard_plot_carrot").get("watered", false)), true, "Watering marks the crop watered")
+	gs.advance_farm_day()
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 1, "One watered day advances one stage")
+	_assert_eq(bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), false, "Soil dries out each morning")
+	_grow_to_maturity(gs, "yard_plot_carrot")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 5, "Five watered days reach stage 5")
+	_assert_eq(bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), false, "Mature crop stops needing water")
+	_assert_true(gs.harvest_crop("yard_plot_carrot"), "harvest_crop succeeds on mature crop")
+	_assert_eq(gs.get_item_count("carrot"), 1, "Harvest yields 1 carrot")
+	_assert_eq(gs.get_item_count("carrot_seed"), 1, "Harvest returns 1 carrot seed")
+	_assert_true(gs.get_farm_plot("yard_plot_carrot").is_empty(), "Harvested bed becomes empty")
+
+	# 5. Only a day change grows crops; real time no longer matters
+	_assert_true(gs.plant_crop("yard_plot_cabbage", "cabbage"), "Plant cabbage for the day-clock test")
+	_assert_true(gs.water_crop("yard_plot_cabbage"), "Water cabbage")
+	gs.advance_farm_day()
+	_assert_eq(int(gs.get_farm_plot("yard_plot_cabbage").get("stage", -1)), 1, "A watered bed advances one stage per day")
+	gs.advance_farm_day()
+	_assert_eq(int(gs.get_farm_plot("yard_plot_cabbage").get("stage", -1)), 1, "An unwatered bed does not advance the next day")
+	_grow_to_maturity(gs, "yard_plot_cabbage")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_cabbage").get("stage", -1)), 5, "Cabbage matures after five watered days")
+	_assert_true(gs.harvest_crop("yard_plot_cabbage"), "Harvest cabbage")
+	_assert_eq(gs.get_item_count("cabbage"), 1, "Harvest yields 1 cabbage")
+
+	# 6. Unwatered crops never grow
+	_assert_true(gs.plant_crop("yard_plot_pumpkin", "pumpkin"), "Plant pumpkin without watering")
+	gs.advance_farm_day()
+	_assert_eq(int(gs.get_farm_plot("yard_plot_pumpkin").get("stage", -1)), 0, "Unwatered pumpkin stays at stage 0")
+	_assert_true(gs.water_crop("yard_plot_pumpkin"), "Water pumpkin after the dry test")
+	_grow_to_maturity(gs, "yard_plot_pumpkin")
+	_assert_true(gs.harvest_crop("yard_plot_pumpkin"), "Harvest pumpkin")
+	_assert_eq(gs.get_item_count("pumpkin"), 1, "Harvest yields 1 pumpkin")
+
+	# 7. Fourth crop completes the bundle
+	_assert_true(gs.plant_crop("yard_plot_sunflower", "sunflower"), "Plant sunflower")
+	_assert_true(gs.water_crop("yard_plot_sunflower"), "Water sunflower")
+	_grow_to_maturity(gs, "yard_plot_sunflower")
+	_assert_true(gs.harvest_crop("yard_plot_sunflower"), "Harvest sunflower")
+	_assert_eq(gs.get_item_count("sunflower"), 1, "Harvest yields 1 sunflower")
+	_assert_true(gs.is_farm_bundle_ready(), "Four produce types mark the farm bundle ready")
+	_assert_eq(gs.get_farm_summary(), "田园：🥕 1 · 🥬 1 · 🎃 1 · 🌻 1", "Farm summary counts all four crops")
+
+	# 8. Farm state survives a save/load roundtrip
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Replant carrot for the save test")
+	_assert_true(gs.water_crop("yard_plot_carrot"), "Water replanted carrot")
+	gs.current_scene_id = "cottage_yard"
+	_assert_true(sm.save_game(Vector2(300, 200), TEST_SAVE_PATH), "Save with farm state succeeds")
+	gs.reset_new_game("路人", "girl", "spring")
+	_assert_true(gs.get_farm_plot("yard_plot_carrot").is_empty(), "Farm state cleared on new game")
+	var farm_load: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(farm_load.get("ok", false)), "Load farm save succeeds")
+	var restored: Dictionary = gs.get_farm_plot("yard_plot_carrot")
+	_assert_eq(str(restored.get("crop", "")), "carrot", "Restored plot crop")
+	_assert_eq(int(restored.get("stage", -1)), 0, "Restored plot stage")
+	_assert_eq(bool(restored.get("watered", false)), true, "Restored plot watered flag")
+	_assert_true(is_equal_approx(float(restored.get("growth", 0.0)), 0.0), "Restored plot growth is day-based")
+	for produce_id in ["carrot", "cabbage", "pumpkin", "sunflower"]:
+		_assert_eq(int(gs.get_item_count(produce_id)), 1, "Restored produce count: " + produce_id)
+	_assert_eq(int(gs.get_item_count("carrot_seed")), 0, "Restored carrot seed count")
+	_assert_eq(int(gs.get_item_count("cabbage_seed")), 1, "Restored cabbage seed count")
+
+	# 9. Farmer reward for the four-colour harvest
+	var reward_hub: Dictionary = story_data_script.get_story("npc_farmer_hub")
+	var harvest_choice: Dictionary = {}
+	for ch in (reward_hub.get("choices", []) as Array):
+		if str(ch.get("next_id", "")) == "npc_farmer_harvest":
+			harvest_choice = ch
+			break
+	_assert_true(not harvest_choice.is_empty(), "Farmer hub offers the harvest reward once all four crops are grown")
+	var friendship_before_reward := int(gs.get_npc_friendship("farmer"))
+	var affection_before_reward := int(gs.affection)
+	var harvest_node: Dictionary = story_data_script.get_story("npc_farmer_harvest")
+	dm._apply_node_effects(harvest_node)
+	_assert_eq(int(gs.get_item_count("farm_basket")), 1, "Harvest reward grants farm_basket")
+	_assert_true(bool(gs.get_flag("farm_bundle_done", false)), "farm_bundle_done flag set")
+	_assert_eq(int(gs.get_npc_friendship("farmer")), mini(2500, friendship_before_reward + 75), "Harvest reward grants +3 worth of farmer friendship")
+	_assert_eq(int(gs.affection), affection_before_reward, "Farmer reward leaves companion affection untouched")
+	_assert_true("丰收篮" in gs.get_keepsake_summary(), "Keepsake summary lists the harvest basket")
+
+	# 10. Companion shares the fresh produce
+	gs.add_item("carrot", 1)
+	var share_greet: Dictionary = story_data_script.get_story("companion_yard_greet")
+	var share_choice: Dictionary = {}
+	for ch in (share_greet.get("choices", []) as Array):
+		if str(ch.get("next_id", "")) == "companion_harvest_gift":
+			share_choice = ch
+			break
+	_assert_true(not share_choice.is_empty(), "Companion greet offers the fresh-produce share choice")
+	var carrots_before_share := int(gs.get_item_count("carrot"))
+	var affection_before_share := int(gs.affection)
+	dm.apply_choice_effects(share_choice)
+	_assert_eq(int(gs.get_item_count("carrot")), carrots_before_share - 1, "Sharing consumes 1 fresh carrot")
+	_assert_eq(int(gs.affection), affection_before_share + 1, "Sharing produce grants +1 affection")
+	var share_node: Dictionary = story_data_script.get_story("companion_harvest_gift")
+	_assert_true((share_node.get("pages", []) as Array).size() == 2, "companion_harvest_gift has 2 pages")
+
+	# 11. Fresh save keeps the original three yard choices and the wish order
+	gs.reset_new_game("阿哲", "boy", "spring")
+	var fresh_greet: Dictionary = story_data_script.get_story("companion_yard_greet")
+	_assert_eq((fresh_greet.get("choices", []) as Array).size(), 2, "Fresh yard greet still offers only the seasonal and daily chats")
+	var fresh_has_share := false
+	for ch in (fresh_greet.get("choices", []) as Array):
+		if str(ch.get("next_id", "")) == "companion_harvest_gift":
+			fresh_has_share = true
+	_assert_true(not fresh_has_share, "Fresh save has no produce-share choice")
+	var fresh_florist: Dictionary = story_data_script.get_story("npc_florist_hub")
+	_assert_eq(str(fresh_florist["choices"][0]["next_id"]), "npc_florist_tea_from_watering", "Florist first choice unchanged")
+	_assert_true("林间小站" in gs.get_current_wish_hint(), "Wish hint order unchanged by the farm")
+
+	# 12. Farmer seasonal chat reacts to weather
+	gs.set_weather("rainy", false)
+	var rainy_chat: Dictionary = story_data_script.get_story("npc_farmer_chat")
+	var rainy_pages: Array = rainy_chat.get("pages", [])
+	_assert_eq(rainy_pages.size(), 3, "Rainy farmer chat appends one weather page")
+	gs.set_weather("sunny", false)
+
+	# 13. Interaction UI feedback
+	var player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(player)
+	_assert_true(player.get_node_or_null("PromptIcon") != null, "player.tscn has PromptIcon")
+	_assert_true(player.get_node_or_null("ToolFlash") != null, "player.tscn has ToolFlash")
+	player.play_tool_flash(load("res://assets/ui/tools/water.png"))
+	var tool_flash := player.get_node_or_null("ToolFlash") as Sprite2D
+	_assert_true(tool_flash != null and tool_flash.visible, "play_tool_flash shows ToolFlash")
+	_assert_true(tool_flash != null and tool_flash.texture != null, "ToolFlash carries the watering tool texture")
+	player.free()
+
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	var farm_label := hud.get_node_or_null("Root/TopLeftCard/Margin/VBox/FarmLabel") as Label
+	_assert_true(farm_label != null, "HUD has FarmLabel")
+	_assert_true(farm_label != null and "田园：" in farm_label.text, "HUD FarmLabel renders the farm summary")
+	hud.free()
+
+	# 14. Legacy v1 save without farm_plots still loads
+	var legacy := {
+		"version": 1,
+		"game_title": "Cozy Zone",
+		"player_name": "旧存档",
+		"player_gender": "girl",
+		"current_scene_id": "station_path",
+		"player_pos": {"x": 96.0, "y": 152.0},
+		"affection": 2,
+		"story_flags": {},
+		"inventory": {"wildflower": 1},
+		"picked_flower_ids": [],
+		"season": "autumn",
+		"auto_season_cycle": true,
+		"weather": "sunny",
+		"auto_weather_cycle": true,
+	}
+	var legacy_file := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	_assert_true(legacy_file != null, "Legacy save path opens for writing")
+	if legacy_file != null:
+		legacy_file.store_string(JSON.stringify(legacy))
+		legacy_file.close()
+		var legacy_load: Dictionary = sm.load_game(TEST_SAVE_PATH)
+		_assert_true(bool(legacy_load.get("ok", false)), "Legacy v1 save (no farm_plots) still loads")
+		_assert_true(gs.farm_plots.is_empty(), "Legacy save restores an empty farm")
+		_assert_eq(gs.get_item_count("carrot_seed"), 0, "Legacy save backfills new inventory keys with defaults")
+		_assert_eq(gs.get_item_count("wildflower"), 1, "Legacy save keeps existing inventory")
+
+
+func _test_full_asset_pack_expansion() -> void:
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+	var helper_script := load("res://scripts/utils/character_sprite_helper.gd")
+
+	# 1. Integrity of all 4 imported asset packs
+	var all_crops := [
+		"carrot", "cabbage", "pumpkin", "sunflower",
+		"beetroot", "cauliflower", "kale", "parsnip", "potato", "radish", "wheat"
+	]
+	for crop_id in all_crops:
+		for st in range(6):
+			var c_path := "res://assets/sprites/crops/%s_%02d.png" % [crop_id, st]
+			_assert_true(ResourceLoader.exists(c_path) and load(c_path) != null, "Crop asset loads: " + c_path)
+
+	for animal_id in ["chicken", "cow", "sheep", "duck", "pig", "bird", "blinking"]:
+		var a_path := "res://assets/sprites/animals/%s.png" % animal_id
+		_assert_true(ResourceLoader.exists(a_path) and load(a_path) != null, "Animal strip loads: " + a_path)
+
+	for hair_id in gs.SUNNYSIDE_HAIRS:
+		var s_tex := load("res://assets/sprites/characters/sunnyside_%s_sheet.png" % hair_id) as Texture2D
+		var p_tex := load("res://assets/sprites/characters/sunnyside_%s_portrait.png" % hair_id) as Texture2D
+		_assert_true(s_tex != null and s_tex.get_width() == 192 and s_tex.get_height() == 256, "Aseprite 4-dir sheet 192x256: " + hair_id)
+		_assert_true(p_tex != null and p_tex.get_width() == 128 and p_tex.get_height() == 128, "Aseprite portrait 128x128: " + hair_id)
+
+	var gob_idle := load("res://assets/sprites/characters/goblin_idle_strip8.png") as Texture2D
+	_assert_true(gob_idle != null and gob_idle.get_width() == 768 and gob_idle.get_height() == 64, "Goblin idle strip 768x64 (8 frames)")
+	for skel_p in [
+		"res://assets/sprites/characters/skeleton_idle_strip6.png",
+		"res://assets/sprites/characters/skeleton_walk_strip8.png",
+		"res://assets/sprites/characters/skeleton_attack_strip7.png",
+		"res://assets/sprites/characters/skeleton_hurt_strip7.png",
+	]:
+		_assert_true(load(skel_p) != null, "Skeleton strip loads: " + skel_p)
+
+	for ts_p in [
+		"res://assets/tilesets/sunnyside_interior.tres",
+		"res://assets/tilesets/kenney_tiny_city.tres",
+		"res://assets/tilesets/kenney_tiny_ski.tres",
+	]:
+		_assert_true(load(ts_p) is TileSet, "TileSet loads: " + ts_p)
+
+	for i in range(7):
+		_assert_true(load("res://assets/ui/sunnyside/bars/greenbar_%02d.png" % i) != null, "greenbar loads")
+		_assert_true(load("res://assets/ui/sunnyside/bars/redbar_%02d.png" % i) != null, "redbar loads")
+	for i in range(6):
+		_assert_true(load("res://assets/ui/sunnyside/bars/bluebar_%02d.png" % i) != null, "bluebar loads")
+	for e_name in ["love", "chat", "working", "alerted", "confused", "stress", "attack"]:
+		_assert_true(load("res://assets/ui/sunnyside/emotes/expression_%s.png" % e_name) != null, "emote loads: " + e_name)
+
+	# 2. Scene nodes & shader/indoor flags across new and upgraded maps
+	var interior := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	_assert_true(bool(interior.get("indoor_scene")), "cottage_interior indoor_scene == true")
+	for n_name in ["YSortRoot/Wardrobe", "YSortRoot/BedRed", "YSortRoot/DiningTable", "YSortRoot/Bookshelf"]:
+		_assert_true(interior.get_node_or_null(n_name) != null, "cottage_interior has " + n_name)
+	interior.free()
+
+	var city := (load("res://scenes/world/tiny_city.tscn") as PackedScene).instantiate()
+	_assert_true(bool(city.get("disable_ground_season_shader")), "tiny_city disable_ground_season_shader == true")
+	for n_name in ["YSortRoot/CityGrocerNPC", "YSortRoot/CityCourierNPC", "YSortRoot/CityShuttleVan", "YSortRoot/CityBench"]:
+		_assert_true(city.get_node_or_null(n_name) != null, "tiny_city has " + n_name)
+	city.free()
+
+	var ski := (load("res://scenes/world/tiny_ski.tscn") as PackedScene).instantiate()
+	_assert_true(bool(ski.get("disable_ground_season_shader")), "tiny_ski disable_ground_season_shader == true")
+	for n_name in ["YSortRoot/YetiCoachNPC", "YSortRoot/SkiGondola", "YSortRoot/SkiSlalomController", "YSortRoot/Snowman", "YSortRoot/SkiBench"]:
+		_assert_true(ski.get_node_or_null(n_name) != null, "tiny_ski has " + n_name)
+	ski.free()
+
+	var woods := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	for n_name in ["YSortRoot/MineEntrance", "YSortRoot/GoblinNPC", "YSortRoot/SkeletonNPC", "YSortRoot/WoodsMineChest"]:
+		_assert_true(woods.get_node_or_null(n_name) != null, "whispering_woods has " + n_name)
+	woods.free()
+
+	var lake := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	for n_name in ["YSortRoot/CoracleBoat", "YSortRoot/LakeIsletChest", "YSortRoot/LakeFishSpot_1"]:
+		_assert_true(lake.get_node_or_null(n_name) != null, "mirror_lake has " + n_name)
+	lake.free()
+
+	var market := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	for cid in gs.MARKET_CROP_ORDER:
+		_assert_true(market.get_node_or_null("YSortRoot/MarketPlot" + cid.capitalize()) != null, "windmill_market has MarketPlot" + cid.capitalize())
+	_assert_true(market.get_node_or_null("YSortRoot/BlacksmithNPC") != null, "windmill_market has BlacksmithNPC")
+	_assert_true(market.get_node_or_null("YSortRoot/WindmillSails") != null, "windmill_market has WindmillSails")
+	market.free()
+
+	# 3. 7 new crops grown on the day clock (summer market crops)
+	gs.reset_new_game("小满", "girl", "summer")
+	gs.current_scene_id = "windmill_market"
+	gs.add_item("wheat_seed", 1)
+	_assert_true(gs.plant_crop("market_plot_wheat", "wheat"), "Plant market_plot_wheat")
+	_assert_true(gs.water_crop("market_plot_wheat"), "Water market_plot_wheat")
+	_grow_to_maturity(gs, "market_plot_wheat")
+	_assert_eq(int(gs.get_farm_plot("market_plot_wheat").get("stage", 0)), 5, "Wheat matures in windmill_market")
+	_assert_true(gs.harvest_crop("market_plot_wheat"), "Harvest market_plot_wheat")
+	_assert_eq(gs.get_item_count("wheat"), 1, "Wheat count == 1 after harvest")
+
+	gs.add_item("beetroot_seed", 1)
+	gs.add_item("carrot_seed", 1)
+	gs.plant_crop("market_plot_beetroot", "beetroot")
+	gs.water_crop("market_plot_beetroot")
+	gs.plant_crop("yard_plot_carrot", "carrot")
+	gs.water_crop("yard_plot_carrot")
+	gs.current_scene_id = "station_path"
+	gs.advance_farm_day()
+	_assert_eq(int(gs.get_farm_plot("market_plot_beetroot").get("stage", -1)), 1, "A day advances the market bed from any map")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 1, "A day advances the yard bed from any map")
+
+	# 4. Farm animals, trees, ores, dig spots, fishing, chests & coracle boat
+	gs.reset_new_game("小满", "girl", "spring")
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	yard.get_node("YSortRoot/FarmChickenA").interact(null)
+	yard.get_node("YSortRoot/FarmCow").interact(null)
+	yard.get_node("YSortRoot/FarmSheep").interact(null)
+	yard.get_node("YSortRoot/FarmPig").interact(null)
+	_assert_eq(gs.get_item_count("egg"), 1, "Chicken yields egg")
+	_assert_eq(gs.get_item_count("milk"), 1, "Cow yields milk")
+	_assert_eq(gs.get_item_count("wool"), 1, "Sheep yields wool")
+	_assert_eq(gs.get_item_count("mushroom_red"), 1, "Pig yields mushroom_red")
+	_assert_true(gs.can_care_animal("yard_chicken_a") == false, "Animal cannot be cared twice in one day")
+	yard.get_node("YSortRoot/FarmChickenA").interact(null)
+	_assert_eq(gs.get_item_count("egg"), 1, "Second care the same day yields nothing")
+	gs._begin_new_day({"items": [], "total": 0, "count": 0})
+	_assert_true(gs.can_care_animal("yard_chicken_a"), "A new day resets animal care")
+	yard.queue_free()
+	await process_frame
+
+	var woods_live := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(woods_live)
+	var woods_player := woods_live.get_node("YSortRoot/Player")
+	var coins_before := int(gs.coins)
+	var woods_tree := woods_live.get_node("YSortRoot/WoodsTree_1")
+	var woods_ysort := woods_live.get_node("YSortRoot")
+	var ysort_children_before := woods_ysort.get_child_count()
+	_assert_eq(int(woods_tree.get("max_hits")), 4, "Tall pine WoodsTree_1 has max_hits == 4")
+	woods_tree.interact(woods_player)
+	_assert_eq(int(woods_tree.get("hits_left")), 3, "1st chop decrements hits_left to 3")
+	_assert_true(not bool(woods_tree.get("is_felling")), "1st chop does not instantly fell tree")
+	_assert_eq(gs.get_gather_cooldown("woods_tree_1"), 0.0, "1st chop does not put tree on cooldown")
+	_assert_true(woods_ysort.get_child_count() > ysort_children_before, "1st chop spawns branch/leaf/chip VFX nodes")
+	var hit_bar := woods_tree.get_node_or_null("HitBarSprite") as Sprite2D
+	_assert_true(hit_bar != null and hit_bar.visible, "1st chop reveals HitBarSprite")
+	woods_tree.interact(woods_player)
+	woods_tree.interact(woods_player)
+	_assert_true(gs.get_item_count("wood") >= 1, "Mid-chop hits drop wood pieces")
+	woods_tree.interact(woods_player)
+	_assert_true(bool(woods_tree.get("is_felling")), "4th chop starts tree falling sequence")
+	var stump_spr := woods_tree.get_node_or_null("StumpSprite") as Sprite2D
+	_assert_true(stump_spr != null and stump_spr.visible, "Falling sequence reveals StumpSprite at base")
+	await create_timer(0.45).timeout
+	var tree_main_spr := woods_tree.get_node_or_null("MainSprite") as AnimatedSprite2D
+	_assert_true(tree_main_spr != null and absf(tree_main_spr.rotation) > 0.1, "Tree MainSprite visibly tilts during fall")
+	await create_timer(1.10).timeout
+	_assert_true(not bool(woods_tree.get("is_felling")), "Tree falling sequence finishes after ~1.5s")
+	_assert_true(gs.get_gather_cooldown("woods_tree_1") > 0.0, "Tree enters stump cooldown after falling")
+	_assert_true(gs.get_item_count("wood") >= 4, "Full felling grants >= 4 wood")
+
+	var gold_vein := woods_live.get_node("YSortRoot/OreVeinGold")
+	gold_vein.interact(woods_player)
+	_assert_eq(int(gold_vein.get("hits_left")), 2, "1st pickaxe hit on gold vein leaves 2/3 hits")
+	_assert_eq(gs.get_item_count("gold_ore"), 0, "Gold vein does not yield ore on 1st hit")
+	gold_vein.interact(woods_player)
+	gold_vein.interact(woods_player)
+	_assert_eq(gs.get_item_count("gold_ore"), 1, "Mining gold vein 3 hits grants gold_ore")
+
+	woods_live.get_node("YSortRoot/WoodsMineChest").interact(woods_player)
+	_assert_true(gs.is_chest_opened("woods_mine_chest"), "WoodsMineChest marked opened")
+	_assert_eq(gs.coins, coins_before + 25, "Chest grants +25 coins")
+	_assert_eq(gs.get_item_count("crystal_gem"), 1, "WoodsMineChest grants crystal_gem")
+
+	# Skeleton 3-hit wooden sword sparring
+	var skel := woods_live.get_node("YSortRoot/SkeletonNPC")
+	skel.call("begin_sparring")
+	skel.interact(woods_player)
+	skel.interact(woods_player)
+	skel.interact(woods_player)
+	dm.force_close()
+	_assert_eq(int(skel.get("sparring_hits_left")), 0, "Skeleton sparring finishes after 3 hits")
+	var win_node: Dictionary = story_data_script.get_story("npc_skeleton_spar_win")
+	dm._apply_node_effects(win_node)
+	_assert_true(bool(gs.get_flag("won_skeleton_spar", false)), "Skeleton spar victory sets won_skeleton_spar")
+	_assert_eq(gs.get_item_count("crystal_gem"), 2, "Skeleton spar grants crystal_gem")
+	woods_live.queue_free()
+	await process_frame
+
+	var station_live := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(station_live)
+	var coins_dig_before := int(gs.coins)
+	station_live.get_node("YSortRoot/StationDigSpot").interact(station_live.get_node("YSortRoot/Player"))
+	_assert_eq(gs.get_item_count("iron_ore"), 0, "StationDigSpot plays dig animation before granting iron_ore")
+	await create_timer(0.70).timeout
+	_assert_eq(gs.get_item_count("iron_ore"), 1, "StationDigSpot grants iron_ore after dig animation")
+	_assert_eq(gs.coins, coins_dig_before + 3, "StationDigSpot grants +3 coins after dig animation")
+	station_live.queue_free()
+	dm.force_close()
+	await process_frame
+
+	var lake_live := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(lake_live)
+	var lake_player := lake_live.get_node("YSortRoot/Player")
+	var boat := lake_live.get_node("YSortRoot/CoracleBoat")
+	var fish_spot_1 := lake_live.get_node("YSortRoot/LakeFishSpot_1")
+	fish_spot_1.interact(lake_player)
+	await create_timer(1.6).timeout
+	var minigame := lake_live.get_node_or_null("FishingMinigame")
+	_assert_true(minigame != null, "Fishing minigame opens after the bobber bite")
+	if minigame != null:
+		minigame.call("force_resolve", true)
+	await create_timer(0.25).timeout
+	_assert_true(gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish") >= 1, "Fishing minigame success yields an aquatic catch")
+	var catch_before_fail: int = gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish")
+	var fish_spot_2 := lake_live.get_node("YSortRoot/LakeFishSpot_2")
+	fish_spot_2.interact(lake_player)
+	await create_timer(1.6).timeout
+	var minigame_fail := lake_live.get_node_or_null("FishingMinigame")
+	if minigame_fail != null:
+		minigame_fail.call("force_resolve", false)
+	await create_timer(0.25).timeout
+	_assert_eq(gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish"), catch_before_fail, "Failed fishing minigame awards no item")
+	boat.interact(lake_player)
+	_assert_true(bool(lake_player.get("is_boating")), "CoracleBoat sets player.is_boating == true")
+	boat.interact(lake_player)
+	_assert_true(not bool(lake_player.get("is_boating")), "CoracleBoat disembarks sets player.is_boating == false")
+	lake_live.queue_free()
+	await process_frame
+	# 5. Anvil crafting, cottage cooking, surplus selling, and ski slalom
+	gs.add_item("wood", 2)
+	gs.add_item("iron_ore", 2)
+	var anvil_story: Dictionary = story_data_script.get_story("facility_anvil")
+	dm.apply_choice_effects(anvil_story["choices"][0] as Dictionary)
+	_assert_eq(gs.get_item_count("artisan_toolset"), 1, "Anvil crafts artisan_toolset")
+
+	gs.add_item("egg", 1)
+	gs.add_item("milk", 1)
+	var stove_story: Dictionary = story_data_script.get_story("facility_stove")
+	dm.apply_choice_effects(stove_story["choices"][0] as Dictionary)
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "Stove cooks fried_egg")
+
+	var coins_sell_before := int(gs.coins)
+	var sold_info: Dictionary = gs.sell_surplus_produce()
+	_assert_true(int(sold_info.get("coins_earned", 0)) > 0 and gs.coins > coins_sell_before, "sell_surplus_produce increases coins")
+	_assert_eq(gs.get_item_count("artisan_toolset"), 1, "sell_surplus_produce preserves keepsakes")
+
+	var ski_live := (load("res://scenes/world/tiny_ski.tscn") as PackedScene).instantiate()
+	root.add_child(ski_live)
+	var ski_player := ski_live.get_node("YSortRoot/Player")
+	var ctrl := ski_live.get_node("YSortRoot/SkiSlalomController")
+	ctrl.call("start_race", ski_player)
+	_assert_true(bool(ski_player.get("is_skiing")), "start_race activates player.is_skiing")
+	ctrl.set("elapsed_time", 16.5)
+	ctrl.set("gates_passed", 6)
+	var rec_time: float = float(ctrl.call("finish_race", ski_player))
+	_assert_true(rec_time <= 20.0 and gs.best_ski_time > 0.0 and gs.best_ski_time <= 20.0, "finish_race records best_ski_time <= 20.0")
+	_assert_true(not bool(ski_player.get("is_skiing")), "finish_race clears player.is_skiing")
+	var yeti_hub: Dictionary = story_data_script.get_story("npc_yeti_hub")
+	var medal_choice: Dictionary = {}
+	for ch in (yeti_hub.get("choices", []) as Array):
+		if str(ch.get("next_id", "")) == "npc_yeti_medal_award":
+			medal_choice = ch
+			break
+	_assert_true(not medal_choice.is_empty(), "Yeti unlocks alpine_ski_medal reward after <=25s run")
+	var medal_node: Dictionary = story_data_script.get_story("npc_yeti_medal_award")
+	dm._apply_node_effects(medal_node)
+	_assert_eq(gs.get_item_count("alpine_ski_medal"), 1, "Yeti awards alpine_ski_medal")
+	ski_live.queue_free()
+	await process_frame
+
+	# 6. Aseprite 4-dir outfit hot-swap (4f idle + 8f walk), HeldToolSprite, ToolBelt HUD, and BackpackModal UI
+	gs.set_player_appearance("sunnyside", "longhair")
+	var p_frames: SpriteFrames = helper_script.load_player_frames(gs.player_gender, gs.player_outfit_style, gs.player_hair_style)
+	for d in ["down", "up", "left", "right"]:
+		_assert_true(p_frames.has_animation("idle_" + d) and p_frames.has_animation("walk_" + d), "Sunnyside SpriteFrames has " + d)
+		_assert_eq(p_frames.get_frame_count("walk_" + d), 8, "Sunnyside walk_" + d + " has full 8-frame stride")
+	_assert_eq(dm._resolve_portrait_path("player"), "res://assets/sprites/characters/sunnyside_longhair_portrait.png", "Portrait resolves to sunnyside longhair")
+
+	var held_test_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(held_test_player)
+	gs.set_active_tool("axe")
+	var held_spr := held_test_player.get_node_or_null("HeldToolSprite") as Sprite2D
+	_assert_true(held_spr != null and held_spr.visible and held_spr.texture != null, "HeldToolSprite displays equipped axe in hand")
+	held_test_player.play_tool_action("pickaxe")
+	_assert_eq(gs.active_tool, "pickaxe", "play_tool_action updates active_tool & HeldToolSprite")
+	held_test_player.free()
+
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	var tool_belt := hud.get_node_or_null("Root/ActionRow/ToolBelt")
+	_assert_true(tool_belt != null and tool_belt.get_child_count() == 8, "HUD ToolBelt mounts 8 tool slots")
+	_assert_true(hud.get_node_or_null("Root/TopLeftCard/Margin/VBox/StatsRow/CoinLabel") != null, "HUD has CoinLabel")
+	hud.free()
+
+	var bp := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp)
+	var bp_actions := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/ActionRow/EatButton")
+	_assert_true(bp_actions != null, "Backpack modal has eat action")
+	_assert_true(bp.get_node_or_null("Root/CenterPanel/Margin/VBox/ActionRow/PlaceButton") != null, "Backpack modal has place-machine action")
+	_assert_true(bp.get_node_or_null("Root/CenterPanel/Margin/VBox/FilterRow/OwnedButton") != null, "Backpack modal has inventory filters")
+	_assert_true(bp.get_node_or_null("Root/CenterPanel/Margin/VBox/FilterRow/ShipAllButton") != null, "Backpack modal has ship-all action")
+	var bp_hotbar := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	_assert_true(bp_hotbar != null and bp_hotbar.get_child_count() == 5, "Backpack hotbar has 4 slots plus title")
+	_assert_true(bp.get_node_or_null("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow/HotbarSlot_0") != null, "Backpack hotbar builds slot 0")
+	var bp_skills := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/SkillsBoard/SkillsLabel") as Label
+	_assert_true(bp_skills != null and "耕种" in bp_skills.text, "Backpack modal shows skill levels")
+	var bp_friends := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/SkillsBoard/FriendshipLabel") as Label
+	_assert_true(bp_friends != null and "铁匠" in bp_friends.text, "Backpack modal shows friendship hearts")
+	var bp_grid := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var bp_outfit := bp.get_node_or_null("Root/CenterPanel/Margin/VBox/OutfitBoard/OutfitBar")
+	_assert_eq(bp_grid.get_child_count(), gs.DEFAULT_INVENTORY.size(), "BackpackModal grid lists every inventory item")
+	_assert_true(bp_outfit.get_node_or_null("ClassicOutfitButton") != null and bp_outfit.get_node_or_null("HairButton_longhair") != null, "BackpackModal has outfit & 6 hair buttons")
+	bp.free()
+
+	# 7. Save v3 roundtrip
+	gs.set_active_tool("pickaxe")
+	gs.set_gather_cooldown("woods_ore_gold", 28.5)
+	gs.current_scene_id = "windmill_market"
+	gs.add_item("radish_seed", 1)
+	gs.plant_crop("market_plot_radish", "radish")
+	gs.water_crop("market_plot_radish")
+	var saved_coins := int(gs.coins)
+	var saved_ski := float(gs.best_ski_time)
+	_assert_true(sm.save_game(Vector2(180, 210), TEST_SAVE_PATH), "Save v3 succeeds")
+	gs.reset_new_game("临时", "boy", "spring")
+	var v3_res: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(v3_res.get("ok", false)), "Load v3 succeeds")
+	_assert_eq(gs.coins, saved_coins, "Save v3 restores coins")
+	_assert_eq(gs.active_tool, "pickaxe", "Save v3 restores active_tool")
+	_assert_eq(gs.player_outfit_style, "sunnyside", "Save v3 restores outfit style")
+	_assert_eq(gs.player_hair_style, "longhair", "Save v3 restores hair style")
+	_assert_true(gs.is_chest_opened("woods_mine_chest"), "Save v3 restores opened_chests")
+	_assert_true(gs.get_gather_cooldown("woods_ore_gold") > 20.0, "Save v3 restores gather_cooldowns")
+	_assert_true(is_equal_approx(gs.best_ski_time, saved_ski), "Save v3 restores best_ski_time")
+	_assert_eq(str(gs.get_farm_plot("market_plot_radish").get("crop", "")), "radish", "Save v3 restores market_plot_radish")
+
+
+func _test_calendar_snow_and_ecology() -> void:
+	# 1. Calendar date progression & sleep_to_next_day()
+	gs.reset_new_game("小晴", "girl", "spring", "sunny")
+	_assert_eq(gs.current_year, 1, "Initial year is 1")
+	_assert_eq(gs.current_day, 1, "Initial day is 1")
+	_assert_eq(gs.get_date_text(), "第 1 年 · 春季 1 日", "Initial date text matches")
+
+	gs.advance_day(28, false)
+	_assert_eq(gs.current_season, "summer", "advance_day(28) enters summer")
+	_assert_eq(gs.current_day, 1, "advance_day(28) resets day to 1")
+	_assert_eq(gs.current_year, 1, "advance_day(28) keeps year 1")
+
+	gs.set_season("winter", false)
+	gs.current_day = 1
+	gs.advance_day(28, false)
+	_assert_eq(gs.current_season, "spring", "Winter day 1 + 28 wraps to spring")
+	_assert_eq(gs.current_day, 1, "Year wrap sets day to 1")
+	_assert_eq(gs.current_year, 2, "Winter -> spring increments year to 2")
+
+	# Bed sleep_to_next_day advances watered crop & clears cooldowns
+	gs.current_scene_id = "cottage_yard"
+	gs.add_item("carrot_seed", 1)
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Plant carrot before sleeping")
+	_assert_true(gs.water_crop("yard_plot_carrot"), "Water carrot before sleeping")
+	gs.set_gather_cooldown("station_spruce_1", 30.0)
+	var day_before_sleep := int(gs.current_day)
+	gs.sleep_to_next_day()
+	_assert_eq(gs.current_day, day_before_sleep + 1, "sleep_to_next_day advances day by 1")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", 0)), 1, "sleep_to_next_day advances watered crop by 1 stage")
+	_assert_eq(gs.get_gather_cooldown("station_spruce_1"), 0.0, "sleep_to_next_day clears gather cooldowns")
+	_assert_eq(gs.clock_minutes, gs.CLOCK_START_MINUTES, "sleep_to_next_day resets clock to 6:00")
+	_assert_true(is_equal_approx(gs.energy, gs.max_energy), "sleep_to_next_day fully restores energy")
+
+	# 1b. Stardew clock, pass-out, stamina and shipping
+	gs.reset_new_game("小晴", "girl", "spring", "sunny")
+	_assert_eq(gs.get_clock_text(), "06:00", "New game clock starts at 06:00")
+	_assert_eq(gs.get_clock_phase_text(), "清晨", "6:00 reports 清晨")
+	gs.tick_clock(gs.REAL_SECONDS_PER_CLOCK_TICK)
+	_assert_eq(gs.clock_minutes, gs.CLOCK_START_MINUTES + 10, "Clock advances 10 in-game minutes per tick")
+	gs.set_clock(25 * 60 + 50)
+	gs.coins = 200
+	gs.tick_clock(gs.REAL_SECONDS_PER_CLOCK_TICK)
+	_assert_eq(gs.current_day, 2, "Reaching 2:00 AM passes out into next day")
+	_assert_eq(gs.clock_minutes, gs.CLOCK_START_MINUTES, "Pass-out wakes at 6:00")
+	_assert_eq(gs.coins, 180, "Pass-out costs 10% gold")
+	_assert_eq(gs.times_passed_out, 1, "Pass-out counter increments")
+
+	gs.reset_new_game("小晴", "girl", "spring", "sunny")
+	_assert_true(is_equal_approx(gs.energy, 270.0), "Starting energy is 270")
+	_assert_true(gs.spend_energy(2.0), "Spending 2 energy succeeds")
+	_assert_true(is_equal_approx(gs.energy, 268.0), "Energy decrements to 268")
+	_assert_true(gs.spend_energy(1000.0), "Large spend clamps to zero")
+	_assert_true(is_equal_approx(gs.energy, 0.0), "Energy floors at 0")
+	_assert_true(not gs.spend_energy(2.0), "Cannot spend energy at 0")
+	gs.restore_energy(60.0)
+	_assert_true(is_equal_approx(gs.energy, 60.0), "Restoring energy works")
+	gs.add_item("fried_egg", 1)
+	gs.energy = 100.0
+	var eaten: Dictionary = gs.eat_best_food()
+	_assert_eq(str(eaten.get("item", "")), "fried_egg", "eat_best_food picks fried_egg")
+	_assert_eq(gs.get_item_count("fried_egg"), 0, "Eating consumes the food item")
+	_assert_true(is_equal_approx(gs.energy, 160.0), "Fried egg restores 60 energy")
+
+	gs.add_item("carrot", 2)
+	gs.add_item("wood", 3)
+	var shipped_moved: int = gs.ship_all_sellable()
+	_assert_eq(shipped_moved, 5, "ship_all_sellable moves 5 sellable items")
+	_assert_eq(gs.get_shipping_pending_count(), 5, "Shipping bin holds 5 pending items")
+	_assert_eq(gs.get_shipping_pending_value(), 28, "Pending shipping value is 28 gold")
+	var coins_before_ship := int(gs.coins)
+	gs.sleep_to_next_day()
+	var ship_report: Dictionary = gs.last_shipping_report
+	_assert_eq(int(ship_report.get("total", 0)), 28, "Sleep shipping report totals 28 gold")
+	_assert_eq(gs.coins, coins_before_ship + 28, "Shipping pays out on sleep")
+	_assert_eq(gs.get_shipping_pending_count(), 0, "Shipping bin clears after payout")
+
+	# Save v4 year & day persistence
+	gs.current_year = 3
+	gs.current_day = 12
+	_assert_true(sm.save_game(Vector2(140, 160), TEST_SAVE_PATH), "Save v4 succeeds")
+	gs.reset_new_game("临时", "boy", "spring", "sunny")
+	var v4_load: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(v4_load.get("ok", false)), "Load v4 succeeds")
+	_assert_eq(gs.current_year, 3, "Save v4 restores current_year")
+	_assert_eq(gs.current_day, 12, "Save v4 restores current_day")
+
+	# 2. Light snow & heavy snow in any season (e.g. spring)
+	gs.reset_new_game("小晴", "girl", "spring", "sunny")
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	var wfx := yard.get_node_or_null("SeasonalWeatherFX")
+	var ground_ci := yard.get_node_or_null("GroundLayer") as CanvasItem
+	var smat := ground_ci.material as ShaderMaterial if ground_ci != null else null
+
+	yard.set_weather_immediate("light_snow")
+	_assert_true(is_equal_approx(float(wfx.get("_snow_weather")), 0.48), "light_snow sets SeasonalWeatherFX _snow_weather == 0.48")
+	_assert_true(smat != null and float(smat.get_shader_parameter("snow_frost")) > 0.4, "light_snow sets shader snow_frost > 0.4")
+	var winter_p := am.get_node_or_null("AmbientWinter") as AudioStreamPlayer
+	_assert_true(winter_p != null and winter_p.playing, "AmbientWinter plays during light_snow")
+
+	yard.set_weather_immediate("heavy_snow")
+	_assert_true(is_equal_approx(float(wfx.get("_snow_weather")), 1.0), "heavy_snow sets SeasonalWeatherFX _snow_weather == 1.0")
+	_assert_true(smat != null and float(smat.get_shader_parameter("snow_frost")) > 0.9, "heavy_snow sets shader snow_frost > 0.9")
+	yard.queue_free()
+	await process_frame
+
+	# 3. 7 tree variants, boulders & brambles across all 7 outdoor maps
+	# 3. Tall trees, 5 new AI tree sprites + 7 VFX sprites, boulders & brambles across all 7 outdoor maps
+	for tall_id in ["tall_pine", "tall_oak", "tall_cypress", "tall_broadleaf", "tall_cherry"]:
+		var tt := load("res://assets/sprites/props/tall/%s.png" % tall_id) as Texture2D
+		_assert_true(tt != null and tt.get_height() >= 176, "Tall tree sprite loads >=176px: " + tall_id)
+	for vfx_id in ["branch_twig", "leaf_cluster", "wood_chip", "log_piece", "stone_chip", "dirt_clod", "bobber_float"]:
+		var vt := load("res://assets/sprites/vfx/tools/%s.png" % vfx_id) as Texture2D
+		_assert_true(vt != null, "Tool VFX sprite loads: " + vfx_id)
+
+	var outdoor_maps := [
+		"station_path", "stream_valley", "cottage_yard",
+		"whispering_woods", "starlight_hill", "mirror_lake", "windmill_market",
+	]
+	var total_trees := 0
+	var total_boulders := 0
+	var total_brambles := 0
+	var seen_tree_variants: Dictionary = {}
+	var min_tree_visual_h := 9999.0
+	for sid in outdoor_maps:
+		var sc := (load("res://scenes/world/%s.tscn" % sid) as PackedScene).instantiate()
+		var ysort := sc.get_node_or_null("YSortRoot")
+		if ysort != null:
+			for child in ysort.get_children():
+				var k := str(child.get("kind")) if child.get("kind") != null else ""
+				if k == "tree":
+					total_trees += 1
+					var tv_name := str(child.get("variant"))
+					seen_tree_variants[tv_name] = true
+					var cs: Vector2 = child.get("custom_scale")
+					var tex_h := 32.0
+					if tv_name == "tall_pine":
+						tex_h = 192.0
+					elif tv_name in ["tall_oak", "tall_cypress", "tall_broadleaf", "tall_cherry"]:
+						tex_h = 176.0
+					elif tv_name in ["oak_tree", "cherry_tree"]:
+						tex_h = 128.0
+					elif tv_name == "tree_02":
+						tex_h = 43.0
+					elif tv_name == "tree_01":
+						tex_h = 34.0
+					elif tv_name == "forest_oak":
+						tex_h = 33.0
+					min_tree_visual_h = minf(min_tree_visual_h, tex_h * cs.y)
+				elif k == "boulder":
+					total_boulders += 1
+				elif k == "bramble":
+					total_brambles += 1
+		sc.free()
+	_assert_true(total_trees >= 35, "Outdoor maps contain >=35 choppable trees (found=%d)" % total_trees)
+	_assert_true(min_tree_visual_h >= 68.0, "Every tree visual height >= 68px (min=%.1f)" % min_tree_visual_h)
+	_assert_true(total_boulders >= 20, "Outdoor maps contain >=20 smashable boulders (found=%d)" % total_boulders)
+	_assert_true(total_brambles >= 10, "Outdoor maps contain >=10 slashable brambles (found=%d)" % total_brambles)
+	for tv in ["tall_pine", "tall_oak", "tall_cypress", "tall_broadleaf", "tall_cherry", "tree_01", "tree_02", "tree_spruce", "tree_sapling", "forest_oak", "oak_tree", "cherry_tree"]:
+		_assert_true(seen_tree_variants.has(tv), "World maps include choppable tree variant: " + tv)
+
+	# 4. Large centered HUD ToolBelt, DateLabel, ActiveToolBanner (with tool desc) & direct tool swing
+	gs.reset_new_game("小晴", "girl", "spring", "sunny")
+	for tid in gs.TOOL_ORDER:
+		var t_meta: Dictionary = gs.TOOL_META.get(tid, {})
+		_assert_true(not str(t_meta.get("desc", "")).is_empty(), "TOOL_META has desc for: " + tid)
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	var date_lbl := hud.get_node_or_null("Root/TopLeftCard/Margin/VBox/DateLabel") as Label
+	var banner_lbl := hud.get_node_or_null("Root/ActiveToolBanner/ActiveToolLabel") as Label
+	var belt := hud.get_node_or_null("Root/ActionRow/ToolBelt")
+	_assert_true(date_lbl != null and "第 1 年" in date_lbl.text, "HUD DateLabel displays year/season/day")
+	_assert_true(banner_lbl != null and "播种袋" in banner_lbl.text and "对空苗床播撒对应种子" in banner_lbl.text, "HUD ActiveToolLabel shows tool name and desc")
+	_assert_true(belt != null and belt.get_child_count() == 8, "HUD ToolBelt has 8 slots")
+	var clock_lbl := hud.get_node_or_null("Root/ClockPanel/MainRow/RightCol/ClockTimeSlot/ClockTimeLabel") as Label
+	var clock_day_lbl := hud.get_node_or_null("Root/ClockPanel/MainRow/RightCol/TopStatusRow/ClockDayLabel") as Label
+	var luck_icon_node := hud.get_node_or_null("Root/ClockPanel/MainRow/RightCol/TopStatusRow/LuckIcon") as Control
+	var quest_lbl := hud.get_node_or_null("Root/TopLeftCard/Margin/VBox/QuestLabel") as Label
+	_assert_true(quest_lbl != null and "委托" in quest_lbl.text, "HUD shows the active quest hint")
+	var energy_lbl := hud.get_node_or_null("Root/VitalityDock/EnergyPanel/EnergyLabel") as Label
+	var energy_bar := hud.get_node_or_null("Root/VitalityDock/EnergyPanel/EnergyBar") as Control
+	_assert_true(clock_lbl != null and "06:00" in clock_lbl.text, "HUD clock shows 06:00")
+	_assert_true(clock_day_lbl != null and "周一" in clock_day_lbl.text, "HUD clock shows weekday")
+	_assert_true(luck_icon_node != null and "运气" in luck_icon_node.tooltip_text, "HUD luck icon tooltip shows daily luck")
+	_assert_true(energy_lbl != null and "270" in energy_lbl.text, "HUD energy label shows 270")
+	_assert_true(energy_bar != null and bool(energy_bar.get("vertical")) and is_equal_approx(float(energy_bar.get("max_value")), 270.0), "HUD energy bar is vertical with max 270")
+	var health_lbl := hud.get_node_or_null("Root/VitalityDock/HealthPanel/HealthLabel") as Label
+	var health_bar_node := hud.get_node_or_null("Root/VitalityDock/HealthPanel/HealthBar") as Control
+	var hud_hotbar := hud.get_node_or_null("Root/ActionRow/HotbarRow")
+	_assert_true(hud_hotbar != null and hud_hotbar.get_child_count() == 4, "HUD hotbar has 4 slots")
+	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0") != null, "HUD hotbar builds slot 0")
+	_assert_true(health_lbl != null and "100" in health_lbl.text, "HUD health label shows 100")
+	_assert_true(health_bar_node != null and bool(health_bar_node.get("vertical")) and is_equal_approx(float(health_bar_node.get("max_value")), 100.0), "HUD health bar is vertical with max 100")
+	var clock_bar_node := hud.get_node_or_null("Root/ClockPanel/MainRow/ClockBar") as Control
+	_assert_true(clock_bar_node != null and is_equal_approx(float(clock_bar_node.get("ratio")), 0.0), "HUD clock dial starts at ratio 0.0 at 06:00")
+	var summary_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
+	_assert_true(summary_scene != null, "Day summary scene loads")
+	var summary := summary_scene.instantiate()
+	_assert_true(summary.get_node_or_null("Root/Panel/Margin/VBox/ItemsLabel") != null, "Day summary has item list")
+	_assert_true(summary.get_node_or_null("Root/Panel/Margin/VBox/ContinueButton") != null, "Day summary has continue button")
+	summary.free()
+
+	# 4a-2. Skill XP curve, energy discount, quality harvest and persistence
+	gs.reset_new_game("技能测试", "boy", "spring", "sunny")
+	_assert_eq(gs.get_skill_level("farming"), 0, "Farming starts at level 0")
+	_assert_true(is_equal_approx(gs.get_tool_energy_cost("water"), 2.0), "Watering costs 2.0 at level 0")
+	gs.add_skill_xp("farming", 100)
+	_assert_eq(gs.get_skill_level("farming"), 1, "100 farming XP reaches level 1")
+	_assert_true(is_equal_approx(gs.get_tool_energy_cost("water"), 1.9), "Farming level 1 discounts watering to 1.9")
+	gs.add_skill_xp("farming", 280)
+	_assert_eq(gs.get_skill_level("farming"), 2, "380 total farming XP reaches level 2")
+	_assert_true("耕种" in gs.get_skill_progress_text("farming"), "Skill progress text names the skill")
+	_assert_true(sm.save_game(Vector2(100, 100), TEST_SAVE_PATH), "Save with skills succeeds")
+	gs.skills["farming"] = 0
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with skills succeeds")
+	_assert_eq(gs.get_skill_level("farming"), 2, "Save restores farming skill level")
+	_assert_eq(gs.get_skill_xp("farming"), 380, "Save restores farming XP")
+	# Quality harvest keeps one produce but can add bonus coins.
+	gs.skills["farming"] = 15000
+	gs.current_scene_id = "cottage_yard"
+	gs.add_item("carrot_seed", 1)
+	gs.plant_crop("yard_plot_carrot", "carrot")
+	gs.water_crop("yard_plot_carrot")
+	_grow_to_maturity(gs, "yard_plot_carrot")
+	var coins_before_quality := int(gs.coins)
+	gs.harvest_crop("yard_plot_carrot")
+	_assert_eq(gs.get_item_count("carrot"), 1, "Quality harvest still yields exactly one produce")
+	_assert_true(gs.coins >= coins_before_quality, "Quality harvest can add bonus coins")
+
+	# Hotbar assignment, use, swapping and persistence.
+	_assert_eq(gs.hotbar_ids.size(), 4, "Hotbar starts with 4 slots")
+	gs.add_item("fried_egg", 1)
+	gs.energy = 100.0
+	gs.set_hotbar_slot(0, "fried_egg")
+	_assert_true(gs.use_hotbar_slot(0), "Using a food hotbar slot succeeds")
+	_assert_true(is_equal_approx(gs.energy, 160.0), "Hotbar food restores energy")
+	gs.set_hotbar_slot(0, "carrot_seed")
+	_assert_true(gs.use_hotbar_slot(0), "Using a seed hotbar slot succeeds")
+	_assert_eq(gs.active_tool, "seed", "Seed hotbar selects the seed tool")
+	var order_before_swap := str(gs.inventory_order[0])
+	var order_second := str(gs.inventory_order[1])
+	gs.swap_inventory_order(0, 1)
+	_assert_eq(str(gs.inventory_order[0]), order_second, "Inventory order swaps for drag/drop")
+	_assert_eq(str(gs.inventory_order[1]), order_before_swap, "Inventory swap keeps both ids")
+	gs.set_hotbar_slot(1, "carrot")
+	gs.swap_hotbar_slots(0, 1)
+	_assert_eq(gs.get_hotbar_id(0), "carrot", "Hotbar slots swap for drag/drop")
+	var hotbar_save := "user://verify_hotbar_save.json"
+	_assert_true(sm.save_game(Vector2(100, 100), hotbar_save), "Save with hotbar succeeds")
+	gs.hotbar_ids.clear()
+	_assert_true(bool(sm.load_game(hotbar_save).get("ok", false)), "Load with hotbar succeeds")
+	_assert_eq(gs.hotbar_ids.size(), 4, "Save restores 4 hotbar slots")
+	_assert_eq(gs.get_hotbar_id(0), "carrot", "Save restores hotbar assignment")
+	if FileAccess.file_exists(hotbar_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(hotbar_save))
+
+	# 4a-7. Crafting, placeable machines, artisan processing and sprinklers
+	gs.reset_new_game("工坊测试", "boy", "spring", "sunny")
+	gs.add_item("rock", 20)
+	gs.add_item("wood", 5)
+	_assert_true(gs.can_craft_recipe("furnace"), "Furnace recipe is craftable with stone and wood")
+	_assert_true(gs.craft_item("furnace"), "Crafting a furnace succeeds")
+	_assert_eq(gs.get_item_count("furnace"), 1, "Crafted furnace enters inventory")
+	_assert_eq(gs.get_item_count("rock"), 0, "Crafting consumes stone")
+	var furnace_uid: String = gs.place_machine("furnace", "cottage_yard", Vector2(120, 120))
+	_assert_true(not furnace_uid.is_empty(), "Furnace can be placed as a machine record")
+	_assert_eq(gs.placed_machines.size(), 1, "Placed machine is recorded")
+	gs.add_item("iron_ore", 5)
+	gs.add_item("wood", 1)
+	var furnace_start: Dictionary = gs.start_machine(furnace_uid)
+	_assert_true(bool(furnace_start.get("ok", false)), "Furnace starts with iron ore and wood")
+	_assert_true(bool(gs.get_machine(furnace_uid).get("working", false)), "Furnace enters working state")
+	gs.sleep_to_next_day()
+	var furnace_record: Dictionary = gs.get_machine(furnace_uid)
+	_assert_true(not bool(furnace_record.get("working", true)), "Furnace finishes after one day")
+	_assert_eq(str(furnace_record.get("output", "")), "iron_bar", "Furnace output is an iron bar")
+	var furnace_display := (load("res://scenes/entities/machine_node.tscn") as PackedScene).instantiate()
+	furnace_display.set("uid", furnace_uid)
+	furnace_display.position = Vector2(160, 160)
+	root.add_child(furnace_display)
+	await process_frame
+	var ready_icon := furnace_display.get_node_or_null("ReadyIcon") as Sprite2D
+	_assert_true(ready_icon != null and ready_icon.visible and ready_icon.texture != null, "Ready machine shows a floating output icon")
+	furnace_display.queue_free()
+	await process_frame
+	var collect_result: Dictionary = gs.collect_machine(furnace_uid)
+	_assert_true(bool(collect_result.get("ok", false)), "Furnace output can be collected")
+	_assert_eq(gs.get_item_count("iron_bar"), 1, "Collecting furnace adds iron bar")
+	_assert_eq(str(gs.get_machine(furnace_uid).get("output", "")), "", "Collecting clears furnace output")
+
+	# Keg crop -> wine over three days.
+	gs.add_item("wood", 30)
+	gs.add_item("iron_ore", 5)
+	gs.craft_item("keg")
+	var keg_uid: String = gs.place_machine("keg", "cottage_yard", Vector2(150, 120))
+	gs.add_item("carrot", 1)
+	var keg_start: Dictionary = gs.start_machine(keg_uid)
+	_assert_true(bool(keg_start.get("ok", false)), "Keg accepts a crop")
+	gs.sleep_to_next_day()
+	gs.sleep_to_next_day()
+	gs.sleep_to_next_day()
+	var keg_record: Dictionary = gs.get_machine(keg_uid)
+	_assert_true(not bool(keg_record.get("working", true)), "Keg finishes after three days")
+	_assert_eq(str(keg_record.get("output", "")), "wine", "Keg outputs wine")
+	gs.collect_machine(keg_uid)
+	_assert_eq(gs.get_item_count("wine"), 1, "Collecting keg adds wine")
+
+	# Sprinkler waters a nearby unwatered plot on day start.
+	gs.reset_new_game("洒水器测试", "girl", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	gs.plant_crop("yard_plot_carrot", "carrot")
+	_assert_true(not bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), "Plot starts unwatered")
+	var yard_live := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_live)
+	await process_frame
+	var plot_node := yard_live.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	var sprinkler_uid: String = gs.place_machine("sprinkler", "cottage_yard", plot_node.global_position + Vector2(12, 0))
+	var sprinkler_scene := load("res://scenes/entities/machine_node.tscn") as PackedScene
+	var sprinkler_node := sprinkler_scene.instantiate()
+	sprinkler_node.set("uid", sprinkler_uid)
+	sprinkler_node.position = plot_node.global_position + Vector2(12, 0)
+	yard_live.get_node("YSortRoot").add_child(sprinkler_node)
+	await process_frame
+	sprinkler_node.call("_water_nearby_plots")
+	_assert_true(bool(gs.get_farm_plot("yard_plot_carrot").get("watered", false)), "Sprinkler waters the nearby plot")
+	yard_live.queue_free()
+	await process_frame
+
+	# Placement from a world map consumes the item and spawns a node.
+	gs.reset_new_game("放置测试", "boy", "spring", "sunny")
+	gs.add_item("furnace", 1)
+	var yard_place := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_place)
+	await process_frame
+	var placed_ok: bool = bool(yard_place.call("place_machine_near_player", "furnace"))
+	_assert_true(placed_ok, "World places a machine near the player on clear ground")
+	_assert_eq(gs.get_item_count("furnace"), 0, "Placing a machine consumes the item")
+	_assert_true(yard_place.get_node_or_null("YSortRoot/Machine_machine_1") != null, "Placed machine spawns in the world")
+	var machine_save := "user://verify_machine_save.json"
+	_assert_true(sm.save_game(Vector2(120, 120), machine_save), "Save with machines succeeds")
+	gs.placed_machines.clear()
+	_assert_true(bool(sm.load_game(machine_save).get("ok", false)), "Load with machines succeeds")
+	_assert_eq(gs.placed_machines.size(), 1, "Save restores placed machines")
+	if FileAccess.file_exists(machine_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(machine_save))
+	yard_place.queue_free()
+	await process_frame
+
+	var craft_scene := load("res://scenes/ui/crafting_menu.tscn") as PackedScene
+	_assert_true(craft_scene != null, "Crafting menu scene loads")
+	var craft_ui := craft_scene.instantiate()
+	root.add_child(craft_ui)
+	_assert_true(craft_ui.get_node_or_null("Root/Panel/Margin/VBox/Scroll/Rows") != null, "Crafting menu has recipe rows")
+	craft_ui.free()
+	var machine_scene_check := load("res://scenes/entities/machine_node.tscn") as PackedScene
+	_assert_true(machine_scene_check != null, "Machine node scene loads")
+	gs.reset_new_game("背包放置测试", "boy", "spring", "sunny")
+	gs.add_item("furnace", 1)
+	var yard_bp := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_bp)
+	await process_frame
+	var bp_place := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp_place)
+	bp_place.bind_player(yard_bp.get_node("YSortRoot/Player"))
+	bp_place.open_modal()
+	bp_place.call("_on_slot_selected", "furnace", true)
+	bp_place.call("_on_place_selected")
+	await process_frame
+	_assert_eq(gs.get_item_count("furnace"), 0, "Backpack place action consumes the machine item")
+	_assert_true(gs.placed_machines.size() >= 1, "Backpack place action records a machine")
+	_assert_true(not paused, "Placing from backpack closes the paused modal")
+	bp_place.queue_free()
+	yard_bp.queue_free()
+	await process_frame
+	gs.add_item("kale_seed", 1)
+	gs.current_season = "summer"
+	gs.plant_crop("yard_plot_kale", "kale")
+	gs.water_crop("yard_plot_kale")
+	_grow_to_maturity(gs, "yard_plot_kale")
+	_assert_true(gs.harvest_crop("yard_plot_kale"), "Kale can be harvested")
+	_assert_true(not gs.get_farm_plot("yard_plot_kale").is_empty(), "Regrow crop stays in the plot after harvest")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_kale").get("stage", 0)), 3, "Regrow crop rewinds to stage 3")
+	gs.current_season = "spring"
+	gs.add_item("fried_egg", 1)
+	gs.energy = 100.0
+	var eat_gain: float = gs.eat_item("fried_egg")
+	_assert_true(is_equal_approx(eat_gain, 60.0), "eat_item restores 60 energy for fried egg")
+	_assert_eq(gs.get_item_count("fried_egg"), 0, "eat_item consumes the item")
+	gs.add_item("carrot", 2)
+	var carrots_before_ship: int = gs.get_item_count("carrot")
+	var shipped_one: int = gs.ship_item("carrot", 1)
+	_assert_eq(shipped_one, 1, "ship_item moves one carrot")
+	_assert_eq(gs.get_item_count("carrot"), carrots_before_ship - 1, "ship_item leaves the rest in the bag")
+	_assert_eq(gs.get_shipping_pending_count(), 1, "ship_item adds to the pending bin")
+
+	# 4a-5. Community Center bundles
+	gs.reset_new_game("社区测试", "girl", "spring", "sunny")
+	gs.add_item("carrot", 1)
+	gs.add_item("cabbage", 1)
+	gs.add_item("cauliflower", 1)
+	gs.add_item("parsnip", 1)
+	_assert_true(gs.is_bundle_ready("spring_crops"), "Spring crop bundle is ready with four crops")
+	var bundle_coins_before := int(gs.coins)
+	_assert_true(gs.submit_bundle("spring_crops"), "Submitting the spring bundle succeeds")
+	_assert_true(gs.is_bundle_completed("spring_crops"), "Spring bundle is marked completed")
+	_assert_eq(gs.coins, bundle_coins_before + 300, "Spring bundle pays 300 gold")
+	_assert_eq(gs.get_item_count("carrot"), 0, "Bundle consumes required crops")
+	_assert_true(not gs.submit_bundle("spring_crops"), "Completed bundle cannot be submitted twice")
+
+
+
+
+	_assert_true(sm.save_game(Vector2(120, 120), TEST_SAVE_PATH), "Save with bundles succeeds")
+	gs.bundles_completed.clear()
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with bundles succeeds")
+	_assert_true(gs.is_bundle_completed("spring_crops"), "Save restores completed bundles")
+
+	# 4a-5b. Seasonal festivals
+	gs.reset_new_game("祭典测试", "girl", "spring", "sunny")
+	gs.current_day = 13
+	_assert_true(gs.is_festival_today(), "Spring 13 is the flower festival")
+	_assert_true("花祭" in gs.get_festival_hint(), "Festival hint names the flower festival")
+	var festival_gift: Dictionary = gs.claim_festival_gift()
+	_assert_true(bool(festival_gift.get("ok", false)), "Festival gift can be claimed")
+	_assert_eq(gs.get_item_count("floral_tea"), 1, "Flower festival grants floral tea")
+	_assert_true(not bool(gs.claim_festival_gift().get("ok", false)), "Festival gift is once per festival day")
+	gs.current_day = 14
+	_assert_true(not gs.is_festival_today(), "Non-festival day has no festival")
+	_assert_true(sm.save_game(Vector2(120, 120), TEST_SAVE_PATH), "Save with festival claims succeeds")
+	var festival_save := TEST_SAVE_PATH
+	gs.festival_claims.clear()
+	_assert_true(bool(sm.load_game(festival_save).get("ok", false)), "Load with festival claims succeeds")
+	_assert_true(not gs.festival_claims.is_empty(), "Save restores festival claims")
+	var station_fest := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	_assert_true(station_fest.get_node_or_null("YSortRoot/SpringFestivalStall") != null, "station_path has SpringFestivalStall")
+	station_fest.free()
+
+	# 4a-5c. Companion heart events
+	gs.reset_new_game("心动测试", "girl", "spring", "sunny")
+	gs.add_npc_friendship("companion", 500)
+	_assert_eq(gs.get_npc_hearts("companion"), 2, "Companion reaches 2 hearts")
+	var heart_event: String = gs.try_heart_events("cottage_yard")
+	_assert_eq(heart_event, "companion_heart_2", "Two-heart event triggers in the yard")
+	_assert_true("companion_heart_2" in gs.heart_events_seen, "Heart event is recorded as seen")
+	_assert_true(gs.try_heart_events("cottage_yard").is_empty(), "Heart event does not repeat")
+	var heart_story_script := load("res://scripts/utils/story_data.gd")
+	var heart_story: Dictionary = heart_story_script.get_story("companion_heart_2")
+	_assert_true((heart_story.get("pages", []) as Array).size() >= 2, "Heart event story has multiple pages")
+	var friend_before_heart: int = gs.get_npc_friendship("companion")
+	dm.apply_choice_effects((heart_story.get("choices", []) as Array)[0])
+	_assert_true(gs.get_npc_friendship("companion") > friend_before_heart, "Heart event choice grants companion friendship")
+	gs.add_npc_friendship("companion", 500)
+	_assert_eq(gs.try_heart_events("cottage_yard"), "companion_heart_4", "Four-heart event triggers in the yard")
+	_assert_true(sm.save_game(Vector2(120, 120), TEST_SAVE_PATH), "Save with heart events succeeds")
+	gs.heart_events_seen.clear()
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with heart events succeeds")
+	_assert_true("companion_heart_2" in gs.heart_events_seen, "Save restores seen heart events")
+	var cc_scene := load("res://scenes/ui/community_center.tscn") as PackedScene
+	_assert_true(cc_scene != null, "Community center scene loads")
+	var cc_ui := cc_scene.instantiate()
+	root.add_child(cc_ui)
+	_assert_true(cc_ui.get_node_or_null("Root/Panel/Margin/VBox/Scroll/Rows") != null, "Community center has bundle rows")
+	cc_ui.call("open_shop")
+	_assert_true(paused, "Opening community center pauses the world")
+	cc_ui.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing community center unpauses the world")
+	var station_cc := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	_assert_true(station_cc.get_node_or_null("YSortRoot/CommunityCenterChest") != null, "station_path has CommunityCenterChest")
+	station_cc.free()
+
+	# 4a-6. Cooking and daily luck
+	gs.reset_new_game("料理测试", "girl", "spring", "sunny")
+	_assert_true(gs.daily_luck >= -0.1 and gs.daily_luck <= 0.1, "Daily luck is within -0.1..0.1")
+	_assert_true("运气" in gs.get_luck_badge(), "Luck badge text names luck")
+	gs.add_item("egg", 1)
+	gs.add_item("milk", 1)
+	_assert_true(gs.can_cook_recipe("fried_egg"), "Fried egg recipe is cookable with egg and milk")
+	_assert_true(gs.cook_recipe("fried_egg"), "cook_recipe produces fried egg")
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "Cooking yields one fried egg")
+	_assert_eq(gs.get_item_count("egg"), 0, "Cooking consumes the egg")
+	_assert_true(not gs.cook_recipe("mushroom_stew"), "Cooking fails without ingredients")
+	var saved_luck: float = gs.daily_luck
+	var cook_save := "user://verify_cooking_save.json"
+	_assert_true(sm.save_game(Vector2(100, 100), cook_save), "Save with luck succeeds")
+	gs.daily_luck = 0.0
+	_assert_true(bool(sm.load_game(cook_save).get("ok", false)), "Load with luck succeeds")
+	_assert_true(is_equal_approx(gs.daily_luck, saved_luck), "Save restores daily luck")
+	if FileAccess.file_exists(cook_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cook_save))
+	var cook_scene := load("res://scenes/ui/cooking_pot.tscn") as PackedScene
+	_assert_true(cook_scene != null, "Cooking UI scene loads")
+	var cook_ui := cook_scene.instantiate()
+	root.add_child(cook_ui)
+	_assert_true(cook_ui.get_node_or_null("Root/Panel/Margin/VBox/Scroll/Rows") != null, "Cooking UI has recipe rows")
+	cook_ui.free()
+
+	# 4a-2b. Health, damage, death penalty and mine progress
+	gs.reset_new_game("矿洞测试", "boy", "spring", "sunny")
+	_assert_true(is_equal_approx(gs.health, 100.0), "Player starts with 100 health")
+	gs.damage_health(30.0)
+	_assert_true(is_equal_approx(gs.health, 70.0), "Damage reduces health to 70")
+	gs.heal_health(10.0)
+	_assert_true(is_equal_approx(gs.health, 80.0), "Healing restores health")
+	gs.coins = 500
+	gs.health = 0.0
+	var death_loss: int = gs.handle_player_death()
+	_assert_eq(death_loss, 50, "Death costs 10% of gold")
+	_assert_true(gs.health >= 60.0, "Death restores a chunk of health")
+	gs.health = 30.0
+	gs.sleep_to_next_day()
+	_assert_true(is_equal_approx(gs.health, gs.max_health), "Sleep fully restores health")
+	gs.enter_mine_floor(5)
+	_assert_eq(gs.mine_floor, 5, "Mine floor advances")
+	_assert_eq(gs.mine_deepest, 5, "Deepest mine floor tracks progress")
+	_assert_true(sm.save_game(Vector2(100, 100), TEST_SAVE_PATH), "Save with health and mine depth succeeds")
+	gs.health = 5.0
+	gs.mine_floor = 1
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with health and mine depth succeeds")
+	_assert_eq(gs.mine_floor, 5, "Save restores mine floor")
+	_assert_true(gs.health > 5.0, "Save restores health")
+	var ladder_scene := load("res://scenes/entities/mine_ladder.tscn") as PackedScene
+	_assert_true(ladder_scene != null, "Mine ladder scene loads")
+	var ladder_inst := ladder_scene.instantiate()
+	_assert_true("第 6 层" in str(ladder_inst.call("get_interaction_prompt")), "Ladder prompt targets the next floor")
+	ladder_inst.free()
+	var slime_scene := load("res://scenes/entities/slime.tscn") as PackedScene
+	_assert_true(slime_scene != null, "Slime scene loads")
+
+	# 4a-3. Friendship, gift tastes, once-per-day limit, birthdays and persistence
+	gs.reset_new_game("礼物测试", "girl", "spring", "sunny")
+	_assert_eq(gs.get_npc_hearts("blacksmith"), 0, "Blacksmith starts at 0 hearts")
+	_assert_true(not bool(gs.give_gift("blacksmith").get("ok", false)), "Gift fails with an empty bag")
+	gs.add_item("iron_ore", 2)
+	var gift1: Dictionary = gs.give_gift("blacksmith")
+	_assert_true(bool(gift1.get("ok", false)), "Iron ore gift succeeds")
+	_assert_true(bool(gift1.get("loved", false)), "Iron ore is a loved gift for the blacksmith")
+	_assert_eq(int(gift1.get("points", 0)), 80, "Loved gift grants 80 points")
+	_assert_eq(gs.get_item_count("iron_ore"), 1, "Gift consumes one iron ore")
+	_assert_true(not bool(gs.give_gift("blacksmith").get("ok", false)), "Only one gift per NPC per day")
+	gs.add_npc_friendship("blacksmith", 170)
+	_assert_eq(gs.get_npc_hearts("blacksmith"), 1, "250 points reaches one heart")
+	gs.sleep_to_next_day()
+	_assert_true(gs.can_gift_npc("blacksmith"), "Gift limit resets on a new day")
+	gs.current_season = "spring"
+	gs.current_day = 12
+	var birthday_gift: Dictionary = gs.give_gift("blacksmith")
+	_assert_true(bool(birthday_gift.get("birthday", false)), "Birthday gift is detected")
+	_assert_eq(int(birthday_gift.get("points", 0)), 240, "Birthday gift triples loved points")
+	_assert_true(sm.save_game(Vector2(120, 120), TEST_SAVE_PATH), "Save with friendship succeeds")
+	var saved_hearts: int = gs.get_npc_friendship("blacksmith")
+	gs.npc_friendship = {}
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with friendship succeeds")
+	_assert_eq(gs.get_npc_friendship("blacksmith"), saved_hearts, "Save restores NPC friendship")
+	var market_npc := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	root.add_child(market_npc)
+	await process_frame
+	var blacksmith := market_npc.get_node("YSortRoot/BlacksmithNPC")
+	_assert_true(blacksmith.is_in_group("giftable_npcs"), "Blacksmith joins the giftable NPC group")
+	_assert_eq(str(blacksmith.call("get_npc_id")), "blacksmith", "Blacksmith exposes its NPC id")
+	_assert_true("铁匠阿锻" in str(blacksmith.call("get_interaction_prompt")), "Blacksmith prompt shows name and hearts")
+	gs.set_clock(12 * 60)
+	await physics_frame
+	var noon_target: Vector2 = blacksmith.call("get_schedule_target")
+	gs.set_clock(23 * 60)
+	await physics_frame
+	var night_target: Vector2 = blacksmith.call("get_schedule_target")
+	_assert_true(noon_target.distance_to(night_target) > 4.0, "Blacksmith schedule differs between noon and night")
+	market_npc.queue_free()
+	await process_frame
+	var station_npc := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(station_npc)
+	await process_frame
+	dm.force_close()
+	var villager := station_npc.get_node("YSortRoot/VillagerStationMaster")
+	gs.set_weather("sunny", false)
+	gs.set_clock(12 * 60)
+	await physics_frame
+	var villager_day: Vector2 = villager.call("get_schedule_target")
+	gs.set_clock(23 * 60)
+	await physics_frame
+	var villager_night: Vector2 = villager.call("get_schedule_target")
+	_assert_true(villager_day.distance_to(villager_night) > 4.0, "Villager returns home at night")
+	gs.set_clock(12 * 60)
+	gs.set_weather("rainy", false)
+	await physics_frame
+	var villager_rain: Vector2 = villager.call("get_schedule_target")
+	_assert_true(villager_rain.distance_to(villager_day) > 4.0, "Rain sends the villager home for shelter")
+	gs.set_weather("sunny", false)
+	var cc_props := 0
+	for ch in station_npc.get_node("YSortRoot").get_children():
+		if str(ch.name).begins_with("CC_Restore_"):
+			cc_props += 1
+	_assert_eq(cc_props, 5, "station_path spawns 5 community restoration props")
+	var cc_lantern := station_npc.get_node_or_null("YSortRoot/CC_Restore_mining_0") as Sprite2D
+	_assert_true(cc_lantern != null and not cc_lantern.visible, "Restoration props stay hidden while bundles are open")
+	gs.bundles_completed.append("mining")
+	station_npc.call("_refresh_community_restoration")
+	_assert_true(cc_lantern.visible, "Completing a bundle reveals its restoration prop")
+	gs.bundles_completed.erase("mining")
+	station_npc.queue_free()
+	await process_frame
+
+	# 4a-4. Daily quest board, acceptance, progress, rewards and persistence
+	gs.reset_new_game("委托测试", "boy", "spring", "sunny")
+	_assert_eq(gs.available_quests.size(), 3, "Three daily quests are posted")
+	var quest: Dictionary = gs.available_quests[0].duplicate(true)
+	var quest_id := str(quest.get("id", ""))
+	var quest_type := str(quest.get("type", ""))
+	var quest_target := int(quest.get("target", 1))
+	var coins_before_quest := int(gs.coins)
+	var reward_coins := int(quest.get("reward_coins", 0))
+	var reward_item := str(quest.get("reward_item", ""))
+	var reward_amount := int(quest.get("reward_amount", 0))
+	var item_before_quest: int = gs.get_item_count(reward_item)
+	_assert_true(gs.accept_quest(quest_id), "Quest can be accepted from the board")
+	_assert_eq(gs.active_quests.size(), 1, "Accepted quest enters the active log")
+	_assert_eq(gs.available_quests.size(), 2, "Accepted quest leaves the board")
+	gs.advance_quests(quest_type, quest_target)
+	var completed_quest: Dictionary = gs.active_quests[0]
+	_assert_eq(str(completed_quest.get("status", "")), "completed", "Quest completes at target progress")
+	_assert_eq(gs.coins, coins_before_quest + reward_coins, "Quest completion pays coins")
+	_assert_eq(gs.get_item_count(reward_item), item_before_quest + reward_amount, "Quest completion grants reward item")
+	_assert_true("委托" in gs.get_active_quest_hint(), "HUD quest hint reports active or available quests")
+	_assert_true(sm.save_game(Vector2(120, 120), TEST_SAVE_PATH), "Save with quests succeeds")
+	gs.active_quests.clear()
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with quests succeeds")
+	_assert_eq(gs.active_quests.size(), 1, "Save restores active quests")
+	_assert_eq(str(gs.active_quests[0].get("id", "")), quest_id, "Save restores quest id")
+
+	var quest_scene := load("res://scenes/ui/quest_board.tscn") as PackedScene
+	_assert_true(quest_scene != null, "Quest board scene loads")
+	var quest_board := quest_scene.instantiate()
+	root.add_child(quest_board)
+	_assert_true(quest_board.get_node_or_null("Root/Panel/Margin/VBox/AvailableTitle/AvailableRows") != null, "Quest board has available rows")
+	_assert_true(quest_board.get_node_or_null("Root/Panel/Margin/VBox/ActiveScroll/ActiveRows") != null, "Quest board has active rows")
+	quest_board.call("open_board", "board")
+	_assert_true(paused, "Opening quest board pauses the world")
+	quest_board.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing quest board unpauses the world")
+	var market_board := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	_assert_true(market_board.get_node_or_null("YSortRoot/MarketQuestBoard") != null, "windmill_market has MarketQuestBoard")
+	market_board.free()
+
+	# 4b. Tool tiers, blacksmith upgrades, seed shop and season rules
+	gs.reset_new_game("铁匠测试", "boy", "spring", "sunny")
+	gs.coins = 1000
+	gs.add_item("rock", 5)
+	_assert_eq(gs.get_tool_level("axe"), 0, "Axe starts at wood tier")
+	var up_info: Dictionary = gs.get_tool_upgrade_info("axe")
+	_assert_true(bool(up_info.get("ok", false)), "Axe upgrade info is affordable")
+	gs.upgrade_tool("axe")
+	_assert_eq(gs.get_tool_level("axe"), 1, "Axe upgraded to copper tier")
+	_assert_eq(gs.get_tool_power("axe"), 2, "Copper axe deals 2 damage")
+	_assert_eq(gs.coins, 800, "Axe upgrade costs 200 gold")
+	_assert_eq(gs.get_item_count("rock"), 0, "Axe upgrade consumes 5 stone")
+	_assert_eq(gs.get_tool_display_name("axe"), "铜制伐木斧", "Tool display name includes tier")
+	gs.add_item("iron_ore", 5)
+	gs.coins = 1000
+	gs.upgrade_tool("axe")
+	_assert_eq(gs.get_tool_level("axe"), 2, "Axe upgraded to iron tier")
+	_assert_eq(gs.get_tool_display_name("axe"), "铁制伐木斧", "Iron axe display name")
+
+	gs.reset_new_game("种子店测试", "boy", "spring", "sunny")
+	gs.coins = 50
+	_assert_true(gs.buy_seed("carrot_seed", 5), "Buying carrot seeds succeeds")
+	_assert_eq(gs.get_item_count("carrot_seed"), 1, "Bought carrot seed enters inventory")
+	_assert_eq(gs.coins, 45, "Seed purchase deducts coins")
+	gs.coins = 0
+	_assert_true(not gs.buy_seed("carrot_seed", 5), "Seed purchase fails without coins")
+	gs.add_item("wheat_seed", 1)
+	gs.current_season = "spring"
+	_assert_true(not gs.plant_crop("market_plot_wheat", "wheat"), "Out-of-season market wheat is rejected in spring")
+	gs.set_season("summer", false)
+	_assert_true(gs.plant_crop("market_plot_wheat", "wheat"), "Wheat can be planted in summer")
+	gs.current_season = "spring"
+	gs.add_item("pumpkin_seed", 1)
+	_assert_true(gs.plant_crop("yard_plot_pumpkin", "pumpkin"), "Greenhouse yard accepts pumpkin in spring")
+
+	var seed_shop_scene := load("res://scenes/ui/seed_shop.tscn") as PackedScene
+	_assert_true(seed_shop_scene != null, "Seed shop scene loads")
+	var seed_shop := seed_shop_scene.instantiate()
+	root.add_child(seed_shop)
+	_assert_true(seed_shop.get_node_or_null("Root/Panel/Margin/VBox/Scroll/Grid") != null, "Seed shop has stock grid")
+	seed_shop.call("open_shop")
+	_assert_true(paused, "Opening seed shop pauses the world")
+	seed_shop.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing seed shop unpauses the world")
+	var fishing_scene := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
+	_assert_true(fishing_scene != null, "Fishing minigame scene loads")
+	var fishing_ui := fishing_scene.instantiate()
+	root.add_child(fishing_ui)
+	_assert_true(fishing_ui.get_node_or_null("Root/Panel/TrackBg") != null, "Fishing minigame has catch track")
+	_assert_true(fishing_ui.get_node_or_null("Root/Panel/ProgressBg") != null, "Fishing minigame has progress bar")
+	fishing_ui.free()
+	var tool_shop_scene := load("res://scenes/ui/tool_shop.tscn") as PackedScene
+	_assert_true(tool_shop_scene != null, "Tool shop scene loads")
+	var tool_shop := tool_shop_scene.instantiate()
+	root.add_child(tool_shop)
+	_assert_true(tool_shop.get_node_or_null("Root/Panel/Margin/VBox/Rows") != null, "Tool shop has upgrade rows")
+	_assert_true(tool_shop.get_node_or_null("Root/Panel/Margin/VBox/CraftButton") != null, "Tool shop has artisan crafting button")
+	tool_shop.free()
+	gs.reset_new_game("商店场景", "girl", "spring", "sunny")
+	var market_scene := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	_assert_true(market_scene.get_node_or_null("YSortRoot/MarketSeedShop") != null, "windmill_market has MarketSeedShop")
+	market_scene.free()
+	if belt != null and belt.get_child_count() > 0:
+		var slot0 := belt.get_child(0) as Control
+		_assert_true(slot0.custom_minimum_size.x >= 48.0, "HUD ToolBelt slot width >= 48px")
+	hud.queue_free()
+	await process_frame
+
+	# Direct swing test in whispering_woods (target reticle + prompt + multi-hit axe/pickaxe/sword)
+	var woods := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(woods)
+	var player := woods.get_node("YSortRoot/Player")
+	var tree_node := woods.get_node("YSortRoot/WoodsSpruce_1")
+	var boulder_node := woods.get_node("YSortRoot/WoodsBoulder_1")
+	var bramble_node := woods.get_node("YSortRoot/WoodsBramble_1")
+
+	gs.set_active_tool("pickaxe")
+	player.global_position = tree_node.global_position + Vector2(0, 12)
+	player.set("facing", Vector2.UP)
+	player.set("facing_dir_name", "up")
+	player.call("_update_finder_position")
+	await physics_frame
+	await physics_frame
+	await process_frame
+	var prompt_lbl := player.get_node_or_null("PromptLabel") as Label
+	var reticle := player.get_node_or_null("TargetReticle") as Node2D
+	_assert_true(prompt_lbl != null and "伐木斧" in prompt_lbl.text and "(4/4)" in prompt_lbl.text, "Mismatched tool prompt shows required [伐木斧] and (4/4)")
+	_assert_true(reticle != null and not reticle.visible, "TargetReticle stays hidden without drawing box clutter")
+
+	gs.set_active_tool("axe")
+	await physics_frame
+	_assert_true(prompt_lbl != null and "(4/4)" in prompt_lbl.text and "[左键/F]" in prompt_lbl.text, "Matched axe prompt shows [左键/F] and (4/4)")
+	for _hit_i in range(4):
+		player.call("use_active_tool_in_front")
+		await create_timer(0.42).timeout
+	await create_timer(1.45).timeout
+	_assert_true(gs.get_item_count("wood") >= 4, "Direct 4-hit axe swing fells WoodsSpruce_1 for wood >= 4")
+
+	gs.set_active_tool("pickaxe")
+	player.global_position = boulder_node.global_position + Vector2(0, 12)
+	player.set("facing", Vector2.UP)
+	player.set("facing_dir_name", "up")
+	player.call("_update_finder_position")
+	await physics_frame
+	await physics_frame
+	for _hit_j in range(3):
+		player.call("use_active_tool_in_front")
+		await create_timer(0.40).timeout
+	_assert_true(gs.get_item_count("rock") >= 2 and gs.get_item_count("iron_ore") >= 1, "Direct 3-hit pickaxe swing smashes iron boulder for rock + iron_ore")
+
+	var coins_before_bramble := int(gs.coins)
+	gs.set_active_tool("sword")
+	player.global_position = bramble_node.global_position + Vector2(0, 12)
+	player.set("facing", Vector2.UP)
+	player.set("facing_dir_name", "up")
+	player.call("_update_finder_position")
+	await physics_frame
+	await physics_frame
+	for _hit_k in range(2):
+		player.call("use_active_tool_in_front")
+		await create_timer(0.34).timeout
+	_assert_true(gs.get_item_count("apple_berry") >= 1 and gs.coins >= coins_before_bramble + 2, "Direct 2-hit sword swing clears bramble for apple_berry + coins")
+
+	woods.queue_free()
+	await process_frame
+
+
+func _test_visual_polish() -> void:
+	gs.reset_new_game("视觉测试", "girl", "spring", "sunny")
+	_assert_eq(gs.HOTBAR_SIZE, 4, "GameState hotbar size is 4")
+	_assert_eq(gs.hotbar_ids.size(), 4, "Hotbar starts with 4 slots")
+
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	await process_frame
+	_assert_true(hud.get_node_or_null("Root/HotbarBg") == null, "HUD removed the duplicate HotbarBg")
+	_assert_true(hud.get_node_or_null("Root/ControlsHint") == null, "HUD removed ControlsHint")
+	var action_row := hud.get_node_or_null("Root/ActionRow") as HBoxContainer
+	var tool_belt := hud.get_node_or_null("Root/ActionRow/ToolBelt") as HBoxContainer
+	var hotbar := hud.get_node_or_null("Root/ActionRow/HotbarRow") as HBoxContainer
+	_assert_true(action_row != null, "HUD has one ActionRow")
+	_assert_true(action_row != null and action_row.get_child_count() == 3, "ActionRow holds tools, divider and hotbar")
+	_assert_true(tool_belt != null and tool_belt.get_child_count() == 8, "ActionRow has 8 tool slots")
+	_assert_true(hotbar != null and hotbar.get_child_count() == 4, "ActionRow has 4 hotbar slots")
+	_assert_true(hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe/KeyLabel") != null, "Tool slots show key labels")
+	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0/KeyLabel") != null, "Hotbar slots show key labels")
+	var top_card := hud.get_node_or_null("Root/TopLeftCard") as Control
+	_assert_true(top_card != null and top_card.size.x == 316.0 and top_card.size.y == 96.0, "TopLeftCard uses crisp readable 316x96 layout")
+	hud.queue_free()
+	await process_frame
+
+	var ui_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(ui_player)
+	_assert_true(ui_player.get_node_or_null("ActionProgressBar") == null, "Player no longer has ActionProgressBar")
+	_assert_true(ui_player.get_node_or_null("Shadow") != null, "Player has a soft ground shadow")
+	var prompt := ui_player.get_node_or_null("PromptLabel") as Label
+	_assert_true(prompt != null and is_equal_approx(prompt.scale.x, 0.25), "PromptLabel compensates the default 4x camera")
+	await process_frame
+	var key_press := InputEventKey.new()
+	key_press.keycode = KEY_1
+	key_press.physical_keycode = KEY_1
+	key_press.pressed = true
+	Input.parse_input_event(key_press)
+	await process_frame
+	_assert_eq(gs.active_tool, "seed", "KEY_1 selects the seed tool")
+	var key_release := key_press.duplicate()
+	key_release.pressed = false
+	Input.parse_input_event(key_release)
+	await process_frame
+	var key_eight := InputEventKey.new()
+	key_eight.keycode = KEY_8
+	key_eight.physical_keycode = KEY_8
+	key_eight.pressed = true
+	Input.parse_input_event(key_eight)
+	await process_frame
+	_assert_eq(gs.active_tool, "sword", "KEY_8 selects the sword tool")
+	var key_eight_release := key_eight.duplicate()
+	key_eight_release.pressed = false
+	Input.parse_input_event(key_eight_release)
+	await process_frame
+	ui_player.queue_free()
+	await process_frame
+
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	var yard_camera := yard.get_node_or_null("YSortRoot/Player/Camera2D") as Camera2D
+	_assert_true(yard_camera != null and yard_camera.zoom == Vector2(3, 3), "cottage_yard uses a 3x camera")
+	_assert_true(yard.get_node_or_null("WorldGradeLayer") != null, "Outdoor world adds the WorldGradeLayer")
+	var yard_tree := yard.get_node_or_null("YSortRoot/OakTree_1")
+	_assert_true(yard_tree != null and yard_tree.get_node_or_null("Shadow") != null, "Yard trees cast a soft shadow")
+	var yard_npc := yard.get_node_or_null("YSortRoot/CompanionNPC")
+	var npc_marker := yard_npc.get_node_or_null("MarkerLabel") as Label if yard_npc != null else null
+	_assert_true(npc_marker != null and is_equal_approx(npc_marker.scale.x, 1.0 / 3.0), "NPC marker label compensates the 3x camera")
+	var yard_bench := yard.get_node_or_null("YSortRoot/BenchInteractable") as Node2D
+	_assert_true(yard_bench != null and is_equal_approx(yard_bench.position.x, 27.5 * 16.0) and is_equal_approx(yard_bench.position.y, 10.0 * 16.0), "Yard bench moved beside the main road")
+	yard.queue_free()
+	await process_frame
+
+	var city := (load("res://scenes/world/tiny_city.tscn") as PackedScene).instantiate()
+	root.add_child(city)
+	await process_frame
+	var city_camera := city.get_node_or_null("YSortRoot/Player/Camera2D") as Camera2D
+	_assert_true(city_camera != null and city_camera.zoom == Vector2(4, 4), "tiny_city keeps its 4x camera")
+	city.queue_free()
+	await process_frame
+
+
+func _test_farm_plot_seeding_visuals() -> void:
+	gs.reset_new_game("播种视觉", "boy", "spring", "sunny")
+
+	for bed_path in [
+		"res://assets/sprites/farm/soil.png",
+		"res://assets/sprites/farm/soil_planted.png",
+		"res://assets/sprites/farm/soil_wet.png",
+		"res://assets/sprites/farm/soil_wet_alt.png",
+	]:
+		var bed := load(bed_path) as Texture2D
+		_assert_true(bed != null and bed.get_width() == 16 and bed.get_height() == 12, "Farm bed texture is 16x12: " + bed_path)
+
+	var plot_scene := load("res://scenes/entities/farm_plot.tscn") as PackedScene
+	_assert_true(plot_scene != null, "farm_plot.tscn loads for seeding visuals")
+	var plot := plot_scene.instantiate()
+	var pid := "verify_visual_plot"
+	plot.set("plot_id", pid)
+	plot.set("crop_id", "carrot")
+	root.add_child(plot)
+	await process_frame
+
+	var soil := plot.get_node("SoilSprite") as Sprite2D
+	var crop := plot.get_node("CropSprite") as Sprite2D
+	var seed0_paths := {}
+
+	for crop_id in ["carrot", "cabbage", "pumpkin", "sunflower"]:
+		var max_stage: int = gs.FARM_MAX_STAGE
+		for stage in range(max_stage + 1):
+			gs.farm_plots[pid] = {"crop": crop_id, "stage": stage, "growth": 0.0, "watered": false}
+			plot.call("_refresh_visual")
+			_assert_true(crop.visible and crop.texture != null, "%s stage %d renders a crop sprite" % [crop_id, stage])
+			if crop.texture == null:
+				continue
+			var tex_path := crop.texture.resource_path
+			if stage == 0:
+				_assert_true(tex_path.ends_with("%s_seed0.png" % crop_id), "%s stage 0 uses distinct %s_seed0.png" % [crop_id, crop_id])
+				_assert_eq(crop.texture.get_width(), 16, "%s_seed0 is 16px wide matching bed" % crop_id)
+				_assert_eq(crop.texture.get_height(), 12, "%s_seed0 is 12px tall matching bed" % crop_id)
+				_assert_eq(crop.offset, soil.offset, "%s_seed0 aligns 1:1 inside soil bed" % crop_id)
+				seed0_paths[tex_path] = true
+			else:
+				_assert_true(tex_path.ends_with("%s_%02d.png" % [crop_id, stage]), "%s stage %d uses its Sunnyside growth art" % [crop_id, stage])
+				var base_y := (crop.offset.y + crop.texture.get_height() * 0.5) * 2.0
+				_assert_true(absf(base_y - 6.0) < 0.01, "%s stage %d roots inside soil centre (base=%.2f)" % [crop_id, stage, base_y])
+
+	_assert_eq(seed0_paths.size(), 4, "All 4 yard crops have distinct stage-0 sown seed sprites")
+
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": 1, "growth": 0.0, "watered": false}
+	plot.call("_refresh_visual")
+	_assert_true(soil.texture != null and soil.texture.resource_path.ends_with("soil_planted.png"), "Unwatered planted bed uses soil_planted.png")
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": 1, "growth": 0.0, "watered": true}
+	plot.call("_refresh_visual")
+	_assert_true(soil.texture != null and soil.texture.resource_path.ends_with("soil_wet.png"), "Watered bed uses soil_wet.png")
+
+	plot.queue_free()
+	gs.farm_plots.erase(pid)
+	await process_frame
+
+	# Indoor furniture: no reticle box / magnifying glass on DiningTable, chairs sit, BedRed lies under quilt!
+	gs.reset_new_game("家具测试", "boy", "spring", "sunny")
+	var interior := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(interior)
+	await process_frame
+	var p := interior.get_node("YSortRoot/Player") as CharacterBody2D
+	var table := interior.get_node("YSortRoot/DiningTable") as Node2D
+	p.global_position = table.global_position + Vector2(18, 0)
+	p.set("facing", Vector2.LEFT)
+	p.set("facing_dir_name", "left")
+	p.call("_update_finder_position")
+	await physics_frame
+	await physics_frame
+	p.call("_refresh_interactable")
+	var p_ret := p.get_node_or_null("TargetReticle") as Node2D
+	var p_icon := p.get_node_or_null("PromptIcon") as Sprite2D
+	_assert_true(p_ret == null or not p_ret.visible, "No ugly TargetReticle box near DiningTable")
+	_assert_true(p_icon == null or not p_icon.visible, "No magnifying-glass PromptIcon clutter near DiningTable")
+
+	var chair1 := interior.get_node_or_null("YSortRoot/WoodChair_1") as Node2D
+	_assert_true(chair1 != null and chair1.has_method("interact"), "WoodChair_1 is an interactive ChairInteractable")
+	chair1.call("interact", p)
+	await process_frame
+	_assert_true(bool(p.get("is_sitting")), "Interacting with WoodChair_1 seats the player")
+	_assert_eq(str(p.get("facing_dir_name")), "right", "WoodChair_1 faces player right toward DiningTable")
+	p.call("exit_seat", true)
+	_assert_true(not bool(p.get("is_sitting")), "exit_seat stands the player back up")
+
+	var bed := interior.get_node_or_null("YSortRoot/BedRed") as Node2D
+	bed.call("interact", p)
+	await process_frame
+	_assert_true(bool(p.get("is_lying_in_bed")), "Interacting with BedRed tucks the player into bed")
+	var quilt := p.get_node_or_null("BedQuiltOverlay") as Sprite2D
+	_assert_true(quilt != null and quilt.visible, "BedQuiltOverlay covers player legs in bed")
+	dm.force_close()
+	p.call("exit_seat", true)
+	_assert_true(not bool(p.get("is_lying_in_bed")), "Standing up from bed clears lying state")
+
+	interior.queue_free()
+	await process_frame
+
+	# Midnight goodnight story integration (BedRed, YardMailbox, Companion chat & evening greet)
+	var sd := load("res://scripts/utils/story_data.gd")
+	for entry_id in ["facility_bed", "facility_mailbox", "companion_yard_chat"]:
+		var entry_node: Dictionary = sd.get_story(entry_id)
+		var has_link := false
+		for ch in (entry_node.get("choices", []) as Array):
+			if str(ch.get("next_id", "")) == "story_midnight_goodnight":
+				has_link = true
+				break
+		_assert_true(has_link, "%s offers story_midnight_goodnight choice" % entry_id)
+	gs.set_clock(20 * 60 + 30)
+	var eve_greet: Dictionary = sd.get_story("companion_yard_greet")
+	var has_eve_link := false
+	for ch in (eve_greet.get("choices", []) as Array):
+		if str(ch.get("next_id", "")) == "story_midnight_goodnight":
+			has_eve_link = true
+			break
+	_assert_true(has_eve_link, "Evening companion_yard_greet exposes story_midnight_goodnight")
+	var mn_story: Dictionary = sd.get_story("story_midnight_goodnight")
+	var mn_pages: Array = mn_story.get("pages", [])
+	_assert_eq(mn_pages.size(), 9, "story_midnight_goodnight has all 9 pages")
+	var mn_joined := ""
+	for pg in mn_pages:
+		mn_joined += str(pg.get("text", ""))
+	_assert_true("手机砸脸上了" in mn_joined and "难道我们明天不见了" in mn_joined and "越来越喜欢这种感觉" in mn_joined, "story_midnight_goodnight preserves key beats")
+	var aff_before_mn := int(gs.affection)
+	dm.apply_choice_effects(mn_story)
+	_assert_true(bool(gs.get_flag("seen_midnight_goodnight", false)), "seen_midnight_goodnight flag set after reading")
+	_assert_eq(int(gs.affection), aff_before_mn + 2, "First read of story_midnight_goodnight grants +2 affection")
+
+
+func _grow_to_maturity(gs: Node, plot_id: String) -> void:
+	# Crops grow one stage per watered day: water, sleep, repeat.
+	for _i in range(gs.FARM_MAX_STAGE + 1):
+		var plot: Dictionary = gs.get_farm_plot(plot_id)
+		if plot.is_empty() or int(plot.get("stage", 0)) >= gs.FARM_MAX_STAGE:
+			return
+		gs.water_crop(plot_id)
+		gs.advance_farm_day()
+
+
+func _count_diff_pixels(img_a: Image, img_b: Image) -> int:
+	if img_a == null or img_b == null:
+		return 0
+	var w := mini(img_a.get_width(), img_b.get_width())
+	var h := mini(img_a.get_height(), img_b.get_height())
+	var diffs := 0
+	for y in range(h):
+		for x in range(w):
+			if not img_a.get_pixel(x, y).is_equal_approx(img_b.get_pixel(x, y)):
+				diffs += 1
+	return diffs
+
+
+func _extract_frame_image(sf: SpriteFrames, anim: String, idx: int) -> Image:
+	var tex := sf.get_frame_texture(anim, idx)
+	if tex is AtlasTexture:
+		var at := tex as AtlasTexture
+		if at.atlas != null and at.atlas.get_image() != null:
+			return at.atlas.get_image().get_region(Rect2i(at.region))
+	return tex.get_image() if tex != null else null
+
+
+func _test_stardew_hud_title_walk_and_map_polish() -> void:
+	# 1. Two-stage TitleScreen & Traveler Registry interactive checks
+	gs.reset_new_game("林阳", "boy", "spring", "sunny")
+	var ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(ts)
+	await process_frame
+	var main_layer := ts.get_node_or_null("MainMenuLayer") as Control
+	var c_modal := ts.get_node_or_null("CreationModal") as Control
+	_assert_true(main_layer != null and main_layer.visible and c_modal != null and not c_modal.visible, "TitleScreen Stage 1 shows MainMenuLayer and hides CreationModal")
+	ts.call("open_creation_modal")
+	await process_frame
+	_assert_true(c_modal.visible and not main_layer.visible, "Clicking New Story opens CreationModal and hides MainMenuLayer")
+	var char_prev := ts.get_node_or_null("CreationModal/Panel/Margin/MainVBox/ContentRow/StageCard/StageCanvas/CharPreview") as AnimatedSprite2D
+	var comp_prev := ts.get_node_or_null("CreationModal/Panel/Margin/MainVBox/ContentRow/StageCard/StageCanvas/CompanionPreview") as AnimatedSprite2D
+	_assert_true(char_prev != null and char_prev.sprite_frames != null, "Traveler Registry mounts CharPreview frames")
+	_assert_true(comp_prev != null and comp_prev.sprite_frames != null, "Traveler Registry mounts CompanionPreview frames")
+	var name_in := ts.get_node_or_null("CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/NameRow/PlayerNameInput") as LineEdit
+	var prev_name := name_in.text
+	ts.call("_on_random_name_pressed")
+	_assert_true(name_in.text != prev_name and not name_in.text.is_empty(), "RandomNameButton picks a new pastoral name")
+	var hair_row := ts.get_node_or_null("CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/HairBox/HairRow")
+	_assert_true(hair_row != null and hair_row.get_child_count() == 6, "Traveler Registry builds all 6 Sunnyside hair buttons")
+	ts.call("_select_hair_style", "longhair", false)
+	_assert_eq(str(ts.get("_selected_outfit_style")), "sunnyside", "Selecting hairstyle activates sunnyside pixel style")
+	_assert_eq(str(ts.get("_selected_hair_style")), "longhair", "Selected hairstyle updates to longhair")
+	ts.call("_select_outfit_style", "classic", false)
+	_assert_eq(str(ts.get("_selected_outfit_style")), "classic", "StyleClassicButton restores classic style")
+	ts.call("_on_pick_season", "autumn")
+	_assert_eq(gs.current_season, "autumn", "Traveler Registry season button updates live season to autumn")
+	ts.call("close_creation_modal")
+	_assert_true(main_layer.visible and not c_modal.visible, "Closing CreationModal returns to Stage 1 MainMenuLayer")
+	ts.queue_free()
+	await process_frame
+
+	# 2. Character & Villager 8-frame walk + 4-frame breathing idle pixel verification
+	var helper := load("res://scripts/utils/character_sprite_helper.gd")
+	var sf_sets := {
+		"boy": helper.load_gender_frames("boy"),
+		"girl": helper.load_gender_frames("girl"),
+		"station_master": helper.load_character_frames("station_master"),
+		"painter": helper.load_character_frames("painter"),
+		"florist": helper.load_character_frames("florist"),
+		"grandma": helper.load_character_frames("grandma"),
+	}
+	for cid in sf_sets.keys():
+		var sf: SpriteFrames = sf_sets[cid]
+		_assert_true(sf != null, "SpriteFrames loaded for " + str(cid))
+		for d in ["down", "up", "left", "right"]:
+			_assert_eq(sf.get_frame_count("idle_" + d), 4, "%s idle_%s has 4 breathing frames" % [cid, d])
+			_assert_true(sf.get_animation_loop("idle_" + d), "%s idle_%s loops" % [cid, d])
+			_assert_eq(sf.get_frame_count("walk_" + d), 8, "%s walk_%s has 8 stride frames" % [cid, d])
+			_assert_true(sf.get_animation_loop("walk_" + d), "%s walk_%s loops" % [cid, d])
+		for side_d in ["walk_left", "walk_right"]:
+			var f0 := _extract_frame_image(sf, side_d, 0)
+			var f1 := _extract_frame_image(sf, side_d, 1)
+			var f2 := _extract_frame_image(sf, side_d, 2)
+			var f4 := _extract_frame_image(sf, side_d, 4)
+			var f5 := _extract_frame_image(sf, side_d, 5)
+			_assert_true(_count_diff_pixels(f0, f1) >= 25, "%s %s f0 vs f1 has distinct stride pixels" % [cid, side_d])
+			_assert_true(_count_diff_pixels(f0, f2) >= 50, "%s %s f0 vs f2 passing knee differs significantly" % [cid, side_d])
+			_assert_true(_count_diff_pixels(f0, f4) >= 60, "%s %s f0 vs f4 opposite scissor stride differs significantly" % [cid, side_d])
+			_assert_true(_count_diff_pixels(f1, f5) >= 60, "%s %s f1 vs f5 opposite arm/leg swing differs significantly" % [cid, side_d])
+
+	# 3. Pastoral tileset rows 6..8, crossroad inner corners, fence end caps & evening warm lights
+	var p_ts := load("res://assets/tilesets/pastoral_tileset.tres") as TileSet
+	_assert_true(p_ts != null, "pastoral_tileset.tres loads")
+	var p_atlas := p_ts.get_source(0) as TileSetAtlasSource
+	_assert_true(p_atlas != null and p_atlas.has_tile(Vector2i(0, 6)) and p_atlas.has_tile(Vector2i(4, 6)), "pastoral_tileset includes Row 6 outer & inner dirt corners")
+	_assert_true(p_atlas != null and p_atlas.has_tile(Vector2i(0, 7)) and p_atlas.has_tile(Vector2i(4, 7)), "pastoral_tileset includes Row 7 bank corners & flora")
+	_assert_true(p_atlas != null and p_atlas.has_tile(Vector2i(0, 8)) and p_atlas.has_tile(Vector2i(1, 8)), "pastoral_tileset includes Row 8 fence end & corner posts")
+
+	gs.reset_new_game("光影测试", "boy", "spring", "sunny")
+	gs.set_clock(9 * 60 + 30)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	var y_ground := yard.get_node_or_null("GroundLayer") as TileMapLayer
+	var y_decor := yard.get_node_or_null("DecorLayer") as TileMapLayer
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(24, 11)), Vector2i(4, 6), "cottage_yard (24,11) uses T_DIRT_INNER_NW")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(25, 11)), Vector2i(5, 6), "cottage_yard (25,11) uses T_DIRT_INNER_NE")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(21, 12)), Vector2i(6, 6), "cottage_yard (21,12) uses T_DIRT_INNER_SW")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(22, 12)), Vector2i(7, 6), "cottage_yard (22,12) uses T_DIRT_INNER_SE")
+	_assert_eq(y_decor.get_cell_atlas_coords(Vector2i(11, 17)), Vector2i(0, 8), "cottage_yard fence south end uses T_FENCE_END_S")
+
+	var w_lights := yard.get_node_or_null("WorldLights") as Node2D
+	_assert_true(w_lights != null and w_lights.get_child_count() >= 5, "cottage_yard mounts WorldLights warm glow sprites")
+	var lamp0 := w_lights.get_child(0) as Sprite2D
+	var day_alpha := lamp0.modulate.a
+	gs.set_clock(19 * 60 + 30)
+	await process_frame
+	var night_alpha := lamp0.modulate.a
+	_assert_true(day_alpha < 0.12 and night_alpha > 0.30, "WorldLights warm glow brightens from daytime (%.2f) to evening (%.2f)" % [day_alpha, night_alpha])
+
+	# 4. Winter tree visuals & seasonal switching regression check
+	var yard_oak := yard.get_node_or_null("YSortRoot/OakTree_1")
+	var yard_oak_spr := yard_oak.get_node_or_null("MainSprite") as AnimatedSprite2D if yard_oak != null else null
+	_assert_true(yard_oak_spr != null and yard_oak_spr.sprite_frames.has_animation("winter"), "OakTree_1 has dedicated winter animation")
+	_assert_eq(str(yard_oak_spr.animation), "default", "OakTree_1 plays default canopy in spring")
+	_assert_true(yard_oak_spr.material != null, "OakTree_1 uses seasonal shader in spring")
+	gs.set_season("winter", false)
+	await process_frame
+	_assert_eq(str(yard_oak_spr.animation), "winter", "OakTree_1 switches to bare/snow winter animation in winter")
+	_assert_true(yard_oak_spr.material == null, "OakTree_1 bypasses bleaching shader in winter")
+	gs.set_season("spring", false)
+	await process_frame
+	_assert_eq(str(yard_oak_spr.animation), "default", "OakTree_1 restores default animation when returning to spring")
+
+	var winter_tex_paths := [
+		"res://assets/sprites/props/winter/tall_pine_winter.png",
+		"res://assets/sprites/props/winter/tall_cypress_winter.png",
+		"res://assets/sprites/props/winter/tree_spruce_winter.png",
+		"res://assets/sprites/props/winter/oak_tree_winter.png",
+		"res://assets/sprites/props/winter/cherry_tree_winter.png",
+		"res://assets/sprites/props/winter/tall_oak_winter.png",
+		"res://assets/sprites/props/winter/tall_cherry_winter.png",
+		"res://assets/sprites/props/winter/tall_broadleaf_winter.png",
+		"res://assets/sprites/props/winter/forest_oak_winter.png",
+		"res://assets/sprites/props/winter/tree_sapling_winter.png",
+		"res://assets/sprites/props/winter/tree_01_winter_strip4.png",
+		"res://assets/sprites/props/winter/tree_02_winter_strip4.png",
+	]
+	for wp in winter_tex_paths:
+		var wtex := load(wp) as Texture2D
+		_assert_true(wtex != null, "Winter tree texture loads: " + wp)
+		if wtex != null and wtex.get_image() != null:
+			var wimg := wtex.get_image()
+			var opaque_cnt := 0
+			var dark_cnt := 0
+			var snow_cnt := 0
+			for yy in range(wimg.get_height()):
+				for xx in range(wimg.get_width()):
+					var pc := wimg.get_pixel(xx, yy)
+					if pc.a >= 0.7:
+						opaque_cnt += 1
+						var l := pc.r * 0.299 + pc.g * 0.587 + pc.b * 0.114
+						if l < 0.48:
+							dark_cnt += 1
+						elif l > 0.78:
+							snow_cnt += 1
+			_assert_true(opaque_cnt > 50 and dark_cnt >= int(opaque_cnt * 0.15) and snow_cnt >= int(opaque_cnt * 0.10), "Winter tree %s has both dark bark/needle contrast (%d) and snow caps (%d)" % [wp.get_file(), dark_cnt, snow_cnt])
+
+	yard.queue_free()
+	await process_frame

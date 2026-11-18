@@ -1,0 +1,138 @@
+extends CanvasLayer
+
+const TOOL_IDS: Array[String] = ["axe", "pickaxe", "water", "rod", "shovel", "sword"]
+
+@onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
+@onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Rows
+@onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
+@onready var status_label: Label = $Root/Panel/Margin/VBox/StatusLabel
+@onready var craft_btn: Button = $Root/Panel/Margin/VBox/CraftButton
+
+
+func _ready() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	close_btn.pressed.connect(_close)
+	craft_btn.pressed.connect(_on_craft)
+	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
+	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
+	_refresh()
+
+
+func open_shop() -> void:
+	visible = true
+	get_tree().paused = true
+	_refresh()
+	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
+
+
+func _close() -> void:
+	if not visible:
+		return
+	visible = false
+	get_tree().paused = false
+	AudioManager.play_sfx("ui_cancel")
+	queue_free()
+
+
+func _refresh_if_open() -> void:
+	if visible:
+		_refresh()
+
+
+func _effect_text(tool_id: String) -> String:
+	var lv := GameState.get_tool_level(tool_id)
+	match tool_id:
+		"axe":
+			return "每击伐木伤害 %d（倒树更快）" % (1 + lv)
+		"pickaxe":
+			return "每击碎石伤害 %d" % (1 + lv)
+		"sword":
+			return "切磋每剑伤害 %d" % (1 + lv)
+		"water":
+			return "浇水体力 %.1f" % GameState.get_tool_energy_cost("water")
+		"rod":
+			return "抛竿体力 %.1f" % GameState.get_tool_energy_cost("rod")
+		"shovel":
+			return "挖土体力 %.1f" % GameState.get_tool_energy_cost("shovel")
+		_:
+			return ""
+
+
+func _refresh() -> void:
+	if rows == null:
+		return
+	coin_label.text = "金币 %d" % GameState.coins
+	for child in rows.get_children():
+		child.queue_free()
+	for tool_id in TOOL_IDS:
+		var info: Dictionary = GameState.get_tool_upgrade_info(tool_id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.custom_minimum_size = Vector2(0, 52)
+
+		var name_lbl := Label.new()
+		name_lbl.custom_minimum_size = Vector2(300, 0)
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", Color(0.3, 0.2, 0.14, 1))
+		name_lbl.text = "%s\n%s" % [
+			GameState.get_tool_display_name(tool_id),
+			_effect_text(tool_id),
+		]
+		row.add_child(name_lbl)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(250, 44)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_font_size_override("font_size", 13)
+		if bool(info.get("maxed", false)):
+			btn.text = "已达最高等级"
+			btn.disabled = true
+		else:
+			btn.text = "升级为%s  %d金币 + %d×%s" % [
+				str(info.get("next_name", "")),
+				int(info.get("coin_cost", 0)),
+				int(info.get("ore_count", 0)),
+				str(info.get("ore_name", "")),
+			]
+			btn.disabled = not bool(info.get("ok", false))
+			if btn.disabled:
+				btn.modulate = Color(0.58, 0.58, 0.6, 0.9)
+			if not bool(info.get("ok", false)):
+				btn.tooltip_text = str(info.get("reason", ""))
+			btn.pressed.connect(_on_upgrade.bind(tool_id))
+		row.add_child(btn)
+		rows.add_child(row)
+	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
+	craft_btn.disabled = GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2
+	craft_btn.text = "锻造工匠徽章（木材2 + 铁矿2）  持有木材%d / 铁矿%d" % [
+		GameState.get_item_count("wood"), GameState.get_item_count("iron_ore")
+	]
+
+
+func _on_craft() -> void:
+	if GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2:
+		status_label.text = "材料不足：需要木材2 + 黑铁矿2。"
+		return
+	GameState.consume_item("wood", 2)
+	GameState.consume_item("iron_ore", 2)
+	GameState.add_item("artisan_toolset", 1)
+	GameState.set_flag("crafted_artisan_toolset", true)
+	AudioManager.play_sfx("affection_up", 1.02, 1.08)
+	status_label.text = "锻造成功：精锻工匠徽章 ×1"
+	_refresh()
+
+
+func _on_upgrade(tool_id: String) -> void:
+	var result := GameState.upgrade_tool(tool_id)
+	status_label.text = "升级结果：%s" % ("成功" if int(result.get("level", 99)) > 0 else str(result.get("reason", "")))
+	_refresh()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("pause_menu") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B):
+		_close()
+		get_viewport().set_input_as_handled()

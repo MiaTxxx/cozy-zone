@@ -1,0 +1,398 @@
+extends Node
+
+signal dialogue_started(story_id: String)
+signal dialogue_finished(story_id: String)
+signal bench_moment_triggered
+
+const StoryData := preload("res://scripts/utils/story_data.gd")
+
+const DIALOGUE_BOX_SCENE := "res://scenes/ui/dialogue_box.tscn"
+const NPC_META := {
+	"station_master": {
+		"name": "老站长·周伯",
+		"portrait": "res://assets/sprites/characters/station_master_portrait.png",
+		"voice": "elder_m",
+	},
+	"painter": {
+		"name": "画师·沈墨",
+		"portrait": "res://assets/sprites/characters/painter_portrait.png",
+		"voice": "boy",
+	},
+	"florist": {
+		"name": "花匠·杏儿",
+		"portrait": "res://assets/sprites/characters/florist_portrait.png",
+		"voice": "girl",
+	},
+	"grandma": {
+		"name": "茶点奶奶·梅婶",
+		"portrait": "res://assets/sprites/characters/grandma_portrait.png",
+		"voice": "elder_f",
+	},
+	"farmer": {
+		"name": "农场姑娘·阿禾",
+		"portrait": "res://assets/sprites/characters/farmer_portrait.png",
+		"voice": "girl",
+	},
+	"blacksmith": {
+		"name": "铁匠·阿锻",
+		"portrait": "res://assets/sprites/characters/blacksmith_portrait.png",
+		"voice": "boy",
+	},
+	"angler": {
+		"name": "钓客·柳叔",
+		"portrait": "res://assets/sprites/characters/angler_portrait.png",
+		"voice": "elder_m",
+	},
+	"lumberjack": {
+		"name": "樵夫·阿木",
+		"portrait": "res://assets/sprites/characters/lumberjack_portrait.png",
+		"voice": "boy",
+	},
+	"goblin": {
+		"name": "蘑菇哥布林·咕噜",
+		"portrait": "res://assets/sprites/characters/goblin_portrait.png",
+		"voice": "boy",
+	},
+	"skeleton": {
+		"name": "矿洞小骷髅·咔咔",
+		"portrait": "res://assets/sprites/characters/skeleton_portrait.png",
+		"voice": "boy",
+	},
+	"city_grocer": {
+		"name": "杂货店长·小城",
+		"portrait": "res://assets/sprites/city/city_grocer_portrait.png",
+		"voice": "girl",
+	},
+	"city_courier": {
+		"name": "快递员·阿速",
+		"portrait": "res://assets/sprites/city/city_courier_portrait.png",
+		"voice": "boy",
+	},
+	"yeti": {
+		"name": "雪山雪怪·白团",
+		"portrait": "res://assets/sprites/ski/ski_yeti_portrait.png",
+		"voice": "elder_m",
+	},
+}
+
+var is_active: bool = false
+var _box: CanvasLayer = null
+var _current_root_id: String = ""
+var _current_story_id: String = ""
+var _current_node: Dictionary = {}
+var _page_index: int = 0
+var _waiting_for_unpause: bool = false
+
+
+func _process(_delta: float) -> void:
+	# The day summary pauses the tree; show the queued page once it closes.
+	if not _waiting_for_unpause or get_tree().paused:
+		return
+	_waiting_for_unpause = false
+	if is_active:
+		_show_current_page()
+
+
+func _ensure_box() -> CanvasLayer:
+	if _box != null and is_instance_valid(_box):
+		return _box
+	var packed := load(DIALOGUE_BOX_SCENE) as PackedScene
+	if packed == null:
+		push_error("DialogueManager: failed to load " + DIALOGUE_BOX_SCENE)
+		return null
+	_box = packed.instantiate() as CanvasLayer
+	add_child(_box)
+	_box.hide_box()
+	_box.advance_requested.connect(_on_box_advance_requested)
+	_box.choice_selected.connect(_on_box_choice_selected)
+	_box.cancel_requested.connect(force_close)
+	return _box
+
+
+func start_story(story_id: String) -> void:
+	if is_active:
+		return
+	var box := _ensure_box()
+	if box == null:
+		return
+
+	_current_root_id = story_id
+	is_active = true
+	AudioManager.play_sfx("dialogue_open")
+	dialogue_started.emit(story_id)
+	_load_node(story_id)
+
+
+func show_monologue(text: String, speaker_name: String = "路牌") -> void:
+	if is_active:
+		return
+	var box := _ensure_box()
+	if box == null:
+		return
+
+	_current_root_id = "monologue"
+	_current_story_id = "monologue"
+	_current_node = {
+		"pages": [
+			{
+				"speaker": speaker_name,
+				"portrait": "",
+				"text": text,
+			}
+		],
+		"choices": [],
+	}
+	_page_index = 0
+	is_active = true
+	AudioManager.play_sfx("dialogue_open")
+	dialogue_started.emit("monologue")
+	_show_current_page()
+
+
+func _load_node(story_id: String) -> void:
+	_current_story_id = story_id
+	_current_node = StoryData.get_story(story_id)
+	_page_index = 0
+	if story_id == "bench_sunset_moment" or story_id == "bench_four_seasons_promise":
+		bench_moment_triggered.emit()
+	if get_tree().paused:
+		# A modal (day summary) owns the screen; queue the page for after it closes.
+		_waiting_for_unpause = true
+		if _box != null and is_instance_valid(_box):
+			_box.hide_box()
+		return
+	_show_current_page()
+
+
+func _resolve_speaker_name(speaker_key: String) -> String:
+	match speaker_key:
+		"narrator":
+			return "旁白"
+		"player":
+			return GameState.player_name
+		"companion":
+			return GameState.get_companion_name()
+		_:
+			if NPC_META.has(speaker_key):
+				return str(NPC_META[speaker_key]["name"])
+			return GameState.format_story_text(speaker_key)
+
+
+func _resolve_voice_kind(speaker_key: String) -> String:
+	if speaker_key == "player":
+		return GameState.player_gender
+	if speaker_key == "companion":
+		return GameState.get_companion_gender()
+	if NPC_META.has(speaker_key):
+		return str(NPC_META[speaker_key]["voice"])
+	return "narrator"
+
+
+func _resolve_portrait_path(portrait_key: String) -> String:
+	if portrait_key == "player":
+		if GameState.player_outfit_style == "sunnyside":
+			return "res://assets/sprites/characters/sunnyside_%s_portrait.png" % GameState.player_hair_style
+		return "res://assets/sprites/characters/%s_portrait.png" % GameState.player_gender
+	if portrait_key == "companion":
+		return "res://assets/sprites/characters/%s_portrait.png" % GameState.get_companion_gender()
+	if NPC_META.has(portrait_key):
+		return str(NPC_META[portrait_key]["portrait"])
+	return ""
+
+func _is_choice_affordable(ch: Dictionary) -> bool:
+	if ch.has("spend_coins") and GameState.coins < int(ch["spend_coins"]):
+		return false
+	if ch.has("consume_item"):
+		var req: Dictionary = ch["consume_item"]
+		if GameState.get_item_count(str(req.get("id", ""))) < int(req.get("amount", 1)):
+			return false
+	if ch.has("consume_items"):
+		for raw_req in (ch["consume_items"] as Array):
+			if typeof(raw_req) == TYPE_DICTIONARY:
+				var req := raw_req as Dictionary
+				if GameState.get_item_count(str(req.get("id", ""))) < int(req.get("amount", 1)):
+					return false
+	return true
+
+
+func _get_filtered_choices() -> Array:
+	var raw: Array = _current_node.get("choices", [])
+	var out: Array = []
+	for entry in raw:
+		if typeof(entry) == TYPE_DICTIONARY and _is_choice_affordable(entry as Dictionary):
+			out.append(entry)
+	return out
+
+
+func _show_current_page() -> void:
+	var pages: Array = _current_node.get("pages", [])
+	if _page_index >= pages.size():
+		_finish_node_or_show_choices()
+		return
+
+	var page: Dictionary = pages[_page_index]
+	var speaker_key := str(page.get("speaker", "narrator"))
+	var speaker_label := _resolve_speaker_name(speaker_key)
+	var voice_kind := _resolve_voice_kind(speaker_key)
+	var portrait_path := _resolve_portrait_path(str(page.get("portrait", "")))
+	var formatted_text := GameState.format_story_text(str(page.get("text", "")))
+	var is_last_page := (_page_index == pages.size() - 1)
+	var choices := _get_filtered_choices()
+
+	var formatted_choices: Array[String] = []
+	if is_last_page and choices.size() > 0:
+		for ch in choices:
+			formatted_choices.append(GameState.format_story_text(str(ch.get("text", ""))))
+
+	_box.display_page(speaker_label, portrait_path, formatted_text, formatted_choices, voice_kind)
+
+
+func _on_box_advance_requested() -> void:
+	var pages: Array = _current_node.get("pages", [])
+	if _page_index < pages.size() - 1:
+		_page_index += 1
+		_show_current_page()
+		return
+
+	var choices := _get_filtered_choices()
+	if choices.size() > 0:
+		return
+
+	_apply_node_effects(_current_node)
+	_close_dialogue()
+
+
+func _on_box_choice_selected(index: int) -> void:
+	var choices := _get_filtered_choices()
+	if index < 0 or index >= choices.size():
+		return
+
+	_apply_node_effects(_current_node)
+	var choice: Dictionary = choices[index]
+	apply_choice_effects(choice)
+	var next_id := str(choice.get("next_id", ""))
+	if not next_id.is_empty():
+		_load_node(next_id)
+	else:
+		_close_dialogue()
+
+
+func _finish_node_or_show_choices() -> void:
+	_apply_node_effects(_current_node)
+	_close_dialogue()
+
+
+func _grant_gift_dict(gift: Dictionary, toast_prefix: String = "获得信物") -> void:
+	var item_id := str(gift.get("id", ""))
+	var amount := int(gift.get("amount", 1))
+	if item_id.is_empty() or amount <= 0:
+		return
+	GameState.add_item(item_id, amount)
+	AudioManager.play_sfx("pickup_flower", 1.02, 1.06)
+	var item_label := str(GameState.ITEM_NAMES.get(item_id, item_id))
+	GameState.toast_requested.emit("%s：%s (+%d)" % [toast_prefix, item_label, amount])
+
+
+func _apply_effects_dict(d: Dictionary) -> void:
+	if d.has("spend_coins"):
+		GameState.spend_coins(int(d["spend_coins"]))
+	if d.has("add_coins"):
+		var c_amt := int(d["add_coins"])
+		if c_amt != 0:
+			GameState.add_coins(c_amt)
+			if c_amt > 0:
+				GameState.toast_requested.emit("获得金币 (+%d)" % c_amt)
+	if d.has("consume_item"):
+		var req: Dictionary = d["consume_item"]
+		GameState.consume_item(str(req.get("id", "")), int(req.get("amount", 1)))
+	if d.has("consume_items"):
+		for raw_req in (d["consume_items"] as Array):
+			if typeof(raw_req) == TYPE_DICTIONARY:
+				var req := raw_req as Dictionary
+				GameState.consume_item(str(req.get("id", "")), int(req.get("amount", 1)))
+	if d.has("give_item"):
+		_grant_gift_dict(d["give_item"] as Dictionary)
+	if d.has("give_items"):
+		for gift in (d["give_items"] as Array):
+			if typeof(gift) == TYPE_DICTIONARY:
+				_grant_gift_dict(gift as Dictionary, "获得")
+	if bool(d.get("sell_surplus", false)):
+		var sold := GameState.sell_surplus_produce()
+		var units := int(sold.get("items_sold", 0))
+		var earned := int(sold.get("coins_earned", 0))
+		if units > 0:
+			AudioManager.play_sfx("affection_up", 1.02, 1.08)
+			GameState.toast_requested.emit("出货完成：售出 %d 件物产，入账 %d 金币！" % [units, earned])
+		else:
+			GameState.toast_requested.emit("背包里暂时没有多余的可售物产")
+	if d.has("set_appearance") and typeof(d["set_appearance"]) == TYPE_DICTIONARY:
+		var ap := d["set_appearance"] as Dictionary
+		GameState.set_player_appearance(str(ap.get("style", "sunnyside")), str(ap.get("hair", GameState.player_hair_style)))
+	if d.has("add_npc_friendship") and typeof(d["add_npc_friendship"]) == TYPE_DICTIONARY:
+		var friend_effect: Dictionary = d["add_npc_friendship"]
+		GameState.add_npc_friendship(str(friend_effect.get("npc_id", "companion")), int(friend_effect.get("points", 0)))
+	var delta := int(d.get("affection_delta", 0))
+	if delta != 0:
+		GameState.add_story_affection(_story_npc_id(d), delta)
+	var flags: Dictionary = d.get("set_flags", {})
+	for k in flags.keys():
+		GameState.set_flag(str(k), flags[k])
+	if bool(d.get("start_sparring", false)):
+		for actor in get_tree().get_nodes_in_group("sunnyside_actors"):
+			if str(actor.get("actor_id")) == "skeleton" and actor.has_method("begin_sparring"):
+				actor.call("begin_sparring")
+				break
+	if bool(d.get("start_ski_slalom", false)):
+		for ctrl in get_tree().get_nodes_in_group("ski_slalom_controllers"):
+			if ctrl.has_method("start_race"):
+				ctrl.call("start_race")
+				break
+	if bool(d.get("sleep_next_day", false)):
+		GameState.sleep_to_next_day()
+
+
+func _story_npc_id(node: Dictionary = {}) -> String:
+	const NPC_IDS := [
+		"companion", "station_master", "painter", "florist", "grandma", "farmer",
+		"blacksmith", "angler", "lumberjack", "goblin", "skeleton",
+		"city_grocer", "city_courier", "yeti",
+	]
+	for raw_page in (node.get("pages", []) as Array):
+		if typeof(raw_page) != TYPE_DICTIONARY:
+			continue
+		var speaker := str((raw_page as Dictionary).get("speaker", ""))
+		if speaker in NPC_IDS:
+			return speaker
+	var sid := _current_root_id if not _current_root_id.is_empty() else _current_story_id
+	for npc_id in NPC_IDS:
+		if sid.contains(npc_id):
+			return npc_id
+	return "companion"
+
+
+func _apply_node_effects(node: Dictionary) -> void:
+	_apply_effects_dict(node)
+
+
+func apply_choice_effects(choice: Dictionary) -> void:
+	_apply_effects_dict(choice)
+func _close_dialogue() -> void:
+	if _box != null and is_instance_valid(_box):
+		_box.hide_box()
+	is_active = false
+	_waiting_for_unpause = false
+	var finished_id := _current_root_id
+	_current_root_id = ""
+	_current_story_id = ""
+	_current_node = {}
+	dialogue_finished.emit(finished_id)
+
+
+func force_close() -> void:
+	if _box != null and is_instance_valid(_box):
+		_box.hide_box()
+	is_active = false
+	_waiting_for_unpause = false
+	_current_root_id = ""
+	_current_story_id = ""
+	_current_node = {}

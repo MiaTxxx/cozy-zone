@@ -1,0 +1,37 @@
+extends StaticBody2D
+
+@export var custom_story_id: String = ""
+@export var hide_prompt_icon: bool = true
+
+
+func get_interaction_prompt() -> String:
+	return "坐上长椅歇息"
+
+
+func interact(player_node: Node2D) -> void:
+	if player_node != null and (bool(player_node.get("is_sitting")) or bool(player_node.get("is_lying_in_bed"))):
+		if player_node.has_method("exit_seat"):
+			player_node.call("exit_seat")
+		return
+
+	if player_node != null and player_node.has_method("enter_seat"):
+		player_node.call("enter_seat", global_position + Vector2(0, -2.5), "down", self, false)
+
+	if not custom_story_id.is_empty():
+		var seen_key := "seen_" + custom_story_id
+		if not bool(GameState.get_flag(seen_key, false)):
+			GameState.set_flag(seen_key, true)
+			DialogueManager.start_story(custom_story_id)
+		else:
+			GameState.toast_requested.emit("坐在长椅上吹吹微风 · 按 [E] 或移动键起身")
+		return
+
+	if bool(GameState.get_flag("tea_party_done", false)) and not bool(GameState.get_flag("season_promise_made", false)):
+		DialogueManager.start_story("bench_four_seasons_promise")
+	elif bool(GameState.get_flag("met_companion", false)) and not bool(GameState.get_flag("sunset_bench_seen", false)):
+		DialogueManager.start_story("bench_sunset_moment")
+	elif not bool(GameState.get_flag("met_companion", false)) and not bool(GameState.get_flag("seen_bench_not_met", false)):
+		GameState.set_flag("seen_bench_not_met", true)
+		DialogueManager.start_story("bench_not_met")
+	else:
+		GameState.toast_requested.emit("坐在长椅上歇息片刻 · 按 [E] 或移动键起身")
