@@ -37,6 +37,7 @@ func _run_verification() -> void:
 	_test_story_loop_and_affection()
 	_test_save_and_load_roundtrip()
 	_test_ui_instantiation()
+	await _test_tool_ownership()
 	_test_audio_system()
 	_test_four_seasons_system()
 	_test_villagers_and_story_arc()
@@ -1228,6 +1229,8 @@ func _test_full_asset_pack_expansion() -> void:
 
 	var held_test_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
 	root.add_child(held_test_player)
+	gs.unlock_tool("axe")
+	gs.unlock_tool("pickaxe")
 	gs.set_active_tool("axe")
 	var held_spr := held_test_player.get_node_or_null("HeldToolSprite") as Sprite2D
 	_assert_true(held_spr != null and held_spr.visible and held_spr.texture != null, "HeldToolSprite displays equipped axe in hand")
@@ -1263,6 +1266,7 @@ func _test_full_asset_pack_expansion() -> void:
 	bp.free()
 
 	# 7. Save v3 roundtrip
+	gs.unlock_tool("pickaxe")
 	gs.set_active_tool("pickaxe")
 	gs.set_gather_cooldown("woods_ore_gold", 28.5)
 	gs.current_scene_id = "windmill_market"
@@ -2007,6 +2011,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	var boulder_node := woods.get_node("YSortRoot/WoodsBoulder_1")
 	var bramble_node := woods.get_node("YSortRoot/WoodsBramble_1")
 
+	gs.unlock_tool("pickaxe")
 	gs.set_active_tool("pickaxe")
 	player.global_position = tree_node.global_position + Vector2(0, 12)
 	player.set("facing", Vector2.UP)
@@ -2020,6 +2025,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(prompt_lbl != null and "伐木斧" in prompt_lbl.text and "(4/4)" in prompt_lbl.text, "Mismatched tool prompt shows required [伐木斧] and (4/4)")
 	_assert_true(reticle != null and not reticle.visible, "TargetReticle stays hidden without drawing box clutter")
 
+	gs.unlock_tool("axe")
 	gs.set_active_tool("axe")
 	await physics_frame
 	_assert_true(prompt_lbl != null and "(4/4)" in prompt_lbl.text and "[左键/F]" in prompt_lbl.text, "Matched axe prompt shows [左键/F] and (4/4)")
@@ -2042,6 +2048,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(gs.get_item_count("rock") >= 2 and gs.get_item_count("iron_ore") >= 1, "Direct 3-hit pickaxe swing smashes iron boulder for rock + iron_ore")
 
 	var coins_before_bramble := int(gs.coins)
+	gs.unlock_tool("sword")
 	gs.set_active_tool("sword")
 	player.global_position = bramble_node.global_position + Vector2(0, 12)
 	player.set("facing", Vector2.UP)
@@ -2075,6 +2082,12 @@ func _test_visual_polish() -> void:
 	_assert_true(action_row != null and action_row.get_child_count() == 3, "ActionRow holds tools, divider and hotbar")
 	_assert_true(tool_belt != null and tool_belt.get_child_count() == 8, "ActionRow has 8 tool slots")
 	_assert_true(hotbar != null and hotbar.get_child_count() == 4, "ActionRow has 4 hotbar slots")
+	var axe_slot := hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe") as Button
+	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 0.4), "Locked tool slot is dimmed at 40% in the belt")
+	_assert_true(axe_slot != null and gs.get_tool_unlock_hint("axe") in axe_slot.tooltip_text, "Locked tool slot tooltip names where to get it")
+	gs.unlock_tool("axe")
+	hud.call("_refresh_tool_belt")
+	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 1.0), "Unlocked tool slot brightens back to full alpha")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe/KeyLabel") != null, "Tool slots show key labels")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0/KeyLabel") != null, "Hotbar slots show key labels")
 	var top_card := hud.get_node_or_null("Root/TopLeftCard") as Control
@@ -2106,9 +2119,15 @@ func _test_visual_polish() -> void:
 	key_eight.pressed = true
 	Input.parse_input_event(key_eight)
 	await process_frame
-	_assert_eq(gs.active_tool, "sword", "KEY_8 selects the sword tool")
+	_assert_eq(gs.active_tool, "seed", "KEY_8 on a locked sword keeps the current tool")
 	var key_eight_release := key_eight.duplicate()
 	key_eight_release.pressed = false
+	Input.parse_input_event(key_eight_release)
+	await process_frame
+	gs.unlock_tool("sword")
+	Input.parse_input_event(key_eight)
+	await process_frame
+	_assert_eq(gs.active_tool, "sword", "KEY_8 selects the sword tool once owned")
 	Input.parse_input_event(key_eight_release)
 	await process_frame
 	ui_player.queue_free()
@@ -2444,3 +2463,56 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 
 	yard.queue_free()
 	await process_frame
+
+
+func _test_tool_ownership() -> void:
+	gs.reset_new_game("工具测试", "boy", "spring")
+	_assert_true(gs.owned_tools == gs.STARTER_TOOLS, "New game starts with only the three farming tools")
+	_assert_true(not bool(gs.has_tool("axe")), "New game does not own the axe")
+	_assert_true(not bool(gs.set_active_tool("axe")), "Switching to a locked tool is refused")
+	_assert_eq(gs.active_tool, "seed", "Refused switch keeps the seed tool active")
+
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+	var hub: Dictionary = story_data_script.get_story("npc_lumberjack_hub")
+	_assert_eq(str(hub.get("give_tool", "")), "axe", "Lumberjack hub hands over the axe")
+	dm._apply_node_effects(hub)
+	_assert_true(bool(gs.has_tool("axe")), "Dialogue give_tool unlocks the axe")
+
+	gs.add_coins(500)
+	var coins_before_buy := int(gs.coins)
+	_assert_true(bool(gs.buy_tool("pickaxe")), "Blacksmith shop sells the pickaxe")
+	_assert_eq(gs.coins, coins_before_buy - gs.get_tool_price("pickaxe"), "Buying a tool charges its listed price")
+	_assert_true(not bool(gs.buy_tool("pickaxe")), "Buying an already owned tool is refused")
+	gs.coins = 10
+	_assert_true(not bool(gs.buy_tool("rod")), "Buying without enough coins is refused")
+	_assert_true(not bool(gs.has_tool("rod")), "Failed purchase leaves the rod locked")
+
+	var pose_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(pose_player)
+	await process_frame
+	gs.set_active_tool("axe")
+	var pose_sprite := pose_player.get_node_or_null("HeldToolSprite") as Sprite2D
+	var poses_ok := pose_sprite != null
+	if pose_sprite != null:
+		for facing_dir in ["down", "up", "left", "right"]:
+			pose_player.set("facing_dir_name", str(facing_dir))
+			pose_player.call("_refresh_held_tool")
+			poses_ok = poses_ok and pose_sprite.position.y >= -10.0 and pose_sprite.position.y <= -4.0 and pose_sprite.scale.x <= 0.5
+	_assert_true(poses_ok, "Held tool sits at hand height (not above the head or at the feet) and hand size in every facing")
+	pose_player.queue_free()
+	await process_frame
+
+	# A pre-v0.3 save has no owned_tools field: it must keep every tool.
+	var legacy_path := "user://verify_legacy_tool_save.json"
+	sm.save_game(Vector2(180, 210), TEST_SAVE_PATH)
+	var legacy_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
+	legacy_data.erase("owned_tools")
+	var legacy_file := FileAccess.open(legacy_path, FileAccess.WRITE)
+	legacy_file.store_string(JSON.stringify(legacy_data))
+	legacy_file.close()
+	gs.reset_new_game("旧档", "boy", "spring")
+	var legacy_res: Dictionary = sm.load_game(legacy_path)
+	_assert_true(bool(legacy_res.get("ok", false)), "Legacy save without owned_tools still loads")
+	_assert_true(gs.owned_tools == gs.TOOL_ORDER, "Legacy save without owned_tools keeps every tool")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy_path))
+	gs.reset_new_game("工具测试", "boy", "spring")

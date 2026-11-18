@@ -109,13 +109,13 @@ func _on_active_tool_changed(_tool_id: String) -> void:
 func _get_tool_rest_transform() -> Dictionary:
 	match facing_dir_name:
 		"up":
-			return {"pos": Vector2(5.0, -5.5), "rot": 0.12, "flip": false, "z": -1}
+			return {"pos": Vector2(4.0, -7.0), "rot": -0.25, "flip": false, "z": -1, "scale": 0.45}
 		"left":
-			return {"pos": Vector2(-5.5, -5.0), "rot": 0.18, "flip": true, "z": 1}
+			return {"pos": Vector2(-6.5, -6.0), "rot": 0.45, "flip": true, "z": 1, "scale": 0.45}
 		"right":
-			return {"pos": Vector2(5.5, -5.0), "rot": -0.18, "flip": false, "z": 1}
+			return {"pos": Vector2(6.5, -6.0), "rot": -0.45, "flip": false, "z": 1, "scale": 0.45}
 		_:
-			return {"pos": Vector2(5.5, -4.5), "rot": -0.2, "flip": false, "z": 1}
+			return {"pos": Vector2(6.5, -6.0), "rot": -0.25, "flip": false, "z": 1, "scale": 0.45}
 
 
 func _refresh_held_tool() -> void:
@@ -136,7 +136,7 @@ func _refresh_held_tool() -> void:
 		held_tool_sprite.rotation = float(rest["rot"])
 		held_tool_sprite.flip_h = bool(rest["flip"])
 		held_tool_sprite.z_index = int(rest["z"])
-		held_tool_sprite.scale = Vector2(0.72, 0.72)
+		held_tool_sprite.scale = Vector2.ONE * float(rest["scale"])
 
 func _refresh_appearance() -> void:
 	if sprite == null:
@@ -371,12 +371,12 @@ func _sync_held_tool_pose(is_walking: bool) -> void:
 	if is_walking and sprite != null:
 		var f := sprite.frame
 		base_pos.y += -1.0 if (f in [2, 3, 6, 7]) else 0.0
-		base_rot += (0.09 if f < 4 else -0.09)
+		base_rot += 0.03 * (1.0 if f < 4 else -1.0)
 	held_tool_sprite.position = base_pos
 	held_tool_sprite.rotation = base_rot
 	held_tool_sprite.flip_h = bool(rest["flip"])
 	held_tool_sprite.z_index = int(rest["z"])
-	held_tool_sprite.scale = Vector2(0.72, 0.72)
+	held_tool_sprite.scale = Vector2.ONE * float(rest["scale"])
 
 
 func _on_day_started_wake(_report: Dictionary) -> void:
@@ -801,14 +801,14 @@ func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable 
 			_swing_tween = create_tween()
 			_swing_tween.set_parallel(true)
 			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot - 0.95 * swing_sign, 0.09)
-			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(1.06, 1.06), 0.09)
+			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.64, 0.64), 0.09)
 			_swing_tween.chain().set_parallel(true)
 			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot + 1.25 * swing_sign, 0.13).set_trans(Tween.TRANS_BACK)
 			_swing_tween.tween_property(held_tool_sprite, "position", base_pos + facing * 5.5, 0.13)
 			_swing_tween.chain().set_parallel(true)
 			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot, 0.11)
 			_swing_tween.tween_property(held_tool_sprite, "position", base_pos, 0.11)
-			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.72, 0.72), 0.11)
+			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.45, 0.45), 0.11)
 			_swing_tween.chain().tween_callback(func() -> void:
 				_is_swinging_tool = false
 				_refresh_held_tool()

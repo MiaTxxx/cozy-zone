@@ -334,6 +334,8 @@ func _apply_effects_dict(d: Dictionary) -> void:
 	var delta := int(d.get("affection_delta", 0))
 	if delta != 0:
 		GameState.add_story_affection(_story_npc_id(d), delta)
+	if d.has("give_tool"):
+		GameState.unlock_tool(str(d["give_tool"]))
 	var flags: Dictionary = d.get("set_flags", {})
 	for k in flags.keys():
 		GameState.set_flag(str(k), flags[k])

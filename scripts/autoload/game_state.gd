@@ -21,6 +21,7 @@ signal friendship_changed(npc_id: String, points: int, hearts: int)
 signal quest_completed(quest: Dictionary)
 signal health_changed(value: float, max_value: float)
 signal bundle_completed(bundle_id: String)
+signal tools_changed
 const GAME_TITLE := "Cozy Zone"
 const DEFAULT_BOY_NAME := "林阳"
 const DEFAULT_GIRL_NAME := "苏晴"
@@ -395,6 +396,15 @@ const TOOL_META := {
 	"rod": {"name": "垂钓竿", "icon": "res://assets/ui/tools/rod.png", "desc": "向闪光水面抛竿垂钓上钩"},
 	"sword": {"name": "练习木剑", "icon": "res://assets/ui/tools/sword.png", "desc": "挥剑劈砍荆棘灌木或切磋骷髅"},
 }
+const STARTER_TOOLS: Array[String] = ["seed", "water", "harvest"]
+const TOOL_PURCHASE_PRICES := {"axe": 120, "pickaxe": 150, "rod": 140, "shovel": 100, "sword": 80}
+const TOOL_SOURCES := {
+	"axe": "松林·樵夫阿木",
+	"pickaxe": "风车集市·铁匠阿锻",
+	"shovel": "小屋庭院·阿禾",
+	"rod": "溪流花谷·钓客柳叔",
+	"sword": "松林矿洞口·咔咔",
+}
 const TOOL_TIER_NAMES: Array[String] = ["木制", "铜制", "铁制", "金制", "铱制"]
 const TOOL_UPGRADE_COINS: Array[int] = [200, 600, 1500, 4000]
 const TOOL_UPGRADE_ORES: Array[String] = ["rock", "iron_ore", "gold_ore", "crystal_gem"]
@@ -444,6 +454,7 @@ var picked_flower_ids: Array[String] = []
 var farm_plots: Dictionary = {}
 var coins: int = 20
 var active_tool: String = "seed"
+var owned_tools: Array[String] = ["seed", "water", "harvest"]
 var player_outfit_style: String = "classic"
 var player_hair_style: String = "curlyhair"
 var unlocked_codex: Array[String] = []
@@ -579,6 +590,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	times_passed_out = 0
 	total_shipped_gold = 0
 	tool_levels = {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
+	owned_tools = STARTER_TOOLS.duplicate()
 	skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
 	npc_friendship = {}
 	npc_gifts_today = {}
@@ -591,6 +603,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	affection_changed.emit(affection)
 	coins_changed.emit(coins)
 	tool_changed.emit(active_tool)
+	tools_changed.emit()
 	outfit_changed.emit()
 	codex_changed.emit()
 	inventory_changed.emit("wildflower", 0)
@@ -677,11 +690,54 @@ func spend_coins(amount: int) -> bool:
 	return true
 
 
-func set_active_tool(tool_id: String) -> void:
+func set_active_tool(tool_id: String) -> bool:
 	if not (tool_id in TOOL_ORDER):
-		return
+		return false
+	if not has_tool(tool_id):
+		var lock_name := str(TOOL_META.get(tool_id, {}).get("name", tool_id))
+		toast_requested.emit("还没有%s——%s" % [lock_name, get_tool_unlock_hint(tool_id)])
+		return false
 	active_tool = tool_id
 	tool_changed.emit(active_tool)
+	return true
+
+
+func has_tool(tool_id: String) -> bool:
+	return tool_id in owned_tools
+
+
+func unlock_tool(tool_id: String) -> bool:
+	if not (tool_id in TOOL_ORDER) or has_tool(tool_id):
+		return false
+	owned_tools.append(tool_id)
+	toast_requested.emit("获得%s！" % str(TOOL_META[tool_id]["name"]))
+	tools_changed.emit()
+	state_changed.emit()
+	return true
+
+
+func get_tool_price(tool_id: String) -> int:
+	return int(TOOL_PURCHASE_PRICES.get(tool_id, 0))
+
+
+func buy_tool(tool_id: String) -> bool:
+	if has_tool(tool_id):
+		return false
+	var price := get_tool_price(tool_id)
+	if price <= 0:
+		return false
+	var buy_name := str(TOOL_META.get(tool_id, {}).get("name", tool_id))
+	if coins < price:
+		toast_requested.emit("金币不够：%s 需要 %d 金币" % [buy_name, price])
+		return false
+	coins -= price
+	coins_changed.emit(coins)
+	unlock_tool(tool_id)
+	return true
+
+
+func get_tool_unlock_hint(tool_id: String) -> String:
+	return "尚未获得 · %s" % str(TOOL_SOURCES.get(tool_id, "村民或铁匠铺"))
 
 
 func set_player_appearance(style: String, hair: String = player_hair_style) -> void:

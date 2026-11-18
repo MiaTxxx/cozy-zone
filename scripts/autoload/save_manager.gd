@@ -46,6 +46,7 @@ func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
 		"auto_weather_cycle": GameState.auto_weather_cycle,
 		"coins": GameState.coins,
 		"active_tool": GameState.active_tool,
+		"owned_tools": GameState.owned_tools.duplicate(),
 		"player_outfit_style": GameState.player_outfit_style,
 		"player_hair_style": GameState.player_hair_style,
 		"unlocked_codex": GameState.unlocked_codex.duplicate(),
@@ -252,6 +253,18 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 	GameState.coins = maxi(0, int(data.get("coins", 20)))
 	var saved_tool := str(data.get("active_tool", "seed"))
 	GameState.active_tool = saved_tool if (saved_tool in GameState.TOOL_ORDER) else "seed"
+	var restored_tools: Array[String] = []
+	if data.has("owned_tools") and typeof(data["owned_tools"]) == TYPE_ARRAY:
+		for raw_tool in (data["owned_tools"] as Array):
+			var tid := str(raw_tool)
+			if tid in GameState.TOOL_ORDER and not (tid in restored_tools):
+				restored_tools.append(tid)
+		GameState.owned_tools = restored_tools if not restored_tools.is_empty() else GameState.STARTER_TOOLS.duplicate()
+	else:
+		# Pre-v0.3 saves predate tool ownership: keep every tool so old players lose nothing.
+		GameState.owned_tools = GameState.TOOL_ORDER.duplicate()
+	if not GameState.has_tool(GameState.active_tool):
+		GameState.active_tool = "seed"
 	var saved_style := str(data.get("player_outfit_style", "classic"))
 	GameState.player_outfit_style = "sunnyside" if saved_style == "sunnyside" else "classic"
 	var saved_hair := str(data.get("player_hair_style", "curlyhair"))
@@ -392,6 +405,7 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 	GameState.health_changed.emit(GameState.health, GameState.max_health)
 	GameState.coins_changed.emit(GameState.coins)
 	GameState.tool_changed.emit(GameState.active_tool)
+	GameState.tools_changed.emit()
 	GameState.outfit_changed.emit()
 	GameState.codex_changed.emit()
 	GameState.state_changed.emit()

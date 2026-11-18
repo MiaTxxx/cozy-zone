@@ -1140,6 +1140,7 @@ static func _build_farmer_hub() -> Dictionary:
 	return {
 		"pages": pages,
 		"set_flags": {"met_farmer": true},
+		"give_tool": "shovel",
 		"affection_delta": 0 if met else 1,
 		"choices": choices
 	}
@@ -1956,6 +1957,7 @@ static func _build_blacksmith_hub() -> Dictionary:
 			}
 		],
 		"set_flags": {"met_blacksmith": true},
+		"give_tool": "pickaxe",
 		"affection_delta": 1 if not met else 0,
 		"choices": [
 			{"text": "现在就使用铁匠锻造台", "next_id": "facility_anvil"},
@@ -1978,6 +1980,7 @@ static func _build_angler_hub() -> Dictionary:
 			}
 		],
 		"set_flags": {"met_angler": true},
+		"give_tool": "rod",
 		"affection_delta": 1 if not met else 0,
 		"choices": []
 	}
@@ -1997,6 +2000,7 @@ static func _build_lumberjack_hub() -> Dictionary:
 			}
 		],
 		"set_flags": {"met_lumberjack": true},
+		"give_tool": "axe",
 		"affection_delta": 1 if not met else 0,
 		"choices": []
 	}
@@ -2049,6 +2053,7 @@ static func _build_skeleton_hub() -> Dictionary:
 			}
 		],
 		"set_flags": {"met_skeleton": true},
+		"give_tool": "sword",
 		"affection_delta": 1 if not met else 0,
 		"choices": [
 			{"text": "来吧咔咔！开启 3 击木剑友谊切磋！", "next_id": "npc_skeleton_spar_start"},

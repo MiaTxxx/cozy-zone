@@ -72,6 +72,7 @@ func _ready() -> void:
 	GameState.date_changed.connect(_on_date_changed)
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.tool_changed.connect(_on_tool_changed)
+	GameState.tools_changed.connect(_refresh_tool_belt)
 	GameState.clock_changed.connect(_on_clock_changed)
 	GameState.energy_changed.connect(_on_energy_changed)
 	GameState.health_changed.connect(_on_health_changed)
@@ -417,7 +418,8 @@ func _build_tool_belt() -> void:
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.flat = true
 		slot.focus_mode = Control.FOCUS_NONE
-		slot.tooltip_text = "%d · %s：%s" % [idx + 1, str(meta.get("name", tool_id)), str(meta.get("desc", ""))]
+		var base_tip := "%d · %s：%s" % [idx + 1, str(meta.get("name", tool_id)), str(meta.get("desc", ""))]
+		slot.tooltip_text = base_tip
 		slot.pressed.connect(_on_tool_slot_clicked.bind(tool_id))
 
 		var disc := TextureRect.new()
@@ -469,7 +471,7 @@ func _build_tool_belt() -> void:
 		slot.add_child(ind)
 
 		tool_belt.add_child(slot)
-		_tool_slots.append({"tool_id": tool_id, "disc": disc, "ind": ind})
+		_tool_slots.append({"tool_id": tool_id, "disc": disc, "ind": ind, "slot": slot, "tip": base_tip})
 	_refresh_tool_belt()
 
 
@@ -480,12 +482,18 @@ func _on_tool_slot_clicked(tool_id: String) -> void:
 
 func _refresh_tool_belt() -> void:
 	for entry in _tool_slots:
-		var active := (str(entry["tool_id"]) == GameState.active_tool)
+		var tool_id := str(entry["tool_id"])
+		var owned := GameState.has_tool(tool_id)
+		var active := owned and tool_id == GameState.active_tool
 		var disc := entry["disc"] as TextureRect
 		var ind := entry["ind"] as TextureRect
+		var slot := entry["slot"] as Button
 		if disc != null:
 			disc.texture = DISC_ACTIVE_TEX if active else DISC_IDLE_TEX
 			disc.modulate = Color(1, 1, 1, 1) if active else Color(0.9, 0.88, 0.85, 0.92)
+		if slot != null:
+			slot.modulate = Color(1, 1, 1, 1) if owned else Color(1, 1, 1, 0.4)
+			slot.tooltip_text = str(entry["tip"]) if owned else "%s\n%s" % [str(entry["tip"]), GameState.get_tool_unlock_hint(tool_id)]
 		if ind != null:
 			ind.visible = active
 	if active_tool_label != null:

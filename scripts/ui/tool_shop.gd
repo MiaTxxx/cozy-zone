@@ -16,6 +16,7 @@ func _ready() -> void:
 	craft_btn.pressed.connect(_on_craft)
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
 	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
+	GameState.tools_changed.connect(_refresh_if_open)
 	_refresh()
 
 
@@ -66,6 +67,7 @@ func _refresh() -> void:
 	for child in rows.get_children():
 		child.queue_free()
 	for tool_id in TOOL_IDS:
+		var owned := GameState.has_tool(tool_id)
 		var info: Dictionary = GameState.get_tool_upgrade_info(tool_id)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -78,7 +80,7 @@ func _refresh() -> void:
 		name_lbl.add_theme_color_override("font_color", Color(0.3, 0.2, 0.14, 1))
 		name_lbl.text = "%s\n%s" % [
 			GameState.get_tool_display_name(tool_id),
-			_effect_text(tool_id),
+			_effect_text(tool_id) if owned else GameState.get_tool_unlock_hint(tool_id),
 		]
 		row.add_child(name_lbl)
 
@@ -86,7 +88,15 @@ func _refresh() -> void:
 		btn.custom_minimum_size = Vector2(250, 44)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 13)
-		if bool(info.get("maxed", false)):
+		if not owned:
+			var price := GameState.get_tool_price(tool_id)
+			btn.text = "购买  %d金币" % price
+			btn.disabled = GameState.coins < price
+			if btn.disabled:
+				btn.modulate = Color(0.58, 0.58, 0.6, 0.9)
+				btn.tooltip_text = "金币不足：还差 %d" % maxi(0, price - GameState.coins)
+			btn.pressed.connect(_on_buy.bind(tool_id))
+		elif bool(info.get("maxed", false)):
 			btn.text = "已达最高等级"
 			btn.disabled = true
 		else:
@@ -121,6 +131,16 @@ func _on_craft() -> void:
 	GameState.set_flag("crafted_artisan_toolset", true)
 	AudioManager.play_sfx("affection_up", 1.02, 1.08)
 	status_label.text = "锻造成功：精锻工匠徽章 ×1"
+	_refresh()
+
+
+func _on_buy(tool_id: String) -> void:
+	var tool_name := GameState.get_tool_display_name(tool_id)
+	if GameState.buy_tool(tool_id):
+		AudioManager.play_sfx("affection_up", 1.02, 1.08)
+		status_label.text = "购入 %s，已放进工具带" % tool_name
+	else:
+		status_label.text = "金币不够：%s 需要 %d 金币" % [tool_name, GameState.get_tool_price(tool_id)]
 	_refresh()
 
 

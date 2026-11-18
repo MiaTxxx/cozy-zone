@@ -8,7 +8,7 @@
 ;   2. Uninstall deletes the game's user data folder as well.
 
 #define AppName "Cozy Zone"
-#define AppVersion "0.2.2"
+#define AppVersion "0.3.0"
 #define AppPublisher "Cozy Zone"
 #define AppExeName "CozyZone.exe"
 #define SourceExe "..\..\build\windows\CozyZone.exe"

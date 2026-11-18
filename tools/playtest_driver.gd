@@ -134,6 +134,8 @@ func _run() -> void:
 	var gs := root.get_node("GameState")
 	var am := root.get_node("AudioManager")
 	gs.reset_new_game("林阳", "boy", "spring", "sunny")
+	for t in gs.TOOL_ORDER:
+		gs.unlock_tool(t)
 	gs.set_player_appearance("sunnyside", "curlyhair")
 
 	var title_scene := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
