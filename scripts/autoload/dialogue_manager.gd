@@ -192,6 +192,12 @@ func _resolve_portrait_path(portrait_key: String) -> String:
 	if portrait_key == "player":
 		if GameState.player_outfit_style == "sunnyside":
 			return "res://assets/sprites/characters/sunnyside_%s_portrait.png" % GameState.player_hair_style
+		if GameState.player_hair_style != "curlyhair":
+			var classic_p := "res://assets/sprites/characters/classic_%s_%s_portrait.png" % [
+				GameState.player_gender, GameState.player_hair_style
+			]
+			if ResourceLoader.exists(classic_p):
+				return classic_p
 		return "res://assets/sprites/characters/%s_portrait.png" % GameState.player_gender
 	if portrait_key == "companion":
 		return "res://assets/sprites/characters/%s_portrait.png" % GameState.get_companion_gender()
@@ -350,7 +356,13 @@ func _apply_effects_dict(d: Dictionary) -> void:
 				ctrl.call("start_race")
 				break
 	if bool(d.get("sleep_next_day", false)):
-		GameState.sleep_to_next_day()
+		if NetworkManager.is_client():
+			NetworkManager.request_sleep_ready(true)
+			GameState.toast_requested.emit("已就寝，等待所有同伴都入睡…")
+		else:
+			GameState.sleep_to_next_day()
+	if NetworkManager.is_client():
+		NetworkManager.push_local_personal_snapshot()
 
 
 func _story_npc_id(node: Dictionary = {}) -> String:

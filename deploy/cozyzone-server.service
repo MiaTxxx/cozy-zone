@@ -1,0 +1,35 @@
+[Unit]
+Description=Cozy Zone Dedicated Server (state-authoritative, headless)
+After=network-online.target
+Wants=network-online.target
+# Never interfere with the Minecraft unit that shares this 2C2G box.
+Conflicts=
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cozyzone
+Group=cozyzone
+WorkingDirectory=/opt/cozyzone
+ExecStart=/opt/cozyzone/godot --headless --rendering-driver dummy --main-pack /opt/cozyzone/cozyzone_server.pck -- --dedicated-server --port=7777 --max-players=16 --save-dir=/var/lib/cozyzone
+
+# 2C2G 与 Minecraft 共存：硬上限 320M，软上限 256M（实测常驻约 100M）
+MemoryMax=320M
+MemoryHigh=256M
+# Cozy Zone 只跑 60fps 上限的主循环，压低 CPU 抢占，给 MC 让路
+CPUWeight=30
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+Nice=5
+
+Restart=always
+RestartSec=5
+LimitNOFILE=4096
+KillSignal=SIGTERM
+TimeoutStopSec=25
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

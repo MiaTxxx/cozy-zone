@@ -1,9 +1,9 @@
 [gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/backpack_modal.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/ui/sunnyside/lt_box_9slice.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/ui/sunnyside/dt_box_9slice.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/ui/sunnyside/label_banner.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_9patch.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud_recess_slot_9slice.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/ribbon_banner_9slice.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/ui/sunnyside/cancel.png" id="5"]
 [ext_resource type="Texture2D" path="res://assets/sprites/items/gold_coins.png" id="6"]
 
@@ -46,22 +46,23 @@ offset_bottom = 290.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
 
 [node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
 layout_mode = 2
@@ -73,24 +74,27 @@ theme_override_constants/separation = 12
 
 [node name="TitleBanner" type="NinePatchRect" parent="Root/CenterPanel/Margin/VBox/HeaderRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(280, 36)
+custom_minimum_size = Vector2(280, 38)
 layout_mode = 2
 size_flags_horizontal = 3
 texture = ExtResource("4")
-patch_margin_left = 4
-patch_margin_top = 3
-patch_margin_right = 4
-patch_margin_bottom = 3
+patch_margin_left = 12
+patch_margin_top = 8
+patch_margin_right = 14
+patch_margin_bottom = 10
 
 [node name="TitleLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/HeaderRow/TitleBanner"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.34, 0.18, 0.1, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0.24, 0.1, 0.06, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 18
 text = "田园背包 · 物产图鉴与换装衣橱"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -130,12 +134,13 @@ texture_filter = 1
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 texture = ExtResource("3")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="HotbarRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox/HotbarBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -153,12 +158,13 @@ texture_filter = 1
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 texture = ExtResource("3")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="OutfitBar" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox/OutfitBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -173,7 +179,7 @@ theme_override_constants/separation = 6
 
 [node name="OutfitTitle" type="Label" parent="Root/CenterPanel/Margin/VBox/OutfitBoard/OutfitBar"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.94, 0.86, 1)
+theme_override_colors/font_color = Color(0.24, 0.13, 0.07, 1)
 theme_override_font_sizes/font_size = 14
 text = "外观造型："
 
@@ -182,12 +188,13 @@ texture_filter = 1
 layout_mode = 2
 size_flags_vertical = 3
 texture = ExtResource("3")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="Scroll" type="ScrollContainer" parent="Root/CenterPanel/Margin/VBox/GridBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -211,28 +218,30 @@ texture_filter = 1
 custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 texture = ExtResource("3")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="SkillsLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/SkillsBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
-offset_top = 5.0
+offset_top = 6.0
 offset_right = -12.0
 offset_bottom = -26.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.98, 0.94, 0.84, 1)
+theme_override_colors/font_color = Color(0.24, 0.13, 0.07, 1)
 theme_override_font_sizes/font_size = 12
 text = "耕种 Lv0 0/100   采矿 Lv0 0/100   采集 Lv0 0/100   钓鱼 Lv0 0/100   战斗 Lv0 0/100"
 autowrap_mode = 3
 
 [node name="FriendshipLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/SkillsBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
@@ -244,7 +253,7 @@ offset_right = -12.0
 offset_bottom = -4.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(1.0, 0.78, 0.7, 1)
+theme_override_colors/font_color = Color(0.56, 0.22, 0.14, 1)
 theme_override_font_sizes/font_size = 11
 text = "友情：伙伴 ♥0 · 铁匠阿锻 ♥0"
 autowrap_mode = 3
@@ -257,18 +266,21 @@ theme_override_constants/separation = 8
 custom_minimum_size = Vector2(84, 30)
 layout_mode = 2
 focus_mode = 0
+toggle_mode = true
 text = "全部"
 
 [node name="OwnedButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 focus_mode = 0
+toggle_mode = true
 text = "仅持有"
 
 [node name="CodexButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 focus_mode = 0
+toggle_mode = true
 text = "未收录图鉴"
 
 [node name="ShipAllButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
@@ -313,12 +325,13 @@ texture_filter = 1
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 texture = ExtResource("3")
-patch_margin_left = 3
-patch_margin_top = 3
-patch_margin_right = 3
-patch_margin_bottom = 3
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="DetailLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/DetailBoard"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -329,8 +342,8 @@ offset_right = -14.0
 offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.98, 0.95, 0.86, 1)
+theme_override_colors/font_color = Color(0.24, 0.13, 0.07, 1)
 theme_override_font_sizes/font_size = 14
-text = "点击任意物产槽位查看名称、价值与用途说明；也可在上方随时切换经典外观与 6 款 Sunnyside 发型。"
+text = "点击任意物产槽位查看名称、价值与用途说明；也可在上方随时切换绘本/像素画风与 6 款发型。"
 vertical_alignment = 1
 autowrap_mode = 3

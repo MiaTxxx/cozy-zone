@@ -1,0 +1,3 @@
+# Daily backup of the Cozy Zone world + player records.
+# Kept separate from the Minecraft backup job; never touches /opt/mc.
+30 4 * * * root tar -czf /var/backups/cozyzone-$(date +\%F).tar.gz -C /var/lib cozyzone 2>/dev/null; find /var/backups -name 'cozyzone-*.tar.gz' -mtime +14 -delete 2>/dev/null

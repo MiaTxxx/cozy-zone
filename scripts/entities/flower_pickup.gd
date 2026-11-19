@@ -20,6 +20,9 @@ func get_interaction_prompt() -> String:
 
 
 func interact(_player: Node2D) -> void:
-	GameState.mark_flower_picked(flower_id)
+	if NetworkManager.is_client():
+		NetworkManager.send_pick_flower(flower_id)
+	else:
+		GameState.mark_flower_picked(flower_id)
 	AudioManager.play_sfx("pickup_flower", 0.98, 1.03)
 	queue_free()

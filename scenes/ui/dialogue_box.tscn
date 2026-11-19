@@ -1,8 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/dialogue_box.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/ui/panel_9patch.png" id="2"]
-
+[ext_resource type="Texture2D" path="res://assets/ui/hud_recess_slot_9slice.png" id="3"]
 [node name="DialogueBox" type="CanvasLayer"]
 layer = 50
 script = ExtResource("1")
@@ -31,39 +31,42 @@ grow_horizontal = 2
 grow_vertical = 0
 
 [node name="Panel" type="NinePatchRect" parent="RootControl/BottomMargin"]
+texture_filter = 1
 layout_mode = 2
 mouse_filter = 0
 texture = ExtResource("2")
-patch_margin_left = 4
-patch_margin_top = 4
-patch_margin_right = 4
-patch_margin_bottom = 4
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="Margin" type="MarginContainer" parent="RootControl/BottomMargin/Panel"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
 
 [node name="HBox" type="HBoxContainer" parent="RootControl/BottomMargin/Panel/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 18
 
 [node name="PortraitFrame" type="NinePatchRect" parent="RootControl/BottomMargin/Panel/Margin/HBox"]
+texture_filter = 1
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 4
-texture = ExtResource("2")
-patch_margin_left = 4
-patch_margin_top = 4
-patch_margin_right = 4
-patch_margin_bottom = 4
+texture = ExtResource("3")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="PortraitRect" type="TextureRect" parent="RootControl/BottomMargin/Panel/Margin/HBox/PortraitFrame"]
 texture_filter = 1
@@ -87,6 +90,8 @@ theme_override_constants/separation = 8
 [node name="SpeakerLabel" type="Label" parent="RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.48, 0.22, 0.14, 1)
+theme_override_colors/font_shadow_color = Color(1, 0.97, 0.9, 0.7)
+theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 22
 text = "苏晴"
 

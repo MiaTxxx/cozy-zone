@@ -18,7 +18,10 @@ func _ready() -> void:
 
 func open_shop() -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -27,10 +30,17 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
 
+
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
 
 func _cost_text(recipe: Dictionary) -> String:
 	var cost: Dictionary = recipe.get("cost", {})
@@ -76,19 +86,21 @@ func _refresh() -> void:
 		row.add_child(lbl)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(104, 40)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "制作"
 		btn.disabled = not GameState.can_craft_recipe(recipe_id)
-		if btn.disabled:
-			btn.modulate = Color(0.58, 0.58, 0.6, 0.9)
 		btn.pressed.connect(_on_craft.bind(recipe_id))
 		row.add_child(btn)
-		rows.add_child(row)
+		rows.add_child(UiThemeHelper.wrap_row_card(row))
 	status_label.text = "制作出的熔炉/酿造桶/腌制罐/洒水器会进入背包，选中后点“放置设备”摆到庭院里。"
 
 
 func _on_craft(recipe_id: String) -> void:
-	GameState.craft_item(recipe_id)
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("craft_item", {"recipe_id": recipe_id})
+	else:
+		GameState.craft_item(recipe_id)
 	_refresh()
 
 

@@ -105,6 +105,13 @@ func get_interaction_icon() -> Texture2D:
 
 
 func interact(player_node: Node2D) -> void:
+	if NetworkManager.is_client():
+		var rec_mp := GameState.get_machine(uid)
+		if not rec_mp.is_empty() and not bool(rec_mp.get("working", false)) and str(rec_mp.get("output", "")).is_empty():
+			if player_node != null and player_node.has_method("play_tool_action"):
+				player_node.play_tool_action("hammer", 0.3)
+		NetworkManager.send_machine_interact(uid)
+		return
 	var record := GameState.get_machine(uid)
 	if record.is_empty():
 		return

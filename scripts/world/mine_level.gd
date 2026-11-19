@@ -18,6 +18,11 @@ var _floor_num: int = 1
 func _ready() -> void:
 	super._ready()
 	_generate_floor()
+	if NetworkManager.is_client():
+		if not NetworkManager.mine_rock_broken_synced.is_connected(_on_mp_mine_rock_broken):
+			NetworkManager.mine_rock_broken_synced.connect(_on_mp_mine_rock_broken)
+		if not NetworkManager.mine_slime_killed_synced.is_connected(_on_mp_mine_slime_killed):
+			NetworkManager.mine_slime_killed_synced.connect(_on_mp_mine_slime_killed)
 
 
 func _apply_clock_tint(_minutes: int) -> void:
@@ -138,7 +143,8 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 	var rock := GATHERABLE_SCENE.instantiate()
 	rock.name = "MineRock_%02d" % idx
 	rock.position = pos
-	rock.set("node_id", "mine_%d_rock_%d" % [_floor_num, idx])
+	var rock_id := "mine_%d_rock_%d" % [_floor_num, idx]
+	rock.set("node_id", rock_id)
 	rock.set("cooldown_sec", 9999.0)
 	rock.set("custom_scale", Vector2(0.85, 0.85))
 	rock.set("one_shot", true)
@@ -162,19 +168,67 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 		rock.set("variant", boulder_variants[_rng.randi_range(0, boulder_variants.size() - 1)])
 		rock.set("reward_item", "rock")
 		rock.set("reward_amount", 2)
-	rock.connect("gathered", _on_rock_gathered)
+	rock.connect("gathered", _on_rock_gathered.bind(rock_id))
 	get_node("YSortRoot").add_child(rock)
 	_rocks_total += 1
 
 
-func _on_rock_gathered(_kind: String, _variant: String, pos: Vector2) -> void:
+func _on_rock_gathered(kind_arg: String, variant_arg: String, pos: Vector2, rock_id: String = "") -> void:
 	_rocks_cleared += 1
 	GameState.toast_requested.emit("矿洞第 %d 层：已清理 %d/%d 块岩石" % [_floor_num, _rocks_cleared, _rocks_total])
+	if NetworkManager.is_client():
+		var remaining_mp := _rocks_total - _rocks_cleared
+		var ore_id_mp := "rock"
+		var ore_amt_mp := 2
+		if kind_arg == "ore":
+			ore_amt_mp = 1
+			match variant_arg:
+				"iron":
+					ore_id_mp = "iron_ore"
+				"gold":
+					ore_id_mp = "gold_ore"
+				"crystal":
+					ore_id_mp = "crystal_gem"
+				_:
+					ore_id_mp = "rock"
+		NetworkManager.send_mine_break_rock(_floor_num, rock_id, pos, ore_id_mp, ore_amt_mp, remaining_mp)
+		return
 	if _ladder_spawned:
 		return
 	var remaining := _rocks_total - _rocks_cleared
 	if _rocks_cleared >= 4 and (_rng.randf() < 0.30 or remaining <= 2):
 		_spawn_ladder(pos)
+
+
+func _on_mp_mine_rock_broken(floor_num: int, rock_id: String, ladder_pos: Vector2) -> void:
+	if floor_num != _floor_num:
+		return
+	if not rock_id.is_empty():
+		GameState.set_gather_cooldown(rock_id, 9999.0)
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		var rock := ysort.get_node_or_null(rock_id)
+		if rock == null:
+			for child in ysort.get_children():
+				if str(child.get("node_id")) == rock_id:
+					rock = child
+					break
+		if rock != null:
+			rock.queue_free()
+	if _ladder_spawned or ladder_pos == Vector2.ZERO:
+		return
+	_spawn_ladder(ladder_pos)
+
+
+func _on_mp_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
+	if floor_num != _floor_num:
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var slime := ysort.get_node_or_null("Slime_%d" % slime_idx)
+	if slime != null:
+		slime.queue_free()
 
 
 func _spawn_ladder(pos: Vector2) -> void:

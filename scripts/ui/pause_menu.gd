@@ -62,7 +62,7 @@ func _build_wipe_button() -> void:
 	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
 	_wipe_btn = Button.new()
 	_wipe_btn.name = "WipeSaveButton"
-	_wipe_btn.text = "🗑 清除所有存档数据"
+	_wipe_btn.text = "清除所有存档数据"
 	_wipe_btn.custom_minimum_size = Vector2(0, 34)
 	_wipe_btn.add_theme_font_size_override("font_size", 15)
 	_wipe_btn.pressed.connect(_on_wipe_pressed)
@@ -73,11 +73,11 @@ func _build_wipe_button() -> void:
 func _on_wipe_pressed() -> void:
 	if not _wipe_armed:
 		_wipe_armed = true
-		_wipe_btn.text = "⚠ 再点一次：删除存档并回到标题"
+		_wipe_btn.text = "再点一次：删除存档并回到标题"
 		status_label.text = "这会删除全部存档进度，操作不可撤销。"
 		return
 	_wipe_armed = false
-	_wipe_btn.text = "🗑 清除所有存档数据"
+	_wipe_btn.text = "清除所有存档数据"
 	var removed := SaveManager.delete_save()
 	GameState.reset_new_game("旅人", "boy", "spring", "sunny", false)
 	status_label.text = "存档已删除，正在返回标题…" if removed else "没有找到存档，正在返回标题…"
@@ -106,38 +106,58 @@ func _sync_audio_controls() -> void:
 	bgm_val_label.text = "%d%%" % bgm_pct
 	sfx_slider.value = sfx_pct
 	sfx_val_label.text = "%d%%" % sfx_pct
-	mute_btn.text = "🔇 全局声音：静音" if AudioManager.muted else "🔊 全局声音：开启"
+	mute_btn.text = "全局声音：静音" if AudioManager.muted else "全局声音：开启"
 	spring_btn.button_pressed = (GameState.current_season == "spring")
 	summer_btn.button_pressed = (GameState.current_season == "summer")
 	autumn_btn.button_pressed = (GameState.current_season == "autumn")
 	winter_btn.button_pressed = (GameState.current_season == "winter")
-	season_auto_btn.text = "🔄 四季自动流转：开启" if GameState.auto_season_cycle else "⏸ 四季自动流转：锁定当前"
+	season_auto_btn.text = "四季自动流转：开启" if GameState.auto_season_cycle else "四季自动流转：锁定当前"
 	sunny_btn.button_pressed = (GameState.current_weather == "sunny")
 	overcast_btn.button_pressed = (GameState.current_weather == "overcast")
 	rainy_btn.button_pressed = (GameState.current_weather == "rainy")
 	storm_btn.button_pressed = (GameState.current_weather == "thunderstorm")
 	light_snow_btn.button_pressed = (GameState.current_weather == "light_snow")
 	heavy_snow_btn.button_pressed = (GameState.current_weather == "heavy_snow")
-	weather_auto_btn.text = "🌦 每日天气流转：开启" if GameState.auto_weather_cycle else "📌 每日天气流转：锁定当前"
+	weather_auto_btn.text = "每日天气流转：开启" if GameState.auto_weather_cycle else "每日天气流转：锁定当前"
 	_syncing_ui = false
 
 
 func open_menu() -> void:
 	visible = true
+	var is_mp := NetworkManager.is_multiplayer()
 	var skill_parts: Array[String] = []
 	for skill_id in ["farming", "mining", "foraging", "fishing", "combat"]:
 		skill_parts.append(GameState.get_skill_progress_text(skill_id))
-	# Explicit break so CJK autowrap never splits a word like 战斗 in half.
-	status_label.text = "%s  ·  %s  ·  %s\n%s  ·  %s" % [
+	var skills_text := "%s  ·  %s  ·  %s\n%s  ·  %s" % [
 		skill_parts[0], skill_parts[1], skill_parts[2], skill_parts[3], skill_parts[4]
 	]
-	save_btn.disabled = DialogueManager.is_active
-	save_btn.text = "保存进度（对话中暂不可用）" if DialogueManager.is_active else "保存进度"
+	if is_mp:
+		status_label.text = "联机中：%s:%d · 在线 %d 人\n%s" % [
+			NetworkManager.client_host, NetworkManager.client_port, NetworkManager.get_online_player_count(), skills_text
+		]
+		save_btn.disabled = true
+		save_btn.text = "联机进度由服务端自动保存"
+		title_btn.text = "断开并返回标题"
+	else:
+		status_label.text = skills_text
+		save_btn.disabled = DialogueManager.is_active
+		save_btn.text = "保存进度（对话中暂不可用）" if DialogueManager.is_active else "保存进度"
+		title_btn.text = "返回标题画面"
+	var vbox := $Root/CenterPanel/Margin/VBox
+	for ctrl_name in ["SeasonRow", "SeasonAutoButton", "WeatherRow", "SnowWeatherRow", "WeatherAutoButton"]:
+		var n := vbox.get_node_or_null(ctrl_name) as CanvasItem
+		if n != null:
+			n.visible = not is_mp
+	if _wipe_btn != null:
+		_wipe_btn.visible = not is_mp
 	_sync_audio_controls()
 	AudioManager.play_sfx("ui_click")
 	if _player != null:
 		_player.set("pause_open", true)
-	get_tree().paused = true
+	if is_mp:
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	resume_btn.grab_focus()
 
 
@@ -148,8 +168,10 @@ func close_menu() -> void:
 		AudioManager.play_sfx("ui_cancel")
 	if _player != null:
 		_player.set("pause_open", false)
-	get_tree().paused = false
-
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 
 func _on_bgm_slider_changed(value: float) -> void:
 	if _syncing_ui:
@@ -219,11 +241,13 @@ func _on_resume_pressed() -> void:
 
 
 func _on_return_title_pressed() -> void:
+	var was_mp := NetworkManager.is_multiplayer()
 	close_menu()
 	if DialogueManager.is_active:
 		DialogueManager.force_close()
+	if was_mp:
+		NetworkManager.disconnect_from_server()
 	SceneManager.return_to_title()
-
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause_menu"):

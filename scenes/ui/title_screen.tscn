@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3 uid="uid://dy3cgx887twy5"]
+[gd_scene load_steps=19 format=3 uid="uid://dy3cgx887twy5"]
 
 [ext_resource type="Script" uid="uid://cm032sxuvubue" path="res://scripts/ui/title_screen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://cbc58puh8w0xi" path="res://assets/ui/title_backdrop.png" id="2"]
@@ -11,7 +11,8 @@
 [ext_resource type="Texture2D" path="res://assets/ui/wood_button_normal_9slice.png" id="9"]
 [ext_resource type="Texture2D" path="res://assets/ui/wood_button_hover_9slice.png" id="10"]
 [ext_resource type="Texture2D" path="res://assets/ui/wood_button_pressed_9slice.png" id="11"]
-[ext_resource type="Texture2D" path="res://assets/ui/sunnyside/label_banner.png" id="12"]
+[ext_resource type="Texture2D" path="res://assets/ui/ribbon_banner_9slice.png" id="12"]
+[ext_resource type="FontFile" path="res://assets/fonts/LXGWWenKaiLite-Medium.ttf" id="13"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_backdrop"]
 shader = ExtResource("5")
@@ -33,37 +34,37 @@ scale_min = 3.0
 scale_max = 4.0
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_wood_normal"]
-content_margin_left = 10.0
+content_margin_left = 12.0
 content_margin_top = 5.0
-content_margin_right = 10.0
+content_margin_right = 12.0
 content_margin_bottom = 6.0
 texture = ExtResource("9")
-texture_margin_left = 6.0
-texture_margin_top = 6.0
-texture_margin_right = 6.0
-texture_margin_bottom = 6.0
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 14.0
+texture_margin_bottom = 14.0
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_wood_hover"]
-content_margin_left = 10.0
+content_margin_left = 12.0
 content_margin_top = 5.0
-content_margin_right = 10.0
+content_margin_right = 12.0
 content_margin_bottom = 6.0
 texture = ExtResource("10")
-texture_margin_left = 6.0
-texture_margin_top = 6.0
-texture_margin_right = 6.0
-texture_margin_bottom = 6.0
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 14.0
+texture_margin_bottom = 14.0
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_wood_pressed"]
-content_margin_left = 10.0
+content_margin_left = 12.0
 content_margin_top = 6.0
-content_margin_right = 10.0
+content_margin_right = 12.0
 content_margin_bottom = 5.0
 texture = ExtResource("11")
-texture_margin_left = 6.0
-texture_margin_top = 6.0
-texture_margin_right = 6.0
-texture_margin_bottom = 6.0
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 14.0
+texture_margin_bottom = 14.0
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_recess_input"]
 content_margin_left = 10.0
@@ -71,21 +72,30 @@ content_margin_top = 4.0
 content_margin_right = 10.0
 content_margin_bottom = 4.0
 texture = ExtResource("8")
-texture_margin_left = 4.0
-texture_margin_top = 4.0
-texture_margin_right = 4.0
-texture_margin_bottom = 4.0
-
-[sub_resource type="SystemFont" id="SystemFont_plaque"]
-font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "DengXian", "Noto Sans CJK SC", "SimHei")
-font_weight = 700
-hinting = 2
-subpixel_positioning = 0
-oversampling = 2.0
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
 [sub_resource type="FontVariation" id="FontVariation_plaque"]
-base_font = SubResource("SystemFont_plaque")
+base_font = ExtResource("13")
 spacing_glyph = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_mp_plaque"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.62, 0.24, 0.18, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.36, 0.12, 0.08, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="TitleScreen" type="Control"]
 texture_filter = 2
@@ -185,13 +195,13 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -356.0
+offset_left = -456.0
 offset_top = -118.0
-offset_right = 356.0
+offset_right = 456.0
 offset_bottom = -60.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="NewStorySignButton" type="Button" parent="MainMenuLayer/MenuSignRow"]
@@ -207,7 +217,7 @@ theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🌱 新的故事"
+text = "新的故事"
 
 [node name="ContinueSignButton" type="Button" parent="MainMenuLayer/MenuSignRow"]
 texture_filter = 2
@@ -215,15 +225,13 @@ custom_minimum_size = Vector2(164, 58)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(1, 0.99, 0.92, 1)
-theme_override_colors/font_disabled_color = Color(0.82, 0.76, 0.68, 0.80)
 theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-theme_override_styles/disabled = SubResource("StyleBox_wood_pressed")
-text = "📖 继续旅程"
+text = "继续旅程"
 
 [node name="SettingsSignButton" type="Button" parent="MainMenuLayer/MenuSignRow"]
 texture_filter = 2
@@ -237,7 +245,7 @@ theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "♪ 季节与声音"
+text = "季节与声音"
 
 [node name="QuitSignButton" type="Button" parent="MainMenuLayer/MenuSignRow"]
 texture_filter = 2
@@ -251,7 +259,21 @@ theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "✦ 离开田园"
+text = "离开田园"
+
+[node name="MultiplayerSignButton" type="Button" parent="MainMenuLayer/MenuSignRow"]
+texture_filter = 2
+custom_minimum_size = Vector2(164, 58)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.99, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "联机共游"
 
 [node name="SaveBadge" type="NinePatchRect" parent="MainMenuLayer"]
 texture_filter = 1
@@ -261,18 +283,18 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -180.0
-offset_top = -52.0
-offset_right = 180.0
-offset_bottom = -20.0
+offset_left = -190.0
+offset_top = -54.0
+offset_right = 190.0
+offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 texture = ExtResource("3")
-patch_margin_left = 6
-patch_margin_top = 6
-patch_margin_right = 6
-patch_margin_bottom = 6
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="SaveBadgeLabel" type="Label" parent="MainMenuLayer/SaveBadge"]
 texture_filter = 2
@@ -320,10 +342,10 @@ offset_bottom = 212.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("3")
-patch_margin_left = 6
-patch_margin_top = 6
-patch_margin_right = 6
-patch_margin_bottom = 6
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="RibbonBanner" type="NinePatchRect" parent="CreationModal/Panel"]
 texture_filter = 1
@@ -331,16 +353,16 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -168.0
-offset_top = -18.0
-offset_right = 168.0
-offset_bottom = 22.0
+offset_left = -172.0
+offset_top = -20.0
+offset_right = 172.0
+offset_bottom = 24.0
 grow_horizontal = 2
 texture = ExtResource("12")
-patch_margin_left = 8
-patch_margin_top = 6
-patch_margin_right = 8
-patch_margin_bottom = 6
+patch_margin_left = 12
+patch_margin_top = 8
+patch_margin_right = 14
+patch_margin_bottom = 10
 
 [node name="BannerTitle" type="Label" parent="CreationModal/Panel/RibbonBanner"]
 texture_filter = 2
@@ -351,9 +373,11 @@ anchor_bottom = 1.0
 offset_bottom = -2.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.24, 0.12, 0.06, 1)
+theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0.24, 0.1, 0.06, 1)
+theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 18
-text = "✦ 温柔田园 · 旅人登记簿 ✦"
+text = "温柔田园 · 旅人登记簿"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -365,10 +389,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 28
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 22
 [node name="MainVBox" type="VBoxContainer" parent="CreationModal/Panel/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -383,10 +407,10 @@ texture_filter = 1
 custom_minimum_size = Vector2(236, 304)
 layout_mode = 2
 texture = ExtResource("8")
-patch_margin_left = 4
-patch_margin_top = 4
-patch_margin_right = 4
-patch_margin_bottom = 4
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
 
 [node name="StageCanvas" type="Control" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/StageCard"]
 layout_mode = 1
@@ -506,6 +530,7 @@ text = "旅人姓名"
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
+max_length = 16
 theme_override_colors/font_color = Color(0.26, 0.15, 0.09, 1)
 theme_override_colors/font_placeholder_color = Color(0.54, 0.42, 0.30, 0.85)
 theme_override_font_sizes/font_size = 15
@@ -526,7 +551,7 @@ theme_override_font_sizes/font_size = 14
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🎲 随机"
+text = "随机"
 
 [node name="GenderRow" type="HBoxContainer" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol"]
 layout_mode = 2
@@ -547,14 +572,8 @@ size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
 button_pressed = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "✦ 少年"
+text = "少年"
 
 [node name="GirlButton" type="Button" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/GenderRow"]
 texture_filter = 2
@@ -563,13 +582,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
 text = "少女"
 
 [node name="StyleRow" type="HBoxContainer" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol"]
@@ -591,14 +604,8 @@ size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
 button_pressed = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "✦ 绘本大头风"
+text = "绘本大头风"
 
 [node name="StyleSunnysideButton" type="Button" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/StyleRow"]
 texture_filter = 2
@@ -607,13 +614,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
 text = "像素小人风"
 [node name="HairBox" type="HBoxContainer" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol"]
 layout_mode = 2
@@ -625,7 +626,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
 theme_override_font_sizes/font_size = 14
-text = "像素发型"
+text = "角色发型"
 
 [node name="HairRow" type="GridContainer" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/HairBox"]
 layout_mode = 2
@@ -653,14 +654,8 @@ size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
 button_pressed = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🌸 春"
+text = "春"
 
 [node name="RegSummerButton" type="Button" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/SeasonRow"]
 texture_filter = 2
@@ -669,14 +664,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🌿 夏"
+text = "夏"
 
 [node name="RegAutumnButton" type="Button" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/SeasonRow"]
 texture_filter = 2
@@ -685,14 +674,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🍁 秋"
+text = "秋"
 
 [node name="RegWinterButton" type="Button" parent="CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/SeasonRow"]
 texture_filter = 2
@@ -701,14 +684,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "❄️ 冬"
+text = "冬"
 
 [node name="BottomActionRow" type="HBoxContainer" parent="CreationModal/Panel/Margin/MainVBox"]
 layout_mode = 2
@@ -783,10 +760,10 @@ offset_bottom = 184.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("3")
-patch_margin_left = 6
-patch_margin_top = 6
-patch_margin_right = 6
-patch_margin_bottom = 6
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="Margin" type="MarginContainer" parent="SettingsModal/Panel"]
 texture_filter = 2
@@ -796,10 +773,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 22
 
 [node name="VBox" type="VBoxContainer" parent="SettingsModal/Panel/Margin"]
 layout_mode = 2
@@ -809,7 +786,7 @@ theme_override_constants/separation = 14
 layout_mode = 2
 theme_override_colors/font_color = Color(0.24, 0.12, 0.06, 1)
 theme_override_font_sizes/font_size = 22
-text = "✦ 季节与声音设置 ✦"
+text = "季节与声音设置"
 horizontal_alignment = 1
 
 [node name="SeasonRow" type="HBoxContainer" parent="SettingsModal/Panel/Margin/VBox"]
@@ -830,14 +807,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🌸 春"
+text = "春"
 
 [node name="SummerButton" type="Button" parent="SettingsModal/Panel/Margin/VBox/SeasonRow"]
 texture_filter = 2
@@ -846,14 +817,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🌿 夏"
+text = "夏"
 
 [node name="AutumnButton" type="Button" parent="SettingsModal/Panel/Margin/VBox/SeasonRow"]
 texture_filter = 2
@@ -862,14 +827,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🍁 秋"
+text = "秋"
 
 [node name="WinterButton" type="Button" parent="SettingsModal/Panel/Margin/VBox/SeasonRow"]
 texture_filter = 2
@@ -878,14 +837,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
-theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBox_wood_normal")
-theme_override_styles/pressed = SubResource("StyleBox_wood_hover")
-theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "❄️ 冬"
+text = "冬"
 [node name="BGMRow" type="HBoxContainer" parent="SettingsModal/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -950,7 +903,7 @@ theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "🔊 全局声音：开启"
+text = "全局声音：开启"
 
 [node name="CloseSettingsButton" type="Button" parent="SettingsModal/Panel/Margin/VBox"]
 texture_filter = 2
@@ -965,3 +918,277 @@ theme_override_styles/normal = SubResource("StyleBox_wood_hover")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
 text = "完成"
+
+[node name="MultiplayerModal" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="MultiplayerModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.06, 0.05, 0.46)
+
+[node name="Panel" type="NinePatchRect" parent="MultiplayerModal"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -270.0
+offset_top = -238.0
+offset_right = 270.0
+offset_bottom = 238.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3")
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
+
+[node name="Margin" type="MarginContainer" parent="MultiplayerModal/Panel"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="MultiplayerModal/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="Plaque" type="Panel" parent="MultiplayerModal/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_mp_plaque")
+
+[node name="PlaqueLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/Plaque"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
+theme_override_colors/font_outline_color = Color(0.30, 0.08, 0.05, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 21
+text = "联机田园 · 加入世界"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AddrRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AddrLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/AddrRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "服务器地址"
+vertical_alignment = 1
+
+[node name="HostInput" type="LineEdit" parent="MultiplayerModal/Panel/Margin/VBox/AddrRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "IP 或域名，例如 8.139.5.28"
+
+[node name="PortLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/AddrRow"]
+custom_minimum_size = Vector2(36, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "端口"
+vertical_alignment = 1
+
+[node name="PortInput" type="LineEdit" parent="MultiplayerModal/Panel/Margin/VBox/AddrRow"]
+custom_minimum_size = Vector2(84, 34)
+layout_mode = 2
+
+[node name="PassRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PassLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/PassRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "房间口令"
+vertical_alignment = 1
+
+[node name="PasswordInput" type="LineEdit" parent="MultiplayerModal/Panel/Margin/VBox/PassRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+secret = true
+placeholder_text = "选填"
+
+[node name="RevealButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/PassRow"]
+custom_minimum_size = Vector2(84, 34)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 14
+text = "显示"
+
+[node name="NameRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NameLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/NameRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "旅人姓名"
+vertical_alignment = 1
+
+[node name="MPNameInput" type="LineEdit" parent="MultiplayerModal/Panel/Margin/VBox/NameRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+max_length = 16
+
+[node name="MPRandomNameButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/NameRow"]
+custom_minimum_size = Vector2(84, 34)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 14
+text = "随机"
+
+[node name="GenderRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GenderLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/GenderRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "旅人性别"
+vertical_alignment = 1
+
+[node name="MPBoyButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/GenderRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "少年"
+
+[node name="MPGirlButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/GenderRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "少女"
+
+[node name="StyleRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StyleLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/StyleRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "画风"
+vertical_alignment = 1
+
+[node name="MPClassicButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/StyleRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "绘本大头风"
+
+[node name="MPSunnysideButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/StyleRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+text = "像素小人风"
+
+[node name="HairRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HairLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox/HairRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.18, 0.12, 1)
+theme_override_font_sizes/font_size = 15
+text = "发型"
+vertical_alignment = 1
+
+[node name="MPHairOption" type="OptionButton" parent="MultiplayerModal/Panel/Margin/VBox/HairRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 15
+
+[node name="StatusLabel" type="Label" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.46, 0.28, 0.16, 1)
+theme_override_font_sizes/font_size = 13
+text = "连接后会读取上次的地图与背包；名字重复会自动加 #2 后缀。"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ActionRow" type="HBoxContainer" parent="MultiplayerModal/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="MPCancelButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/ActionRow"]
+custom_minimum_size = Vector2(150, 46)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.99, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "留在此处"
+
+[node name="MPConnectButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/ActionRow"]
+custom_minimum_size = Vector2(230, 46)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.99, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.07, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBox_wood_normal")
+theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
+theme_override_styles/hover = SubResource("StyleBox_wood_hover")
+text = "连接并进入世界"

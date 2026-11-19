@@ -26,7 +26,10 @@ func open_shop() -> void:
 
 func open_board(mode: String = "board") -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	title_label.text = "风车集市 · 委托板" if mode == "board" else "任务日志 · 委托与进度"
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -36,10 +39,17 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
 
+
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
 
 func _clear(node: Node) -> void:
 	for child in node.get_children():
@@ -88,11 +98,12 @@ func _refresh() -> void:
 		row.add_child(lbl)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(96, 40)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "接受"
 		btn.pressed.connect(_on_accept.bind(str(q.get("id", ""))))
 		row.add_child(btn)
-		available_rows.add_child(row)
+		available_rows.add_child(UiThemeHelper.wrap_row_card(row))
 	if GameState.active_quests.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = "还没有接受任何委托。"
@@ -106,9 +117,7 @@ func _refresh() -> void:
 		lbl.add_theme_font_size_override("font_size", 13)
 		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if str(q.get("status", "")) == "completed" else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
-		active_rows.add_child(lbl)
-		var sep := HSeparator.new()
-		active_rows.add_child(sep)
+		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
 	hint_label.text = "完成委托会立即发放金币与物品奖励。按 J 随时查看任务日志，按 B / Esc 关闭。"
 
 

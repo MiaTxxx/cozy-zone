@@ -187,6 +187,27 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 
 
 func _execute_farm_action(player_node: Node2D) -> Dictionary:
+	if NetworkManager.is_client():
+		var plot_mp := GameState.get_farm_plot(plot_id)
+		var used_tool_mp := "seed"
+		if not plot_mp.is_empty():
+			var st_mp := int(plot_mp.get("stage", 0))
+			if st_mp >= GameState.FARM_MAX_STAGE:
+				used_tool_mp = "harvest"
+			elif not bool(plot_mp.get("watered", false)):
+				used_tool_mp = "water"
+			else:
+				GameState.toast_requested.emit(
+					"%s还在长大，还需 %d 天（每天浇一次水）" % [_crop_name(str(plot_mp.get("crop", crop_id))), maxi(1, GameState.FARM_MAX_STAGE - st_mp)]
+				)
+				return {"acted": false, "tool": "seed"}
+		else:
+			var seed_mp := "%s_seed" % crop_id
+			if GameState.get_item_count(seed_mp) <= 0:
+				GameState.toast_requested.emit("需要[%s]才能播种，可去集市购买或领取种子" % str(GameState.ITEM_NAMES.get(seed_mp, seed_mp)))
+				return {"acted": false, "tool": "seed"}
+		NetworkManager.send_farm_action(plot_id, crop_id)
+		return {"acted": true, "tool": used_tool_mp}
 	var plot := GameState.get_farm_plot(plot_id)
 	var acted := false
 	var used_tool := "seed"

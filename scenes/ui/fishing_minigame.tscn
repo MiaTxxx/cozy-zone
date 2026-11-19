@@ -21,6 +21,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="NinePatchRect" parent="Root"]
+texture_filter = 1
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -34,10 +35,10 @@ offset_bottom = 220.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2")
-patch_margin_left = 6
-patch_margin_top = 6
-patch_margin_right = 6
-patch_margin_bottom = 6
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="VBox" type="VBoxContainer" parent="Root/Panel"]
 layout_mode = 1

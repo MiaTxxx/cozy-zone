@@ -69,7 +69,29 @@ var _last_blip_msec: int = -1000
 var _initialized: bool = false
 
 
+var _server_audio_disabled: bool = false
+
+
+func _is_dedicated_server_run() -> bool:
+	if OS.has_feature("dedicated_server"):
+		return true
+	for a in OS.get_cmdline_args():
+		if str(a) == "--dedicated-server":
+			return true
+	for a in OS.get_cmdline_user_args():
+		if str(a) == "--dedicated-server":
+			return true
+	return false
+
+
 func _ready() -> void:
+	if _is_dedicated_server_run():
+		# A 2C2G dedicated server never renders or plays audio: skip decoding every
+		# BGM/ambient/SFX stream, which is pure wasted RSS and mixing CPU.
+		_server_audio_disabled = true
+		_initialized = true
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	_ensure_initialized()
 
 
@@ -240,6 +262,8 @@ func is_stream_water_playing() -> bool:
 
 
 func play_bgm(track_id: String, fade_sec: float = 0.6) -> void:
+	if _server_audio_disabled:
+		return
 	_ensure_initialized()
 	if not _bgm_streams.has(track_id):
 		push_warning("AudioManager: unknown bgm track_id '%s'" % track_id)
@@ -334,6 +358,8 @@ func _on_weather_changed(_new_weather: String) -> void:
 
 
 func set_scene_audio(scene_id: String) -> void:
+	if _server_audio_disabled:
+		return
 	_ensure_initialized()
 	_current_scene_audio_id = scene_id
 	var is_winter := (GameState.current_season == "winter")
@@ -396,6 +422,8 @@ func set_scene_audio(scene_id: String) -> void:
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", is_rainy, -4.5)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", is_storm, -3.5)
 func play_sfx(sfx_id: String, pitch_min: float = 0.96, pitch_max: float = 1.04, volume_offset_db: float = 0.0) -> void:
+	if _server_audio_disabled:
+		return
 	_ensure_initialized()
 	if not _sfx_streams.has(sfx_id):
 		push_warning("AudioManager: unknown sfx_id '%s'" % sfx_id)
@@ -427,6 +455,8 @@ func play_sfx(sfx_id: String, pitch_min: float = 0.96, pitch_max: float = 1.04, 
 
 
 func play_footstep(surface: String) -> void:
+	if _server_audio_disabled:
+		return
 	_ensure_initialized()
 	var sfx_id := "step_grass"
 	if surface == "wood_stone":
@@ -439,6 +469,8 @@ func play_footstep(surface: String) -> void:
 
 
 func play_dialogue_blip(voice_kind: String = "narrator") -> void:
+	if _server_audio_disabled:
+		return
 	_ensure_initialized()
 	if _blip_player == null or _blip_player.stream == null or not _blip_player.is_inside_tree():
 		return

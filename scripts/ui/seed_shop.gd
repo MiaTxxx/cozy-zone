@@ -17,7 +17,10 @@ func _ready() -> void:
 
 func open_shop() -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -26,10 +29,17 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
 
+
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
 
 func _refresh_if_open() -> void:
 	if visible:
@@ -51,23 +61,25 @@ func _refresh() -> void:
 		btn.custom_minimum_size = Vector2(270, 62)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 14)
+		var season_text := str(entry["season_name"]) + ("" if bool(entry["in_season"]) else "（温室可种）")
 		btn.text = "%s种子 · %s\n%d金币 · 持有 x%d" % [
 			str(entry["name"]),
-			str(entry["season_name"]),
+			season_text,
 			price,
 			int(entry["owned"]),
 		]
 		btn.disabled = GameState.coins < price
 		btn.tooltip_text = "点击购买 1 包种子"
 		btn.pressed.connect(_on_buy.bind(seed_id, price))
-		if not bool(entry["in_season"]):
-			btn.modulate = Color(0.82, 0.82, 0.86, 0.9)
 		grid.add_child(btn)
 	hint_label.text = "庭院苗床是四季温室；集市苗床只能种当季作物。按 B / Esc 关闭商店。"
 
 
 func _on_buy(seed_id: String, price: int) -> void:
-	GameState.buy_seed(seed_id, price)
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("buy_seed", {"seed_id": seed_id})
+	else:
+		GameState.buy_seed(seed_id, price)
 	_refresh()
 
 

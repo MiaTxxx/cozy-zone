@@ -28,39 +28,41 @@ grow_vertical = 2
 color = Color(0.08, 0.06, 0.05, 0.48)
 
 [node name="CenterPanel" type="NinePatchRect" parent="Root"]
+texture_filter = 1
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -240.0
-offset_top = -308.0
-offset_right = 240.0
-offset_bottom = 308.0
+offset_left = -244.0
+offset_top = -322.0
+offset_right = 244.0
+offset_bottom = 322.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2")
-patch_margin_left = 4
-patch_margin_top = 4
-patch_margin_right = 4
-patch_margin_bottom = 4
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
 
 [node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 18
 
 [node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Header" type="Label" parent="Root/CenterPanel/Margin/VBox"]
 layout_mode = 2
@@ -98,7 +100,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "🌸 春"
+text = "春"
 
 [node name="SummerButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -106,7 +108,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "🌿 夏"
+text = "夏"
 
 [node name="AutumnButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -114,7 +116,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "🍁 秋"
+text = "秋"
 
 [node name="WinterButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SeasonRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -122,13 +124,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "❄️ 冬"
+text = "冬"
 
 [node name="SeasonAutoButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "🔄 四季自动流转：开启"
+text = "四季自动流转：开启"
 
 
 [node name="WeatherRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
@@ -148,7 +150,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "☀️ 晴"
+text = "晴"
 
 [node name="OvercastButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -156,7 +158,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "☁️ 阴"
+text = "阴"
 
 [node name="RainyButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -164,7 +166,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "🌧️ 雨"
+text = "雨"
 
 [node name="StormButton" type="Button" parent="Root/CenterPanel/Margin/VBox/WeatherRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -172,7 +174,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "⛈️ 雷雨"
+text = "雷雨"
 
 
 [node name="SnowWeatherRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
@@ -189,7 +191,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "❄️ 小雪"
+text = "小雪"
 
 [node name="HeavySnowButton" type="Button" parent="Root/CenterPanel/Margin/VBox/SnowWeatherRow"]
 custom_minimum_size = Vector2(0, 34)
@@ -197,12 +199,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 theme_override_font_sizes/font_size = 15
-text = "🌨️ 大雪"
+text = "大雪"
 [node name="WeatherAutoButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "🌦 每日天气流转：开启"
+text = "每日天气流转：开启"
 [node name="BGMRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -262,7 +264,7 @@ horizontal_alignment = 2
 [node name="MuteToggleButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-text = "🔊 全局声音：开启"
+text = "全局声音：开启"
 [node name="ResumeButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2

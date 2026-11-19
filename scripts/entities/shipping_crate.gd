@@ -15,5 +15,9 @@ func get_interaction_icon() -> Texture2D:
 
 
 func interact(_player_node: Node2D) -> void:
+	if NetworkManager.is_client():
+		NetworkManager.send_ship_all()
+		AudioManager.play_sfx("ui_click")
+		return
 	var moved := GameState.ship_all_sellable()
 	AudioManager.play_sfx("ui_click" if moved <= 0 else "pickup_flower", 0.98, 1.04)

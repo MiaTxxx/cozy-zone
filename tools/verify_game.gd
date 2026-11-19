@@ -191,7 +191,12 @@ func _test_ui_instantiation() -> void:
 			var sub_plaque := inst.get_node_or_null("MainMenuLayer/LogoSign/SubtitlePlaqueLabel") as Label
 			_assert_true(sub_plaque != null and sub_plaque.text == "且行且珍惜", "TitleScreen LogoSign sub-plaque displays 且行且珍惜")
 			var sign_row := inst.get_node_or_null("MainMenuLayer/MenuSignRow")
-			_assert_true(sign_row != null and sign_row.get_child_count() == 4, "TitleScreen MenuSignRow has 4 wooden signs")
+			_assert_true(sign_row != null and sign_row.get_child_count() == 5, "TitleScreen MenuSignRow has 5 wooden signs")
+			_assert_true(inst.get_node_or_null("MainMenuLayer/MenuSignRow/MultiplayerSignButton") != null, "TitleScreen has 联机共游 sign")
+			var mp_modal := inst.get_node_or_null("MultiplayerModal") as Control
+			_assert_true(mp_modal != null and not mp_modal.visible, "TitleScreen MultiplayerModal starts hidden")
+			_assert_true(inst.get_node_or_null("MultiplayerModal/Panel/Margin/VBox/AddrRow/HostInput") != null, "MultiplayerModal has host input")
+			_assert_true(inst.get_node_or_null("MultiplayerModal/Panel/Margin/VBox/HairRow/MPHairOption") != null, "MultiplayerModal has hair selector")
 			var c_modal := inst.get_node_or_null("CreationModal") as Control
 			_assert_true(c_modal != null and not c_modal.visible, "TitleScreen CreationModal starts hidden on main menu")
 			var tp := inst.get_node_or_null("MainMenuLayer/GameTitlePreview") as Label
@@ -1226,6 +1231,18 @@ func _test_full_asset_pack_expansion() -> void:
 		_assert_true(p_frames.has_animation("idle_" + d) and p_frames.has_animation("walk_" + d), "Sunnyside SpriteFrames has " + d)
 		_assert_eq(p_frames.get_frame_count("walk_" + d), 8, "Sunnyside walk_" + d + " has full 8-frame stride")
 	_assert_eq(dm._resolve_portrait_path("player"), "res://assets/sprites/characters/sunnyside_longhair_portrait.png", "Portrait resolves to sunnyside longhair")
+	for g_id in ["boy", "girl"]:
+		gs.player_gender = g_id
+		for h_id in ["bowlhair", "shorthair", "mophair", "spikeyhair", "longhair"]:
+			var sheet_p := "res://assets/sprites/characters/classic_%s_%s_full_sheet.png" % [g_id, h_id]
+			var port_p := "res://assets/sprites/characters/classic_%s_%s_portrait.png" % [g_id, h_id]
+			_assert_true(ResourceLoader.exists(sheet_p), "Classic hair full sheet exists: " + sheet_p)
+			_assert_true(ResourceLoader.exists(port_p), "Classic hair portrait exists: " + port_p)
+			gs.set_player_appearance("classic", h_id)
+			var cf: SpriteFrames = helper_script.load_player_frames(g_id, "classic", h_id)
+			_assert_true(cf != null and cf.get_frame_count("walk_down") == 8 and cf.get_frame_count("idle_down") == 4, "Classic %s %s loads 8f walk + 4f idle" % [g_id, h_id])
+			_assert_eq(dm._resolve_portrait_path("player"), port_p, "Classic %s %s portrait resolves" % [g_id, h_id])
+	gs.set_player_appearance("sunnyside", "longhair")
 
 	var held_test_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
 	root.add_child(held_test_player)
@@ -1999,7 +2016,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	market_scene.free()
 	if belt != null and belt.get_child_count() > 0:
 		var slot0 := belt.get_child(0) as Control
-		_assert_true(slot0.custom_minimum_size.x >= 48.0, "HUD ToolBelt slot width >= 48px")
+		_assert_true(slot0.custom_minimum_size.x == 44.0 and slot0.custom_minimum_size.y == 44.0, "HUD ToolBelt slot uses unified 44x44 size")
 	hud.queue_free()
 	await process_frame
 
@@ -2091,7 +2108,7 @@ func _test_visual_polish() -> void:
 	_assert_true(hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe/KeyLabel") != null, "Tool slots show key labels")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0/KeyLabel") != null, "Hotbar slots show key labels")
 	var top_card := hud.get_node_or_null("Root/TopLeftCard") as Control
-	_assert_true(top_card != null and top_card.size.x == 316.0 and top_card.size.y == 96.0, "TopLeftCard uses crisp readable 316x96 layout")
+	_assert_true(top_card != null and top_card.size.x == 264.0 and top_card.size.y == 76.0, "TopLeftCard uses compact 264x76 layout")
 	hud.queue_free()
 	await process_frame
 
@@ -2155,6 +2172,86 @@ func _test_visual_polish() -> void:
 	var city_camera := city.get_node_or_null("YSortRoot/Player/Camera2D") as Camera2D
 	_assert_true(city_camera != null and city_camera.zoom == Vector2(4, 4), "tiny_city keeps its 4x camera")
 	city.queue_free()
+	await process_frame
+
+	# UI overhaul regression assertions (LXGWWenKai font, 2x 9-slices, HUD slots & auto-fade, emoji cleanup)
+	var default_theme := load("res://resources/default_theme.tres") as Theme
+	_assert_true(default_theme != null, "default_theme.tres loads cleanly")
+	if default_theme != null:
+		var df := default_theme.default_font
+		var font_path := ""
+		if df is FontVariation and (df as FontVariation).base_font != null:
+			font_path = (df as FontVariation).base_font.resource_path
+		elif df != null:
+			font_path = df.resource_path
+		_assert_true("LXGWWenKaiLite-Medium.ttf" in font_path, "default_theme uses LXGWWenKaiLite-Medium.ttf")
+		_assert_true(default_theme.get_stylebox("normal", "Button") is StyleBoxTexture, "default_theme Button normal uses StyleBoxTexture")
+
+	for tex_spec in [
+		["res://assets/ui/hud_wood_frame_9slice.png", 52, 52],
+		["res://assets/ui/panel_9patch.png", 52, 52],
+		["res://assets/ui/wood_button_normal_9slice.png", 52, 52],
+		["res://assets/ui/wood_button_toggle_on_9slice.png", 52, 52],
+		["res://assets/ui/hud_slot_idle_9slice.png", 36, 36],
+		["res://assets/ui/hud_slot_active_9slice.png", 36, 36],
+		["res://assets/ui/row_card_9slice.png", 36, 36],
+		["res://assets/ui/ribbon_banner_9slice.png", 52, 36],
+	]:
+		var t2d := load(str(tex_spec[0])) as Texture2D
+		_assert_true(
+			t2d != null and t2d.get_width() == int(tex_spec[1]) and t2d.get_height() == int(tex_spec[2]),
+			"2x 9-slice %s is %dx%d" % [tex_spec[0], tex_spec[1], tex_spec[2]]
+		)
+
+	var hud2 := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud2)
+	await process_frame
+	var tool_banner := hud2.get_node_or_null("Root/ActiveToolBanner") as Control
+	_assert_true(tool_banner != null and is_equal_approx(tool_banner.modulate.a, 0.0), "HUD ActiveToolBanner starts hidden (modulate.a == 0.0)")
+	var seed_slot := hud2.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_seed") as Control
+	var hb0 := hud2.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0") as Control
+	_assert_true(seed_slot != null and seed_slot.custom_minimum_size == Vector2(44, 44), "ToolSlot_seed is 44x44")
+	_assert_true(hb0 != null and hb0.custom_minimum_size == Vector2(44, 44), "HotbarSlot_0 is 44x44")
+	_assert_true(seed_slot != null and seed_slot.get_node_or_null("Disc") is NinePatchRect, "ToolSlot_seed Disc is NinePatchRect")
+	_assert_true(hb0 != null and hb0.get_node_or_null("Disc") is NinePatchRect, "HotbarSlot_0 Disc is NinePatchRect")
+	hud2.queue_free()
+	await process_frame
+
+	var banned_emojis := ["🌱", "📖", "♪", "✦", "🌸", "🌿", "🍁", "❄️", "🔊"]
+	var ts_check := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(ts_check)
+	await process_frame
+	var menu_row := ts_check.get_node_or_null("MainMenuLayer/MenuSignRow")
+	if menu_row != null:
+		for child in menu_row.get_children():
+			if child is Button:
+				for em in banned_emojis:
+					_assert_true(not (em in (child as Button).text), "TitleScreen button %s has no emoji %s" % [child.name, em])
+	ts_check.queue_free()
+	await process_frame
+
+	var pm_check := (load("res://scenes/ui/pause_menu.tscn") as PackedScene).instantiate()
+	root.add_child(pm_check)
+	await process_frame
+	for btn_path in [
+		"Root/CenterPanel/Margin/VBox/SeasonRow/SpringButton",
+		"Root/CenterPanel/Margin/VBox/SeasonRow/SummerButton",
+		"Root/CenterPanel/Margin/VBox/SeasonRow/AutumnButton",
+		"Root/CenterPanel/Margin/VBox/SeasonRow/WinterButton",
+		"Root/CenterPanel/Margin/VBox/WeatherRow/SunnyButton",
+		"Root/CenterPanel/Margin/VBox/WeatherRow/OvercastButton",
+		"Root/CenterPanel/Margin/VBox/WeatherRow/RainyButton",
+		"Root/CenterPanel/Margin/VBox/WeatherRow/StormButton",
+		"Root/CenterPanel/Margin/VBox/SnowWeatherRow/LightSnowButton",
+		"Root/CenterPanel/Margin/VBox/SnowWeatherRow/HeavySnowButton",
+		"Root/CenterPanel/Margin/VBox/MuteToggleButton",
+	]:
+		var b := pm_check.get_node_or_null(btn_path) as Button
+		_assert_true(b != null, "PauseMenu button exists: " + btn_path)
+		if b != null:
+			for em in banned_emojis:
+				_assert_true(not (em in b.text), "PauseMenu button %s has no emoji %s" % [b.name, em])
+	pm_check.queue_free()
 	await process_frame
 
 
@@ -2341,10 +2438,12 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 	ts.call("_on_random_name_pressed")
 	_assert_true(name_in.text != prev_name and not name_in.text.is_empty(), "RandomNameButton picks a new pastoral name")
 	var hair_row := ts.get_node_or_null("CreationModal/Panel/Margin/MainVBox/ContentRow/RightCol/HairBox/HairRow")
-	_assert_true(hair_row != null and hair_row.get_child_count() == 6, "Traveler Registry builds all 6 Sunnyside hair buttons")
+	_assert_true(hair_row != null and hair_row.get_child_count() == 6, "Traveler Registry builds all 6 hair buttons")
 	ts.call("_select_hair_style", "longhair", false)
-	_assert_eq(str(ts.get("_selected_outfit_style")), "sunnyside", "Selecting hairstyle activates sunnyside pixel style")
+	_assert_eq(str(ts.get("_selected_outfit_style")), "classic", "Selecting hairstyle in classic mode keeps classic style")
 	_assert_eq(str(ts.get("_selected_hair_style")), "longhair", "Selected hairstyle updates to longhair")
+	ts.call("_select_outfit_style", "sunnyside", false)
+	_assert_eq(str(ts.get("_selected_outfit_style")), "sunnyside", "StyleSunnysideButton switches to sunnyside style")
 	ts.call("_select_outfit_style", "classic", false)
 	_assert_eq(str(ts.get("_selected_outfit_style")), "classic", "StyleClassicButton restores classic style")
 	ts.call("_on_pick_season", "autumn")

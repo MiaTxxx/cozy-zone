@@ -13,7 +13,10 @@ func _ready() -> void:
 
 func open_shop() -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	info_label.text = "已探索到矿洞第 %d 层。升降梯可直达每 5 层的检查点。" % GameState.mine_deepest
 	for child in grid.get_children():
 		child.free()
@@ -37,19 +40,29 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
 
 
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+
+
 func _on_pick(floor_num: int) -> void:
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	GameState.enter_mine_floor(floor_num)
 	GameState.toast_requested.emit("升降梯抵达矿洞第 %d 层" % floor_num)
 	AudioManager.play_sfx("step_wood_stone", 0.9, 1.0)
 	SceneManager.transition_to("mine", "DefaultSpawn")
-
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:

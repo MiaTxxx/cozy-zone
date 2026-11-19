@@ -1,7 +1,5 @@
 extends CanvasLayer
 
-const DISC_UNLOCKED := preload("res://assets/ui/sunnyside/itemdisc_01.png")
-const DISC_LOCKED := preload("res://assets/ui/sunnyside/itemdisc_02.png")
 const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 
 var _player: CharacterBody2D = null
@@ -40,6 +38,7 @@ func _ready() -> void:
 	ship_all_btn.pressed.connect(_on_ship_all)
 	place_btn.pressed.connect(_on_place_selected)
 	_build_outfit_buttons()
+	_sync_filter_buttons()
 	_rebuild_grid()
 	GameState.state_changed.connect(_refresh_if_visible)
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_visible())
@@ -78,7 +77,10 @@ func open_modal() -> void:
 	AudioManager.play_sfx("ui_click")
 	if _player != null:
 		_player.set("pause_open", true)
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 
 
 func close_modal() -> void:
@@ -88,8 +90,10 @@ func close_modal() -> void:
 		AudioManager.play_sfx("ui_cancel")
 	if _player != null:
 		_player.set("pause_open", false)
-	get_tree().paused = false
-
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 
 func _refresh_if_visible() -> void:
 	if visible:
@@ -101,7 +105,7 @@ func _build_outfit_buttons() -> void:
 	_outfit_buttons.clear()
 	var classic_btn := Button.new()
 	classic_btn.name = "ClassicOutfitButton"
-	classic_btn.text = "经典外观"
+	classic_btn.text = "绘本"
 	classic_btn.toggle_mode = true
 	classic_btn.focus_mode = Control.FOCUS_NONE
 	classic_btn.add_theme_font_size_override("font_size", 13)
@@ -111,6 +115,19 @@ func _build_outfit_buttons() -> void:
 	)
 	outfit_bar.add_child(classic_btn)
 	_outfit_buttons["classic"] = classic_btn
+
+	var sun_btn := Button.new()
+	sun_btn.name = "SunnysideOutfitButton"
+	sun_btn.text = "像素"
+	sun_btn.toggle_mode = true
+	sun_btn.focus_mode = Control.FOCUS_NONE
+	sun_btn.add_theme_font_size_override("font_size", 13)
+	sun_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		GameState.set_player_appearance("sunnyside", GameState.player_hair_style)
+	)
+	outfit_bar.add_child(sun_btn)
+	_outfit_buttons["sunnyside"] = sun_btn
 
 	for hair_id in GameState.SUNNYSIDE_HAIRS:
 		var h_btn := Button.new()
@@ -128,7 +145,7 @@ func _build_outfit_buttons() -> void:
 
 func _on_hair_selected(hair_id: String) -> void:
 	AudioManager.play_sfx("ui_click")
-	GameState.set_player_appearance("sunnyside", hair_id)
+	GameState.set_player_appearance(GameState.player_outfit_style, hair_id)
 
 
 func _refresh_outfit_buttons() -> void:
@@ -138,11 +155,13 @@ func _refresh_outfit_buttons() -> void:
 	var c_btn := _outfit_buttons.get("classic") as Button
 	if c_btn != null:
 		c_btn.button_pressed = is_classic
+	var s_btn := _outfit_buttons.get("sunnyside") as Button
+	if s_btn != null:
+		s_btn.button_pressed = not is_classic
 	for hair_id in GameState.SUNNYSIDE_HAIRS:
 		var h_btn := _outfit_buttons.get(hair_id) as Button
 		if h_btn != null:
-			h_btn.button_pressed = (not is_classic and GameState.player_hair_style == hair_id)
-
+			h_btn.button_pressed = (GameState.player_hair_style == hair_id)
 
 func _rebuild_hotbar() -> void:
 	if hotbar_row == null:
@@ -153,7 +172,7 @@ func _rebuild_hotbar() -> void:
 	title.text = "快捷栏\n拖入物品"
 	title.custom_minimum_size = Vector2(86, 0)
 	title.add_theme_font_size_override("font_size", 11)
-	title.add_theme_color_override("font_color", Color(0.36, 0.28, 0.2, 1))
+	title.add_theme_color_override("font_color", Color(0.24, 0.13, 0.07, 1))
 	hotbar_row.add_child(title)
 	for i in range(GameState.HOTBAR_SIZE):
 		var item_id := GameState.get_hotbar_id(i)
@@ -167,12 +186,9 @@ func _rebuild_hotbar() -> void:
 		slot.tooltip_text = "点击使用/选中；可拖拽排序或拖入新物品"
 		slot.pressed.connect(_on_hotbar_clicked.bind(i))
 		slot.swap_requested.connect(_on_swap_requested)
-		var disc := TextureRect.new()
-		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		disc.texture = DISC_UNLOCKED if cnt > 0 else DISC_LOCKED
+		var disc := UiThemeHelper.make_slot_bg(cnt > 0)
+		if cnt <= 0:
+			disc.modulate = Color(0.92, 0.88, 0.82, 0.65)
 		slot.add_child(disc)
 		if cnt > 0:
 			var icon := TextureRect.new()
@@ -221,8 +237,18 @@ func _on_hotbar_clicked(index: int) -> void:
 
 func _set_filter(mode: String) -> void:
 	_filter = mode
+	_sync_filter_buttons()
 	AudioManager.play_sfx("ui_click")
 	_rebuild_grid()
+
+
+func _sync_filter_buttons() -> void:
+	if all_btn != null:
+		all_btn.button_pressed = (_filter == "all")
+	if owned_btn != null:
+		owned_btn.button_pressed = (_filter == "owned")
+	if codex_btn != null:
+		codex_btn.button_pressed = (_filter == "codex")
 
 
 func _matches_filter(unlocked: bool) -> bool:
@@ -266,13 +292,10 @@ func _rebuild_grid() -> void:
 		slot.pressed.connect(_on_slot_selected.bind(item_id, unlocked))
 		slot.swap_requested.connect(_on_swap_requested)
 
-		var disc := TextureRect.new()
-		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		disc.texture = DISC_UNLOCKED if unlocked else DISC_LOCKED
-		disc.modulate = Color(1, 1, 1, 1) if unlocked else Color(0.62, 0.6, 0.64, 0.72)
+		var is_selected := unlocked and item_id == _selected_item_id
+		var disc := UiThemeHelper.make_slot_bg(is_selected)
+		if not unlocked:
+			disc.modulate = Color(0.76, 0.72, 0.66, 0.72)
 		slot.add_child(disc)
 
 		var icon_rect := TextureRect.new()
@@ -343,7 +366,10 @@ func _on_eat_selected() -> void:
 func _on_ship_selected() -> void:
 	if _selected_item_id.is_empty():
 		return
-	GameState.ship_item(_selected_item_id, 0)
+	if NetworkManager.is_client():
+		NetworkManager.send_ship_item(_selected_item_id, 0)
+	else:
+		GameState.ship_item(_selected_item_id, 0)
 	_rebuild_grid()
 
 
@@ -361,15 +387,33 @@ func _on_place_selected() -> void:
 
 
 func _on_ship_all() -> void:
-	GameState.ship_all_sellable()
+	if NetworkManager.is_client():
+		NetworkManager.send_ship_all()
+	else:
+		GameState.ship_all_sellable()
 	_rebuild_grid()
 
 
 func _on_slot_selected(item_id: String, unlocked: bool) -> void:
 	AudioManager.play_sfx("ui_click")
 	_selected_item_id = item_id
+	_refresh_slot_highlights()
 	_update_detail_text(item_id, unlocked)
 
+
+func _refresh_slot_highlights() -> void:
+	if item_grid == null:
+		return
+	for child in item_grid.get_children():
+		var slot := child as Button
+		if slot == null:
+			continue
+		var disc := slot.get_node_or_null("Disc") as NinePatchRect
+		if disc == null:
+			continue
+		var slot_item_id := slot.name.trim_prefix("ItemSlot_")
+		var unlocked := (slot_item_id in GameState.unlocked_codex) or GameState.get_item_count(slot_item_id) > 0
+		disc.texture = UiThemeHelper.SLOT_ACTIVE_TEX if (unlocked and slot_item_id == _selected_item_id) else UiThemeHelper.SLOT_IDLE_TEX
 
 func _update_detail_text(item_id: String, unlocked: bool) -> void:
 	if detail_label == null:

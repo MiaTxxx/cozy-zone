@@ -14,9 +14,10 @@ static func load_gender_frames(gender: String) -> SpriteFrames:
 	return build_sprite_frames(tex)
 
 static func load_player_frames(gender: String, outfit_style: String, hair_style: String) -> SpriteFrames:
-	if outfit_style == "sunnyside" and hair_style in [
+	var valid_hair := hair_style in [
 		"bowlhair", "shorthair", "mophair", "spikeyhair", "curlyhair", "longhair"
-	]:
+	]
+	if outfit_style == "sunnyside" and valid_hair:
 		var full_path := "res://assets/sprites/characters/sunnyside_%s_full_sheet.png" % hair_style
 		if ResourceLoader.exists(full_path):
 			var full_tex := load(full_path) as Texture2D
@@ -27,6 +28,13 @@ static func load_player_frames(gender: String, outfit_style: String, hair_style:
 			var sun_tex := load(sun_path) as Texture2D
 			if sun_tex != null:
 				return build_sprite_frames(sun_tex)
+	if outfit_style != "sunnyside" and valid_hair and hair_style != "curlyhair":
+		var g := "girl" if gender == "girl" else "boy"
+		var classic_path := "res://assets/sprites/characters/classic_%s_%s_full_sheet.png" % [g, hair_style]
+		if ResourceLoader.exists(classic_path):
+			var classic_tex := load(classic_path) as Texture2D
+			if classic_tex != null:
+				return build_full_player_frames(classic_tex)
 	return load_gender_frames(gender)
 static func load_character_frames(char_id: String) -> SpriteFrames:
 	var full_path := "res://assets/sprites/characters/%s_full_sheet.png" % char_id

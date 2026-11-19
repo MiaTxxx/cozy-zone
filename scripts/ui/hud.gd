@@ -4,8 +4,8 @@ signal settings_requested
 signal backpack_requested
 signal quest_journal_requested
 
-const DISC_ACTIVE_TEX := preload("res://assets/ui/sunnyside/itemdisc_01.png")
-const DISC_IDLE_TEX := preload("res://assets/ui/sunnyside/itemdisc_02.png")
+const SLOT_ACTIVE_TEX := preload("res://assets/ui/hud_slot_active_9slice.png")
+const SLOT_IDLE_TEX := preload("res://assets/ui/hud_slot_idle_9slice.png")
 const INDICATOR_TEX := preload("res://assets/ui/sunnyside/indicator.png")
 const SKI_FONT_ATLAS := preload("res://assets/sprites/ski/ski_font_atlas.png")
 const STATUS_ICON_ATLAS := preload("res://assets/ui/hud_status_icons.png")
@@ -13,6 +13,7 @@ const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 
 var _banner_tween: Tween = null
 var _toast_tween: Tween = null
+var _tool_banner_tween: Tween = null
 var _tool_slots: Array[Dictionary] = []
 var _ski_slash_tex: Texture2D = null
 var _quest_pulse: float = 0.0
@@ -56,9 +57,18 @@ var _quest_pulse: float = 0.0
 @onready var health_bar: StatBar = $Root/VitalityDock/HealthPanel/HealthBar
 var _hotbar_slots: Array = []
 var _hotbar_icon_cache: Dictionary = {}
+var _mp_chat_panel: PanelContainer = null
+var _mp_chat_log: RichTextLabel = null
+var _mp_chat_input: LineEdit = null
+var _mp_chat_idle_timer: float = 0.0
+var _mp_chat_typing: bool = false
+var _sleep_vote_panel: PanelContainer = null
+var _sleep_vote_label: Label = null
 func _ready() -> void:
 	area_banner.modulate.a = 0.0
 	toast_pill.modulate.a = 0.0
+	if active_tool_banner != null:
+		active_tool_banner.modulate.a = 0.0
 	_build_hotbar()
 
 	GameState.state_changed.connect(_refresh)
@@ -97,6 +107,7 @@ func _ready() -> void:
 	if backpack_btn != null:
 		backpack_btn.pressed.connect(_on_backpack_pressed)
 	settings_btn.pressed.connect(_on_settings_pressed)
+	_setup_multiplayer_hud()
 	set_process(true)
 
 
@@ -109,6 +120,10 @@ func _process(delta: float) -> void:
 			quest_btn.modulate = Color(1.0, g, 0.88, 1.0)
 		else:
 			quest_btn.modulate = Color.WHITE
+	if _mp_chat_panel != null and not _mp_chat_typing and _mp_chat_idle_timer > 0.0:
+		_mp_chat_idle_timer -= delta
+		if _mp_chat_idle_timer <= 0.0:
+			_mp_chat_panel.modulate.a = 0.28
 
 
 func _on_dialogue_started(_story_id: String) -> void:
@@ -152,8 +167,11 @@ func _refresh() -> void:
 	var area_name := SceneManager.get_scene_title(GameState.current_scene_id)
 	title_area_label.text = area_name
 	if date_label != null:
-		date_label.text = "📅 " + GameState.get_date_text()
-	player_label.text = "主角：%s   伙伴：%s" % [GameState.player_name, GameState.get_companion_name()]
+		date_label.text = GameState.get_date_text()
+	if NetworkManager.is_client():
+		player_label.text = "主角：%s · 在线 %d 人" % [GameState.player_name, NetworkManager.get_online_player_count()]
+	else:
+		player_label.text = "主角：%s   伙伴：%s" % [GameState.player_name, GameState.get_companion_name()]
 	affection_label.text = "%s ♥%d" % [GameState.get_companion_name(), GameState.get_npc_hearts("companion")]
 	flower_label.text = "野花 %d" % GameState.get_item_count("wildflower")
 	if coin_label != null:
@@ -184,28 +202,22 @@ func _build_hotbar() -> void:
 	for i in range(GameState.HOTBAR_SIZE):
 		var slot := InventorySlotScript.new()
 		slot.name = "HotbarSlot_%d" % i
-		slot.custom_minimum_size = Vector2(40, 42)
+		slot.custom_minimum_size = Vector2(44, 44)
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.flat = true
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.tooltip_text = "点击使用/选中；在背包中拖拽物品可放入快捷栏"
 		slot.pressed.connect(_on_hotbar_slot_clicked.bind(i))
-		var disc := TextureRect.new()
-		disc.name = "Disc"
-		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		disc.texture = DISC_IDLE_TEX
+		var disc := UiThemeHelper.make_slot_bg(false)
 		slot.add_child(disc)
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.set_anchors_preset(Control.PRESET_CENTER)
-		icon.offset_left = -12.0
-		icon.offset_top = -12.0
-		icon.offset_right = 12.0
-		icon.offset_bottom = 12.0
+		icon.offset_left = -13.0
+		icon.offset_top = -13.0
+		icon.offset_right = 13.0
+		icon.offset_bottom = 13.0
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(icon)
@@ -214,9 +226,9 @@ func _build_hotbar() -> void:
 		count_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		count_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		count_lbl.offset_top = -16.0
-		count_lbl.offset_right = -2.0
+		count_lbl.offset_right = -4.0
 		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count_lbl.add_theme_font_size_override("font_size", 12)
+		count_lbl.add_theme_font_size_override("font_size", 11)
 		count_lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94, 1.0))
 		count_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
 		count_lbl.add_theme_constant_override("outline_size", 2)
@@ -227,8 +239,8 @@ func _build_hotbar() -> void:
 		key_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		var hotbar_keys := ["9", "0", "-", "="]
 		key_lbl.text = hotbar_keys[i] if i < hotbar_keys.size() else str(i + 1)
-		key_lbl.position = Vector2(3, 24)
-		key_lbl.add_theme_font_size_override("font_size", 12)
+		key_lbl.position = Vector2(5, 3)
+		key_lbl.add_theme_font_size_override("font_size", 11)
 		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88, 1.0))
 		key_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
 		key_lbl.add_theme_constant_override("outline_size", 2)
@@ -247,12 +259,12 @@ func _refresh_hotbar() -> void:
 		var item_id := GameState.get_hotbar_id(i)
 		var cnt := GameState.get_item_count(item_id) if not item_id.is_empty() else 0
 		slot.configure("hotbar", i, item_id, cnt)
-		var disc := slot.get_node_or_null("Disc") as TextureRect
+		var disc := slot.get_node_or_null("Disc") as NinePatchRect
 		var icon := slot.get_node_or_null("Icon") as TextureRect
 		var count_lbl := slot.get_node_or_null("Count") as Label
 		if disc != null:
-			disc.texture = DISC_ACTIVE_TEX if cnt > 0 else DISC_IDLE_TEX
-			disc.modulate = Color(1, 1, 1, 1) if cnt > 0 else Color(0.8, 0.8, 0.84, 0.8)
+			disc.texture = SLOT_ACTIVE_TEX if cnt > 0 else SLOT_IDLE_TEX
+			disc.modulate = Color.WHITE if cnt > 0 else Color(0.92, 0.88, 0.82, 0.65)
 		if icon != null:
 			if cnt > 0:
 				var icon_path := GameState.get_item_icon(item_id)
@@ -403,6 +415,18 @@ func _on_coins_changed(_val: int) -> void:
 
 func _on_tool_changed(_tool_id: String) -> void:
 	_refresh_tool_belt()
+	_flash_active_tool_banner()
+
+
+func _flash_active_tool_banner() -> void:
+	if active_tool_banner == null or not is_inside_tree():
+		return
+	if _tool_banner_tween != null and _tool_banner_tween.is_running():
+		_tool_banner_tween.kill()
+	_tool_banner_tween = create_tween()
+	_tool_banner_tween.tween_property(active_tool_banner, "modulate:a", 1.0, 0.14)
+	_tool_banner_tween.tween_interval(1.8)
+	_tool_banner_tween.tween_property(active_tool_banner, "modulate:a", 0.0, 0.4)
 
 
 func _build_tool_belt() -> void:
@@ -414,7 +438,7 @@ func _build_tool_belt() -> void:
 		var meta: Dictionary = GameState.TOOL_META.get(tool_id, {})
 		var slot := Button.new()
 		slot.name = "ToolSlot_%s" % tool_id
-		slot.custom_minimum_size = Vector2(48, 50)
+		slot.custom_minimum_size = Vector2(44, 44)
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.flat = true
 		slot.focus_mode = Control.FOCUS_NONE
@@ -422,24 +446,17 @@ func _build_tool_belt() -> void:
 		slot.tooltip_text = base_tip
 		slot.pressed.connect(_on_tool_slot_clicked.bind(tool_id))
 
-		var disc := TextureRect.new()
-		disc.name = "Disc"
-		disc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		disc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		disc.offset_top = 4.0
-		disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		disc.texture = DISC_IDLE_TEX
+		var disc := UiThemeHelper.make_slot_bg(false)
 		slot.add_child(disc)
 
 		var icon_rect := TextureRect.new()
 		icon_rect.name = "ToolIcon"
 		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon_rect.set_anchors_preset(Control.PRESET_CENTER)
-		icon_rect.offset_left = -15.0
-		icon_rect.offset_top = -14.0
-		icon_rect.offset_right = 15.0
-		icon_rect.offset_bottom = 16.0
+		icon_rect.offset_left = -13.0
+		icon_rect.offset_top = -13.0
+		icon_rect.offset_right = 13.0
+		icon_rect.offset_bottom = 13.0
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var icon_path := str(meta.get("icon", ""))
@@ -451,8 +468,8 @@ func _build_tool_belt() -> void:
 		key_lbl.name = "KeyLabel"
 		key_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		key_lbl.text = str(idx + 1)
-		key_lbl.position = Vector2(4, 27)
-		key_lbl.add_theme_font_size_override("font_size", 12)
+		key_lbl.position = Vector2(5, 3)
+		key_lbl.add_theme_font_size_override("font_size", 11)
 		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88, 1.0))
 		key_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
 		key_lbl.add_theme_constant_override("outline_size", 2)
@@ -464,7 +481,7 @@ func _build_tool_belt() -> void:
 		ind.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ind.texture = INDICATOR_TEX
 		ind.custom_minimum_size = Vector2(14, 10)
-		ind.position = Vector2(17, -4)
+		ind.position = Vector2(15, -5)
 		ind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ind.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ind.visible = false
@@ -485,12 +502,12 @@ func _refresh_tool_belt() -> void:
 		var tool_id := str(entry["tool_id"])
 		var owned := GameState.has_tool(tool_id)
 		var active := owned and tool_id == GameState.active_tool
-		var disc := entry["disc"] as TextureRect
+		var disc := entry["disc"] as NinePatchRect
 		var ind := entry["ind"] as TextureRect
 		var slot := entry["slot"] as Button
 		if disc != null:
-			disc.texture = DISC_ACTIVE_TEX if active else DISC_IDLE_TEX
-			disc.modulate = Color(1, 1, 1, 1) if active else Color(0.9, 0.88, 0.85, 0.92)
+			disc.texture = SLOT_ACTIVE_TEX if active else SLOT_IDLE_TEX
+			disc.modulate = Color.WHITE
 		if slot != null:
 			slot.modulate = Color(1, 1, 1, 1) if owned else Color(1, 1, 1, 0.4)
 			slot.tooltip_text = str(entry["tip"]) if owned else "%s\n%s" % [str(entry["tip"]), GameState.get_tool_unlock_hint(tool_id)]
@@ -597,3 +614,185 @@ func _refresh_energy() -> void:
 		"font_color",
 		Color(1.0, 0.45, 0.38, 1.0) if exhausted else (Color(1.0, 0.86, 0.44, 1.0) if low_e else Color(0.94, 1.0, 0.88, 1.0))
 	)
+
+
+# ---------------------------------------------------------------------------
+# Multiplayer HUD: minimal chatbox + sleep vote bar
+# ---------------------------------------------------------------------------
+
+func _setup_multiplayer_hud() -> void:
+	if not NetworkManager.is_client():
+		return
+	var root_ctrl := get_node_or_null("Root") as Control
+	if root_ctrl == null:
+		return
+
+	# Sleep vote banner above bottom bar
+	_sleep_vote_panel = PanelContainer.new()
+	_sleep_vote_panel.name = "SleepVoteBar"
+	_sleep_vote_panel.visible = false
+	_sleep_vote_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_vote_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_sleep_vote_panel.offset_left = -150.0
+	_sleep_vote_panel.offset_right = 150.0
+	_sleep_vote_panel.offset_top = -132.0
+	_sleep_vote_panel.offset_bottom = -96.0
+	var sv_style := StyleBoxFlat.new()
+	sv_style.bg_color = Color(0.24, 0.16, 0.10, 0.90)
+	sv_style.border_color = Color(0.86, 0.72, 0.44, 0.95)
+	sv_style.set_border_width_all(2)
+	sv_style.set_corner_radius_all(8)
+	sv_style.content_margin_left = 12
+	sv_style.content_margin_right = 12
+	sv_style.content_margin_top = 4
+	sv_style.content_margin_bottom = 4
+	_sleep_vote_panel.add_theme_stylebox_override("panel", sv_style)
+	_sleep_vote_label = Label.new()
+	_sleep_vote_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sleep_vote_label.add_theme_font_size_override("font_size", 15)
+	_sleep_vote_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78, 1.0))
+	_sleep_vote_panel.add_child(_sleep_vote_label)
+	root_ctrl.add_child(_sleep_vote_panel)
+
+	# Bottom-left minimal chat box
+	_mp_chat_panel = PanelContainer.new()
+	_mp_chat_panel.name = "MPChatPanel"
+	_mp_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_mp_chat_panel.offset_left = 14.0
+	_mp_chat_panel.offset_right = 340.0
+	_mp_chat_panel.offset_top = -240.0
+	_mp_chat_panel.offset_bottom = -94.0
+	_mp_chat_panel.modulate.a = 0.28
+	var chat_style := StyleBoxFlat.new()
+	chat_style.bg_color = Color(0.16, 0.12, 0.08, 0.78)
+	chat_style.border_color = Color(0.68, 0.54, 0.34, 0.85)
+	chat_style.set_border_width_all(2)
+	chat_style.set_corner_radius_all(8)
+	chat_style.content_margin_left = 8
+	chat_style.content_margin_right = 8
+	chat_style.content_margin_top = 6
+	chat_style.content_margin_bottom = 6
+	_mp_chat_panel.add_theme_stylebox_override("panel", chat_style)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	_mp_chat_panel.add_child(vbox)
+
+	_mp_chat_log = RichTextLabel.new()
+	_mp_chat_log.bbcode_enabled = true
+	_mp_chat_log.scroll_following = true
+	_mp_chat_log.fit_content = false
+	_mp_chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_mp_chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mp_chat_log.add_theme_font_size_override("normal_font_size", 13)
+	_mp_chat_log.append_text("[color=#d8c6a0]按 Enter 键输入聊天消息[/color]\n")
+	vbox.add_child(_mp_chat_log)
+
+	_mp_chat_input = LineEdit.new()
+	_mp_chat_input.placeholder_text = "按 Enter 聊天…"
+	_mp_chat_input.max_length = NetworkManager.MAX_CHAT_LEN
+	_mp_chat_input.visible = false
+	_mp_chat_input.add_theme_font_size_override("font_size", 13)
+	_mp_chat_input.text_submitted.connect(_on_mp_chat_submitted)
+	_mp_chat_input.focus_exited.connect(_on_mp_chat_focus_exited)
+	vbox.add_child(_mp_chat_input)
+
+	root_ctrl.add_child(_mp_chat_panel)
+
+	if not NetworkManager.chat_message_received.is_connected(_on_mp_chat_message):
+		NetworkManager.chat_message_received.connect(_on_mp_chat_message)
+	if not NetworkManager.sleep_votes_changed.is_connected(_on_mp_sleep_votes_changed):
+		NetworkManager.sleep_votes_changed.connect(_on_mp_sleep_votes_changed)
+	if not NetworkManager.online_count_changed.is_connected(_on_mp_online_count_changed):
+		NetworkManager.online_count_changed.connect(_on_mp_online_count_changed)
+	_on_mp_sleep_votes_changed(NetworkManager.sleep_ready_count, NetworkManager.sleep_total_online)
+
+	# The welcome arrives before any world HUD exists, so the notice is queued
+	# and flushed here (the first HUD that comes up for the joined world).
+	if not NetworkManager.pending_join_notice.is_empty():
+		GameState.toast_requested.emit(NetworkManager.pending_join_notice)
+		NetworkManager.pending_join_notice = ""
+
+
+func _exit_tree() -> void:
+	if _mp_chat_typing:
+		GameState.set_modal_open("mp_chat", false)
+	if NetworkManager.chat_message_received.is_connected(_on_mp_chat_message):
+		NetworkManager.chat_message_received.disconnect(_on_mp_chat_message)
+	if NetworkManager.sleep_votes_changed.is_connected(_on_mp_sleep_votes_changed):
+		NetworkManager.sleep_votes_changed.disconnect(_on_mp_sleep_votes_changed)
+	if NetworkManager.online_count_changed.is_connected(_on_mp_online_count_changed):
+		NetworkManager.online_count_changed.disconnect(_on_mp_online_count_changed)
+
+
+func _on_mp_online_count_changed(_count: int) -> void:
+	_refresh()
+
+
+func _on_mp_sleep_votes_changed(ready_count: int, total_online: int) -> void:
+	if _sleep_vote_panel == null or _sleep_vote_label == null:
+		return
+	if ready_count <= 0 or total_online <= 0:
+		_sleep_vote_panel.visible = false
+		return
+	_sleep_vote_panel.visible = true
+	_sleep_vote_label.text = "等待同伴入睡 (%d/%d)" % [ready_count, total_online]
+
+
+func _on_mp_chat_message(_sender_peer_id: int, sender_name: String, text: String, _zone_key: String) -> void:
+	if _mp_chat_log == null or _mp_chat_panel == null:
+		return
+	var safe_name := sender_name.replace("[", "[lb]")
+	var safe_text := text.replace("[", "[lb]")
+	_mp_chat_log.append_text("[color=#ffe39e]%s:[/color] [color=#fffaf0]%s[/color]\n" % [safe_name, safe_text])
+	_mp_chat_panel.modulate.a = 1.0
+	_mp_chat_idle_timer = 6.0
+
+
+func _open_mp_chat_input() -> void:
+	if _mp_chat_input == null or _mp_chat_panel == null:
+		return
+	_mp_chat_typing = true
+	_mp_chat_panel.modulate.a = 1.0
+	_mp_chat_input.visible = true
+	_mp_chat_input.text = ""
+	GameState.set_modal_open("mp_chat", true)
+	_mp_chat_input.grab_focus()
+
+
+func _close_mp_chat_input() -> void:
+	if _mp_chat_input == null:
+		return
+	_mp_chat_typing = false
+	_mp_chat_input.visible = false
+	_mp_chat_input.release_focus()
+	GameState.set_modal_open("mp_chat", false)
+	_mp_chat_idle_timer = 6.0
+
+
+func _on_mp_chat_submitted(new_text: String) -> void:
+	var trimmed := new_text.strip_edges()
+	if not trimmed.is_empty():
+		NetworkManager.send_chat_message(trimmed)
+	_close_mp_chat_input()
+
+
+func _on_mp_chat_focus_exited() -> void:
+	if _mp_chat_typing:
+		_close_mp_chat_input()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not NetworkManager.is_client() or _mp_chat_input == null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kev := event as InputEventKey
+		if _mp_chat_typing:
+			if kev.keycode == KEY_ESCAPE:
+				_close_mp_chat_input()
+				get_viewport().set_input_as_handled()
+			return
+		if (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER):
+			if not DialogueManager.is_active and not SceneManager.is_transitioning and not GameState.has_open_modal() and not get_tree().paused:
+				_open_mp_chat_input()
+				get_viewport().set_input_as_handled()

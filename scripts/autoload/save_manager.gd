@@ -1,8 +1,11 @@
 extends Node
 
 const SAVE_PATH := "user://cozy_zone_save.json"
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 
+const GLOBAL_STORY_FLAG_KEYS: Array[String] = [
+	"community_center_restored",
+]
 
 func has_save(path: String = SAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
@@ -80,16 +83,47 @@ func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
 		"machine_counter": GameState.machine_counter,
 		"heart_events_seen": GameState.heart_events_seen.duplicate(),
 	}
+	return _atomic_write_json(path, data)
 
-	var file := FileAccess.open(path, FileAccess.WRITE)
+
+func _atomic_write_json(path: String, data: Dictionary) -> bool:
+	var abs_path := ProjectSettings.globalize_path(path)
+	var parent_dir := abs_path.get_base_dir()
+	if not parent_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(parent_dir)
+	var tmp_path := abs_path + ".tmp"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if file == null:
-		push_error("SaveManager: failed to open for writing: %s" % path)
+		push_error("SaveManager: failed to open for writing: %s" % tmp_path)
 		return false
-
 	file.store_string(JSON.stringify(data, "\t"))
+	file.flush()
 	file.close()
+	var rename_err := DirAccess.rename_absolute(tmp_path, abs_path)
+	if rename_err != OK:
+		# On Windows rename_absolute can fail if target exists; remove then rename.
+		if FileAccess.file_exists(abs_path):
+			DirAccess.remove_absolute(abs_path)
+			rename_err = DirAccess.rename_absolute(tmp_path, abs_path)
+	if rename_err != OK:
+		push_error("SaveManager: atomic rename failed %s -> %s (err=%d)" % [tmp_path, abs_path, rename_err])
+		return false
 	return true
 
+
+func _migrate_save_data(data: Dictionary) -> Dictionary:
+	var ver := int(data.get("version", 1))
+	if ver < 6:
+		if not data.has("global_story_flags"):
+			var g_flags: Dictionary = {}
+			var raw_flags: Variant = data.get("story_flags", {})
+			if typeof(raw_flags) == TYPE_DICTIONARY:
+				for gk in GLOBAL_STORY_FLAG_KEYS:
+					if (raw_flags as Dictionary).has(gk):
+						g_flags[gk] = (raw_flags as Dictionary)[gk]
+			data["global_story_flags"] = g_flags
+		data["version"] = SAVE_VERSION
+	return data
 
 func _parse_and_validate(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -114,6 +148,13 @@ func _parse_and_validate(path: String) -> Dictionary:
 	for k in required_keys:
 		if not data.has(k):
 			return {"ok": false, "error": "Missing key: %s" % k}
+
+	if typeof(data["version"]) != TYPE_INT and typeof(data["version"]) != TYPE_FLOAT:
+		return {"ok": false, "error": "Invalid version"}
+	var ver := int(data["version"])
+	if ver < 1 or ver > SAVE_VERSION:
+		return {"ok": false, "error": "Unsupported save version: %d" % ver}
+	data = _migrate_save_data(data)
 
 	if typeof(data["player_name"]) != TYPE_STRING:
 		return {"ok": false, "error": "Invalid string fields"}
@@ -416,3 +457,502 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 		"scene_id": GameState.current_scene_id,
 		"data": data,
 	}
+
+
+# ---------------------------------------------------------------------------
+# Multiplayer split persistence: world.json + players/<player_uid>.json
+# ---------------------------------------------------------------------------
+
+func _sanitize_uid(player_uid: String) -> String:
+	var out := ""
+	for i in range(player_uid.length()):
+		var ch := player_uid.unicode_at(i)
+		var is_alnum := (ch >= 48 and ch <= 57) or (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or ch == 95 or ch == 45
+		if is_alnum:
+			out += player_uid[i]
+	return out
+
+
+func serialize_world_state() -> Dictionary:
+	var global_flags: Dictionary = {}
+	for gk in GLOBAL_STORY_FLAG_KEYS:
+		if GameState.story_flags.has(gk):
+			global_flags[gk] = GameState.story_flags[gk]
+	return {
+		"version": SAVE_VERSION,
+		"current_year": GameState.current_year,
+		"current_season": GameState.current_season,
+		"current_day": GameState.current_day,
+		"current_weather": GameState.current_weather,
+		"tomorrow_weather": GameState.tomorrow_weather,
+		"auto_season_cycle": GameState.auto_season_cycle,
+		"auto_weather_cycle": GameState.auto_weather_cycle,
+		"auto_day_cycle": GameState.auto_day_cycle,
+		"clock_minutes": GameState.clock_minutes,
+		"daily_luck": GameState.daily_luck,
+		"farm_plots": GameState.farm_plots.duplicate(true),
+		"placed_machines": GameState.placed_machines.duplicate(true),
+		"machine_counter": GameState.machine_counter,
+		"gather_cooldowns": GameState.gather_cooldowns.duplicate(true),
+		"picked_flower_ids": GameState.picked_flower_ids.duplicate(),
+		"opened_chests": GameState.opened_chests.duplicate(),
+		"bundles_completed": GameState.bundles_completed.duplicate(),
+		"festival_claims": GameState.festival_claims.duplicate(true),
+		"best_ski_time": GameState.best_ski_time,
+		"mine_deepest": GameState.mine_deepest,
+		"global_story_flags": global_flags,
+	}
+
+
+func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
+	GameState.current_year = maxi(1, int(data.get("current_year", 1)))
+	var saved_season := str(data.get("current_season", "spring"))
+	GameState.current_season = saved_season if (saved_season in GameState.SEASONS) else "spring"
+	GameState.current_day = clampi(int(data.get("current_day", 1)), 1, GameState.DAYS_PER_SEASON)
+	GameState._season_timer = 0.0
+	GameState._day_timer = 0.0
+	var saved_weather := str(data.get("current_weather", "sunny"))
+	GameState.current_weather = saved_weather if (saved_weather in GameState.WEATHERS) else "sunny"
+	var saved_tomorrow := str(data.get("tomorrow_weather", "sunny"))
+	GameState.tomorrow_weather = saved_tomorrow if (saved_tomorrow in GameState.WEATHERS) else "sunny"
+	GameState.auto_season_cycle = bool(data.get("auto_season_cycle", true))
+	GameState.auto_weather_cycle = bool(data.get("auto_weather_cycle", true))
+	GameState.auto_day_cycle = bool(data.get("auto_day_cycle", true))
+	GameState.clock_minutes = clampi(
+		int(data.get("clock_minutes", GameState.CLOCK_START_MINUTES)),
+		GameState.CLOCK_START_MINUTES,
+		GameState.CLOCK_END_MINUTES
+	)
+	GameState._clock_tick_accum = 0.0
+	GameState.daily_luck = clampf(float(data.get("daily_luck", 0.0)), -0.1, 0.1)
+
+	var plots_variant: Variant = data.get("farm_plots", {})
+	GameState.farm_plots = (plots_variant as Dictionary).duplicate(true) if typeof(plots_variant) == TYPE_DICTIONARY else {}
+	for plot_key in GameState.farm_plots.keys():
+		var entry: Variant = GameState.farm_plots[plot_key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			GameState.farm_plots.erase(plot_key)
+			continue
+		var p := entry as Dictionary
+		var crop_id := str(p.get("crop", ""))
+		var stage := int(p.get("stage", -1))
+		if not GameState.FARM_CROPS.has(crop_id) or stage < 0 or stage > GameState.FARM_MAX_STAGE:
+			GameState.farm_plots.erase(plot_key)
+			continue
+		p["crop"] = crop_id
+		p["stage"] = stage
+		p["growth"] = maxf(0.0, float(p.get("growth", 0.0)))
+		p["watered"] = bool(p.get("watered", false))
+
+	GameState.placed_machines.clear()
+	if data.has("placed_machines") and typeof(data["placed_machines"]) == TYPE_ARRAY:
+		for raw_m in (data["placed_machines"] as Array):
+			if typeof(raw_m) != TYPE_DICTIONARY:
+				continue
+			var m := (raw_m as Dictionary).duplicate(true)
+			if str(m.get("uid", "")).is_empty() or not GameState.is_machine_item(str(m.get("machine_id", ""))):
+				continue
+			GameState.placed_machines.append(m)
+	GameState.machine_counter = maxi(0, int(data.get("machine_counter", GameState.placed_machines.size())))
+
+	var cooldowns: Dictionary = {}
+	if data.has("gather_cooldowns") and typeof(data["gather_cooldowns"]) == TYPE_DICTIONARY:
+		var raw_cd := data["gather_cooldowns"] as Dictionary
+		for cd_k in raw_cd.keys():
+			var val := float(raw_cd[cd_k])
+			if val > 0.0:
+				cooldowns[str(cd_k)] = val
+	GameState.gather_cooldowns = cooldowns
+
+	var flowers: Array[String] = []
+	if data.has("picked_flower_ids") and typeof(data["picked_flower_ids"]) == TYPE_ARRAY:
+		for item in (data["picked_flower_ids"] as Array):
+			var fid := str(item)
+			if not fid.is_empty() and not (fid in flowers):
+				flowers.append(fid)
+	GameState.picked_flower_ids = flowers
+
+	var chests: Array[String] = []
+	if data.has("opened_chests") and typeof(data["opened_chests"]) == TYPE_ARRAY:
+		for c_entry in (data["opened_chests"] as Array):
+			var cid := str(c_entry)
+			if not cid.is_empty() and not (cid in chests):
+				chests.append(cid)
+	GameState.opened_chests = chests
+
+	GameState.bundles_completed.clear()
+	if data.has("bundles_completed") and typeof(data["bundles_completed"]) == TYPE_ARRAY:
+		for raw_b in (data["bundles_completed"] as Array):
+			var bid := str(raw_b)
+			if not GameState.get_bundle_def(bid).is_empty() and not (bid in GameState.bundles_completed):
+				GameState.bundles_completed.append(bid)
+
+	GameState.festival_claims = {}
+	if data.has("festival_claims") and typeof(data["festival_claims"]) == TYPE_DICTIONARY:
+		var raw_f := data["festival_claims"] as Dictionary
+		for fk in raw_f.keys():
+			GameState.festival_claims[str(fk)] = bool(raw_f[fk])
+
+	GameState.best_ski_time = maxf(0.0, float(data.get("best_ski_time", 0.0)))
+	GameState.mine_deepest = maxi(1, int(data.get("mine_deepest", 1)))
+
+	if data.has("global_story_flags") and typeof(data["global_story_flags"]) == TYPE_DICTIONARY:
+		var gf := data["global_story_flags"] as Dictionary
+		for gk in gf.keys():
+			GameState.story_flags[str(gk)] = gf[gk]
+
+	if emit_signals:
+		GameState.season_changed.emit(GameState.current_season)
+		GameState.weather_changed.emit(GameState.current_weather)
+		GameState.date_changed.emit(GameState.current_year, GameState.current_season, GameState.current_day)
+		GameState.clock_changed.emit(GameState.clock_minutes)
+		GameState.farm_changed.emit()
+		GameState.state_changed.emit()
+
+
+func create_default_player_record(player_uid: String, auth_token: String, profile: Dictionary = {}) -> Dictionary:
+	var gender := "girl" if str(profile.get("player_gender", "boy")) == "girl" else "boy"
+	var clean_name := str(profile.get("player_name", "")).strip_edges()
+	if clean_name.is_empty():
+		clean_name = GameState.DEFAULT_BOY_NAME if gender == "boy" else GameState.DEFAULT_GIRL_NAME
+	var style := "sunnyside" if str(profile.get("player_outfit_style", "classic")) == "sunnyside" else "classic"
+	var hair_raw := str(profile.get("player_hair_style", "curlyhair"))
+	var hair := hair_raw if (hair_raw in GameState.SUNNYSIDE_HAIRS) else "curlyhair"
+	var inv := GameState.DEFAULT_INVENTORY.duplicate(true)
+	inv["carrot_seed"] = 15
+	inv["wood"] = 5
+	var inv_order: Array[String] = []
+	for k in GameState.DEFAULT_INVENTORY.keys():
+		inv_order.append(str(k))
+	var hotbar: Array[String] = []
+	for _i in range(GameState.HOTBAR_SIZE):
+		hotbar.append("")
+	var codex: Array[String] = []
+	for k in inv.keys():
+		if int(inv[k]) > 0:
+			codex.append(str(k))
+	return {
+		"version": SAVE_VERSION,
+		"player_uid": player_uid,
+		"auth_token": auth_token,
+		"player_name": clean_name,
+		"player_gender": gender,
+		"player_outfit_style": style,
+		"player_hair_style": hair,
+		"current_scene_id": "cottage_yard",
+		"player_pos": {"x": 240.0, "y": 190.0},
+		"use_saved_pos": false,
+		"mine_floor": 1,
+		"coins": 50,
+		"inventory": inv,
+		"inventory_order": inv_order,
+		"hotbar_ids": hotbar,
+		"owned_tools": GameState.STARTER_TOOLS.duplicate(),
+		"active_tool": "seed",
+		"tool_levels": {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0},
+		"energy": GameState.MAX_ENERGY,
+		"max_energy": GameState.MAX_ENERGY,
+		"health": GameState.MAX_HEALTH,
+		"max_health": GameState.MAX_HEALTH,
+		"skills": {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0},
+		"npc_friendship": {},
+		"affection": 0,
+		"npc_gifts_today": {},
+		"animals_cared_today": {},
+		"active_quests": [],
+		"available_quests": [],
+		"unlocked_codex": codex,
+		"shipping_bin": {},
+		"total_shipped_gold": 0,
+		"times_passed_out": 0,
+		"heart_events_seen": [],
+		"personal_story_flags": {"intro_seen": true},
+	}
+
+
+func serialize_local_player_record(player_uid: String, auth_token: String, player_pos: Vector2) -> Dictionary:
+	var personal_flags: Dictionary = {}
+	for k in GameState.story_flags.keys():
+		var sk := str(k)
+		if not (sk in GLOBAL_STORY_FLAG_KEYS):
+			personal_flags[sk] = GameState.story_flags[k]
+	return {
+		"version": SAVE_VERSION,
+		"player_uid": player_uid,
+		"auth_token": auth_token,
+		"player_name": GameState.player_name,
+		"player_gender": GameState.player_gender,
+		"player_outfit_style": GameState.player_outfit_style,
+		"player_hair_style": GameState.player_hair_style,
+		"current_scene_id": GameState.current_scene_id,
+		"player_pos": {"x": player_pos.x, "y": player_pos.y},
+		"use_saved_pos": true,
+		"mine_floor": GameState.mine_floor,
+		"coins": GameState.coins,
+		"inventory": GameState.inventory.duplicate(true),
+		"inventory_order": GameState.inventory_order.duplicate(),
+		"hotbar_ids": GameState.hotbar_ids.duplicate(),
+		"owned_tools": GameState.owned_tools.duplicate(),
+		"active_tool": GameState.active_tool,
+		"tool_levels": GameState.tool_levels.duplicate(true),
+		"energy": GameState.energy,
+		"max_energy": GameState.max_energy,
+		"health": GameState.health,
+		"max_health": GameState.max_health,
+		"skills": GameState.skills.duplicate(true),
+		"npc_friendship": GameState.npc_friendship.duplicate(true),
+		"affection": GameState.affection,
+		"npc_gifts_today": GameState.npc_gifts_today.duplicate(true),
+		"animals_cared_today": GameState.animals_cared_today.duplicate(true),
+		"active_quests": GameState.active_quests.duplicate(true),
+		"available_quests": GameState.available_quests.duplicate(true),
+		"unlocked_codex": GameState.unlocked_codex.duplicate(),
+		"shipping_bin": GameState.shipping_bin.duplicate(true),
+		"total_shipped_gold": GameState.total_shipped_gold,
+		"times_passed_out": GameState.times_passed_out,
+		"heart_events_seen": GameState.heart_events_seen.duplicate(),
+		"personal_story_flags": personal_flags,
+	}
+
+
+func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true) -> void:
+	GameState.player_gender = "girl" if str(record.get("player_gender", "boy")) == "girl" else "boy"
+	var clean_name := str(record.get("player_name", "")).strip_edges()
+	GameState.player_name = clean_name if not clean_name.is_empty() else (
+		GameState.DEFAULT_BOY_NAME if GameState.player_gender == "boy" else GameState.DEFAULT_GIRL_NAME
+	)
+	var style := str(record.get("player_outfit_style", "classic"))
+	GameState.player_outfit_style = "sunnyside" if style == "sunnyside" else "classic"
+	var hair := str(record.get("player_hair_style", "curlyhair"))
+	GameState.player_hair_style = hair if (hair in GameState.SUNNYSIDE_HAIRS) else "curlyhair"
+
+	var scene_id := str(record.get("current_scene_id", "cottage_yard"))
+	GameState.current_scene_id = scene_id if SceneManager.SCENES.has(scene_id) else "cottage_yard"
+	var pos_val: Variant = record.get("player_pos", {})
+	if typeof(pos_val) == TYPE_DICTIONARY and (pos_val as Dictionary).has("x") and (pos_val as Dictionary).has("y"):
+		var pd := pos_val as Dictionary
+		GameState.pending_saved_pos = Vector2(float(pd["x"]), float(pd["y"]))
+		GameState.use_saved_pos = bool(record.get("use_saved_pos", false))
+	else:
+		GameState.pending_saved_pos = Vector2.ZERO
+		GameState.use_saved_pos = false
+	GameState.pending_spawn_name = "DefaultSpawn"
+	GameState.mine_floor = maxi(1, int(record.get("mine_floor", 1)))
+
+	GameState.coins = maxi(0, int(record.get("coins", 50)))
+	var inv: Dictionary = {}
+	if typeof(record.get("inventory", null)) == TYPE_DICTIONARY:
+		inv = (record["inventory"] as Dictionary).duplicate(true)
+	for item_key in GameState.DEFAULT_INVENTORY.keys():
+		if not inv.has(item_key):
+			inv[item_key] = GameState.DEFAULT_INVENTORY[item_key]
+	GameState.inventory = inv
+
+	GameState.inventory_order.clear()
+	if typeof(record.get("inventory_order", null)) == TYPE_ARRAY:
+		for raw_o in (record["inventory_order"] as Array):
+			var oid := str(raw_o)
+			if GameState.DEFAULT_INVENTORY.has(oid) and not (oid in GameState.inventory_order):
+				GameState.inventory_order.append(oid)
+	for order_key in GameState.DEFAULT_INVENTORY.keys():
+		if not (str(order_key) in GameState.inventory_order):
+			GameState.inventory_order.append(str(order_key))
+
+	GameState.hotbar_ids.clear()
+	if typeof(record.get("hotbar_ids", null)) == TYPE_ARRAY:
+		for raw_h in (record["hotbar_ids"] as Array):
+			GameState.hotbar_ids.append(str(raw_h))
+	while GameState.hotbar_ids.size() < GameState.HOTBAR_SIZE:
+		GameState.hotbar_ids.append("")
+	if GameState.hotbar_ids.size() > GameState.HOTBAR_SIZE:
+		GameState.hotbar_ids.resize(GameState.HOTBAR_SIZE)
+
+	var restored_tools: Array[String] = []
+	if typeof(record.get("owned_tools", null)) == TYPE_ARRAY:
+		for raw_t in (record["owned_tools"] as Array):
+			var tid := str(raw_t)
+			if tid in GameState.TOOL_ORDER and not (tid in restored_tools):
+				restored_tools.append(tid)
+	GameState.owned_tools = restored_tools if not restored_tools.is_empty() else GameState.STARTER_TOOLS.duplicate()
+	var saved_tool := str(record.get("active_tool", "seed"))
+	GameState.active_tool = saved_tool if (saved_tool in GameState.owned_tools) else "seed"
+
+	GameState.tool_levels = {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
+	if typeof(record.get("tool_levels", null)) == TYPE_DICTIONARY:
+		var raw_tl := record["tool_levels"] as Dictionary
+		for tk in raw_tl.keys():
+			var tid := str(tk)
+			if GameState.tool_levels.has(tid):
+				GameState.tool_levels[tid] = clampi(int(raw_tl[tk]), 0, GameState.TOOL_TIER_NAMES.size() - 1)
+
+	GameState.max_energy = maxf(50.0, float(record.get("max_energy", GameState.MAX_ENERGY)))
+	GameState.energy = clampf(float(record.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
+	GameState.max_health = maxf(20.0, float(record.get("max_health", GameState.MAX_HEALTH)))
+	GameState.health = clampf(float(record.get("health", GameState.max_health)), 0.0, GameState.max_health)
+
+	GameState.skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
+	if typeof(record.get("skills", null)) == TYPE_DICTIONARY:
+		var raw_s := record["skills"] as Dictionary
+		for sk in raw_s.keys():
+			var sid := str(sk)
+			if GameState.skills.has(sid):
+				GameState.skills[sid] = maxi(0, int(raw_s[sk]))
+
+	GameState.npc_friendship = {}
+	if typeof(record.get("npc_friendship", null)) == TYPE_DICTIONARY:
+		var raw_nf := record["npc_friendship"] as Dictionary
+		for nk in raw_nf.keys():
+			GameState.npc_friendship[str(nk)] = maxi(0, int(raw_nf[nk]))
+	GameState.affection = maxi(0, int(record.get("affection", 0)))
+
+	GameState.npc_gifts_today = {}
+	if typeof(record.get("npc_gifts_today", null)) == TYPE_DICTIONARY:
+		var raw_ng := record["npc_gifts_today"] as Dictionary
+		for gk in raw_ng.keys():
+			GameState.npc_gifts_today[str(gk)] = bool(raw_ng[gk])
+
+	GameState.animals_cared_today = {}
+	if typeof(record.get("animals_cared_today", null)) == TYPE_DICTIONARY:
+		var raw_ac := record["animals_cared_today"] as Dictionary
+		for ak in raw_ac.keys():
+			GameState.animals_cared_today[str(ak)] = bool(raw_ac[ak])
+
+	GameState.active_quests.clear()
+	if typeof(record.get("active_quests", null)) == TYPE_ARRAY:
+		for rq in (record["active_quests"] as Array):
+			if typeof(rq) == TYPE_DICTIONARY:
+				GameState.active_quests.append((rq as Dictionary).duplicate(true))
+
+	GameState.available_quests.clear()
+	if typeof(record.get("available_quests", null)) == TYPE_ARRAY:
+		for rq in (record["available_quests"] as Array):
+			if typeof(rq) == TYPE_DICTIONARY:
+				GameState.available_quests.append((rq as Dictionary).duplicate(true))
+
+	var codex: Array[String] = []
+	if typeof(record.get("unlocked_codex", null)) == TYPE_ARRAY:
+		for ce in (record["unlocked_codex"] as Array):
+			var k := str(ce)
+			if not k.is_empty() and not (k in codex):
+				codex.append(k)
+	for inv_key in GameState.inventory.keys():
+		var k := str(inv_key)
+		if int(GameState.inventory[inv_key]) > 0 and not (k in codex):
+			codex.append(k)
+	GameState.unlocked_codex = codex
+
+	GameState.shipping_bin = {}
+	if typeof(record.get("shipping_bin", null)) == TYPE_DICTIONARY:
+		var raw_sb := record["shipping_bin"] as Dictionary
+		for sbk in raw_sb.keys():
+			var sid := str(sbk)
+			var cnt := int(raw_sb[sbk])
+			if cnt > 0 and GameState.ITEM_SELL_PRICES.has(sid):
+				GameState.shipping_bin[sid] = cnt
+	GameState.total_shipped_gold = maxi(0, int(record.get("total_shipped_gold", 0)))
+	GameState.times_passed_out = maxi(0, int(record.get("times_passed_out", 0)))
+
+	GameState.heart_events_seen.clear()
+	if typeof(record.get("heart_events_seen", null)) == TYPE_ARRAY:
+		for he in (record["heart_events_seen"] as Array):
+			GameState.heart_events_seen.append(str(he))
+
+	# Merge personal flags while keeping global flags intact
+	var preserved_global: Dictionary = {}
+	for gk in GLOBAL_STORY_FLAG_KEYS:
+		if GameState.story_flags.has(gk):
+			preserved_global[gk] = GameState.story_flags[gk]
+	GameState.story_flags = preserved_global
+	if typeof(record.get("personal_story_flags", null)) == TYPE_DICTIONARY:
+		var pf := record["personal_story_flags"] as Dictionary
+		for pk in pf.keys():
+			GameState.story_flags[str(pk)] = pf[pk]
+
+	if emit_signals:
+		GameState.energy_changed.emit(GameState.energy, GameState.max_energy)
+		GameState.health_changed.emit(GameState.health, GameState.max_health)
+		GameState.coins_changed.emit(GameState.coins)
+		GameState.tool_changed.emit(GameState.active_tool)
+		GameState.tools_changed.emit()
+		GameState.outfit_changed.emit()
+		GameState.codex_changed.emit()
+		GameState.affection_changed.emit(GameState.affection)
+		GameState.inventory_changed.emit("wildflower", GameState.get_item_count("wildflower"))
+		GameState.state_changed.emit()
+
+
+func save_mp_world(save_dir: String) -> bool:
+	var path := save_dir.path_join("world.json")
+	return _atomic_write_json(path, serialize_world_state())
+
+
+func load_mp_world(save_dir: String) -> bool:
+	var path := save_dir.path_join("world.json")
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("SaveManager: corrupted world.json at %s" % path)
+		_quarantine_corrupt(path)
+		return false
+	apply_world_state(parsed as Dictionary, true)
+	return true
+
+
+# A corrupt file must never be silently replaced by a fresh world/character: the
+# bytes are moved aside first so an operator can still recover the progress.
+func _quarantine_corrupt(path: String) -> void:
+	var abs_path := ProjectSettings.globalize_path(path)
+	var backup := "%s.corrupt-%d" % [abs_path, int(Time.get_unix_time_from_system())]
+	if DirAccess.rename_absolute(abs_path, backup) == OK:
+		push_warning("SaveManager: corrupt save kept for recovery at %s" % backup)
+	else:
+		push_error("SaveManager: corrupt save could not be quarantined: %s" % abs_path)
+
+
+func save_mp_player(save_dir: String, record: Dictionary) -> bool:
+	var safe_uid := _sanitize_uid(str(record.get("player_uid", "")))
+	if safe_uid.is_empty():
+		return false
+	var path := save_dir.path_join("players").path_join("%s.json" % safe_uid)
+	return _atomic_write_json(path, record)
+
+
+func load_mp_player(save_dir: String, player_uid: String) -> Dictionary:
+	var safe_uid := _sanitize_uid(player_uid)
+	if safe_uid.is_empty():
+		return {}
+	var path := save_dir.path_join("players").path_join("%s.json" % safe_uid)
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_quarantine_corrupt(path)
+		return {}
+	return parsed as Dictionary
+
+
+func list_mp_player_uids(save_dir: String) -> Array[String]:
+	var out: Array[String] = []
+	var dir := DirAccess.open(save_dir.path_join("players"))
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while not entry.is_empty():
+		if not dir.current_is_dir() and entry.ends_with(".json"):
+			var uid := _sanitize_uid(entry.get_basename())
+			if not uid.is_empty() and not (uid in out):
+				out.append(uid)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	out.sort()
+	return out

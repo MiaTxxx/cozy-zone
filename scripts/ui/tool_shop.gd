@@ -22,7 +22,10 @@ func _ready() -> void:
 
 func open_shop() -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -31,10 +34,17 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
 
+
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
 
 func _refresh_if_open() -> void:
 	if visible:
@@ -71,13 +81,13 @@ func _refresh() -> void:
 		var info: Dictionary = GameState.get_tool_upgrade_info(tool_id)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		row.custom_minimum_size = Vector2(0, 52)
+		row.custom_minimum_size = Vector2(0, 44)
 
 		var name_lbl := Label.new()
-		name_lbl.custom_minimum_size = Vector2(300, 0)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_size_override("font_size", 15)
-		name_lbl.add_theme_color_override("font_color", Color(0.3, 0.2, 0.14, 1))
+		name_lbl.add_theme_color_override("font_color", Color(0.26, 0.15, 0.09, 1))
 		name_lbl.text = "%s\n%s" % [
 			GameState.get_tool_display_name(tool_id),
 			_effect_text(tool_id) if owned else GameState.get_tool_unlock_hint(tool_id),
@@ -85,7 +95,8 @@ func _refresh() -> void:
 		row.add_child(name_lbl)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(250, 44)
+		btn.custom_minimum_size = Vector2(250, 38)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 13)
 		if not owned:
@@ -93,7 +104,6 @@ func _refresh() -> void:
 			btn.text = "购买  %d金币" % price
 			btn.disabled = GameState.coins < price
 			if btn.disabled:
-				btn.modulate = Color(0.58, 0.58, 0.6, 0.9)
 				btn.tooltip_text = "金币不足：还差 %d" % maxi(0, price - GameState.coins)
 			btn.pressed.connect(_on_buy.bind(tool_id))
 		elif bool(info.get("maxed", false)):
@@ -107,13 +117,11 @@ func _refresh() -> void:
 				str(info.get("ore_name", "")),
 			]
 			btn.disabled = not bool(info.get("ok", false))
-			if btn.disabled:
-				btn.modulate = Color(0.58, 0.58, 0.6, 0.9)
 			if not bool(info.get("ok", false)):
 				btn.tooltip_text = str(info.get("reason", ""))
 			btn.pressed.connect(_on_upgrade.bind(tool_id))
 		row.add_child(btn)
-		rows.add_child(row)
+		rows.add_child(UiThemeHelper.wrap_row_card(row, 12, 6))
 	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
 	craft_btn.disabled = GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2
 	craft_btn.text = "锻造工匠徽章（木材2 + 铁矿2）  持有木材%d / 铁矿%d" % [
@@ -124,6 +132,11 @@ func _refresh() -> void:
 func _on_craft() -> void:
 	if GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2:
 		status_label.text = "材料不足：需要木材2 + 黑铁矿2。"
+		return
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("craft_artisan_toolset", {})
+		status_label.text = "锻造请求已发送…"
+		_refresh()
 		return
 	GameState.consume_item("wood", 2)
 	GameState.consume_item("iron_ore", 2)
@@ -136,6 +149,11 @@ func _on_craft() -> void:
 
 func _on_buy(tool_id: String) -> void:
 	var tool_name := GameState.get_tool_display_name(tool_id)
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("buy_tool", {"tool_id": tool_id})
+		status_label.text = "已向铁匠请求购入 %s" % tool_name
+		_refresh()
+		return
 	if GameState.buy_tool(tool_id):
 		AudioManager.play_sfx("affection_up", 1.02, 1.08)
 		status_label.text = "购入 %s，已放进工具带" % tool_name
@@ -145,6 +163,11 @@ func _on_buy(tool_id: String) -> void:
 
 
 func _on_upgrade(tool_id: String) -> void:
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("upgrade_tool", {"tool_id": tool_id})
+		status_label.text = "已向铁匠请求升级工具"
+		_refresh()
+		return
 	var result := GameState.upgrade_tool(tool_id)
 	status_label.text = "升级结果：%s" % ("成功" if int(result.get("level", 99)) > 0 else str(result.get("reason", "")))
 	_refresh()

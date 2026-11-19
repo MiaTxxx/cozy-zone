@@ -105,6 +105,18 @@ func _die() -> void:
 	if _dead:
 		return
 	_dead = true
+	var slime_idx := -1
+	var nm := str(name)
+	if nm.begins_with("Slime_"):
+		slime_idx = int(nm.substr(6))
+	if NetworkManager.is_client():
+		if slime_idx >= 0:
+			NetworkManager.send_mine_slime_kill(GameState.mine_floor, slime_idx, "rock", 1)
+		var parent_mp := get_parent()
+		if parent_mp != null:
+			ToolVfxHelper.spawn_arc_debris(parent_mp, TEX_STONE_CHIP, global_position + Vector2(0, -6), 9, 24.0, 16.0, 16.0, 0.5, Color(0.7, 1.0, 0.7, 1.0), 6.0)
+		queue_free()
+		return
 	GameState.add_item("rock", 1)
 	GameState.add_coins(2)
 	GameState.add_skill_xp("combat", 5)

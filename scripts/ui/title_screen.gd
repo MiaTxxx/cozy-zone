@@ -1,9 +1,6 @@
 extends Control
 
 const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
-const WOOD_NORMAL_TEX := preload("res://assets/ui/wood_button_normal_9slice.png")
-const WOOD_HOVER_TEX := preload("res://assets/ui/wood_button_hover_9slice.png")
-const WOOD_PRESSED_TEX := preload("res://assets/ui/wood_button_pressed_9slice.png")
 
 const RANDOM_BOY_NAMES: Array[String] = [
 	"林阳", "沈知夏", "周牧野", "苏怀瑾", "顾青禾",
@@ -24,6 +21,14 @@ const PREVIEW_DIR_NAMES := {
 var _selected_gender: String = "boy"
 var _selected_outfit_style: String = "classic"
 var _selected_hair_style: String = "curlyhair"
+# The lobby form keeps its own picks: changing how you join must not rewrite the
+# singleplayer creation form, and vice versa.
+var _mp_gender: String = "boy"
+var _mp_outfit_style: String = "classic"
+var _mp_hair_style: String = "curlyhair"
+# Snapshot of the lobby form when it opened: the diff target for update_profile.
+var _mp_baseline: Dictionary = {}
+var _mp_requested_name: String = ""
 var _preview_dir_idx: int = 0
 var _syncing_audio_ui: bool = false
 var _logo_time: float = 0.0
@@ -44,6 +49,22 @@ var _rng := RandomNumberGenerator.new()
 @onready var continue_sign_btn: Button = $MainMenuLayer/MenuSignRow/ContinueSignButton
 @onready var settings_sign_btn: Button = $MainMenuLayer/MenuSignRow/SettingsSignButton
 @onready var quit_sign_btn: Button = $MainMenuLayer/MenuSignRow/QuitSignButton
+@onready var multiplayer_sign_btn: Button = $MainMenuLayer/MenuSignRow/MultiplayerSignButton
+@onready var multiplayer_modal: Control = $MultiplayerModal
+@onready var mp_host_input: LineEdit = $MultiplayerModal/Panel/Margin/VBox/AddrRow/HostInput
+@onready var mp_port_input: LineEdit = $MultiplayerModal/Panel/Margin/VBox/AddrRow/PortInput
+@onready var mp_password_input: LineEdit = $MultiplayerModal/Panel/Margin/VBox/PassRow/PasswordInput
+@onready var mp_reveal_btn: Button = $MultiplayerModal/Panel/Margin/VBox/PassRow/RevealButton
+@onready var mp_name_input: LineEdit = $MultiplayerModal/Panel/Margin/VBox/NameRow/MPNameInput
+@onready var mp_random_name_btn: Button = $MultiplayerModal/Panel/Margin/VBox/NameRow/MPRandomNameButton
+@onready var mp_boy_btn: Button = $MultiplayerModal/Panel/Margin/VBox/GenderRow/MPBoyButton
+@onready var mp_girl_btn: Button = $MultiplayerModal/Panel/Margin/VBox/GenderRow/MPGirlButton
+@onready var mp_classic_btn: Button = $MultiplayerModal/Panel/Margin/VBox/StyleRow/MPClassicButton
+@onready var mp_sunnyside_btn: Button = $MultiplayerModal/Panel/Margin/VBox/StyleRow/MPSunnysideButton
+@onready var mp_hair_option: OptionButton = $MultiplayerModal/Panel/Margin/VBox/HairRow/MPHairOption
+@onready var mp_status_label: Label = $MultiplayerModal/Panel/Margin/VBox/StatusLabel
+@onready var mp_cancel_btn: Button = $MultiplayerModal/Panel/Margin/VBox/ActionRow/MPCancelButton
+@onready var mp_connect_btn: Button = $MultiplayerModal/Panel/Margin/VBox/ActionRow/MPConnectButton
 @onready var save_badge: NinePatchRect = $MainMenuLayer/SaveBadge
 @onready var save_badge_label: Label = $MainMenuLayer/SaveBadge/SaveBadgeLabel
 
@@ -128,6 +149,24 @@ func _ready() -> void:
 	continue_sign_btn.pressed.connect(_on_continue_pressed)
 	settings_sign_btn.pressed.connect(_open_settings_modal)
 	quit_sign_btn.pressed.connect(_on_quit_pressed)
+	multiplayer_sign_btn.pressed.connect(open_multiplayer_modal)
+	mp_cancel_btn.pressed.connect(_close_multiplayer_modal)
+	mp_connect_btn.pressed.connect(_on_mp_connect_pressed)
+	mp_reveal_btn.pressed.connect(_on_mp_reveal_pressed)
+	mp_random_name_btn.pressed.connect(_on_mp_random_name_pressed)
+	mp_boy_btn.pressed.connect(_mp_select_gender.bind("boy", true))
+	mp_girl_btn.pressed.connect(_mp_select_gender.bind("girl", true))
+	mp_classic_btn.pressed.connect(_mp_select_outfit_style.bind("classic", true))
+	mp_sunnyside_btn.pressed.connect(_mp_select_outfit_style.bind("sunnyside", true))
+	_build_mp_hair_options()
+	if not NetworkManager.connected_to_server_ok.is_connected(_on_mp_connected):
+		NetworkManager.connected_to_server_ok.connect(_on_mp_connected)
+	if not NetworkManager.connection_failed.is_connected(_on_mp_connection_failed):
+		NetworkManager.connection_failed.connect(_on_mp_connection_failed)
+	if not NetworkManager.disconnected_from_server.is_connected(_on_mp_connection_failed):
+		NetworkManager.disconnected_from_server.connect(_on_mp_connection_failed)
+	if NetworkManager.is_multiplayer():
+		NetworkManager.disconnect_from_server()
 
 	random_name_btn.pressed.connect(_on_random_name_pressed)
 	boy_btn.pressed.connect(_select_gender.bind("boy", true))
@@ -157,6 +196,7 @@ func _ready() -> void:
 	GameState.season_changed.connect(_on_season_changed)
 
 	creation_modal.visible = false
+	multiplayer_modal.visible = false
 	main_menu_layer.visible = true
 	_select_gender("boy", false)
 	_select_outfit_style("classic", false)
@@ -174,46 +214,22 @@ func _process(delta: float) -> void:
 		logo_sign.offset_bottom = _logo_base_bottom + bob
 
 
-func _make_wood_style(tex: Texture2D, top_pad: float = 3.0) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.texture_margin_left = 6.0
-	sb.texture_margin_top = 6.0
-	sb.texture_margin_right = 6.0
-	sb.texture_margin_bottom = 6.0
-	sb.content_margin_left = 5.0
-	sb.content_margin_right = 5.0
-	sb.content_margin_top = top_pad
-	sb.content_margin_bottom = 3.0
-	return sb
-
-
 func _build_hair_buttons() -> void:
 	if hair_row == null:
 		return
 	for child in hair_row.get_children():
 		child.free()
 	_hair_buttons.clear()
-	var st_norm := _make_wood_style(WOOD_NORMAL_TEX)
-	var st_hov := _make_wood_style(WOOD_HOVER_TEX)
-	var st_prs := _make_wood_style(WOOD_PRESSED_TEX, 4.0)
 	for hair_id in GameState.SUNNYSIDE_HAIRS:
 		var btn := Button.new()
 		btn.name = "HairBtn_" + hair_id
-		btn.custom_minimum_size = Vector2(0, 28)
+		btn.custom_minimum_size = Vector2(0, 32)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.toggle_mode = true
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		btn.text = str(GameState.HAIR_NAMES.get(hair_id, hair_id))
-		btn.add_theme_font_size_override("font_size", 12)
-		btn.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94, 1.0))
-		btn.add_theme_color_override("font_outline_color", Color(0.22, 0.12, 0.07, 1.0))
-		btn.add_theme_constant_override("outline_size", 2)
-		btn.add_theme_stylebox_override("normal", st_norm)
-		btn.add_theme_stylebox_override("hover", st_hov)
-		btn.add_theme_stylebox_override("pressed", st_hov)
-		btn.add_theme_stylebox_override("disabled", st_prs)
+		btn.add_theme_font_size_override("font_size", 14)
 		btn.pressed.connect(_select_hair_style.bind(hair_id, true))
 		hair_row.add_child(btn)
 		_hair_buttons[hair_id] = btn
@@ -318,8 +334,8 @@ func _select_gender(gender: String, play_sound: bool = false) -> void:
 	_selected_gender = "girl" if gender == "girl" else "boy"
 	boy_btn.button_pressed = (_selected_gender == "boy")
 	girl_btn.button_pressed = (_selected_gender == "girl")
-	boy_btn.text = "✦ 少年" if _selected_gender == "boy" else "少年"
-	girl_btn.text = "✦ 少女" if _selected_gender == "girl" else "少女"
+	boy_btn.text = "少年"
+	girl_btn.text = "少女"
 
 	var current_name := player_name_input.text.strip_edges()
 	if _selected_gender == "boy":
@@ -340,8 +356,8 @@ func _select_outfit_style(style: String, play_sound: bool = false) -> void:
 	_selected_outfit_style = "sunnyside" if style == "sunnyside" else "classic"
 	style_classic_btn.button_pressed = (_selected_outfit_style == "classic")
 	style_sunnyside_btn.button_pressed = (_selected_outfit_style == "sunnyside")
-	style_classic_btn.text = "✦ 绘本大头风" if _selected_outfit_style == "classic" else "绘本大头风"
-	style_sunnyside_btn.text = "✦ 像素小人风" if _selected_outfit_style == "sunnyside" else "像素小人风"
+	style_classic_btn.text = "绘本大头风"
+	style_sunnyside_btn.text = "像素小人风"
 	_sync_hair_buttons_ui()
 	_refresh_stage_previews()
 
@@ -352,28 +368,20 @@ func _select_hair_style(hair_id: String, play_sound: bool = false) -> void:
 	if play_sound:
 		AudioManager.play_sfx("ui_click")
 	_selected_hair_style = hair_id
-	if _selected_outfit_style != "sunnyside":
-		_selected_outfit_style = "sunnyside"
-		style_classic_btn.button_pressed = false
-		style_sunnyside_btn.button_pressed = true
-		style_classic_btn.text = "绘本大头风"
-		style_sunnyside_btn.text = "✦ 像素小人风"
 	_sync_hair_buttons_ui()
 	_refresh_stage_previews()
 
 
 func _sync_hair_buttons_ui() -> void:
-	var is_sun := (_selected_outfit_style == "sunnyside")
 	if hair_box != null:
-		hair_box.modulate = Color.WHITE if is_sun else Color(0.92, 0.88, 0.82, 0.55)
+		hair_box.modulate = Color.WHITE
 	for hair_id in _hair_buttons.keys():
 		var btn := _hair_buttons[hair_id] as Button
 		if btn != null:
-			var sel := is_sun and (str(hair_id) == _selected_hair_style)
+			var sel := (str(hair_id) == _selected_hair_style)
 			btn.button_pressed = sel
 			var base_name := str(GameState.HAIR_NAMES.get(hair_id, hair_id))
-			btn.text = ("✦ " + base_name) if sel else base_name
-
+			btn.text = base_name
 
 func _refresh_stage_previews() -> void:
 	var dir_name := PREVIEW_DIRS[_preview_dir_idx]
@@ -402,21 +410,21 @@ func _refresh_continue_button() -> void:
 	var preview := SaveManager.get_save_preview()
 	if bool(preview.get("ok", false)):
 		continue_sign_btn.disabled = false
-		continue_sign_btn.text = "📖 继续旅程"
+		continue_sign_btn.text = "继续旅程"
 		var s_id := str(preview.get("season", "spring"))
 		var s_name := GameState.get_season_name(s_id)
 		var day_num := maxi(1, int(preview.get("day", 1)))
 		save_badge_label.text = "存档：%s · %s %d日" % [str(preview.get("player_name", "")), s_name, day_num]
 	else:
 		continue_sign_btn.disabled = true
-		continue_sign_btn.text = "📖 暂无存档"
+		continue_sign_btn.text = "暂无存档"
 		save_badge_label.text = "尚未留下旅途记录 · 点击「新的故事」启程"
 
 
 func _refresh_audio_ui() -> void:
 	_syncing_audio_ui = true
 	if modal_mute_btn != null:
-		modal_mute_btn.text = "🔇 全局声音：静音" if AudioManager.muted else "🔊 全局声音：开启"
+		modal_mute_btn.text = "全局声音：静音" if AudioManager.muted else "全局声音：开启"
 	if bgm_slider != null and bgm_val_label != null:
 		var bgm_pct := int(round(AudioManager.bgm_volume * 100.0))
 		bgm_slider.value = bgm_pct
@@ -520,3 +528,236 @@ func _on_continue_pressed() -> void:
 		_refresh_continue_button()
 		return
 	SceneManager.transition_to(str(res["scene_id"]), "DefaultSpawn", true)
+
+
+# ---------------------------------------------------------------------------
+# Multiplayer lobby modal
+# ---------------------------------------------------------------------------
+
+func _build_mp_hair_options() -> void:
+	if mp_hair_option == null:
+		return
+	mp_hair_option.clear()
+	for hair_id in GameState.SUNNYSIDE_HAIRS:
+		mp_hair_option.add_item(str(GameState.HAIR_NAMES.get(hair_id, hair_id)))
+		mp_hair_option.set_item_metadata(mp_hair_option.item_count - 1, hair_id)
+	mp_hair_option.item_selected.connect(func(idx: int) -> void:
+		var hair_id := str(mp_hair_option.get_item_metadata(idx))
+		_mp_select_hair_style(hair_id, true)
+	)
+
+
+func _sync_mp_hair_selection() -> void:
+	if mp_hair_option == null:
+		return
+	for i in range(mp_hair_option.item_count):
+		if str(mp_hair_option.get_item_metadata(i)) == _mp_hair_style:
+			mp_hair_option.select(i)
+			return
+
+
+func _on_mp_random_name_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	var pool := RANDOM_BOY_NAMES if _mp_gender == "boy" else RANDOM_GIRL_NAMES
+	var cur := mp_name_input.text.strip_edges()
+	var candidates: Array[String] = []
+	for item in pool:
+		if item != cur:
+			candidates.append(item)
+	if candidates.is_empty():
+		candidates = pool
+	mp_name_input.text = candidates[_rng.randi_range(0, candidates.size() - 1)]
+
+
+func _mp_select_gender(gender: String, play_sound: bool = false) -> void:
+	if play_sound:
+		AudioManager.play_sfx("ui_click")
+	_mp_gender = "girl" if gender == "girl" else "boy"
+	mp_boy_btn.button_pressed = (_mp_gender == "boy")
+	mp_girl_btn.button_pressed = (_mp_gender == "girl")
+
+
+func _mp_select_outfit_style(style: String, play_sound: bool = false) -> void:
+	if play_sound:
+		AudioManager.play_sfx("ui_click")
+	_mp_outfit_style = "sunnyside" if style == "sunnyside" else "classic"
+	mp_classic_btn.button_pressed = (_mp_outfit_style == "classic")
+	mp_sunnyside_btn.button_pressed = (_mp_outfit_style == "sunnyside")
+
+
+func _mp_select_hair_style(hair_id: String, play_sound: bool = false) -> void:
+	if not (hair_id in GameState.SUNNYSIDE_HAIRS):
+		return
+	if play_sound:
+		AudioManager.play_sfx("ui_click")
+	_mp_hair_style = hair_id
+	_sync_mp_hair_selection()
+
+
+# True only when the lobby form differs from how it opened, so a plain reconnect
+# neither renames the player nor resets their look, while any real edit applies.
+# A fresh identity has nothing cached yet, so its first connect always pushes.
+func _mp_profile_changed(clean_name: String, ident: Dictionary) -> bool:
+	if str(ident.get("display_name", "")).strip_edges().is_empty() and not bool(ident.get("legacy", false)):
+		return true
+	if _mp_baseline.is_empty():
+		return true
+	return (
+		str(_mp_baseline.get("name", "")) != clean_name
+		or str(_mp_baseline.get("gender", "")) != _mp_gender
+		or str(_mp_baseline.get("outfit", "")) != _mp_outfit_style
+		or str(_mp_baseline.get("hair", "")) != _mp_hair_style
+	)
+
+
+# A pre-upgrade identity has no cached name, so the box shows a title-screen
+# default that is NOT what the server stores. Pushing it would rename the player,
+# so the name is only sent when the box was actually edited.
+func _mp_name_was_edited(clean_name: String) -> bool:
+	if _mp_baseline.is_empty():
+		return true
+	return str(_mp_baseline.get("name", "")) != clean_name
+
+
+func open_multiplayer_modal() -> void:
+	AudioManager.play_sfx("ui_click")
+	var prefs := NetworkManager.load_client_connect_prefs()
+	mp_host_input.text = str(prefs.get("host", NetworkManager.DEFAULT_HOST))
+	mp_port_input.text = str(prefs.get("port", NetworkManager.DEFAULT_PORT))
+	mp_password_input.text = str(prefs.get("password", ""))
+	mp_password_input.secret = true
+	mp_reveal_btn.text = "显示"
+	var ident := NetworkManager.get_or_create_identity()
+	var known_name := str(ident.get("display_name", "")).strip_edges()
+	# Mirror what the server has, so "join again without touching anything" is a
+	# no-op instead of resending title-screen defaults.
+	var cached_gender := str(ident.get("display_gender", ""))
+	_mp_gender = cached_gender if cached_gender == "girl" or cached_gender == "boy" else _selected_gender
+	var cached_outfit := str(ident.get("display_outfit_style", ""))
+	_mp_outfit_style = cached_outfit if cached_outfit == "sunnyside" or cached_outfit == "classic" else _selected_outfit_style
+	var cached_hair := str(ident.get("display_hair_style", ""))
+	_mp_hair_style = cached_hair if cached_hair in GameState.SUNNYSIDE_HAIRS else _selected_hair_style
+	_mp_select_gender(_mp_gender, false)
+	_mp_select_outfit_style(_mp_outfit_style, false)
+	_sync_mp_hair_selection()
+	# The singleplayer draft is free-form; the lobby box must never show a name the
+	# server would truncate on arrival.
+	var draft_name := player_name_input.text.strip_edges().substr(0, NetworkManager.MAX_DISPLAY_NAME_LEN)
+	mp_name_input.text = known_name if not known_name.is_empty() else draft_name
+	if mp_name_input.text.is_empty():
+		mp_name_input.text = GameState.DEFAULT_BOY_NAME if _mp_gender == "boy" else GameState.DEFAULT_GIRL_NAME
+	_mp_baseline = {
+		"name": mp_name_input.text.strip_edges(),
+		"gender": _mp_gender,
+		"outfit": _mp_outfit_style,
+		"hair": _mp_hair_style,
+	}
+	var lobby_notice := NetworkManager.pending_lobby_notice
+	if not lobby_notice.is_empty():
+		mp_status_label.text = lobby_notice
+		NetworkManager.pending_lobby_notice = ""
+	else:
+		mp_status_label.text = "连接后会读取上次的地图与背包；名字重复会自动加 #2 后缀。"
+	mp_connect_btn.disabled = false
+	multiplayer_modal.visible = true
+	main_menu_layer.visible = false
+
+
+func _close_multiplayer_modal() -> void:
+	if not multiplayer_modal.visible:
+		return
+	# Connecting is asynchronous: cancelling has to tear the attempt down, or the
+	# welcome lands later and drags the player into the world they just cancelled.
+	if NetworkManager.is_client() and not NetworkManager.client_welcome_received:
+		NetworkManager.disconnect_from_server()
+	mp_connect_btn.disabled = false
+	multiplayer_modal.visible = false
+	main_menu_layer.visible = true
+	AudioManager.play_sfx("ui_cancel")
+
+
+func _on_mp_reveal_pressed() -> void:
+	mp_password_input.secret = not mp_password_input.secret
+	mp_reveal_btn.text = "显示" if mp_password_input.secret else "隐藏"
+	AudioManager.play_sfx("ui_click")
+
+
+func _on_mp_connect_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	var host := mp_host_input.text.strip_edges()
+	if host.is_empty():
+		mp_status_label.text = "请填写服务器 IP 或域名"
+		return
+	var port := int(mp_port_input.text.strip_edges())
+	if port <= 0 or port > 65535:
+		mp_status_label.text = "端口必须是 1-65535 之间的数字"
+		return
+	var clean_name := mp_name_input.text.strip_edges()
+	if clean_name.is_empty():
+		clean_name = GameState.DEFAULT_BOY_NAME if _mp_gender == "boy" else GameState.DEFAULT_GIRL_NAME
+	var password := mp_password_input.text
+	NetworkManager.save_client_connect_prefs(host, port, password)
+	var ident := NetworkManager.get_or_create_identity()
+	var legacy := bool(ident.get("legacy", false))
+	var known_name := str(ident.get("display_name", "")).strip_edges()
+	var name_edited := _mp_name_was_edited(clean_name)
+	var profile := {
+		"player_gender": _mp_gender,
+		"player_outfit_style": _mp_outfit_style,
+		"player_hair_style": _mp_hair_style,
+		"update_profile": _mp_profile_changed(clean_name, ident),
+	}
+	# Push the name only when it can actually move: a cached name is left alone as
+	# long as the box wasn't edited, and a pre-upgrade identity is never guessed at.
+	if name_edited or (not legacy and known_name.is_empty()):
+		profile["player_name"] = clean_name
+	_mp_requested_name = clean_name
+	mp_connect_btn.disabled = true
+	mp_status_label.text = "正在连接 %s:%d …" % [host, port]
+	var err := NetworkManager.connect_to_server(host, port, password, profile)
+	if err != OK:
+		mp_connect_btn.disabled = false
+		mp_status_label.text = "无法发起连接（错误码 %d）" % err
+
+
+func _on_mp_connected(welcome: Dictionary) -> void:
+	mp_connect_btn.disabled = false
+	mp_status_label.text = "连接成功，正在载入世界…"
+	multiplayer_modal.visible = false
+	# The server may have suffixed the requested name; remember what it decided
+	# so the next login reuses it instead of overwriting it with a default.
+	var server_name := str(GameState.player_name)
+	NetworkManager.set_identity_profile(
+		server_name,
+		GameState.player_gender,
+		GameState.player_outfit_style,
+		GameState.player_hair_style
+	)
+	if bool(welcome.get("name_collided", false)):
+		NetworkManager.pending_join_notice = "名字已被占用，已改为 %s" % server_name
+	elif not str(welcome.get("name_adjusted_from", "")).is_empty():
+		NetworkManager.pending_join_notice = "名字已调整为 %s" % server_name
+	elif not _mp_sent_name().is_empty() and _mp_sent_name() != server_name:
+		# Reconnect kept the stored name (or this identity belongs to another
+		# server): say so instead of silently showing a name nobody typed.
+		NetworkManager.pending_join_notice = "本服记录的名字是 %s" % server_name
+	var target_scene := GameState.current_scene_id
+	if not SceneManager.SCENES.has(target_scene):
+		target_scene = "cottage_yard"
+	SceneManager.transition_to(target_scene, "DefaultSpawn", GameState.use_saved_pos)
+
+
+# Name the player believes they are (what the lobby showed at connect time).
+# The welcome is compared against this, not against the wire payload: a pre-upgrade
+# identity deliberately sends no name at all.
+func _mp_sent_name() -> String:
+	return _mp_requested_name
+
+
+func _on_mp_connection_failed(reason: String) -> void:
+	mp_connect_btn.disabled = false
+	if mp_status_label != null:
+		mp_status_label.text = reason if not reason.is_empty() else "连接失败，请检查地址与口令"
+	if not multiplayer_modal.visible and main_menu_layer.visible == false:
+		multiplayer_modal.visible = true
+		main_menu_layer.visible = false

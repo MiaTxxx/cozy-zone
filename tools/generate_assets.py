@@ -774,13 +774,7 @@ def build_characters() -> None:
 
 
 def build_ui() -> None:
-    # panel_9patch.png (24x24)
-    panel = new_img(24, 24)
-    rect(panel, 0, 0, 24, 24, OUTLINE)
-    rect(panel, 1, 1, 22, 22, WOOD_MID)
-    rect(panel, 2, 2, 20, 20, WOOD_HIGH)
-    rect(panel, 3, 3, 18, 18, CREAM)
-    save_img(panel, "assets/ui/panel_9patch.png")
+    # panel_9patch.png is maintained by tools/generate_stardew_ui_and_walk.py (52x52 2x wood frame).
 
     # heart_icon.png (16x16)
     heart = new_img(16, 16)

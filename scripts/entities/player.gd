@@ -32,6 +32,12 @@ var _action_lock_timer: float = 0.0
 var _f_tool_held: bool = false
 var _mouse_tool_held: bool = false
 var _invincible_timer: float = 0.0
+const NET_SYNC_INTERVAL := 1.0 / 15.0
+var _net_sync_accum: float = 0.0
+var _last_sent_pos: Vector2 = Vector2(INF, INF)
+var _last_sent_dir: int = -1
+var _last_sent_anim: int = -1
+var _last_sent_bits: int = -1
 
 @onready var target_reticle: TargetReticle = $TargetReticle
 @onready var boat_sprite: AnimatedSprite2D = $BoatSprite
@@ -223,7 +229,7 @@ func set_camera_limits(left: int, top: int, right: int, bottom: int) -> void:
 
 
 func _is_control_blocked() -> bool:
-	return DialogueManager.is_active or SceneManager.is_transitioning or pause_open or get_tree().paused
+	return DialogueManager.is_active or SceneManager.is_transitioning or pause_open or GameState.has_open_modal() or get_tree().paused
 
 
 func _physics_process(delta: float) -> void:
@@ -250,6 +256,7 @@ func _physics_process(delta: float) -> void:
 		if target_reticle != null:
 			target_reticle.clear_target()
 		_refresh_held_tool()
+		_tick_network_state_sync(delta, false)
 		return
 
 	if _invincible_timer > 0.0:
@@ -288,6 +295,7 @@ func _physics_process(delta: float) -> void:
 			GameState.restore_energy(gain)
 		if input_vec.length() > 0.15:
 			exit_seat()
+		_tick_network_state_sync(delta, false)
 		return
 	if is_boating:
 		if input_vec.length() > 0.01:
@@ -354,6 +362,51 @@ func _physics_process(delta: float) -> void:
 
 	if not _is_performing_action and not is_boating and not is_skiing and (_f_tool_held or _mouse_tool_held):
 		use_active_tool_in_front()
+	_tick_network_state_sync(delta, is_walking or is_skiing or (is_boating and input_vec.length() > 0.01))
+
+
+func _dir_index_for_name(dir_name: String) -> int:
+	match dir_name:
+		"up":
+			return 1
+		"left":
+			return 2
+		"right":
+			return 3
+		_:
+			return 0
+
+
+func _tick_network_state_sync(delta: float, is_moving: bool) -> void:
+	if not NetworkManager.is_client():
+		return
+	_net_sync_accum += delta
+	if _net_sync_accum < NET_SYNC_INTERVAL:
+		return
+	_net_sync_accum = 0.0
+	var dir_idx := _dir_index_for_name(facing_dir_name)
+	var anim_idx := 1 if is_moving else 0
+	var bits := 0
+	if is_boating:
+		bits |= 1
+	if is_skiing:
+		bits |= 2
+	if is_sitting:
+		bits |= 4
+	if is_lying_in_bed:
+		bits |= 8
+	if (
+		global_position.distance_squared_to(_last_sent_pos) < 0.25
+		and dir_idx == _last_sent_dir
+		and anim_idx == _last_sent_anim
+		and bits == _last_sent_bits
+	):
+		return
+	_last_sent_pos = global_position
+	_last_sent_dir = dir_idx
+	_last_sent_anim = anim_idx
+	_last_sent_bits = bits
+	NetworkManager.send_player_state(global_position, dir_idx, anim_idx, bits)
 
 func _sync_held_tool_pose(is_walking: bool) -> void:
 	if held_tool_sprite == null:
@@ -471,10 +524,13 @@ func enter_seat(seat_pos: Vector2, seat_facing: String = "down", seat_node: Node
 func exit_seat(instant: bool = false) -> void:
 	if not is_sitting and not is_lying_in_bed:
 		return
+	var was_lying := is_lying_in_bed
 	is_sitting = false
 	is_lying_in_bed = false
 	_active_seat = null
 	_rest_energy_accum = 0.0
+	if was_lying and NetworkManager.is_client() and NetworkManager.local_sleep_ready:
+		NetworkManager.request_sleep_ready(false)
 	if _bed_quilt_sprite != null and is_instance_valid(_bed_quilt_sprite):
 		_bed_quilt_sprite.visible = false
 	var sh := get_node_or_null("Shadow") as CanvasItem
@@ -733,6 +789,8 @@ func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable 
 	if tool_id in GameState.TOOL_ORDER and GameState.active_tool != tool_id:
 		GameState.set_active_tool(tool_id)
 
+	if NetworkManager.is_client():
+		NetworkManager.send_tool_swing(tool_id, facing)
 	if lock_sec > 0.0:
 		_is_performing_action = true
 		_action_lock_timer = maxf(_action_lock_timer, lock_sec)

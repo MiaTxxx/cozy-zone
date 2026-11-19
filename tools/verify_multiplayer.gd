@@ -1,0 +1,312 @@
+extends SceneTree
+
+# Multi-process multiplayer integration test:
+#   1 dedicated server + 2 headless clients, plus a restart-persistence pass.
+# Ground truth is the server's split save files (world.json + players/<uid>.json).
+
+const SAVE_DIR := "user://mp_test_world"
+const REPORT_DIR := "user://mp_test"
+const SERVER_PORT := 17777
+const SERVER_PASSWORD := "testpass"
+
+var _failures: Array[String] = []
+var _server_pid: int = -1
+var _exe: String = ""
+var _project_dir: String = ""
+
+
+func _assert_true(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		push_error("ASSERT FAILED: " + msg)
+
+
+func _assert_eq(actual: Variant, expected: Variant, msg: String) -> void:
+	if actual != expected:
+		var detail := "%s (expected=%s, actual=%s)" % [msg, str(expected), str(actual)]
+		_failures.append(detail)
+		push_error("ASSERT FAILED: " + detail)
+
+
+func _initialize() -> void:
+	process_frame.connect(_run, CONNECT_ONE_SHOT)
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _abs_user(path: String) -> String:
+	return ProjectSettings.globalize_path(path)
+
+
+func _reset_dirs() -> void:
+	for dir in [SAVE_DIR, REPORT_DIR]:
+		var abs_dir := _abs_user(dir)
+		if DirAccess.dir_exists_absolute(abs_dir):
+			_remove_tree(abs_dir)
+		DirAccess.make_dir_recursive_absolute(abs_dir)
+
+
+func _remove_tree(abs_dir: String) -> void:
+	var d := DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var entry := d.get_next()
+	while not entry.is_empty():
+		var full := abs_dir.path_join(entry)
+		if d.current_is_dir():
+			_remove_tree(full)
+		else:
+			DirAccess.remove_absolute(full)
+		entry = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
+
+
+func _spawn_server() -> void:
+	var args := PackedStringArray([
+		"--headless", "--rendering-driver", "dummy",
+		"--path", _project_dir,
+		"--", "--dedicated-server",
+		"--port=%d" % SERVER_PORT,
+		"--password=%s" % SERVER_PASSWORD,
+		"--save-dir=%s" % _abs_user(SAVE_DIR),
+	])
+	_server_pid = OS.create_process(_exe, args)
+
+
+func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "") -> void:
+	var args := PackedStringArray([
+		"--headless", "--rendering-driver", "dummy",
+		"--path", _project_dir,
+		"--script", "res://tools/mp_test_client.gd",
+		"--", "--role=%s" % role,
+		"--uid=%s" % uid,
+		"--token=%s" % token,
+		"--host=127.0.0.1",
+		"--port=%d" % SERVER_PORT,
+		"--password=%s" % password,
+		"--load-world=%d" % (1 if load_world else 0),
+		"--update-profile=%d" % (1 if update_profile else 0),
+	])
+	if not display_name.is_empty():
+		args.append("--name=%s" % display_name)
+	if not hair.is_empty():
+		args.append("--hair=%s" % hair)
+	OS.create_process(_exe, args)
+
+
+func _wait_pid_gone(pid: int, limit: float = 12.0) -> void:
+	var waited := 0.0
+	while pid > 0 and OS.is_process_running(pid) and waited < limit:
+		await _wait(0.2)
+		waited += 0.2
+
+
+func _read_report(role: String) -> Dictionary:
+	var path := _abs_user(REPORT_DIR.path_join("%s.json" % role))
+	var waited := 0.0
+	# A client may be mid-write, so keep polling until the payload parses.
+	while waited < 60.0:
+		if FileAccess.file_exists(path):
+			var f := FileAccess.open(path, FileAccess.READ)
+			if f != null:
+				var parsed: Variant = JSON.parse_string(f.get_as_text())
+				f.close()
+				if typeof(parsed) == TYPE_DICTIONARY:
+					var d := parsed as Dictionary
+					if d.has("role"):
+						return d
+		await _wait(0.25)
+		waited += 0.25
+	return {}
+
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+func _run() -> void:
+	_exe = OS.get_executable_path()
+	_project_dir = ProjectSettings.globalize_path("res://")
+	_reset_dirs()
+
+	print("[VerifyMP] starting dedicated server on udp/%d" % SERVER_PORT)
+	_spawn_server()
+	await _wait(5.0)
+
+	var uid_a := "aaaa1111bbbb2222cccc3333dddd4444"
+	var uid_b := "bbbb1111cccc2222dddd3333eeee4444"
+	var token_a := "1111111111111111111111111111111111111111111111111111111111111111"
+	var token_b := "2222222222222222222222222222222222222222222222222222222222222222"
+
+	# --- wrong password must be rejected -------------------------------------
+	print("[VerifyMP] testing wrong password rejection")
+	_spawn_client("W", "cccc1111dddd2222eeee3333ffff4444", token_b, "wrongpass", false)
+	var w := await _read_report("W")
+	_assert_true(not bool(w.get("connected", false)), "Wrong password client must not connect")
+	_assert_true(not str(w.get("fail_reason", "")).is_empty(), "Wrong password reports a rejection reason")
+
+	# --- two clients join, same map + cross-map isolation --------------------
+	print("[VerifyMP] spawning clients A and B")
+	_spawn_client("A", uid_a, token_a, SERVER_PASSWORD, true)
+	await _wait(0.6)
+	_spawn_client("B", uid_b, token_b, SERVER_PASSWORD, false)
+
+	var a := await _read_report("A")
+	var b := await _read_report("B")
+	_assert_true(bool(a.get("connected", false)), "Client A connected")
+	_assert_true(bool(b.get("connected", false)), "Client B connected")
+	_assert_true(int(a.get("remote_count_initial", 0)) >= 1, "A spawned a RemotePlayer for B on the same map")
+	_assert_eq(int(a.get("remote_count_after_mine", -1)), 0, "B leaving to the mine removes its RemotePlayer from A")
+	_assert_true(bool(a.get("peer_left_seen", false)), "A received peer-left when B changed zone")
+	_assert_true(bool(a.get("peer_rejoin_seen", false)), "A received peer-joined when B came back")
+
+	# --- concurrent gather must grant exactly once ---------------------------
+	var wood_a := int(a.get("wood", -1))
+	var wood_b := int(b.get("wood", -1))
+	var grant_total := (wood_a - 5) + (wood_b - 5)
+	_assert_eq(grant_total, 5, "Concurrent gather granted the reward exactly once")
+	_assert_true(wood_a == 10 or wood_b == 10, "Exactly one client received the wood reward")
+
+	# --- independent wallets + sleep vote -----------------------------------
+	_assert_true(bool(a.get("solo_sleep_did_not_settle", false)), "One sleeper alone must not advance the day")
+	_assert_true(bool(a.get("day_received", false)), "A received day-started after all players slept")
+	_assert_true(bool(b.get("day_received", false)), "B received day-started after all players slept")
+	_assert_eq(int(a.get("coins", 0)), 90, "A wallet got only its own carrot shipment (50+5*8)")
+	_assert_eq(int(b.get("coins", 0)), 83, "B wallet got only its own pumpkin shipment (50+3*11)")
+	_assert_eq(int(a.get("day", 0)), 2, "Shared day advanced to day 2")
+	_assert_eq(int(b.get("day", 0)), 2, "Both clients share the same day")
+
+	# --- server split save files -------------------------------------------
+	var world := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	var rec_a := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("%s.json" % uid_a))
+	var rec_b := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("%s.json" % uid_b))
+	_assert_true(not world.is_empty(), "world.json exists on the server")
+	_assert_true(not rec_a.is_empty(), "players/<A>.json exists on the server")
+	_assert_true(not rec_b.is_empty(), "players/<B>.json exists on the server")
+	_assert_eq(int(world.get("current_day", 0)), 2, "world.json persisted the advanced day")
+	_assert_true(typeof(world.get("gather_cooldowns", null)) == TYPE_DICTIONARY, "world.json persists gather_cooldowns")
+	_assert_eq(int(rec_a.get("coins", 0)), 90, "A record persisted its own coins")
+	_assert_eq(int(rec_b.get("coins", 0)), 83, "B record persisted its own coins")
+	_assert_eq(int(rec_a.get("total_shipped_gold", 0)), 40, "A record only counts its own shipment")
+	_assert_eq(int(rec_b.get("total_shipped_gold", 0)), 33, "B record only counts its own shipment")
+
+	# --- restart persistence ------------------------------------------------
+	print("[VerifyMP] restarting server to verify persistence")
+	if _server_pid > 0:
+		OS.kill(_server_pid)
+		# Releasing UDP 17777 takes a moment; rebinding too early makes the new
+		# server exit and every following client silently fail to report.
+		await _wait_pid_gone(_server_pid)
+	_server_pid = -1
+	await _wait(1.0)
+	_spawn_server()
+	await _wait(6.0)
+	_spawn_client("C", uid_a, token_a, SERVER_PASSWORD, false)
+	var c := await _read_report("C")
+	_assert_true(bool(c.get("connected", false)), "Client reconnected after server restart")
+	_assert_eq(int(c.get("coins", 0)), 90, "Restart restored A's coins")
+	_assert_eq(int(c.get("day", 0)), 2, "Restart restored the shared day")
+	_assert_eq(int(c.get("carrot", 0)), 0, "Restart restored A's shipped inventory (carrots left the bag)")
+
+	# --- duplicate display names + reconnect keeps the name -----------------
+	print("[VerifyMP] testing duplicate display names")
+
+	var uid_n1 := "1111aaaa2222bbbb3333cccc4444dddd"
+	var uid_n2 := "2222bbbb3333cccc4444dddd5555eeee"
+	var token_n1 := "3333333333333333333333333333333333333333333333333333333333333333"
+	var token_n2 := "4444444444444444444444444444444444444444444444444444444444444444"
+	var uid_n4 := "5555cccc6666dddd7777eeee8888ffff"
+
+	_spawn_client("N1", uid_n1, token_n1, SERVER_PASSWORD, false, "小明", true)
+	var n1 := await _read_report("N1")
+	_assert_eq(str(n1.get("server_name", "")), "小明", "First player keeps the contested name 小明")
+
+	_spawn_client("N2", uid_n2, token_n2, SERVER_PASSWORD, false, "小明", true)
+	var n2 := await _read_report("N2")
+	_assert_eq(str(n2.get("server_name", "")), "小明#2", "Second player with the same name gets a #2 suffix")
+
+	_spawn_client("N3", uid_n1, token_n1, SERVER_PASSWORD, false, "阿花", false)
+	var n3 := await _read_report("N3")
+	_assert_eq(str(n3.get("server_name", "")), "小明", "Reconnect without renaming keeps the server-side name")
+
+	# Name index must rebuild from players/*.json, keeping 小明#2 reserved.
+	print("[VerifyMP] restarting server to verify display-name index rebuild")
+	if _server_pid > 0:
+		OS.kill(_server_pid)
+		# Releasing UDP 17777 takes a moment; rebinding too early makes the new
+		# server exit and every following client silently fail to report.
+		await _wait_pid_gone(_server_pid)
+	_server_pid = -1
+	await _wait(1.0)
+	_spawn_server()
+	await _wait(6.0)
+	_spawn_client("N4", uid_n4, token_n2, SERVER_PASSWORD, false, "小明", true)
+	var n4 := await _read_report("N4")
+	_assert_eq(str(n4.get("server_name", "")), "小明#3", "Rebuilt name index keeps 小明 and 小明#2 taken after restart")
+
+	# Re-login with the same identity must not creep to 小明#4.
+	_spawn_client("N5", uid_n1, token_n1, SERVER_PASSWORD, false, "小明", true)
+	var n5 := await _read_report("N5")
+	_assert_eq(str(n5.get("server_name", "")), "小明", "Relogin with the same identity keeps its own name")
+
+	# --- two simultaneous joins claiming one name ---------------------------
+	# Both handshakes land back to back; whichever wins, the pair must be
+	# exactly {name, name#2} and never the same string twice.
+	_spawn_client("N6", "6666dddd7777eeee8888ffff9999aaaa", "6666666666666666666666666666666666666666666666666666666666666666", SERVER_PASSWORD, false, "小红", true)
+	_spawn_client("N7", "7777eeee8888ffff9999aaaa0000bbbb", "7777777777777777777777777777777777777777777777777777777777777777", SERVER_PASSWORD, false, "小红", true)
+	var n6 := await _read_report("N6")
+	var n7 := await _read_report("N7")
+	var pair := [str(n6.get("server_name", "")), str(n7.get("server_name", ""))]
+	pair.sort()
+	_assert_eq(pair, ["小红", "小红#2"], "Simultaneous joins with one name get distinct names")
+
+	# --- an appearance edit must not eat the "#2" suffix --------------------
+	# The client re-sends its own name with a look change; the server must treat
+	# that as a no-op instead of re-sanitizing "小红#2" into "小红2".
+	_spawn_client("N8", "7777eeee8888ffff9999aaaa0000bbbb", "7777777777777777777777777777777777777777777777777777777777777777", SERVER_PASSWORD, false, "小红#2", true, "longhair")
+	var n8 := await _read_report("N8")
+	_assert_eq(str(n8.get("server_name", "")), "小红#2", "Appearance edit keeps the suffixed name")
+	var rec_n7 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("7777eeee8888ffff9999aaaa0000bbbb.json"))
+	_assert_eq(str(rec_n7.get("player_name", "")), "小红#2", "Suffixed name is persisted verbatim")
+	_assert_eq(str(rec_n7.get("player_hair_style", "")), "longhair", "Appearance edit still applied")
+
+	# --- degenerate identity is refused, never turned into a file ----------
+	_spawn_client("N9", "x".repeat(400), "9".repeat(64), SERVER_PASSWORD, false, "正常人", true)
+	var n9 := await _read_report("N9")
+	_assert_true(not bool(n9.get("connected", false)), "400-char uid is refused")
+	_assert_true(not str(n9.get("fail_reason", "")).is_empty(), "refusal carries a reason")
+	var longest := 0
+	var players_abs := _abs_user(SAVE_DIR).path_join("players")
+	var pdir := DirAccess.open(players_abs)
+	if pdir != null:
+		pdir.list_dir_begin()
+		var entry := pdir.get_next()
+		while not entry.is_empty():
+			if not pdir.current_is_dir():
+				longest = maxi(longest, entry.get_basename().length())
+			entry = pdir.get_next()
+		pdir.list_dir_end()
+	_assert_true(longest <= 64, "no players/ filename exceeds the uid cap (longest=%d)" % longest)
+
+	if _server_pid > 0:
+		OS.kill(_server_pid)
+
+	if _failures.is_empty():
+		print("ALL MULTIPLAYER VERIFICATION CHECKS PASSED!")
+		quit(0)
+	else:
+		push_error("MULTIPLAYER VERIFICATION FAILED with %d error(s)." % _failures.size())
+		for f in _failures:
+			push_error(" - " + f)
+		quit(1)

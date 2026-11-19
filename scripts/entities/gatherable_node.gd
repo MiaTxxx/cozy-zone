@@ -65,7 +65,7 @@ func _ready() -> void:
 	_refresh_state()
 
 func _exit_tree() -> void:
-	if is_felling:
+	if is_felling and not NetworkManager.is_multiplayer():
 		var eff_id := _effective_id()
 		var total_wood := _compute_total_tree_wood()
 		var rem_wood := maxi(0, total_wood - _wood_given_so_far)
@@ -736,6 +736,7 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 
 		var total_wood := _compute_total_tree_wood()
 		var rem_wood := maxi(1, total_wood - _wood_given_so_far)
+		_notify_server_gathered("wood", rem_wood, eff_id)
 		for idx in range(mini(3, rem_wood)):
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, trunk_pos + Vector2((idx - 1) * 7.0, -4.0), player_node)
 		GameState.add_item("wood", rem_wood)
@@ -786,6 +787,7 @@ func _play_dig_sequence(player_node: Node2D, eff_id: String, amt: int) -> void:
 	tw.tween_callback(func() -> void:
 		if not is_instance_valid(self):
 			return
+		_notify_server_gathered(reward_item, amt, eff_id)
 		GameState.add_item(reward_item, amt)
 		GameState.add_coins(3)
 		ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -6), player_node)
@@ -855,6 +857,20 @@ func _play_fish_sequence(player_node: Node2D, eff_id: String) -> void:
 	)
 
 
+func _notify_server_gathered(item_id: String, amount: int, eff_id: String) -> void:
+	if not NetworkManager.is_client():
+		return
+	# Mine rocks are settled through the mine-floor co-op RPC (authoritative ladder RNG).
+	if eff_id.begins_with("mine_"):
+		return
+	var cd := cooldown_sec if cooldown_sec > 0.0 else 45.0
+	if kind == "fish_spot":
+		cd = cooldown_sec if cooldown_sec > 0.0 else 12.0
+	elif kind == "dig":
+		cd = cooldown_sec if cooldown_sec > 0.0 else 40.0
+	NetworkManager.send_gather_complete(eff_id, kind, variant, item_id, maxi(1, amount), cd)
+
+
 func _finish_one_shot() -> void:
 	if not one_shot:
 		return
@@ -889,6 +905,7 @@ func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String
 	var perfect := bool(result[2]) if result.size() > 2 else false
 	if success:
 		ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(caught), global_position, player_node)
+		_notify_server_gathered(caught, 1, eff_id)
 		GameState.add_item(caught, 1)
 		GameState.add_skill_xp("fishing", 25 if perfect else 15)
 		GameState.advance_quests("fish", 1)
@@ -956,6 +973,12 @@ func interact(player_node: Node2D) -> void:
 	if kind == "chest":
 		if GameState.is_chest_opened(eff_id):
 			GameState.toast_requested.emit("宝箱已经收好啦")
+			return
+		if NetworkManager.is_client():
+			NetworkManager.send_open_chest(eff_id, reward_item, maxi(1, reward_amount), 25)
+			AudioManager.play_sfx("affection_up", 1.02, 1.08)
+			ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(reward_item), global_position + Vector2(0, -8), player_node)
+			_refresh_state()
 			return
 		GameState.mark_chest_opened(eff_id)
 		var amt := maxi(1, reward_amount)
@@ -1056,6 +1079,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				_play_hit_shake(0.0, 3.0, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 8, 26.0, 20.0, 20.0, 0.45, Color.WHITE, 7.0)
 				var ore_amt := 2 if reward_item == "rock" else amt
+				_notify_server_gathered(reward_item, ore_amt, eff_id)
 				GameState.add_item(reward_item, ore_amt)
 				GameState.add_skill_xp("mining", 8)
 				GameState.advance_quests("mine", 1)
@@ -1082,6 +1106,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				AudioManager.play_sfx("step_wood_stone", 1.05, 1.18, 1.0)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 8, 26.0, 20.0, 20.0, 0.46, Color.WHITE, 7.0)
 				var rock_amt := maxi(2, amt)
+				_notify_server_gathered("rock", rock_amt, eff_id)
 				GameState.add_item("rock", rock_amt)
 				GameState.add_skill_xp("mining", 8)
 				GameState.advance_quests("mine", 1)
@@ -1119,6 +1144,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_LEAF_CLUSTER, global_position + Vector2(0, -8), 8, 26.0, 18.0, 20.0, 0.56, Color(0.46, 0.80, 0.42, 0.96), 5.0)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_BRANCH_TWIG, global_position + Vector2(0, -8), 3, 20.0, 14.0, 16.0, 0.50, Color.WHITE, 4.5)
 				var drop_id := reward_item if (reward_item == "apple_berry" or reward_item == "wildflower") else ("apple_berry" if variant == "round_shrub" else "wildflower")
+				_notify_server_gathered(drop_id, 1, eff_id)
 				GameState.add_item(drop_id, 1)
 				GameState.add_coins(2)
 				GameState.add_skill_xp("combat", 5)
@@ -1135,6 +1161,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 
 		_:
 			AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
+			_notify_server_gathered(reward_item, amt, eff_id)
 			GameState.add_item(reward_item, amt)
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -6), player_node)
 			GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 35.0)

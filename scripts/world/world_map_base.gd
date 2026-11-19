@@ -41,6 +41,9 @@ var _glow_tex: Texture2D = null
 var _glow_mat: CanvasItemMaterial = null
 const DAY_SUMMARY_SCENE := preload("res://scenes/ui/day_summary.tscn")
 const MACHINE_SCENE := preload("res://scenes/entities/machine_node.tscn")
+const REMOTE_PLAYER_SCENE := preload("res://scenes/entities/remote_player.tscn")
+var _remote_players_root: Node2D = null
+var _remote_players: Dictionary = {} # peer_id -> Node2D
 
 
 func _ready() -> void:
@@ -94,6 +97,7 @@ func _ready() -> void:
 	_setup_day_night()
 	_spawn_placed_machines()
 	_setup_community_restoration()
+	_setup_multiplayer_world()
 	call_deferred("_try_heart_event")
 
 	if trigger_intro_if_unseen and not bool(GameState.get_flag("intro_seen", false)):
@@ -171,7 +175,7 @@ func _process(delta: float) -> void:
 	_snow_frost = lerpf(_snow_frost, _target_snow_frost, clampf(delta * 2.0, 0.0, 1.0))
 	_sync_season_shader()
 	_update_world_lights(GameState.clock_minutes)
-	if not DialogueManager.is_active and not SceneManager.is_transitioning:
+	if not NetworkManager.is_multiplayer() and not DialogueManager.is_active and not SceneManager.is_transitioning:
 		GameState.tick_clock(delta)
 		GameState.tick_gatherables(delta)
 
@@ -432,6 +436,143 @@ func _spawn_placed_machines() -> void:
 		ysort.add_child(node)
 
 
+
+func _setup_multiplayer_world() -> void:
+	if not NetworkManager.is_client():
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		_remote_players_root = Node2D.new()
+		_remote_players_root.name = "RemotePlayers"
+		_remote_players_root.y_sort_enabled = true
+		ysort.add_child(_remote_players_root)
+	if not NetworkManager.remote_peer_joined.is_connected(_on_remote_peer_joined):
+		NetworkManager.remote_peer_joined.connect(_on_remote_peer_joined)
+	if not NetworkManager.remote_peer_updated.is_connected(_on_remote_peer_updated):
+		NetworkManager.remote_peer_updated.connect(_on_remote_peer_updated)
+	if not NetworkManager.remote_peer_left.is_connected(_on_remote_peer_left):
+		NetworkManager.remote_peer_left.connect(_on_remote_peer_left)
+	if not NetworkManager.remote_peer_tool_swung.is_connected(_on_remote_peer_tool_swung):
+		NetworkManager.remote_peer_tool_swung.connect(_on_remote_peer_tool_swung)
+	if not NetworkManager.remote_peer_appearance_changed.is_connected(_on_remote_peer_appearance_changed):
+		NetworkManager.remote_peer_appearance_changed.connect(_on_remote_peer_appearance_changed)
+	if not NetworkManager.chat_message_received.is_connected(_on_mp_chat_received):
+		NetworkManager.chat_message_received.connect(_on_mp_chat_received)
+	if not NetworkManager.machine_added_synced.is_connected(_on_mp_machine_added):
+		NetworkManager.machine_added_synced.connect(_on_mp_machine_added)
+	if not NetworkManager.disconnected_from_server.is_connected(_on_mp_disconnected):
+		NetworkManager.disconnected_from_server.connect(_on_mp_disconnected)
+
+	# Spawn peers already known in this zone, then notify server of exact spawn pos
+	for pid in NetworkManager.remote_peers_in_zone.keys():
+		_on_remote_peer_joined(int(pid), NetworkManager.remote_peers_in_zone[pid])
+	var spawn_pos := _player.global_position if _player != null else Vector2(240.0, 190.0)
+	NetworkManager.notify_zone_entered(scene_id, spawn_pos, GameState.mine_floor if scene_id == "mine" else -1)
+
+
+func _exit_tree() -> void:
+	if NetworkManager.remote_peer_joined.is_connected(_on_remote_peer_joined):
+		NetworkManager.remote_peer_joined.disconnect(_on_remote_peer_joined)
+	if NetworkManager.remote_peer_updated.is_connected(_on_remote_peer_updated):
+		NetworkManager.remote_peer_updated.disconnect(_on_remote_peer_updated)
+	if NetworkManager.remote_peer_left.is_connected(_on_remote_peer_left):
+		NetworkManager.remote_peer_left.disconnect(_on_remote_peer_left)
+	if NetworkManager.remote_peer_tool_swung.is_connected(_on_remote_peer_tool_swung):
+		NetworkManager.remote_peer_tool_swung.disconnect(_on_remote_peer_tool_swung)
+	if NetworkManager.remote_peer_appearance_changed.is_connected(_on_remote_peer_appearance_changed):
+		NetworkManager.remote_peer_appearance_changed.disconnect(_on_remote_peer_appearance_changed)
+	if NetworkManager.chat_message_received.is_connected(_on_mp_chat_received):
+		NetworkManager.chat_message_received.disconnect(_on_mp_chat_received)
+	if NetworkManager.machine_added_synced.is_connected(_on_mp_machine_added):
+		NetworkManager.machine_added_synced.disconnect(_on_mp_machine_added)
+	if NetworkManager.disconnected_from_server.is_connected(_on_mp_disconnected):
+		NetworkManager.disconnected_from_server.disconnect(_on_mp_disconnected)
+
+
+func _on_remote_peer_joined(peer_id: int, peer_state: Dictionary) -> void:
+	if _remote_players_root == null or not is_instance_valid(_remote_players_root):
+		return
+	if _remote_players.has(peer_id) and is_instance_valid(_remote_players[peer_id]):
+		var existing := _remote_players[peer_id] as Node2D
+		if existing.has_method("setup"):
+			existing.call("setup", peer_id, peer_state, _camera_zoom())
+		return
+	var rp := REMOTE_PLAYER_SCENE.instantiate() as Node2D
+	rp.name = "RemotePeer_%d" % peer_id
+	_remote_players_root.add_child(rp)
+	if rp.has_method("setup"):
+		rp.call("setup", peer_id, peer_state, _camera_zoom())
+	_remote_players[peer_id] = rp
+
+
+func _on_remote_peer_updated(peer_id: int, state: Dictionary) -> void:
+	if not _remote_players.has(peer_id):
+		return
+	var rp := _remote_players[peer_id] as Node2D
+	if rp != null and is_instance_valid(rp) and rp.has_method("apply_network_state"):
+		rp.call("apply_network_state", state, false)
+
+
+func _on_remote_peer_left(peer_id: int) -> void:
+	if not _remote_players.has(peer_id):
+		return
+	var rp := _remote_players[peer_id] as Node2D
+	_remote_players.erase(peer_id)
+	if rp != null and is_instance_valid(rp):
+		rp.queue_free()
+
+
+func _on_remote_peer_tool_swung(peer_id: int, tool_id: String, facing: Vector2) -> void:
+	if not _remote_players.has(peer_id):
+		return
+	var rp := _remote_players[peer_id] as Node2D
+	if rp != null and is_instance_valid(rp) and rp.has_method("play_tool_swing"):
+		rp.call("play_tool_swing", tool_id, facing)
+
+
+func _on_remote_peer_appearance_changed(peer_id: int, gender: String, outfit: String, hair: String) -> void:
+	if not _remote_players.has(peer_id):
+		return
+	var rp := _remote_players[peer_id] as Node2D
+	if rp != null and is_instance_valid(rp) and rp.has_method("apply_appearance"):
+		rp.call("apply_appearance", gender, outfit, hair)
+
+
+func _on_mp_chat_received(sender_peer_id: int, _sender_name: String, text: String, _zone_key: String) -> void:
+	if _remote_players.has(sender_peer_id):
+		var rp := _remote_players[sender_peer_id] as Node2D
+		if rp != null and is_instance_valid(rp) and rp.has_method("show_chat_bubble"):
+			rp.call("show_chat_bubble", text)
+
+
+func _on_mp_machine_added(record: Dictionary) -> void:
+	if str(record.get("scene_id", "")) != scene_id:
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var node_name := "Machine_" + str(record.get("uid", "x"))
+	if ysort.get_node_or_null(node_name) != null:
+		return
+	var node := MACHINE_SCENE.instantiate()
+	node.name = node_name
+	node.set("uid", str(record.get("uid", "")))
+	node.position = Vector2(float(record.get("x", 0.0)), float(record.get("y", 0.0)))
+	ysort.add_child(node)
+
+
+func _on_mp_disconnected(reason: String) -> void:
+	GameState.clear_open_modals()
+	var msg := reason if not reason.is_empty() else "已与服务器断开连接"
+	GameState.toast_requested.emit(msg)
+	# The title screen replaces this HUD, so without the pause the toast dies with
+	# it and the player is dropped back with no explanation at all.
+	NetworkManager.pending_lobby_notice = msg
+	if DisplayServer.get_name() != "headless":
+		await get_tree().create_timer(1.4).timeout
+		if is_inside_tree():
+			SceneManager.return_to_title()
+
 func place_machine_near_player(item_id: String) -> bool:
 	if not GameState.is_machine_item(item_id) or GameState.get_item_count(item_id) <= 0:
 		return false
@@ -454,6 +595,9 @@ func place_machine_near_player(item_id: String) -> bool:
 	if not hits.is_empty():
 		GameState.toast_requested.emit("这里被挡住了，面向空地再放置吧")
 		return false
+	if NetworkManager.is_client():
+		NetworkManager.send_place_machine(item_id, scene_id, target_pos)
+		return true
 	var uid := GameState.place_machine(item_id, scene_id, target_pos)
 	if uid.is_empty():
 		return false
@@ -523,7 +667,7 @@ func _on_day_started(report: Dictionary) -> void:
 	_apply_clock_tint(GameState.clock_minutes)
 	if DisplayServer.get_name() == "headless":
 		return
-	if _player != null and is_instance_valid(_player):
+	if not NetworkManager.is_multiplayer() and _player != null and is_instance_valid(_player):
 		SaveManager.save_game(_player.global_position)
 	if _day_summary != null and is_instance_valid(_day_summary):
 		return
@@ -644,7 +788,7 @@ func toggle_backpack() -> void:
 
 
 func _on_quest_journal_requested() -> void:
-	if SceneManager.is_transitioning or DialogueManager.is_active or get_tree().paused:
+	if SceneManager.is_transitioning or DialogueManager.is_active or GameState.has_open_modal() or get_tree().paused:
 		return
 	if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
 		_backpack_modal.close_modal()

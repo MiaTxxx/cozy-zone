@@ -1,0 +1,250 @@
+extends SceneTree
+
+# Headless multiplayer test client used by tools/verify_multiplayer.gd.
+# Connects to a dedicated server, plays one scripted role, and writes a JSON
+# report to user://mp_test/<role>.json so the parent process can assert on it.
+#
+# NOTE: a --script SceneTree does not resolve autoload *identifiers* at compile
+# time, so every autoload is fetched as a node instead.
+
+var _role: String = "A"
+var _uid: String = ""
+var _token: String = ""
+var _host: String = "127.0.0.1"
+var _port: int = 17777
+var _password: String = ""
+var _load_world: bool = false
+var _display_name: String = ""
+var _update_profile: bool = true
+var _hair_style: String = "curlyhair"
+var _soak_seconds: float = 20.0
+var _report: Dictionary = {}
+var _gs: Node = null
+var _nm: Node = null
+var _finished: bool = false
+var _connected: bool = false
+var _day_before: int = 0
+var _day_received: bool = false
+var _peer_left_seen: bool = false
+var _peer_rejoin_seen: bool = false
+var _remote_count_initial: int = 0
+var _remote_count_after_mine: int = -1
+
+
+func _initialize() -> void:
+	process_frame.connect(_run, CONNECT_ONE_SHOT)
+
+
+func _arg(name: String, fallback: String = "") -> String:
+	for a in OS.get_cmdline_user_args():
+		var s := str(a)
+		if s.begins_with("--" + name + "="):
+			return s.substr(name.length() + 3)
+	return fallback
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _write_report() -> void:
+	if _finished:
+		return
+	_finished = true
+	_report["role"] = _role
+	_report["connected"] = _connected
+	_report["server_name"] = str(_gs.get("player_name")) if _gs != null else ""
+	_report["day_received"] = _day_received
+	_report["peer_left_seen"] = _peer_left_seen
+	_report["peer_rejoin_seen"] = _peer_rejoin_seen
+	_report["remote_count_initial"] = _remote_count_initial
+	_report["remote_count_after_mine"] = _remote_count_after_mine
+	if _gs != null:
+		var inv: Dictionary = _gs.get("inventory")
+		_report["coins"] = int(_gs.get("coins"))
+		_report["wood"] = int(inv.get("wood", 0))
+		_report["carrot"] = int(inv.get("carrot", 0))
+		_report["pumpkin"] = int(inv.get("pumpkin", 0))
+		_report["day"] = int(_gs.get("current_day"))
+		_report["season"] = str(_gs.get("current_season"))
+		_report["year"] = int(_gs.get("current_year"))
+		_report["scene_id"] = str(_gs.get("current_scene_id"))
+		_report["energy"] = float(_gs.get("energy"))
+		_report["total_shipped_gold"] = int(_gs.get("total_shipped_gold"))
+	if _nm != null:
+		_report["sleep_ready_count"] = int(_nm.get("sleep_ready_count"))
+		_report["total_online"] = int(_nm.get("online_player_count"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mp_test"))
+	var path := "user://mp_test/%s.json" % _role
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_report, "\t"))
+		f.close()
+	print("[MPClient:%s] report written -> %s" % [_role, path])
+	quit(0)
+
+
+func _run() -> void:
+	_role = _arg("role", "A")
+	_uid = _arg("uid", "")
+	_token = _arg("token", "")
+	_host = _arg("host", "127.0.0.1")
+	_port = int(_arg("port", "17777"))
+	_password = _arg("password", "")
+	_load_world = _arg("load-world", "0") == "1"
+	_display_name = _arg("name", "测试%s" % _role)
+	_update_profile = _arg("update-profile", "1") == "1"
+	_hair_style = _arg("hair", "curlyhair")
+	_soak_seconds = float(_arg("soak", "20"))
+
+	_gs = root.get_node("GameState")
+	_nm = root.get_node("NetworkManager")
+	_nm.connected_to_server_ok.connect(_on_connected)
+	_nm.connection_failed.connect(_on_failed)
+	_nm.disconnected_from_server.connect(_on_failed)
+	_nm.remote_peer_left.connect(_on_peer_left)
+	_nm.remote_peer_joined.connect(_on_peer_joined)
+	_nm.mp_day_started_synced.connect(_on_day_started)
+
+	var identity := {"player_uid": _uid, "auth_token": _token}
+	var profile := {
+		"player_name": _display_name,
+		"player_gender": "boy" if _role == "A" else "girl",
+		"player_outfit_style": "classic",
+		"player_hair_style": _hair_style,
+		"update_profile": _update_profile,
+	}
+	var err: int = _nm.connect_to_server(_host, _port, _password, profile, identity)
+	if err != OK:
+		_report["connect_error"] = err
+		_write_report()
+		return
+
+	var waited := 0.0
+	while not _connected and not _finished and waited < 10.0:
+		await _wait(0.1)
+		waited += 0.1
+	if not _connected:
+		_write_report()
+		return
+
+	_day_before = int(_gs.get("current_day"))
+
+	if _role == "C" or _role.begins_with("N"):
+		# Restart-persistence / duplicate-name probe: just load the record and report.
+		await _wait(0.8)
+		_write_report()
+		return
+
+	if _role == "S":
+		# Soak role: keep streaming 15 Hz movement + periodic shared-state requests
+		# so the parent can sample the dedicated server's RSS/CPU under load.
+		var soak_elapsed := 0.0
+		var soak_req := 0
+		while soak_elapsed < _soak_seconds:
+			var t := soak_elapsed
+			var pos := Vector2(240.0 + sin(t * 2.0) * 40.0, 190.0 + cos(t * 1.7) * 30.0)
+			_nm.send_player_state(pos, 0, 1, 0)
+			if int(t * 2.0) != soak_req:
+				soak_req = int(t * 2.0)
+				_nm.send_gather_complete("soak_node_%d" % (soak_req % 8), "tree", "tree_01", "wood", 1, 5.0)
+			await _wait(1.0 / 15.0)
+			soak_elapsed += 1.0 / 15.0
+		_report["soak_seconds"] = soak_elapsed
+		_write_report()
+		return
+
+	if _load_world:
+		change_scene_to_file("res://scenes/world/cottage_yard.tscn")
+		await _wait(1.2)
+		var ysort := current_scene.get_node_or_null("YSortRoot") if current_scene != null else null
+		var rp_root := ysort.get_node_or_null("RemotePlayers") if ysort != null else null
+		# Wait for the other client to appear on this map (same-zone visibility).
+		var join_poll := 0.0
+		while rp_root != null and rp_root.get_child_count() < 1 and join_poll < 10.0:
+			await _wait(0.15)
+			join_poll += 0.15
+		_report["scene_loaded"] = current_scene != null
+		_report["zone_peers_seen"] = (_nm.get("remote_peers_in_zone") as Dictionary).size()
+		_report["current_zone_key"] = str(_nm.get("current_zone_key"))
+		_report["ysort_found"] = ysort != null
+		_report["rp_root_found"] = rp_root != null
+		_remote_count_initial = rp_root.get_child_count() if rp_root != null else 0
+
+	if _role == "B":
+		# Cross-zone isolation: B dives into the mine, then comes back.
+		await _wait(4.0)
+		_nm.notify_zone_entered("mine", Vector2(120, 120), 3)
+		await _wait(1.5)
+		_nm.notify_zone_entered("cottage_yard", Vector2(240, 190), -1)
+		await _wait(0.8)
+	else:
+		# Sample the remote-player count right after B leaves the zone.
+		var polled := 0.0
+		while not _peer_left_seen and polled < 8.0:
+			await _wait(0.1)
+			polled += 0.1
+		await _wait(0.35)
+		if _load_world and current_scene != null:
+			var ysort_a := current_scene.get_node_or_null("YSortRoot")
+			var rp_root_a := ysort_a.get_node_or_null("RemotePlayers") if ysort_a != null else null
+			_remote_count_after_mine = rp_root_a.get_child_count() if rp_root_a != null else 0
+		await _wait(1.2)
+
+	# Concurrent gather on the same node id: exactly one grant may survive.
+	_nm.send_gather_complete("mp_test_tree", "tree", "tree_01", "wood", 5, 30.0)
+
+	# Independent wallets: A ships carrots, B ships pumpkins.
+	await _wait(1.2)
+	var inv: Dictionary = _gs.get("inventory")
+	if _role == "A":
+		inv["carrot"] = 5
+	else:
+		inv["pumpkin"] = 3
+	_nm.push_local_personal_snapshot()
+	await _wait(0.6)
+	if _role == "A":
+		_nm.send_ship_item("carrot", 0)
+	else:
+		_nm.send_ship_item("pumpkin", 0)
+
+	# Sleep vote barrier: A goes to bed first and must not advance the day alone.
+	if _role == "A":
+		await _wait(1.0)
+		_nm.request_sleep_ready(true)
+		await _wait(1.6)
+		_report["solo_sleep_did_not_settle"] = (not _day_received and int(_gs.get("current_day")) == _day_before)
+	else:
+		await _wait(5.0)
+		_nm.request_sleep_ready(true)
+
+	var waited_day := 0.0
+	while not _day_received and waited_day < 12.0:
+		await _wait(0.1)
+		waited_day += 0.1
+
+	await _wait(0.4)
+	_write_report()
+
+
+func _on_connected(_welcome: Dictionary) -> void:
+	_connected = true
+
+
+func _on_failed(reason: String) -> void:
+	_report["fail_reason"] = reason
+	_connected = false
+	_write_report()
+
+
+func _on_peer_left(_peer_id: int) -> void:
+	_peer_left_seen = true
+
+
+func _on_peer_joined(_peer_id: int, _state: Dictionary) -> void:
+	if _peer_left_seen:
+		_peer_rejoin_seen = true
+
+
+func _on_day_started(_report: Dictionary) -> void:
+	_day_received = true

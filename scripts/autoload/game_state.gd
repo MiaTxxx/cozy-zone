@@ -503,6 +503,24 @@ var bundles_completed: Array[String] = []
 var tool_levels: Dictionary = {
 	"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0,
 }
+var _open_modals: Dictionary = {}
+
+
+func set_modal_open(modal_key: String, opened: bool) -> void:
+	if modal_key.is_empty():
+		return
+	if opened:
+		_open_modals[modal_key] = true
+	else:
+		_open_modals.erase(modal_key)
+
+
+func has_open_modal() -> bool:
+	return not _open_modals.is_empty()
+
+
+func clear_open_modals() -> void:
+	_open_modals.clear()
 
 
 func _ready() -> void:
@@ -544,6 +562,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	pending_saved_pos = Vector2.ZERO
 	use_saved_pos = false
 	affection = 0
+	_open_modals.clear()
 	story_flags = {}
 	inventory = DEFAULT_INVENTORY.duplicate()
 	inventory_order.clear()
@@ -746,6 +765,8 @@ func set_player_appearance(style: String, hair: String = player_hair_style) -> v
 		player_hair_style = hair
 	outfit_changed.emit()
 	state_changed.emit()
+	if NetworkManager.is_client():
+		NetworkManager.send_appearance_change(player_gender, player_outfit_style, player_hair_style)
 
 
 func set_gather_cooldown(node_id: String, seconds: float) -> void:

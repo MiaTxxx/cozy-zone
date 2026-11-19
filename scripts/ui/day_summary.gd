@@ -19,7 +19,10 @@ func _ready() -> void:
 
 func show_report(report: Dictionary, date_text: String, weekday: String) -> void:
 	visible = true
-	get_tree().paused = true
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, true)
+	else:
+		get_tree().paused = true
 	title_label.text = "新的一天"
 	date_label.text = "%s · %s" % [date_text, weekday]
 	var items: Array = report.get("items", [])
@@ -53,11 +56,18 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
+	else:
+		get_tree().paused = false
 	AudioManager.play_sfx("ui_click")
 	closed.emit()
 	queue_free()
 
+
+func _exit_tree() -> void:
+	if NetworkManager.is_multiplayer():
+		GameState.set_modal_open(name, false)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:

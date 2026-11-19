@@ -61,112 +61,364 @@ def add_1px_outline(img: Image.Image, outline_col: tuple[int, int, int, int] = O
 # 1. Carved Wood Frame, Recessed Slot & Wood Button 9-Slice Textures
 # ---------------------------------------------------------------------------
 
+def _upscale2x(img: Image.Image) -> Image.Image:
+    return img.resize((img.width * 2, img.height * 2), Image.NEAREST)
+
+
 def build_9slices() -> None:
     UI_DIR.mkdir(parents=True, exist_ok=True)
 
-    # A) hud_wood_frame_9slice.png (24x24, patch_margin = 6)
-    w, h = 24, 24
-    frame = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    px = frame.load()
-    for y in range(h):
-        for x in range(w):
-            # Rounded pixel corners (cut extreme 4 corners)
-            if (x in (0, w - 1) and y in (0, h - 1)):
+    drop_shadow = (42, 22, 14, 120)
+
+    # A) hud_wood_frame_9slice.png & panel_9patch.png (52x52 from 26x26 x2, patch_margin = 12/12/14/14)
+    lw, lh = 26, 26
+    fw, fh = 25, 25  # 1 logical px right/bottom reserved for 2px drop shadow
+    wood_hi = (232, 178, 110, 255)    # #E8B26E
+    wood_lt = (212, 148, 84, 255)     # #D49454
+    wood_md = (186, 120, 64, 255)     # #BA7840
+    wood_dk1 = (154, 94, 52, 255)     # #9A5E34
+    wood_dk2 = (110, 62, 34, 255)     # #6E3E22
+    parch_in = (248, 237, 214, 255)   # #F8EDD6
+    parch_sh = (232, 212, 176, 255)   # #E8D4B0
+    parch_hi = (252, 244, 228, 255)   # #FCF4E4
+
+    frame_lo = Image.new("RGBA", (lw, lh), (0, 0, 0, 0))
+    px = frame_lo.load()
+    # Drop shadow along right & bottom
+    for y in range(2, fh):
+        px[fw, y] = drop_shadow
+    for x in range(2, fw):
+        px[x, fh] = drop_shadow
+    px[fw - 1, fh] = drop_shadow
+    px[fw, fh - 1] = drop_shadow
+
+    for y in range(fh):
+        for x in range(fw):
+            if x in (0, fw - 1) and y in (0, fh - 1):
                 continue
-            dist = min(x, y, w - 1 - x, h - 1 - y)
+            dist = min(x, y, fw - 1 - x, fh - 1 - y)
             if dist == 0:
                 px[x, y] = OUTLINE
             elif dist == 1:
-                px[x, y] = WOOD_DARK if (x == w - 2 or y == h - 2) else WOOD_LIGHT
-            elif dist in (2, 3):
-                if y <= 3 and x < w - 3:
-                    px[x, y] = WOOD_HI if dist == 2 else WOOD_LIGHT
-                elif x <= 3 and y < h - 3:
-                    px[x, y] = WOOD_LIGHT if dist == 2 else WOOD_BASE
-                elif y >= h - 4 or x >= w - 4:
-                    px[x, y] = WOOD_MID if dist == 3 else WOOD_DARK
+                if y == 1 and x < fw - 2:
+                    px[x, y] = wood_hi
+                elif x == 1 and y < fh - 2:
+                    px[x, y] = wood_lt
+                elif x == fw - 2 or y == fh - 2:
+                    px[x, y] = wood_dk2
                 else:
-                    px[x, y] = WOOD_BASE
+                    px[x, y] = wood_md
+            elif dist == 2:
+                if y == 2 and x < fw - 3:
+                    px[x, y] = wood_lt
+                elif x == 2 and y < fh - 3:
+                    px[x, y] = wood_md
+                elif x == fw - 3 or y == fh - 3:
+                    px[x, y] = wood_dk1
+                else:
+                    px[x, y] = wood_md
+            elif dist == 3:
+                if y == 3 and x < fw - 4:
+                    px[x, y] = wood_md
+                elif x == 3 and y < fh - 4:
+                    px[x, y] = wood_dk1
+                else:
+                    px[x, y] = wood_dk2
             elif dist == 4:
                 px[x, y] = OUTLINE
             elif dist == 5:
-                px[x, y] = PARCH_EDGE if (y == 5 or x == 5) else (252, 244, 226, 255)
+                px[x, y] = parch_sh if (y == 5 or x == 5) else parch_hi
             else:
-                px[x, y] = PARCH_BG
+                px[x, y] = parch_in
 
-    # Corner 2x2 brass rivets at (2,2), (20,2), (2,20), (20,20)
-    for rx, ry in [(2, 2), (w - 4, 2), (2, h - 4), (w - 4, h - 4)]:
+    # Ensure clean pixel-rounded outer corners
+    for cx, cy in [
+        (1, 0), (0, 1), (fw - 2, 0), (fw - 1, 1),
+        (0, fh - 2), (1, fh - 1), (fw - 1, fh - 2), (fw - 2, fh - 1),
+    ]:
+        px[cx, cy] = OUTLINE
+    # 4 corner brass rivets (2x2 logical -> 4x4 final)
+    for rx, ry in [(2, 2), (fw - 4, 2), (2, fh - 4), (fw - 4, fh - 4)]:
         px[rx, ry] = BRASS_HI
         px[rx + 1, ry] = BRASS_MID
         px[rx, ry + 1] = BRASS_MID
         px[rx + 1, ry + 1] = BRASS_DARK
-    # Ensure corner outline continuity at cut corners
-    for cx, cy in [(1, 0), (0, 1), (w - 2, 0), (w - 1, 1), (0, h - 2), (1, h - 1), (w - 1, h - 2), (w - 2, h - 1)]:
-        px[cx, cy] = OUTLINE
 
+    frame = _upscale2x(frame_lo)
     frame.save(UI_DIR / "hud_wood_frame_9slice.png", "PNG")
+    frame.save(UI_DIR / "panel_9patch.png", "PNG")
 
-    # B) hud_recess_slot_9slice.png (18x18, patch_margin = 4)
+    # B) hud_recess_slot_9slice.png (36x36 from 18x18 x2, patch_margin = 8)
     sw, sh = 18, 18
-    slot = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    spx = slot.load()
+    rec_rim = (134, 98, 64, 255)      # #866240
+    rec_sh1 = (176, 142, 98, 255)     # #B08E62
+    rec_sh2 = (206, 180, 142, 255)
+    rec_bg = (229, 210, 175, 255)     # #E5D2AF
+    rec_hi1 = (242, 228, 198, 255)
+    rec_hi2 = (250, 240, 217, 255)    # #FAF0D9
+
+    rec_lo = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    spx = rec_lo.load()
     for y in range(sh):
         for x in range(sw):
             if x in (0, sw - 1) and y in (0, sh - 1):
                 continue
             if x == 0 or y == 0:
-                spx[x, y] = SLOT_DARK
+                spx[x, y] = rec_rim
             elif x == sw - 1 or y == sh - 1:
-                spx[x, y] = SLOT_HI
-            elif y in (1, 2):
-                spx[x, y] = SLOT_SHADE
-            elif x == 1:
-                spx[x, y] = SLOT_SHADE
+                spx[x, y] = rec_hi2
+            elif y == 1 or x == 1:
+                spx[x, y] = rec_sh1
+            elif y == 2 or x == 2:
+                spx[x, y] = rec_sh2
             elif y == sh - 2 or x == sw - 2:
-                spx[x, y] = (234, 215, 180, 255)
+                spx[x, y] = rec_hi1
             else:
-                spx[x, y] = SLOT_BG
+                spx[x, y] = rec_bg
     for cx, cy in [(1, 0), (0, 1), (sw - 2, 0), (sw - 1, 1), (0, sh - 2), (1, sh - 1)]:
-        spx[cx, cy] = SLOT_DARK
+        spx[cx, cy] = rec_rim
     for cx, cy in [(sw - 1, sh - 2), (sw - 2, sh - 1)]:
-        spx[cx, cy] = SLOT_HI
-    slot.save(UI_DIR / "hud_recess_slot_9slice.png", "PNG")
+        spx[cx, cy] = rec_hi2
+    _upscale2x(rec_lo).save(UI_DIR / "hud_recess_slot_9slice.png", "PNG")
 
-    # C) Wood buttons: normal, hover, pressed (24x24, patch_margin = 6)
+    # C) hud_slot_idle_9slice.png (36x36 from 18x18 x2, patch_margin = 8)
+    idle_rim = (122, 81, 48, 255)     # #7A5130
+    idle_sh1 = (158, 114, 70, 255)
+    idle_sh2 = (184, 147, 100, 255)   # #B89364
+    idle_bg = (230, 211, 174, 255)    # #E6D3AE
+    idle_hi1 = (240, 224, 194, 255)
+    idle_hi2 = (249, 238, 215, 255)   # #F9EED7
+
+    idle_lo = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    ipx = idle_lo.load()
+    for y in range(sh):
+        for x in range(sw):
+            if x in (0, sw - 1) and y in (0, sh - 1):
+                continue
+            dist = min(x, y, sw - 1 - x, sh - 1 - y)
+            if dist == 0:
+                ipx[x, y] = idle_rim
+            elif dist == 1:
+                ipx[x, y] = idle_sh1 if (y == 1 or x == 1) else idle_hi2
+            elif dist == 2:
+                ipx[x, y] = idle_sh2 if (y == 2 or x == 2) else idle_hi1
+            else:
+                ipx[x, y] = idle_bg
+    for cx, cy in [(1, 0), (0, 1), (sw - 2, 0), (sw - 1, 1), (0, sh - 2), (1, sh - 1), (sw - 1, sh - 2), (sw - 2, sh - 1)]:
+        ipx[cx, cy] = idle_rim
+    _upscale2x(idle_lo).save(UI_DIR / "hud_slot_idle_9slice.png", "PNG")
+
+    # D) hud_slot_active_9slice.png (36x36 from 18x18 x2, patch_margin = 8)
+    act_out = (92, 46, 20, 255)       # #5C2E14
+    act_gold_hi = (245, 188, 70, 255)
+    act_gold = (232, 166, 52, 255)    # #E8A634
+    act_gold_dk = (200, 130, 36, 255)
+    act_in_hi = (255, 240, 166, 255)  # #FFF0A6
+    act_in_md = (244, 214, 126, 255)
+    act_bg = (255, 246, 220, 255)     # #FFF6DC
+
+    act_lo = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    apx = act_lo.load()
+    for y in range(sh):
+        for x in range(sw):
+            if x in (0, sw - 1) and y in (0, sh - 1):
+                continue
+            dist = min(x, y, sw - 1 - x, sh - 1 - y)
+            if dist == 0:
+                apx[x, y] = act_out
+            elif dist == 1:
+                if y == 1 and x < sw - 2:
+                    apx[x, y] = act_gold_hi
+                elif x == 1 and y < sh - 2:
+                    apx[x, y] = act_gold
+                else:
+                    apx[x, y] = act_gold_dk
+            elif dist == 2:
+                apx[x, y] = act_in_hi if (y == 2 or x == 2) else act_in_md
+            else:
+                apx[x, y] = act_bg
+    for cx, cy in [(1, 0), (0, 1), (sw - 2, 0), (sw - 1, 1), (0, sh - 2), (1, sh - 1), (sw - 1, sh - 2), (sw - 2, sh - 1)]:
+        apx[cx, cy] = act_out
+    _upscale2x(act_lo).save(UI_DIR / "hud_slot_active_9slice.png", "PNG")
+
+    # E) 5 Carved Wood Buttons (52x52 from 26x26 x2, patch_margin = 12/12/14/14)
     button_specs = [
-        ("wood_button_normal_9slice.png", (230, 174, 106, 255), (188, 124, 66, 255), (154, 94, 48, 255), (112, 64, 34, 255), 0),
-        ("wood_button_hover_9slice.png",  (252, 212, 134, 255), (214, 148, 80, 255), (178, 114, 58, 255), (132, 78, 40, 255), 0),
-        ("wood_button_pressed_9slice.png", (128, 78, 44, 255),  (156, 98, 52, 255),  (174, 114, 62, 255), (198, 138, 80, 255), 1),
+        # (filename, c_top, c_body, c_side, c_bot, y_off, pin_hi, pin_dk)
+        (
+            "wood_button_normal_9slice.png",
+            (232, 172, 104, 255),  # #E8AC68
+            (194, 126, 66, 255),   # #C27E42
+            (160, 98, 48, 255),    # #A06230
+            (120, 70, 34, 255),    # #784622
+            0,
+            BRASS_MID,
+            BRASS_DARK,
+        ),
+        (
+            "wood_button_hover_9slice.png",
+            (252, 224, 144, 255),  # #FCE090
+            (220, 150, 78, 255),   # #DC964E
+            (184, 116, 54, 255),   # #B87436
+            (140, 82, 38, 255),    # #8C5226
+            0,
+            BRASS_HI,
+            BRASS_MID,
+        ),
+        (
+            "wood_button_pressed_9slice.png",
+            (122, 70, 36, 255),    # #7A4624 inner top shadow
+            (168, 104, 52, 255),
+            (140, 84, 40, 255),
+            (194, 128, 68, 255),
+            1,
+            BRASS_DARK,
+            (108, 68, 26, 255),
+        ),
+        (
+            "wood_button_toggle_on_9slice.png",
+            (162, 200, 116, 255),  # #A2C874
+            (106, 144, 72, 255),   # #6A9048
+            (84, 118, 54, 255),    # #547636
+            (61, 88, 40, 255),     # #3D5828
+            0,
+            BRASS_HI,
+            BRASS_DARK,
+        ),
+        (
+            "wood_button_disabled_9slice.png",
+            (208, 196, 176, 255),  # #D0C4B0
+            (182, 168, 148, 255),  # #B6A894
+            (158, 144, 124, 255),  # #9E907C
+            (130, 117, 100, 255),  # #827564
+            0,
+            (168, 156, 138, 255),
+            (126, 116, 102, 255),
+        ),
     ]
-    for fname, c_top, c_body, c_side, c_bot, y_off in button_specs:
-        btn = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
-        bpx = btn.load()
-        for y in range(y_off, 24):
-            for x in range(24):
-                if (x in (0, 23) and y in (y_off, 23)):
+    for fname, c_top, c_body, c_side, c_bot, y_off, pin_hi, pin_dk in button_specs:
+        btn_lo = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
+        bpx = btn_lo.load()
+        x_end = 24
+        y_end = 24 + y_off
+        if y_off == 0:
+            for y in range(2, 25):
+                bpx[25, y] = drop_shadow
+            for x in range(2, 25):
+                bpx[x, 25] = drop_shadow
+            bpx[24, 25] = drop_shadow
+            bpx[25, 24] = drop_shadow
+        else:
+            for y in range(3, 26):
+                bpx[25, y] = (42, 22, 14, 75)
+
+        for y in range(y_off, y_end + 1):
+            for x in range(0, x_end + 1):
+                if x in (0, x_end) and y in (y_off, y_end):
                     continue
-                if x == 0 or x == 23 or y == y_off or y == 23:
+                if x == 0 or x == x_end or y == y_off or y == y_end:
                     bpx[x, y] = OUTLINE
                 elif y == y_off + 1:
                     bpx[x, y] = c_top
                 elif y == y_off + 2:
-                    bpx[x, y] = c_top if x < 21 else c_side
-                elif y >= 21:
-                    bpx[x, y] = c_bot
+                    bpx[x, y] = c_top if (x < x_end - 2 and y_off == 0) else c_side
+                elif y >= y_end - 2:
+                    bpx[x, y] = c_bot if y == y_end - 1 else (c_side if y_off == 0 else c_body)
                 elif x in (1, 2):
-                    bpx[x, y] = c_top if y_off == 0 else c_side
-                elif x in (21, 22):
-                    bpx[x, y] = c_bot if y_off == 0 else c_side
+                    bpx[x, y] = c_top if (y_off == 0 and x == 1) else c_side
+                elif x in (x_end - 2, x_end - 1):
+                    bpx[x, y] = c_bot if x == x_end - 1 else c_side
                 else:
                     bpx[x, y] = c_body
-        for cx, cy in [(1, y_off), (0, y_off + 1), (22, y_off), (23, y_off + 1), (0, 22), (1, 23), (23, 22), (22, 23)]:
+        for cx, cy in [
+            (1, y_off), (0, y_off + 1), (x_end - 1, y_off), (x_end, y_off + 1),
+            (0, y_end - 1), (1, y_end), (x_end, y_end - 1), (x_end - 1, y_end),
+        ]:
             bpx[cx, cy] = OUTLINE
-        # Tiny corner pins
-        pin_col = BRASS_HI if "hover" in fname else BRASS_MID
-        for rx, ry in [(3, y_off + 3), (20, y_off + 3), (3, 20), (20, 20)]:
-            bpx[rx, ry] = pin_col
-        btn.save(UI_DIR / fname, "PNG")
+        # Small corner brass rivets strictly within patch margins (x in 3..4, 20..21)
+        for rx, ry in [(3, y_off + 3), (x_end - 4, y_off + 3), (3, y_end - 4), (x_end - 4, y_end - 4)]:
+            bpx[rx, ry] = pin_hi
+            bpx[rx + 1, ry + 1] = pin_dk
+        _upscale2x(btn_lo).save(UI_DIR / fname, "PNG")
 
+    # F) row_card_9slice.png (36x36 from 18x18 x2, patch_margin = 8)
+    card_rim = (212, 188, 148, 255)   # #D4BC94
+    card_bot_rim = (194, 166, 124, 255)
+    card_hi = (255, 251, 240, 255)
+    card_bg = (252, 244, 228, 255)    # #FCF4E4
+    card_sh = (237, 224, 196, 255)    # #EDE0C4
+
+    card_lo = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    cpx = card_lo.load()
+    for y in range(sh):
+        for x in range(sw):
+            if x in (0, sw - 1) and y in (0, sh - 1):
+                continue
+            if y == sh - 1:
+                cpx[x, y] = card_bot_rim
+            elif x == 0 or x == sw - 1 or y == 0:
+                cpx[x, y] = card_rim
+            elif y == 1:
+                cpx[x, y] = card_hi
+            elif y == sh - 2:
+                cpx[x, y] = card_sh
+            else:
+                cpx[x, y] = card_bg
+    for cx, cy in [(1, 0), (0, 1), (sw - 2, 0), (sw - 1, 1)]:
+        cpx[cx, cy] = card_rim
+    for cx, cy in [(0, sh - 2), (1, sh - 1), (sw - 1, sh - 2), (sw - 2, sh - 1)]:
+        cpx[cx, cy] = card_bot_rim
+    _upscale2x(card_lo).save(UI_DIR / "row_card_9slice.png", "PNG")
+
+    # G) ribbon_banner_9slice.png (52x36 from 26x18 x2, patch_margin = 12/8/14/10)
+    rw, rh = 26, 18
+    bx_end, by_end = 24, 16
+    rib_hi = (230, 132, 102, 255)
+    rib_top = (216, 110, 82, 255)     # #D86E52
+    rib_body = (180, 74, 54, 255)     # #B44A36
+    rib_side = (148, 56, 40, 255)
+    rib_bot = (122, 43, 30, 255)      # #7A2B1E
+
+    rib_lo = Image.new("RGBA", (rw, rh), (0, 0, 0, 0))
+    rpx = rib_lo.load()
+    for y in range(2, by_end + 1):
+        rpx[25, y] = drop_shadow
+    for x in range(2, bx_end + 1):
+        rpx[x, 17] = drop_shadow
+    rpx[24, 17] = drop_shadow
+    rpx[25, 16] = drop_shadow
+
+    for y in range(0, by_end + 1):
+        for x in range(0, bx_end + 1):
+            if x in (0, bx_end) and y in (0, by_end):
+                continue
+            if x == 0 or x == bx_end or y == 0 or y == by_end:
+                rpx[x, y] = OUTLINE
+            elif y == 1:
+                rpx[x, y] = rib_hi if x < bx_end - 2 else rib_side
+            elif y == 2:
+                rpx[x, y] = rib_top if x < bx_end - 2 else rib_side
+            elif y == by_end - 1:
+                rpx[x, y] = rib_bot
+            elif y == by_end - 2:
+                rpx[x, y] = rib_side
+            elif x in (1, 2):
+                rpx[x, y] = rib_top if x == 1 else rib_body
+            elif x in (bx_end - 2, bx_end - 1):
+                rpx[x, y] = rib_bot if x == bx_end - 1 else rib_side
+            else:
+                rpx[x, y] = rib_body
+    for cx, cy in [
+        (1, 0), (0, 1), (bx_end - 1, 0), (bx_end, 1),
+        (0, by_end - 1), (1, by_end), (bx_end, by_end - 1), (bx_end - 1, by_end),
+    ]:
+        rpx[cx, cy] = OUTLINE
+    # 4 corner brass rivets inside patch margins (x in 2..3, 21..22; y in 2..3, 13..14)
+    for rx, ry in [(2, 2), (bx_end - 3, 2), (2, by_end - 3), (bx_end - 3, by_end - 3)]:
+        rpx[rx, ry] = BRASS_HI
+        rpx[rx + 1, ry] = BRASS_MID
+        rpx[rx, ry + 1] = BRASS_MID
+        rpx[rx + 1, ry + 1] = BRASS_DARK
+    _upscale2x(rib_lo).save(UI_DIR / "ribbon_banner_9slice.png", "PNG")
 
 # ---------------------------------------------------------------------------
 # 2. Title Wooden Plaque Logo (320x112)
