@@ -232,9 +232,12 @@ func _run() -> void:
 	var n1 := await _read_report("N1")
 	_assert_eq(str(n1.get("server_name", "")), "小明", "First player keeps the contested name 小明")
 
+	# Let the server see N1 leave: the name must stay reserved for an OFFLINE
+	# record (anti-impersonation), not just for a connected peer.
+	await _wait(3.0)
 	_spawn_client("N2", uid_n2, token_n2, SERVER_PASSWORD, false, "小明", true)
 	var n2 := await _read_report("N2")
-	_assert_eq(str(n2.get("server_name", "")), "小明#2", "Second player with the same name gets a #2 suffix")
+	_assert_eq(str(n2.get("server_name", "")), "小明#2", "Offline name stays reserved, newcomer gets #2")
 
 	_spawn_client("N3", uid_n1, token_n1, SERVER_PASSWORD, false, "阿花", false)
 	var n3 := await _read_report("N3")
