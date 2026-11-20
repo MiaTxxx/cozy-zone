@@ -7,7 +7,12 @@
 			"interior_bookshelf",
 			"interior_table",
 			"interior_wardrobe"
-		]
+		],
+		"kinds": {
+			"facility": [
+				"wood"
+			]
+		}
 	},
 	"cottage_yard": {
 		"chests": [],
@@ -30,7 +35,22 @@
 			"yard_spruce_1",
 			"yard_tree_1",
 			"yard_tree_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"facility": [
+				"wood"
+			],
+			"tree": [
+				"wood"
+			]
+		}
 	},
 	"mirror_lake": {
 		"chests": [
@@ -64,7 +84,32 @@
 			"mirror_lake_oak_1",
 			"mirror_lake_oak_2",
 			"mirror_lake_oak_3"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"chest": [
+				"crystal_gem"
+			],
+			"dig": [
+				"seashell"
+			],
+			"facility": [
+				"wood"
+			],
+			"fish_spot": [
+				"fish"
+			],
+			"tree": [
+				"apple_berry",
+				"wood"
+			]
+		}
 	},
 	"starlight_hill": {
 		"chests": [],
@@ -95,7 +140,30 @@
 			"starlight_hill_cherry_3",
 			"starlight_hill_oak_1",
 			"starlight_hill_oak_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"dig": [
+				"gold_ore"
+			],
+			"facility": [
+				"wood"
+			],
+			"ore": [
+				"crystal_gem",
+				"gold_ore"
+			],
+			"tree": [
+				"apple_berry",
+				"wood"
+			]
+		}
 	},
 	"station_path": {
 		"chests": [],
@@ -121,7 +189,26 @@
 			"station_spruce_2",
 			"station_tree_1",
 			"station_tree_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"dig": [
+				"iron_ore"
+			],
+			"facility": [
+				"wood"
+			],
+			"tree": [
+				"apple_berry",
+				"wood"
+			]
+		}
 	},
 	"stream_valley": {
 		"chests": [],
@@ -148,7 +235,23 @@
 			"valley_spruce_2",
 			"valley_tree_1",
 			"valley_tree_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"fish_spot": [
+				"fish"
+			],
+			"tree": [
+				"apple_berry",
+				"wood"
+			]
+		}
 	},
 	"tiny_ski": {
 		"chests": [
@@ -158,7 +261,15 @@
 		"gather": [
 			"ski_snowman",
 			"ski_summit_chest"
-		]
+		],
+		"kinds": {
+			"chest": [
+				"gold_ore"
+			],
+			"facility": [
+				"wood"
+			]
+		}
 	},
 	"whispering_woods": {
 		"chests": [
@@ -202,7 +313,31 @@
 			"woods_spruce_2",
 			"woods_tree_1",
 			"woods_tree_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"chest": [
+				"crystal_gem"
+			],
+			"facility": [
+				"wood"
+			],
+			"ore": [
+				"crystal_gem",
+				"gold_ore",
+				"iron_ore",
+				"rock"
+			],
+			"tree": [
+				"wood"
+			]
+		}
 	},
 	"windmill_market": {
 		"chests": [],
@@ -232,6 +367,22 @@
 			"windmill_market_cherry_2",
 			"windmill_market_oak_1",
 			"windmill_market_oak_2"
-		]
+		],
+		"kinds": {
+			"boulder": [
+				"rock"
+			],
+			"bramble": [
+				"apple_berry",
+				"wildflower"
+			],
+			"facility": [
+				"wood"
+			],
+			"tree": [
+				"apple_berry",
+				"wood"
+			]
+		}
 	}
 }

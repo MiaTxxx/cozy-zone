@@ -161,6 +161,44 @@ func _run() -> void:
 		await _wait(0.8)
 		_report["spam_hellos"] = true
 
+	if _role == "H1":
+		# Regression: a reward delta must not roll client XP back to the server's
+		# lagging record, and the strict anti-cheat clip must still pull it down.
+		_gs.skills["foraging"] = 100
+		var probe_quests: Array[Dictionary] = [{"id": "probe_q", "progress": 3, "goal": 10}]
+		_gs.active_quests = probe_quests
+		_report["xp_before_gather"] = 100
+		_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 1, 30.0)
+		await _wait(1.2)
+		_report["xp_after_gather"] = int(_gs.skills["foraging"])
+		_report["quest_progress_after_gather"] = int((_gs.active_quests as Array)[0].get("progress", -1)) if (_gs.active_quests as Array).size() == 1 else -2
+		_gs.skills["foraging"] = 999999
+		_nm.push_local_personal_snapshot()
+		await _wait(1.5)
+		_report["xp_after_clip"] = int(_gs.skills["foraging"])
+		_write_report()
+		return
+
+	if _role == "H2":
+		# Server bookkeeping must decode the real kinds: an ore gather books
+		# mining XP (not foraging) and pays the mined item.
+		_nm.notify_zone_entered("whispering_woods", Vector2(120, 120), -1)
+		await _wait(0.6)
+		_nm.send_gather_complete("woods_ore_crystal", "ore", "", "crystal_gem", 2, 30.0)
+		await _wait(1.0)
+		_write_report()
+		return
+
+	if _role == "H3":
+		# The item must fit the node kind: a gem cannot be harvested from a tree,
+		# while the real reward still lands.
+		_nm.send_gather_complete("cottage_yard_cherry_1", "tree", "", "crystal_gem", 5, 30.0)
+		await _wait(1.0)
+		_nm.send_gather_complete("cottage_yard_cherry_2", "tree", "", "wood", 1, 30.0)
+		await _wait(1.0)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

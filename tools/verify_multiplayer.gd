@@ -348,6 +348,43 @@ func _run() -> void:
 	_assert_true(snap_coins <= 1000, "a snapshot cannot mint coins (coins=%d)" % snap_coins)
 	_assert_true(snap_gems <= 8, "a snapshot cannot mint items (gems=%d)" % snap_gems)
 
+	# --- reward deltas must not roll back XP -------------------------------
+	print("[VerifyMP] testing XP delta monotonicity")
+	_spawn_client("H1", "beef33330000000000000000000000003", "5".repeat(64), SERVER_PASSWORD, false, "经验者", true)
+	var h1 := await _read_report("H1")
+	_assert_true(bool(h1.get("connected", false)), "xp-delta client connected")
+	_assert_eq(int(h1.get("xp_after_gather", -1)), 100, "a reward delta keeps the client's own XP")
+	_assert_eq(int(h1.get("quest_progress_after_gather", -1)), 3, "a reward delta keeps local quest progress")
+	var xp_clip := int(h1.get("xp_after_clip", -1))
+	_assert_true(xp_clip < 999999, "the anti-cheat clip still lowers inflated XP (xp=%d)" % xp_clip)
+	_assert_true(xp_clip <= 700, "the clip lands within one snapshot gain (xp=%d)" % xp_clip)
+
+	# --- server bookkeeping decodes the real kinds -------------------------
+	print("[VerifyMP] testing server-side gather kind mapping")
+	_spawn_client("H2", "beef44440000000000000000000000004", "6".repeat(64), SERVER_PASSWORD, false, "矿工", true)
+	var h2 := await _read_report("H2")
+	_assert_true(bool(h2.get("connected", false)), "kind-mapping client connected")
+	await _wait(1.5)
+	var rec_h2 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef44440000000000000000000000004.json"))
+	var h2_gems := int((rec_h2.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	var h2_mining := int((rec_h2.get("skills", {}) as Dictionary).get("mining", 0))
+	var h2_foraging := int((rec_h2.get("skills", {}) as Dictionary).get("foraging", 0))
+	_assert_eq(h2_gems, 2, "an ore gather pays the mined item")
+	_assert_true(h2_mining >= 1, "an ore gather books mining XP (mining=%d)" % h2_mining)
+	_assert_eq(h2_foraging, 0, "an ore gather must not book foraging XP (foraging=%d)" % h2_foraging)
+
+	# --- the reward item must fit the node kind -----------------------------
+	print("[VerifyMP] testing kind/item consistency")
+	_spawn_client("H3", "beef55550000000000000000000000005", "7".repeat(64), SERVER_PASSWORD, false, "混搭者", true)
+	var h3 := await _read_report("H3")
+	_assert_true(bool(h3.get("connected", false)), "kind/item client connected")
+	await _wait(1.5)
+	var rec_h3 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef55550000000000000000000000005.json"))
+	var h3_gems := int((rec_h3.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	var h3_wood := int((rec_h3.get("inventory", {}) as Dictionary).get("wood", 0))
+	_assert_eq(h3_gems, 0, "a tree cannot yield a crystal gem (gems=%d)" % h3_gems)
+	_assert_true(h3_wood >= 6, "a tree still yields its own wood (wood=%d)" % h3_wood)
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

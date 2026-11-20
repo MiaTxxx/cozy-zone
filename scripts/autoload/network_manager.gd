@@ -66,6 +66,17 @@ const MAX_SNAPSHOT_FRIENDSHIP_GAIN := 5
 const MAX_SNAPSHOT_TOOL_GRANTS := 1
 const MAX_SNAPSHOT_QUESTS := 10
 const MAX_SNAPSHOT_FLAGS := 400
+# Items a node kind may yield at runtime that are not visible in the scene
+# export (the client rolls them): fish spots choose the catch, tree felling can
+# drop a berry, and mined rock is always "rock".
+const KIND_EXTRA_ITEMS := {
+	"fish_spot": ["starfish", "seashell"],
+	"tree": ["apple_berry"],
+	"bramble": ["apple_berry", "wildflower"],
+	"ore": ["rock"],
+	"boulder": ["rock"],
+}
+const MINE_GATHER_ITEMS := ["rock", "iron_ore", "crystal_gem", "gold_ore"]
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
@@ -744,6 +755,26 @@ func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 	var entry: Dictionary = table[scene_id]
 	var ids: Variant = entry.get(category, [])
 	return typeof(ids) == TYPE_ARRAY and node_id in (ids as Array)
+
+
+# False when the claimed reward item cannot come from that kind of node, e.g. a
+# crystal gem harvested from a tree. Unknown kinds/scenes pass: new content must
+# not need a server release to gather.
+func _gather_item_allowed(peer_id: int, kind: String, item: String) -> bool:
+	var scene_id := _peer_scene_id(peer_id)
+	if scene_id == "mine":
+		return item in MINE_GATHER_ITEMS
+	var table := _valid_nodes()
+	if not table.has(scene_id):
+		return true
+	var kinds: Dictionary = (table[scene_id] as Dictionary).get("kinds", {})
+	if not kinds.has(kind):
+		return true
+	var allowed: Array = (kinds[kind] as Array).duplicate()
+	for x in (KIND_EXTRA_ITEMS.get(kind, []) as Array):
+		if not (x in allowed):
+			allowed.append(str(x))
+	return item in allowed
 
 
 @rpc("any_peer", "reliable")
@@ -1441,10 +1472,17 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 		GameState.shipping_bin = (delta["shipping_bin"] as Dictionary).duplicate(true)
 	if delta.has("skills") and typeof(delta["skills"]) == TYPE_DICTIONARY:
 		var sd := delta["skills"] as Dictionary
+		# XP only grows in normal play, so a plain delta must never lower it: the
+		# client awards its own XP for the action it initiated, and the server's
+		# record lags until the next snapshot. Only the anti-cheat clip, flagged
+		# strict, may force a value downwards.
+		var strict_skills := bool(delta.get("skills_strict", false))
 		for sk in sd.keys():
 			var sid := str(sk)
 			if GameState.skills.has(sid):
-				GameState.skills[sid] = maxi(0, int(sd[sk]))
+				var want := maxi(0, int(sd[sk]))
+				var cur := int(GameState.skills[sid])
+				GameState.skills[sid] = want if strict_skills else maxi(want, cur)
 				GameState.skill_changed.emit(sid, GameState.get_skill_level(sid), int(GameState.skills[sid]))
 	if delta.has("owned_tools") and typeof(delta["owned_tools"]) == TYPE_ARRAY:
 		var ot: Array[String] = []
@@ -1579,8 +1617,6 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 				produce_item: _rec_get_item(rec, produce_item),
 				seed_item: _rec_get_item(rec, seed_item),
 			},
-			"skills": rec["skills"],
-			"active_quests": rec["active_quests"],
 		}, "收获：%s ×1%s（留种 ×1）" % [crop_name, quality_tag])
 		return
 
@@ -1598,7 +1634,6 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 	_broadcast_farm_plot(plot_id, plot)
 	_send_player_delta(sender_id, {
 		"energy": float(rec["energy"]),
-		"skills": rec["skills"],
 	}, "给%s浇了水" % str(crop_d.get("name", "作物")))
 
 
@@ -1640,6 +1675,9 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if not _node_id_allowed(sender_id, node_id, "gather"):
 		print("[Server] Unknown gather id '%s' from scene '%s' (peer %d)" % [node_id, _peer_scene_id(sender_id), sender_id])
 		return
+	if not _gather_item_allowed(sender_id, kind, reward_item):
+		print("[Server] Item '%s' cannot come from kind '%s' (peer %d)" % [reward_item, kind, sender_id])
+		return
 	if GameState.get_gather_cooldown(node_id) > 0.0:
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这处资源刚被同伴采集了")
 		return
@@ -1652,18 +1690,26 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)
 	var item_id := reward_item if GameState.DEFAULT_INVENTORY.has(reward_item) else "wood"
 	_rec_add_item(rec, item_id, amt)
-	var skill_id := "mining" if kind == "rock" else ("farming" if kind == "dig_spot" else "foraging")
-	_rec_add_skill_xp(rec, skill_id, 2 if kind in ["tree", "rock"] else 1)
+	# The client sends the scene kind verbatim: tree / boulder / bramble / ore /
+	# dig / fish_spot. "rock" only arrives from the legacy mine path.
+	var skill_id := "mining" if kind in ["ore", "rock"] else (
+		"farming" if kind in ["dig", "dig_spot"] else (
+			"fishing" if kind == "fish_spot" else (
+				"combat" if kind == "bramble" else "foraging")))
+	_rec_add_skill_xp(rec, skill_id, 2 if kind in ["tree", "boulder"] else 1)
+	var quest_id := ""
 	if kind == "tree":
-		_rec_advance_quests(rec, "gather_wood", amt)
-	elif kind == "rock":
-		_rec_advance_quests(rec, "gather_rock", amt)
+		quest_id = "chop"
+	elif kind in ["ore", "rock"]:
+		quest_id = "mine"
+	elif kind == "fish_spot":
+		quest_id = "fish"
+	if not quest_id.is_empty():
+		_rec_advance_quests(rec, quest_id, amt)
 	for pid in peers_by_id.keys():
 		sync_gather_cooldown.rpc_id(int(pid), node_id, cd)
 	_send_player_delta(sender_id, {
 		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
-		"skills": rec["skills"],
-		"active_quests": rec["active_quests"],
 	}, "获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), amt])
 
 
@@ -1708,7 +1754,6 @@ func req_pick_flower(flower_id: String) -> void:
 		sync_flower_picked.rpc_id(int(pid), flower_id)
 	_send_player_delta(sender_id, {
 		"inventory_items": {"wildflower": _rec_get_item(rec, "wildflower")},
-		"skills": rec["skills"],
 	}, "采摘了山野花 (+1)")
 
 
@@ -2036,7 +2081,6 @@ func req_ship_item(item_id: String, count: int) -> void:
 	_send_player_delta(sender_id, {
 		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
 		"shipping_bin": sbin,
-		"active_quests": rec["active_quests"],
 	}, "已将 %s ×%d 放入你的出货箱，明早结算" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), move_count])
 
 
@@ -2075,7 +2119,6 @@ func req_ship_all() -> void:
 		_send_player_delta(sender_id, {
 			"inventory_items": inv_delta,
 			"shipping_bin": sbin,
-			"active_quests": rec["active_quests"],
 		}, "已将 %d 件物产放入你的出货箱，明早结算（预计 %d 金币）" % [moved, est])
 	else:
 		_send_player_delta(sender_id, {}, "背包里没有可出货的农产、矿石或山货")
@@ -2155,8 +2198,6 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 			sync_mine_rock_broken.rpc_id(int(pid), fl, rock_id, ladder_pos)
 	_send_player_delta(sender_id, {
 		"inventory_items": {reward_id: _rec_get_item(rec, reward_id)},
-		"skills": rec["skills"],
-		"active_quests": rec["active_quests"],
 	}, "采矿获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(reward_id, reward_id)), amt])
 
 
@@ -2207,7 +2248,6 @@ func req_mine_slime_kill(floor_num: int, slime_idx: int, drop_item: String, drop
 	_send_player_delta(sender_id, {
 		"inventory_items": {reward_id: _rec_get_item(rec, reward_id)},
 		"coins": int(rec["coins"]),
-		"skills": rec["skills"],
 	}, "击败矿洞史莱姆！获得 %s ×%d · 金币 +2" % [str(GameState.ITEM_NAMES.get(reward_id, reward_id)), amt])
 
 
@@ -2333,7 +2373,6 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				rec["hotbar_ids"] = hotbar
 			_send_player_delta(sender_id, {
 				"inventory_items": inv_d,
-				"skills": rec["skills"],
 				"hotbar_ids": hotbar,
 			}, "制作完成：%s ×1" % str(recipe.get("name", recipe_id)))
 		"cook_recipe":
@@ -2356,7 +2395,6 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			_rec_add_skill_xp(rec, "farming", 1)
 			_send_player_delta(sender_id, {
 				"inventory_items": inv_d,
-				"skills": rec["skills"],
 			}, "烹饪完成：%s ×1" % str(recipe.get("name", recipe_id)))
 		"eat_item":
 			var item_id := str(payload.get("item_id", ""))
@@ -2455,6 +2493,7 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				rec["skills"] = new_skills
 				if not clipped_skills.is_empty():
 					correction["skills"] = clipped_skills
+					correction["skills_strict"] = true
 			if payload.has("npc_friendship") and typeof(payload["npc_friendship"]) == TYPE_DICTIONARY:
 				var old_friends: Dictionary = rec.get("npc_friendship", {})
 				var new_friends: Dictionary = (old_friends as Dictionary).duplicate(true)
