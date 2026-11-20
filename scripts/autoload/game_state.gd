@@ -83,6 +83,7 @@ const CRAFT_RECIPES := [
 	{"id": "preserves_jar", "name": "腌制罐", "cost": {"wood": 20, "rock": 10}, "desc": "把作物腌成果酱（2天）"},
 	{"id": "sprinkler", "name": "洒水器", "cost": {"iron_ore": 2, "crystal_gem": 1}, "desc": "每天清晨自动浇灌附近苗床"},
 	{"id": "scarecrow", "name": "稻草人", "cost": {"wood": 10, "wildflower": 3}, "desc": "守护田园的可爱装饰"},
+	{"id": "town_crate_gift", "name": "手作木艺礼盒", "cost": {"wood": 3}, "desc": "送给城乡快递的订单，换 35 金币"},
 ]
 const MACHINE_DEFS := {
 	"furnace": {"name": "熔炉", "sprite": "res://assets/sprites/props/machines/furnace.png", "kind": "processor"},
@@ -372,7 +373,7 @@ const ITEM_SELL_PRICES := {
 	"mushroom_stew": 24,
 	"town_crate_gift": 20,
 	"city_coffee": 15,
-	"iron_bar": 60,
+	"iron_bar": 68,
 	"gold_bar": 120,
 	"wine": 90,
 	"jelly": 55,
@@ -1745,7 +1746,10 @@ func craft_item(recipe_id: String) -> bool:
 				set_hotbar_slot(i, recipe_id)
 				break
 	add_skill_xp("farming", 2)
-	toast_requested.emit("制作完成：%s ×1（已放入快捷栏，可选中放置）" % str(recipe.get("name", recipe_id)))
+	if is_machine_item(recipe_id):
+		toast_requested.emit("制作完成：%s ×1（已放入快捷栏，可选中放置）" % str(recipe.get("name", recipe_id)))
+	else:
+		toast_requested.emit("制作完成：%s ×1" % str(recipe.get("name", recipe_id)))
 	AudioManager.play_sfx("pickup_flower", 1.02, 1.1)
 	return true
 

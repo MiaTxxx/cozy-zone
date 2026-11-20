@@ -938,17 +938,7 @@ static func get_story(story_id: String) -> Dictionary:
 				"choices": []
 			}
 		"npc_skeleton_spar_win":
-			return {
-				"pages": [
-					{"speaker": "skeleton", "portrait": "skeleton", "text": "咔咔咔，好利落的剑招！骨头架子都活动舒坦啦！"},
-					{"speaker": "skeleton", "portrait": "skeleton", "text": "这颗矿洞深处攒下的蓝晶宝石和零花金币送给你，下次有空再来陪我过招呀！"}
-				],
-				"give_item": {"id": "crystal_gem", "amount": 1},
-				"add_coins": 15,
-				"affection_delta": 2,
-				"set_flags": {"won_skeleton_spar": true},
-				"choices": []
-			}
+			return _build_skeleton_spar_win()
 		"npc_city_grocer_hub":
 			return _build_city_grocer_hub()
 		"npc_city_grocer_bought":
@@ -2039,6 +2029,21 @@ static func _build_goblin_hub() -> Dictionary:
 		"set_flags": {"met_goblin": true},
 		"affection_delta": 1 if not met else 0,
 		"choices": choices
+	}
+
+
+static func _build_skeleton_spar_win() -> Dictionary:
+	var paid_before := bool(GameState.get_flag("won_skeleton_spar", false))
+	return {
+		"pages": [
+			{"speaker": "skeleton", "portrait": "skeleton", "text": "咔咔咔，好利落的剑招！骨头架子都活动舒坦啦！"},
+			{"speaker": "skeleton", "portrait": "skeleton", "text": "下次有空再来陪我过招呀！" if paid_before else "这颗矿洞深处攒下的蓝晶宝石和零花金币送给你，下次有空再来陪我过招呀！"}
+		],
+		"give_item": {} if paid_before else {"id": "crystal_gem", "amount": 1},
+		"add_coins": 0 if paid_before else 15,
+		"affection_delta": 0 if paid_before else 2,
+		"set_flags": {"won_skeleton_spar": true},
+		"choices": []
 	}
 
 
