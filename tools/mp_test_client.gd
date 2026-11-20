@@ -155,6 +155,36 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("M"):
+		# Mine-zone probe: hop to a floor and report who was visible there.
+		# Names are accumulated (joined signal + polling) so a peer that leaves
+		# while we finish our window does not erase the observation.
+		var floor_num := maxi(1, int(_arg("floor", "3")))
+		var seen_mine := {}
+		var on_mine_peer := func(pid: int, state: Dictionary) -> void:
+			seen_mine[int(pid)] = str(state.get("player_name", ""))
+		_nm.remote_peer_joined.connect(on_mine_peer)
+		await _wait(1.0)
+		_nm.notify_zone_entered("mine", Vector2(120.0, 120.0), floor_num)
+		var mine_waited := 0.0
+		while mine_waited < 12.0:
+			var peers_now: Dictionary = _nm.get("remote_peers_in_zone")
+			for pid in peers_now.keys():
+				seen_mine[int(pid)] = str((peers_now[pid] as Dictionary).get("player_name", ""))
+			if peers_now.size() > 0:
+				break
+			await _wait(0.2)
+			mine_waited += 0.2
+		await _wait(1.5)
+		var mine_names: Array[String] = []
+		for k in seen_mine.keys():
+			mine_names.append(str(seen_mine[k]))
+		mine_names.sort()
+		_report["mine_zone"] = str(_nm.get("current_zone_key"))
+		_report["mine_peers"] = mine_names
+		_write_report()
+		return
+
 	if _role.begins_with("S"):
 		# Soak role: keep streaming 15 Hz movement + periodic shared-state requests
 		# so the parent can sample the dedicated server's RSS/CPU under load.
