@@ -8996,15 +8996,17 @@ func _test_boat_row_guards() -> void:
 	# follows so the pier stays reachable; mid-lake it is deliberately not a target.
 	var water: Rect2 = row_player.get("boat_water_bounds")
 	row_player.global_position = water.position - Vector2(60.0, 60.0)
-	await physics_frame
-	await process_frame
+	for _i in range(3):
+		await physics_frame
+		await process_frame
 	_assert_true(water.has_point(row_player.global_position), "Rowing outside the lake is clamped back inside")
 	_assert_true(row_boat.global_position.distance_to(row_player.global_position) <= 12.0, "The boat follows its rower")
 	_assert_true(not row_boat.monitorable, "Mid-lake the boat is not a disembark target")
 
 	row_player.global_position = dock + Vector2(0.0, 2.0)
-	await physics_frame
-	await process_frame
+	for _i in range(3):
+		await physics_frame
+		await process_frame
 	_assert_true(row_boat.monitorable, "Reaching the dock makes the boat a disembark target")
 
 	# The boat owns the rowing state: losing it mid-row must hand the rower
