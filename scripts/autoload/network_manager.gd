@@ -66,6 +66,9 @@ const MAX_SNAPSHOT_FRIENDSHIP_GAIN := 5
 const MAX_SNAPSHOT_TOOL_GRANTS := 1
 const MAX_SNAPSHOT_QUESTS := 10
 const MAX_SNAPSHOT_FLAGS := 400
+# Per-day boolean maps are client-authored too; cap them like the flag map.
+const MAX_SNAPSHOT_GIFTS := 64
+const MAX_SNAPSHOT_ANIMALS := 64
 # Items a node kind may yield at runtime that are not visible in the scene
 # export (the client rolls them): fish spots choose the catch, tree felling can
 # drop a berry, and mined rock is always "rock".
@@ -701,6 +704,17 @@ func _allow_grant(peer_id: int, what: String, limit: int = MAX_GRANTS_PER_WINDOW
 
 
 # Quest lists are client-authored; keep a bounded list of well-shaped entries.
+# Client-authored "today" maps (gifts/animal care) are replaced wholesale, so
+# they need a key cap and a forced bool value.
+func _sanitize_bool_map(raw: Dictionary, max_keys: int) -> Dictionary:
+	var out: Dictionary = {}
+	for k in raw.keys():
+		if out.size() >= max_keys:
+			break
+		out[str(k).substr(0, 64)] = bool(raw[k])
+	return out
+
+
 func _sanitize_quest_list(raw: Array) -> Array:
 	var out: Array = []
 	for entry in raw:
@@ -2419,7 +2433,7 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			if not _allow_grant(sender_id, "snapshot"):
 				return
 			var correction: Dictionary = {}
-			if payload.has("coins"):
+			if payload.has("coins") and typeof(payload["coins"]) in [TYPE_INT, TYPE_FLOAT]:
 				var cur_coins := int(rec.get("coins", 0))
 				var want_coins := maxi(0, int(payload["coins"]))
 				var allowed_coins := mini(want_coins, cur_coins + MAX_SNAPSHOT_COIN_GAIN)
@@ -2427,23 +2441,28 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 					correction["coins"] = allowed_coins
 				rec["coins"] = allowed_coins
 			if payload.has("inventory") and typeof(payload["inventory"]) == TYPE_DICTIONARY:
+				# Rebuild from the game's own item list: a client cannot add junk
+				# keys (record bloat) or items the game does not define.
 				var old_inv: Dictionary = rec.get("inventory", {})
-				var new_inv: Dictionary = (payload["inventory"] as Dictionary).duplicate(true)
+				var sent: Dictionary = payload["inventory"] as Dictionary
+				var new_inv: Dictionary = {}
 				var clipped: Dictionary = {}
-				for raw_key in new_inv.keys():
-					var iid := str(raw_key)
+				for iid in GameState.DEFAULT_INVENTORY.keys():
 					var have := int(old_inv.get(iid, 0))
-					var want := int(new_inv[raw_key])
-					var allowed := clampi(want, 0, have + MAX_SNAPSHOT_ITEM_GAIN)
-					if allowed != want:
-						clipped[iid] = allowed
-					new_inv[raw_key] = allowed
+					var want := have
+					if sent.has(iid):
+						want = int(sent[iid])
+						var allowed := clampi(want, 0, have + MAX_SNAPSHOT_ITEM_GAIN)
+						if allowed != want:
+							clipped[iid] = allowed
+						want = allowed
+					new_inv[iid] = want
 				rec["inventory"] = new_inv
 				if not clipped.is_empty():
 					correction["inventory_items"] = clipped
-			if payload.has("energy"):
+			if payload.has("energy") and typeof(payload["energy"]) in [TYPE_INT, TYPE_FLOAT]:
 				rec["energy"] = clampf(float(payload["energy"]), 0.0, float(rec.get("max_energy", GameState.MAX_ENERGY)))
-			if payload.has("health"):
+			if payload.has("health") and typeof(payload["health"]) in [TYPE_INT, TYPE_FLOAT]:
 				rec["health"] = clampf(float(payload["health"]), 0.0, float(rec.get("max_health", GameState.MAX_HEALTH)))
 			if payload.has("hotbar_ids") and typeof(payload["hotbar_ids"]) == TYPE_ARRAY:
 				var slots: Array = []
@@ -2510,14 +2529,14 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				if not clipped_friends.is_empty():
 					correction["npc_friendship"] = clipped_friends
 			if payload.has("npc_gifts_today") and typeof(payload["npc_gifts_today"]) == TYPE_DICTIONARY:
-				rec["npc_gifts_today"] = (payload["npc_gifts_today"] as Dictionary).duplicate(true)
+				rec["npc_gifts_today"] = _sanitize_bool_map(payload["npc_gifts_today"] as Dictionary, MAX_SNAPSHOT_GIFTS)
 			if payload.has("animals_cared_today") and typeof(payload["animals_cared_today"]) == TYPE_DICTIONARY:
-				rec["animals_cared_today"] = (payload["animals_cared_today"] as Dictionary).duplicate(true)
+				rec["animals_cared_today"] = _sanitize_bool_map(payload["animals_cared_today"] as Dictionary, MAX_SNAPSHOT_ANIMALS)
 			if payload.has("active_quests") and typeof(payload["active_quests"]) == TYPE_ARRAY:
 				rec["active_quests"] = _sanitize_quest_list(payload["active_quests"] as Array)
 			if payload.has("available_quests") and typeof(payload["available_quests"]) == TYPE_ARRAY:
 				rec["available_quests"] = _sanitize_quest_list(payload["available_quests"] as Array)
-			if payload.has("affection"):
+			if payload.has("affection") and typeof(payload["affection"]) in [TYPE_INT, TYPE_FLOAT]:
 				var cur_aff := int(rec.get("affection", 0))
 				var want_aff := maxi(0, int(payload["affection"]))
 				rec["affection"] = mini(want_aff, cur_aff + MAX_SNAPSHOT_AFFECTION_GAIN)

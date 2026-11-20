@@ -395,6 +395,25 @@ func _run() -> void:
 	var h4_gems := int((rec_h4.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
 	_assert_eq(h4_gems, 0, "a chest id cannot be harvested as a gather node (gems=%d)" % h4_gems)
 
+	# --- a snapshot cannot bloat the record --------------------------------
+	print("[VerifyMP] testing snapshot key caps")
+	_spawn_client("H5", "beef77770000000000000000000000007", "9".repeat(64), SERVER_PASSWORD, false, "灌水者", true)
+	var h5 := await _read_report("H5")
+	_assert_true(bool(h5.get("connected", false)), "snapshot-flood client connected")
+	await _wait(1.5)
+	var rec_h5_raw := FileAccess.get_file_as_string(_abs_user(SAVE_DIR).path_join("players").path_join("beef77770000000000000000000000007.json"))
+	var rec_h5: Variant = JSON.parse_string(rec_h5_raw)
+	var h5_inv: Dictionary = (rec_h5 as Dictionary).get("inventory", {}) if typeof(rec_h5) == TYPE_DICTIONARY else {}
+	var h5_junk := 0
+	for k in h5_inv.keys():
+		if str(k).begins_with("junk_"):
+			h5_junk += 1
+	var h5_gifts: Dictionary = (rec_h5 as Dictionary).get("npc_gifts_today", {}) if typeof(rec_h5) == TYPE_DICTIONARY else {}
+	_assert_eq(h5_junk, 0, "junk inventory keys are dropped (junk=%d)" % h5_junk)
+	_assert_true(h5_gifts.size() <= 64, "the gifts map is capped (keys=%d)" % h5_gifts.size())
+	_assert_true(rec_h5_raw.length() < 200000, "the record stays small (%d bytes)" % rec_h5_raw.length())
+	_assert_eq(int(h5_inv.get("wood", 0)), 6, "a real item still goes through")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

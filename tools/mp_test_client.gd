@@ -209,6 +209,32 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H5":
+		# A snapshot must not be able to bloat the record or spam script errors:
+		# junk inventory keys, huge "today" maps and wrong-typed numbers.
+		var junk_inv := {}
+		for i in range(3000):
+			junk_inv["junk_%d" % i] = 999
+		junk_inv["wood"] = 6
+		var junk_gifts := {}
+		for i in range(3000):
+			junk_gifts["npc_%d" % i] = true
+		_nm.send_player_action("sync_personal_snapshot", {
+			"inventory": junk_inv,
+			"npc_gifts_today": junk_gifts,
+			"animals_cared_today": junk_gifts,
+			"coins": {"bad": 1},
+			"energy": "lol",
+			"health": [],
+			"affection": {"x": 1},
+			"skills": "not-a-dict",
+			"active_quests": {"nope": true},
+		})
+		await _wait(1.2)
+		_report["junk_sent"] = true
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
