@@ -1,6 +1,6 @@
 ; Cozy Zone installer (Inno Setup 6)
 ; Build:  "C:\Users\<you>\AppData\Local\Programs\Inno Setup 6\ISCC.exe" tools\installer\cozyzone.iss
-; Output: build\installer\CozyZone_Setup_v0.2.0.exe
+; Output: build\installer\CozyZone_Setup_v{#AppVersion}.exe
 ;
 ; Two things this installer deliberately does that the portable exe cannot:
 ;   1. An optional "delete all existing save data" task on a FIRST install
