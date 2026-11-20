@@ -148,7 +148,8 @@ ISCC.exe tools/installer/cozyzone.iss
 - 存档默认保存在 `%APPDATA%\Godot\app_userdata\Cozy Zone\cozy_zone_save.json`。
 - 向下兼容 `v0.3.0` 之前的旧存档：读取不含 `owned_tools` 字段的存档时会自动保留全部 8 件工具。
 - 安装程序是**按用户安装**（装在 `%LOCALAPPDATA%\Programs\Cozy Zone`，不需要管理员权限），
-  首次安装时默认勾选「删除旧版本的全部存档数据」；**覆盖升级不动存档**（读档层会自动迁移旧格式），卸载会一并清理用户数据目录。
+  首次安装时默认勾选「删除旧版本的全部存档数据」；**覆盖升级不动存档**（读档层会自动迁移旧格式），卸载会一并清理用户数据目录——**包括 `player_identity.json`（账号 uid）**，
+  所以"卸载后重装"等于换新角色；想保留进度请在卸载前把该目录备份出来。
 
 ---
 
