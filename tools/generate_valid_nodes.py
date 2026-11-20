@@ -39,8 +39,12 @@ def main() -> None:
             if kind:
                 ident = nid.group(1) if nid and nid.group(1) else "gather_" + name
                 if kind.group(1) == "chest":
+                    # Chests settle through req_chest_open; leaving their ids in
+                    # the gather list would let a client mint their loot with a
+                    # plain gather call.
                     chests.append(ident)
-                gather.append(ident)
+                else:
+                    gather.append(ident)
                 rm = re.search(r'^reward_item = "([^"]*)"', block, re.M)
                 kinds.setdefault(kind.group(1), set()).add(
                     rm.group(1) if rm and rm.group(1) else "wood")

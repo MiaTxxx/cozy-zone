@@ -2593,8 +2593,8 @@ func _test_valid_node_table() -> void:
 		for line in text.split("\n"):
 			if line.begins_with("flower_id = "):
 				flower_count += 1
-		_assert_eq((entry.get("gather", []) as Array).size(), kind_count,
-			"node table gather count matches %s.tscn (rerun tools/generate_valid_nodes.py)" % str(scene_id))
+		_assert_eq((entry.get("gather", []) as Array).size() + (entry.get("chests", []) as Array).size(),
+			kind_count, "node table gather+chest count matches %s.tscn (rerun tools/generate_valid_nodes.py)" % str(scene_id))
 		_assert_eq((entry.get("flowers", []) as Array).size(), flower_count,
 			"node table flower count matches %s.tscn" % str(scene_id))
 		scenes_ok += 1

@@ -385,6 +385,16 @@ func _run() -> void:
 	_assert_eq(h3_gems, 0, "a tree cannot yield a crystal gem (gems=%d)" % h3_gems)
 	_assert_true(h3_wood >= 6, "a tree still yields its own wood (wood=%d)" % h3_wood)
 
+	# --- a chest id must not work through the gather path -------------------
+	print("[VerifyMP] testing chest ids on the gather path")
+	_spawn_client("H4", "beef66660000000000000000000000006", "8".repeat(64), SERVER_PASSWORD, false, "宝箱贼", true)
+	var h4 := await _read_report("H4")
+	_assert_true(bool(h4.get("connected", false)), "chest-gather client connected")
+	await _wait(1.5)
+	var rec_h4 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef66660000000000000000000000006.json"))
+	var h4_gems := int((rec_h4.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	_assert_eq(h4_gems, 0, "a chest id cannot be harvested as a gather node (gems=%d)" % h4_gems)
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

@@ -73,7 +73,6 @@
 			"lake_fish_2",
 			"lake_fish_3",
 			"lake_forest_oak_1",
-			"lake_islet_chest",
 			"lake_sapling_1",
 			"lake_spruce_1",
 			"lake_spruce_2",
@@ -259,8 +258,7 @@
 		],
 		"flowers": [],
 		"gather": [
-			"ski_snowman",
-			"ski_summit_chest"
+			"ski_snowman"
 		],
 		"kinds": {
 			"chest": [
@@ -302,7 +300,6 @@
 			"woods_campfire",
 			"woods_forest_oak_1",
 			"woods_forest_oak_2",
-			"woods_mine_chest",
 			"woods_ore_crystal",
 			"woods_ore_gold",
 			"woods_ore_iron",

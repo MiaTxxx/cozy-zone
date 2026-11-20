@@ -199,6 +199,16 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H4":
+		# A chest id must not be usable through the plain gather path: its loot is
+		# settled only by req_chest_open.
+		_nm.notify_zone_entered("whispering_woods", Vector2(120, 120), -1)
+		await _wait(0.6)
+		_nm.send_gather_complete("woods_mine_chest", "chest", "", "crystal_gem", 5, 30.0)
+		await _wait(1.0)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
