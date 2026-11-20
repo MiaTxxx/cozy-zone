@@ -42,6 +42,8 @@ func _run_verification() -> void:
 	_test_content_invariants()
 	_test_inventory_guards()
 	_test_ski_reward_cap()
+	await _test_backpack_hotbar_guards()
+	await _test_machine_guards()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_tool_ownership()
@@ -375,6 +377,137 @@ func _test_inventory_guards() -> void:
 	_assert_eq(gs.get_item_count("wood"), 1, "Failed consume leaves the count untouched")
 	gs.add_item("wood", -99)
 	_assert_eq(gs.get_item_count("wood"), 0, "Negative add clamps at zero instead of going negative")
+
+
+func _test_backpack_hotbar_guards() -> void:
+	# 1. Hotbar assignment must use the dragged item, not an index into inventory_order.
+	gs.reset_new_game("拖拽映射测试", "boy")
+	gs.add_item("carrot", 1)
+	gs.inventory_order.insert(0, "legacy_ghost_item")
+	var bp_drag := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp_drag)
+	await process_frame
+	var drag_grid := bp_drag.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var drag_hotbar := bp_drag.get_node("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	var carrot_slot := drag_grid.get_node("ItemSlot_carrot")
+	drag_hotbar.get_node("HotbarSlot_0").call("_drop_data", Vector2.ZERO,
+		{"kind": "item", "index": int(carrot_slot.get("slot_index")), "item_id": "carrot"})
+	_assert_eq(gs.get_hotbar_id(0), "carrot", "Backpack drag assigns the dragged item to the hotbar")
+	_assert_eq(gs.get_item_count("carrot"), 1, "Backpack drag does not consume the dragged item")
+	gs.inventory_order.erase("legacy_ghost_item")
+	bp_drag.free()
+	await process_frame
+
+	# 2. HUD hotbar slots swap on drag/drop.
+	gs.set_hotbar_slot(0, "carrot")
+	gs.set_hotbar_slot(1, "wood")
+	var hud_grab := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud_grab)
+	await process_frame
+	hud_grab.get_node("Root/ActionRow/HotbarRow/HotbarSlot_1").call("_drop_data", Vector2.ZERO,
+		{"kind": "hotbar", "index": 0, "item_id": "carrot"})
+	_assert_eq(gs.get_hotbar_id(0), "wood", "HUD hotbar slots swap on drag/drop")
+	_assert_eq(gs.get_hotbar_id(1), "carrot", "HUD hotbar drag carries the source assignment")
+	hud_grab.free()
+	await process_frame
+
+	# 3. Conservation: hotbar use eats exactly one per click and leaks no slot nodes.
+	gs.reset_new_game("背包守恒测试", "boy")
+	gs.energy = 40.0
+	gs.add_item("fried_egg", 3)
+	var bp_keep := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp_keep)
+	await process_frame
+	var keep_grid := bp_keep.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var keep_hot := bp_keep.get_node("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	keep_hot.get_node("HotbarSlot_0").call("_drop_data", Vector2.ZERO,
+		{"kind": "item", "index": int(keep_grid.get_node("ItemSlot_fried_egg").get("slot_index")), "item_id": "fried_egg"})
+	_assert_eq(gs.get_item_count("fried_egg"), 3, "Assigning a hotbar slot does not consume the item")
+	for _i in range(5):
+		keep_hot.get_node("HotbarSlot_0").emit_signal("pressed")
+	_assert_eq(gs.get_item_count("fried_egg"), 0, "Five hotbar clicks consume exactly the three held eggs")
+	_assert_eq(keep_hot.get_child_count(), 5, "Hotbar rebuilds do not leak slot nodes")
+	bp_keep.free()
+	await process_frame
+
+	# 4. A multiplayer snapshot must keep item ids in the hotbar (a tools-only
+	#    filter used to wipe every assignment on the next sync) and drop junk.
+	var nm_hotbar := root.get_node("NetworkManager")
+	var sanitized: Array = nm_hotbar.call("_sanitize_hotbar_ids", ["carrot", "fried_egg", "furnace", "axe", "junk_id"])
+	_assert_true(sanitized.size() == gs.HOTBAR_SIZE, "Hotbar sanitizer always returns HOTBAR_SIZE slots")
+	_assert_eq(str(sanitized[0]), "carrot", "Hotbar sanitizer keeps an item id")
+	_assert_eq(str(sanitized[2]), "furnace", "Hotbar sanitizer keeps a machine id")
+	_assert_eq(str(sanitized[3]), "axe", "Hotbar sanitizer still accepts tool ids")
+	var sanitized_junk: Array = nm_hotbar.call("_sanitize_hotbar_ids", ["carrot", "junk_id", "", ""])
+	_assert_eq(str(sanitized_junk[1]), "", "Hotbar sanitizer drops an unknown id")
+
+
+func _test_machine_guards() -> void:
+	# One collect must not turn into "start the next batch".
+	gs.reset_new_game("机器连按", "boy", "spring", "sunny")
+	gs.placed_machines.clear()
+	gs.machine_counter = 0
+	var guard_uid: String = gs.place_machine("furnace", "cottage_yard", Vector2(220, 120))
+	gs.add_item("iron_ore", 10)
+	gs.add_item("wood", 2)
+	_assert_true(bool(gs.start_machine(guard_uid).get("ok", false)), "Guard furnace starts processing")
+	gs.sleep_to_next_day()
+	var guard_node := (load("res://scenes/entities/machine_node.tscn") as PackedScene).instantiate()
+	guard_node.set("uid", guard_uid)
+	root.add_child(guard_node)
+	await process_frame
+	guard_node.interact(null)
+	guard_node.interact(null)
+	_assert_eq(gs.get_item_count("iron_bar"), 1, "Double press on a finished machine collects exactly one product")
+	_assert_eq(gs.get_item_count("iron_ore"), 5, "Double press must not start a second batch with the player's ore")
+	_assert_true(not bool(gs.get_machine(guard_uid).get("working", true)), "Double press leaves the machine idle")
+	guard_node.queue_free()
+	await process_frame
+
+	# A legacy record with output but no output_count must still be collectable.
+	gs.placed_machines.clear()
+	var legacy_uid: String = gs.place_machine("furnace", "cottage_yard", Vector2(240, 120))
+	var legacy_rec: Dictionary = gs.get_machine(legacy_uid).duplicate(true)
+	legacy_rec["working"] = false
+	legacy_rec["output"] = "iron_bar"
+	legacy_rec.erase("output_count")
+	gs.placed_machines.clear()
+	gs.placed_machines.append(legacy_rec)
+	var legacy_bars_before: int = gs.get_item_count("iron_bar")
+	var legacy_res: Dictionary = gs.collect_machine(legacy_uid)
+	_assert_true(bool(legacy_res.get("ok", false)), "A machine record without output_count still collects")
+	_assert_eq(gs.get_item_count("iron_bar"), legacy_bars_before + 1, "The legacy machine yields its product")
+
+	# MP clients must not water server-owned beds locally (that unsynced flag
+	# suppresses their own water action, so sprinkler-adjacent crops never grow).
+	gs.reset_new_game("洒水器客户端", "girl", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Client-guard bed is planted")
+	var guard_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(guard_yard)
+	await process_frame
+	var guard_plot := guard_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	var sp_uid: String = gs.place_machine("sprinkler", "cottage_yard", guard_plot.global_position + Vector2(12, 0))
+	var guard_sp := (load("res://scenes/entities/machine_node.tscn") as PackedScene).instantiate()
+	guard_sp.set("uid", sp_uid)
+	guard_sp.position = guard_plot.global_position + Vector2(12, 0)
+	guard_yard.get_node("YSortRoot").add_child(guard_sp)
+	await process_frame
+	var nm_machine := root.get_node("NetworkManager")
+	nm_machine.set("mode", 1)
+	nm_machine.set("client_welcome_received", true)
+	gs.day_started.emit({"items": [], "total": 0, "count": 0})
+	await process_frame
+	var client_watered := bool(gs.get_farm_plot("yard_plot_carrot").get("watered", false))
+	nm_machine.set("mode", 0)
+	nm_machine.set("client_welcome_received", false)
+	_assert_true(not client_watered, "An MP client does not water server-owned beds locally")
+	gs.day_started.emit({"items": [], "total": 0, "count": 0})
+	await process_frame
+	_assert_true(bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), "Single player still lets the sprinkler water")
+	guard_sp.queue_free()
+	guard_yard.queue_free()
+	await process_frame
 
 
 func _test_ui_instantiation() -> void:
@@ -844,6 +977,41 @@ func _test_seven_maps_and_weather_system() -> void:
 	var ladder_pos := Vector2(240, 140)
 	mine_inst.call("_spawn_ladder", ladder_pos)
 	_assert_true(mine_inst.get_node_or_null("YSortRoot/MineLadder") != null, "Mine can reveal a ladder")
+	# Floor state must never move ahead of the floor that actually loads.
+	var mine_ladder := mine_inst.get_node("YSortRoot/MineLadder")
+	var mine_player := mine_inst.get_node("YSortRoot/Player") as Node2D
+	var deepest_before_guard := int(gs.mine_deepest)
+	var floor_before_ladder := int(gs.mine_floor)
+	scene_mgr.set("is_transitioning", true)
+	mine_ladder.call("interact", mine_player)
+	scene_mgr.set("is_transitioning", false)
+	_assert_eq(gs.mine_floor, floor_before_ladder, "A ladder used mid-transition leaves mine_floor on the loaded floor")
+	_assert_eq(gs.mine_deepest, deepest_before_guard, "A ladder used mid-transition unlocks no deeper floor")
+	var guard_ui := elev_scene.instantiate()
+	root.add_child(guard_ui)
+	guard_ui.call("open_shop")
+	scene_mgr.set("is_transitioning", true)
+	guard_ui.call("_on_pick", 20)
+	guard_ui.call("_on_pick", 5)
+	scene_mgr.set("is_transitioning", false)
+	_assert_eq(gs.mine_floor, floor_before_ladder, "An elevator pick during a scene change does not move mine_floor")
+	_assert_eq(gs.mine_deepest, deepest_before_guard, "An elevator pick during a scene change unlocks nothing")
+	guard_ui.call("_close")
+	await process_frame
+	gs.mine_floor = 999
+	gs.mine_deepest = 5000
+	var cap_ui := elev_scene.instantiate()
+	root.add_child(cap_ui)
+	cap_ui.call("open_shop")
+	var cap_grid := cap_ui.get_node("Root/Panel/Margin/VBox/Scroll/Grid") as GridContainer
+	_assert_true(cap_grid.get_child_count() <= 250, "Elevator list is capped at the 999-floor mine limit (got %d)" % cap_grid.get_child_count())
+	_assert_true(str((cap_grid.get_child(cap_grid.get_child_count() - 1) as Button).text).contains("999"), "The last elevator button is the deepest valid floor")
+	cap_ui.call("_close")
+	await process_frame
+	var cap_prompt := str(mine_ladder.call("get_interaction_prompt"))
+	_assert_true(cap_prompt.find("1000") == -1, "A ladder on floor 999 advertises no floor 1000")
+	gs.mine_floor = floor_before_ladder
+	gs.mine_deepest = deepest_before_guard
 	var slime_node := mine_inst.get_node("YSortRoot/Slime_0")
 	var rocks_before_slime: int = gs.get_item_count("rock")
 	var coins_before_slime: int = gs.coins
@@ -1934,6 +2102,56 @@ func _test_calendar_snow_and_ecology() -> void:
 	root.add_child(craft_ui)
 	_assert_true(craft_ui.get_node_or_null("Root/Panel/Margin/VBox/Scroll/Rows") != null, "Crafting menu has recipe rows")
 	craft_ui.free()
+
+	# Crafting/cooking overlays: one gesture = one recipe, and no frozen world.
+	gs.reset_new_game("工坊界面测试", "boy", "spring", "sunny")
+	gs.add_item("rock", 60)
+	gs.add_item("wood", 15)
+	var craft_ui2 := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(craft_ui2)
+	craft_ui2.call("open_shop")
+	_assert_true(paused, "Crafting menu pauses the world")
+	var craft_row := -1
+	for i in range(gs.CRAFT_RECIPES.size()):
+		if str((gs.CRAFT_RECIPES[i] as Dictionary).get("id", "")) == "furnace":
+			craft_row = i
+	_assert_true(craft_row >= 0, "CRAFT_RECIPES contains furnace")
+	var craft_box: Node = craft_ui2.get_node("Root/Panel/Margin/VBox/Scroll/Rows").get_child(craft_row).get_child(0)
+	var craft_button := craft_box.get_child(craft_box.get_child_count() - 1) as Button
+	craft_button.pressed.emit()
+	craft_button.pressed.emit()
+	await process_frame
+	_assert_eq(gs.get_item_count("furnace"), 1, "A double click crafts exactly one furnace")
+	_assert_eq(gs.get_item_count("rock"), 40, "A double click spends the furnace cost once")
+	var stacked := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(stacked)
+	stacked.call("open_shop")
+	await process_frame
+	_assert_true(not is_instance_valid(stacked), "A second crafting menu refuses to stack")
+	craft_ui2.queue_free()
+	await process_frame
+	_assert_true(not paused, "Destroying the crafting menu restores the clock")
+
+	gs.add_item("egg", 2)
+	gs.add_item("milk", 2)
+	var pot_ui := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot_ui)
+	pot_ui.call("open_shop")
+	var cook_row := -1
+	for i in range(gs.COOK_RECIPES.size()):
+		if str((gs.COOK_RECIPES[i] as Dictionary).get("id", "")) == "fried_egg":
+			cook_row = i
+	_assert_true(cook_row >= 0, "COOK_RECIPES contains fried_egg")
+	var cook_box: Node = pot_ui.get_node("Root/Panel/Margin/VBox/Scroll/Rows").get_child(cook_row).get_child(0)
+	var cook_button := cook_box.get_child(cook_box.get_child_count() - 1) as Button
+	cook_button.pressed.emit()
+	cook_button.pressed.emit()
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "A double click cooks exactly one dish")
+	_assert_eq(gs.get_item_count("egg"), 1, "A double click spends one egg")
+	pot_ui.queue_free()
+	await process_frame
+	_assert_true(not paused, "Destroying the cooking pot restores the clock")
 	var machine_scene_check := load("res://scenes/entities/machine_node.tscn") as PackedScene
 	_assert_true(machine_scene_check != null, "Machine node scene loads")
 	gs.reset_new_game("背包放置测试", "boy", "spring", "sunny")
@@ -2224,6 +2442,77 @@ func _test_calendar_snow_and_ecology() -> void:
 	var market_board := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
 	_assert_true(market_board.get_node_or_null("YSortRoot/MarketQuestBoard") != null, "windmill_market has MarketQuestBoard")
 	market_board.free()
+
+	# Quest board UI: a double click accepts one quest, online quest records
+	# (goal/reward keys) render honestly, and the board never stacks.
+	gs.reset_new_game("委托板UI测试", "boy", "spring", "sunny")
+	var qb := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(qb)
+	await process_frame
+	qb.call("open_board", "board")
+	var qb_avail: Node = qb.get_node("Root/Panel/Margin/VBox/AvailableTitle/AvailableRows")
+	var qb_btns := qb_avail.find_children("*", "Button", true, false)
+	_assert_true(qb_btns.size() > 0, "Quest board row has an accept button")
+	var qb_active_before: int = gs.active_quests.size()
+	if qb_btns.size() > 0:
+		(qb_btns[0] as Button).emit_signal("pressed")
+		var qb_btns2 := qb_avail.find_children("*", "Button", true, false)
+		if qb_btns2.size() > 0:
+			(qb_btns2[0] as Button).emit_signal("pressed")
+	_assert_eq(gs.active_quests.size(), qb_active_before + 1, "A double click on 接受 accepts exactly one quest")
+
+	gs.active_quests.clear()
+	gs.active_quests.append({
+		"id": "qb_srv", "title": "小镇委托", "type": "harvest", "goal": 4,
+		"progress": 2, "reward": 60, "desc": "交付 4 份", "status": "active",
+	})
+	qb.call("_refresh")
+	var qb_active_rows: Node = qb.get_node("Root/Panel/Margin/VBox/ActiveScroll/ActiveRows")
+	var qb_labels := qb_active_rows.find_children("*", "Label", true, false)
+	_assert_true(
+		qb_labels.size() == 1
+			and "进度 2/4" in (qb_labels[0] as Label).text
+			and "60金币" in (qb_labels[0] as Label).text,
+		"Quest row shows the online goal/reward instead of target=1 and 0金币"
+	)
+	qb.call("_close")
+	await process_frame
+
+	gs.set_modal_open("qb_probe_modal", true)
+	var qb_stacked := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(qb_stacked)
+	await process_frame
+	qb_stacked.call("open_board", "board")
+	_assert_true(not qb_stacked.visible, "Quest board refuses to open on top of another modal")
+	gs.set_modal_open("qb_probe_modal", false)
+	await process_frame
+	_assert_true(not paused, "A refused quest board leaves the world unpaused")
+
+	# Server-issued co-op quests must carry the local keys so the client can pay.
+	gs.reset_new_game("联机委托", "boy", "spring", "sunny")
+	var nm_probe := root.get_node("NetworkManager")
+	var rec_probe := {"active_quests": [], "available_quests": []}
+	nm_probe.call("_refresh_player_daily_quests", rec_probe)
+	var srv_quests: Array = rec_probe.get("available_quests", [])
+	_assert_true(srv_quests.size() == 3, "Server builds three daily quests")
+	var keyed_ok := true
+	for raw_q in srv_quests:
+		var q: Dictionary = raw_q
+		if int(q.get("target", -1)) != int(q.get("goal", -2)) or int(q.get("reward_coins", 0)) <= 0 or str(q.get("reward_item", "")).is_empty():
+			keyed_ok = false
+	_assert_true(keyed_ok, "Server quests carry target/reward_coins/reward_item like local ones")
+	if srv_quests.size() > 0:
+		var first: Dictionary = srv_quests[0]
+		gs.active_quests.clear()
+		gs.active_quests.append(first.duplicate(true))
+		gs.active_quests[0]["status"] = "active"
+		var coins_before_q := int(gs.coins)
+		gs.advance_quests(str(gs.active_quests[0].get("type", "")), int(gs.active_quests[0].get("target", 1)))
+		_assert_true(int(gs.coins) > coins_before_q, "Completing a server-issued quest pays its coins")
+		var coins_after_once := int(gs.coins)
+		gs.advance_quests(str(gs.active_quests[0].get("type", "")), 99)
+		_assert_eq(int(gs.coins), coins_after_once, "A completed server quest pays only once")
+	gs.active_quests.clear()
 
 	# 4b. Tool tiers, blacksmith upgrades, seed shop and season rules
 	gs.reset_new_game("铁匠测试", "boy", "spring", "sunny")

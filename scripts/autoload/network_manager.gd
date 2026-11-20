@@ -1402,6 +1402,21 @@ func _rec_get_item(rec: Dictionary, item_id: String) -> int:
 	return maxi(0, int(inv.get(item_id, 0)))
 
 
+func _sanitize_hotbar_ids(raw_slots: Array) -> Array:
+	# hotbar_ids holds item ids (the craft handler writes machines into it), so a
+	# TOOL_ORDER-only filter wiped every MP hotbar on the next snapshot. Keep the
+	# full item table plus tool ids, and always return exactly HOTBAR_SIZE slots.
+	var slots: Array = []
+	for raw_slot in raw_slots:
+		var slot_id := str(raw_slot)
+		slots.append(slot_id if (GameState.ITEM_NAMES.has(slot_id) or slot_id in GameState.TOOL_ORDER) else "")
+		if slots.size() >= GameState.HOTBAR_SIZE:
+			break
+	while slots.size() < GameState.HOTBAR_SIZE:
+		slots.append("")
+	return slots
+
+
 func _rec_add_item(rec: Dictionary, item_id: String, amount: int) -> void:
 	if item_id.is_empty() or amount <= 0:
 		return
@@ -2611,15 +2626,7 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				var have_h := clampf(float(rec.get("health", max_h)), 0.0, max_h)
 				rec["health"] = want_h if want_h <= have_h else minf(want_h, have_h + MAX_SNAPSHOT_HEALTH_GAIN)
 			if payload.has("hotbar_ids") and typeof(payload["hotbar_ids"]) == TYPE_ARRAY:
-				var slots: Array = []
-				for raw_slot in (payload["hotbar_ids"] as Array):
-					var slot_id := str(raw_slot)
-					slots.append(slot_id if slot_id in GameState.TOOL_ORDER else "")
-					if slots.size() >= GameState.HOTBAR_SIZE:
-						break
-				while slots.size() < GameState.HOTBAR_SIZE:
-					slots.append("")
-				rec["hotbar_ids"] = slots
+				rec["hotbar_ids"] = _sanitize_hotbar_ids(payload["hotbar_ids"] as Array)
 			if payload.has("owned_tools") and typeof(payload["owned_tools"]) == TYPE_ARRAY:
 				# Tools only ever accumulate, one new unlock per snapshot.
 				var owned: Array = rec.get("owned_tools", [])
@@ -2918,16 +2925,25 @@ func _refresh_player_daily_quests(rec: Dictionary) -> void:
 		var tmpl: Dictionary = entry
 		if active_types.has(str(tmpl.get("type", ""))):
 			continue
-		var goal := int(tmpl.get("goal", 1)) + (day_scale if int(tmpl.get("goal", 1)) >= 2 else 0)
-		var reward := int(tmpl.get("reward", 40)) + day_scale * 15
+		# QUEST_TEMPLATES uses target/coins; goal/reward never existed on them, so
+		# every co-op quest was "1 unit for 40 coins" regardless of the template.
+		var base_goal := int(tmpl.get("target", 1))
+		var goal := base_goal + (day_scale if base_goal >= 2 else 0)
+		var reward := int(tmpl.get("coins", 40)) + day_scale * 15
+		# Carry the same keys as a local daily quest so the client's advance_quests()
+		# can complete it and pay exactly once (target/reward_coins/reward_item).
 		avail.append({
 			"id": "%s_%d_%d" % [str(tmpl.get("id", "q")), GameState.current_day, rng.randi_range(10, 99)],
 			"title": str(tmpl.get("title", "小镇委托")),
 			"giver": str(tmpl.get("giver", "companion")),
 			"type": str(tmpl.get("type", "harvest")),
+			"target": goal,
 			"goal": goal,
 			"progress": 0,
+			"reward_coins": reward,
 			"reward": reward,
+			"reward_item": str(tmpl.get("item", "")),
+			"reward_amount": int(tmpl.get("amount", 0)),
 			"desc": str(tmpl.get("desc", "")),
 			"status": "available",
 		})

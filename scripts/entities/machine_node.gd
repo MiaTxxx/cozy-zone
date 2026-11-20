@@ -1,8 +1,14 @@
 extends Area2D
 
+# A collect leaves the machine idle with output cleared, so the very next press
+# would read as "start a new batch" and silently consume the player's ore/crops.
+# Ignore repeat presses for a moment so one intent cannot do both.
+const REPEAT_GUARD_MSEC := 350
+
 @export var uid: String = ""
 
 var _sync_queued: bool = false
+var _next_interact_ms: int = 0
 
 @onready var sprite: Sprite2D = $Sprite2D
 var _ready_icon: Sprite2D = null
@@ -105,11 +111,19 @@ func get_interaction_icon() -> Texture2D:
 
 
 func interact(player_node: Node2D) -> void:
+	var now := Time.get_ticks_msec()
+	if now < _next_interact_ms:
+		return
 	if NetworkManager.is_client():
 		var rec_mp := GameState.get_machine(uid)
-		if not rec_mp.is_empty() and not bool(rec_mp.get("working", false)) and str(rec_mp.get("output", "")).is_empty():
+		var mp_idle := not rec_mp.is_empty() and not bool(rec_mp.get("working", false))
+		if mp_idle and str(rec_mp.get("output", "")).is_empty():
 			if player_node != null and player_node.has_method("play_tool_action"):
 				player_node.play_tool_action("hammer", 0.3)
+		elif mp_idle:
+			# The server settles the collect; hold the follow-up request back so a
+			# double tap cannot become "collect + start a new batch" server-side.
+			_next_interact_ms = now + REPEAT_GUARD_MSEC
 		NetworkManager.send_machine_interact(uid)
 		return
 	var record := GameState.get_machine(uid)
@@ -125,6 +139,7 @@ func interact(player_node: Node2D) -> void:
 	if not str(record.get("output", "")).is_empty():
 		var result := GameState.collect_machine(uid)
 		if bool(result.get("ok", false)):
+			_next_interact_ms = now + REPEAT_GUARD_MSEC
 			var item_id := str(result.get("item", ""))
 			ToolVfxHelper.spawn_bouncing_pickup(get_parent(), _load_item_icon(item_id), global_position + Vector2(0, -10), player_node)
 			GameState.toast_requested.emit("收取：%s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), int(result.get("count", 1))])
@@ -153,7 +168,10 @@ func _on_day_started(_report: Dictionary) -> void:
 	var record := GameState.get_machine(uid)
 	if record.is_empty():
 		return
-	if str(record.get("machine_id", "")) == "sprinkler":
+	# Farm plots belong to the server in multiplayer: watering them locally marks
+	# the bed wet without telling the server, and that local flag then suppresses
+	# the client's own water action for the whole day, so the crop never grows.
+	if str(record.get("machine_id", "")) == "sprinkler" and not NetworkManager.is_client():
 		_water_nearby_plots()
 	_sync()
 

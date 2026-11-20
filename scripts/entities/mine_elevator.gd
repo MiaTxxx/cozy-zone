@@ -12,6 +12,11 @@ func get_interaction_icon() -> Texture2D:
 
 
 func interact(_player_node: Node2D) -> void:
+	# Opening the panel in a scene that is already being replaced would mount the
+	# CanvasLayer on a node that is about to be freed (and leave its modal/pause
+	# ownership dangling), so wait for the transition to finish.
+	if SceneManager.is_transitioning:
+		return
 	var top: Node = self
 	while top.get_parent() != null and top.get_parent() != get_tree().root:
 		top = top.get_parent()

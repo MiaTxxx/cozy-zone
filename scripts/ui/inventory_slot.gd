@@ -1,6 +1,6 @@
 extends Button
 
-signal swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int)
+signal swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int, dragged_item_id: String)
 
 var slot_kind: String = "item"
 var slot_index: int = 0
@@ -37,4 +37,13 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
-	swap_requested.emit(str(data["kind"]), int(data["index"]), slot_kind, slot_index)
+	# The dragged slot's own item id travels with the payload: the receiving side
+	# must not derive the item from a grid index (see _on_swap_requested).
+	var payload: Dictionary = data
+	swap_requested.emit(
+		str(payload["kind"]),
+		int(payload["index"]),
+		slot_kind,
+		slot_index,
+		str(payload.get("item_id", ""))
+	)

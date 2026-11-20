@@ -7,12 +7,22 @@ extends CanvasLayer
 @onready var hint_label: Label = $Root/Panel/Margin/VBox/HintLabel
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
 
-const SCRIPTS := {}
+# Accepting rebuilds the row list in place, so the second click of a double click
+# lands on the button that moved up into that slot and silently accepts the next
+# quest too. A short lock keeps one gesture to exactly one quest.
+const ACCEPT_LOCK_MSEC := 300
+
+var _last_accept_msec := -ACCEPT_LOCK_MSEC
+# Only we may undo the pause we set: closing a stacked board must never resume
+# the world behind another overlay.
+var _paused_world := false
+var _tree: SceneTree = null
 
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	GameState.state_changed.connect(func() -> void:
 		if visible:
@@ -25,11 +35,22 @@ func open_shop() -> void:
 
 
 func open_board(mode: String = "board") -> void:
+	if visible:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay (shop, fishing, chat, pause menu) already owns the
+		# screen. Stacking here used to leave the world paused behind the second
+		# board after the first one closed. Callers instantiate us per trigger,
+		# so a refused board frees itself instead of lingering invisible.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 	else:
+		_paused_world = true
 		get_tree().paused = true
+	_last_accept_msec = Time.get_ticks_msec() - ACCEPT_LOCK_MSEC
 	title_label.text = "风车集市 · 委托板" if mode == "board" else "任务日志 · 委托与进度"
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -41,7 +62,8 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif _paused_world:
+		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
@@ -50,6 +72,11 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap): never leave the world frozen.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _clear(node: Node) -> void:
 	for child in node.get_children():
@@ -60,19 +87,54 @@ func _clear(node: Node) -> void:
 		child.queue_free()
 
 
+func _quest_reward_text(q: Dictionary) -> String:
+	# Local daily quests carry reward_coins/reward_item/reward_amount. The
+	# multiplayer server record only carries a coin `reward`, so the shared
+	# GameState helper would print "0金币 + ×0" for every online quest.
+	if q.has("reward_item") or q.has("reward_coins"):
+		return GameState.get_quest_reward_text(q)
+	var coins := maxi(0, int(q.get("reward", 0)))
+	return "%d金币" % coins if coins > 0 else "无奖励"
+
+
+func _quest_done(q: Dictionary) -> bool:
+	# The server record marks a finished quest "ready" instead of "completed".
+	var status := str(q.get("status", "active"))
+	return status == "completed" or status == "ready"
+
+
 func _quest_line(q: Dictionary) -> String:
 	var status := str(q.get("status", "active"))
-	var prefix := "进行中"
-	if status == "completed":
-		prefix = "已完成"
-	return "%s%s\n%s   进度 %d/%d   奖励 %s" % [
-		"✓ " if status == "completed" else "",
+	var done := _quest_done(q)
+	var is_available := status == "available"
+	# Server records name the goal "goal"; local quests use "target".
+	var target := maxi(1, int(q.get("target", q.get("goal", 1))))
+	var progress := clampi(int(q.get("progress", 0)), 0, target)
+	var tag := "已完成" if done else ("可接取" if is_available else "进行中")
+	var progress_text := "" if is_available else "   进度 %d/%d" % [progress, target]
+	return "%s%s · %s\n%s%s   奖励 %s" % [
+		"✓ " if done else "",
+		tag,
 		str(q.get("title", "委托")),
 		str(q.get("desc", "")),
-		int(q.get("progress", 0)),
-		int(q.get("target", 1)),
-		GameState.get_quest_reward_text(q),
+		progress_text,
+		_quest_reward_text(q),
 	]
+
+
+func _journal_order() -> Array:
+	# Completed rows are kept as history but must not push today's work below
+	# the fold of the journal scroll.
+	var running: Array = []
+	var history: Array = []
+	for raw in GameState.active_quests:
+		var q: Dictionary = raw
+		if _quest_done(q):
+			history.append(q)
+		else:
+			running.append(q)
+	running.append_array(history)
+	return running
 
 
 func _refresh() -> void:
@@ -114,20 +176,26 @@ func _refresh() -> void:
 		empty_lbl.add_theme_font_size_override("font_size", 14)
 		empty_lbl.add_theme_color_override("font_color", Color(0.42, 0.32, 0.24, 1))
 		active_rows.add_child(empty_lbl)
-	for raw in GameState.active_quests:
+	for raw in _journal_order():
 		var q: Dictionary = raw
 		var lbl := Label.new()
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_font_size_override("font_size", 13)
-		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if str(q.get("status", "")) == "completed" else Color(0.34, 0.24, 0.16, 1))
+		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if _quest_done(q) else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
 		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
 	hint_label.text = "完成委托会立即发放金币与物品奖励。按 J 随时查看任务日志，按 B / Esc 关闭。"
 
 
 func _on_accept(quest_id: String) -> void:
+	if Time.get_ticks_msec() - _last_accept_msec < ACCEPT_LOCK_MSEC:
+		return
 	if GameState.accept_quest(quest_id):
-		_refresh()
+		_last_accept_msec = Time.get_ticks_msec()
+		# accept_quest emits state_changed, which rebuilds the rows already;
+		# refreshing here again tore the pressed button down twice per click.
+		return
+	_refresh()
 
 
 func _unhandled_input(event: InputEvent) -> void:

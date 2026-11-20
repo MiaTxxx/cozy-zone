@@ -1,14 +1,26 @@
 extends CanvasLayer
 
+# Cooking rebuilds the rows in place, so the second click of a double click
+# lands on the fresh button and cooks (and eats up ingredients for) a second
+# dish the player never asked for. One gesture must cost exactly one recipe.
+const COOK_LOCK_MSEC := 300
+
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var status_label: Label = $Root/Panel/Margin/VBox/StatusLabel
 
+var _last_cook_msec := -COOK_LOCK_MSEC
+# Only we may undo the pause we set: closing a stacked pot must never resume
+# the world behind another overlay.
+var _paused_world := false
+var _tree: SceneTree = null
+
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	GameState.state_changed.connect(func() -> void:
 		if visible:
@@ -17,11 +29,22 @@ func _ready() -> void:
 
 
 func open_shop() -> void:
+	if visible:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay (shop, board, fishing, chat) already owns the screen.
+		# Stacking here used to leave the world paused behind the second pot
+		# once the first one closed. Callers instantiate us per trigger, so a
+		# refused pot frees itself instead of lingering invisible.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 	else:
+		_paused_world = true
 		get_tree().paused = true
+	_last_cook_msec = Time.get_ticks_msec() - COOK_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -32,7 +55,8 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif _paused_world:
+		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
@@ -41,6 +65,12 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap, world teardown): never leave the
+		# clock frozen behind a pot that no longer exists.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _refresh() -> void:
 	if rows == null:
@@ -82,10 +112,17 @@ func _refresh() -> void:
 
 
 func _on_cook(recipe_id: String) -> void:
+	if Time.get_ticks_msec() - _last_cook_msec < COOK_LOCK_MSEC:
+		return
+	var acted := false
 	if NetworkManager.is_client():
-		NetworkManager.send_player_action("cook_recipe", {"recipe_id": recipe_id})
+		acted = GameState.can_cook_recipe(recipe_id)
+		if acted:
+			NetworkManager.send_player_action("cook_recipe", {"recipe_id": recipe_id})
 	else:
-		GameState.cook_recipe(recipe_id)
+		acted = GameState.cook_recipe(recipe_id)
+	if acted:
+		_last_cook_msec = Time.get_ticks_msec()
 	_refresh()
 
 

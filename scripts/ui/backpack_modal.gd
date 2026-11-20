@@ -222,11 +222,17 @@ func _rebuild_hotbar() -> void:
 		hotbar_row.add_child(slot)
 
 
-func _on_swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int) -> void:
+func _on_swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int, dragged_item_id: String = "") -> void:
 	if from_kind == "item" and to_kind == "item":
 		GameState.swap_inventory_order(from_index, to_index)
 	elif from_kind == "item" and to_kind == "hotbar":
-		var item_id := str(GameState.inventory_order[from_index]) if from_index < GameState.inventory_order.size() else ""
+		# Assign the item that was actually dragged. `from_index` is a grid
+		# position; the grid skips ids missing from DEFAULT_INVENTORY, so
+		# looking the index up in inventory_order could hand the hotbar a
+		# different item (or an empty id, which clears the slot).
+		var item_id := dragged_item_id
+		if item_id.is_empty() and from_index >= 0 and from_index < GameState.inventory_order.size():
+			item_id = str(GameState.inventory_order[from_index])
 		GameState.set_hotbar_slot(to_index, item_id)
 	elif from_kind == "hotbar" and to_kind == "hotbar":
 		GameState.swap_hotbar_slots(from_index, to_index)

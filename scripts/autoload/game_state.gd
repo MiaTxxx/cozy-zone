@@ -1855,8 +1855,11 @@ func collect_machine(uid: String) -> Dictionary:
 	if bool(record.get("working", false)):
 		return {"ok": false, "message": "还在加工中"}
 	var output_id := str(record.get("output", ""))
-	var output_count := int(record.get("output_count", 0))
-	if output_id.is_empty() or output_count <= 0:
+	# A machine finished under an older build may carry no output_count; the
+	# product is still there, so treat a missing/zero count as one item instead
+	# of dead-locking the machine ("收取X ×0" + "先收取产物再放入原料").
+	var output_count := maxi(1, int(record.get("output_count", 0)))
+	if output_id.is_empty():
 		return {"ok": false, "message": "没有可收取的产物"}
 	add_item(output_id, output_count)
 	record["output"] = ""
@@ -1877,7 +1880,7 @@ func machine_prompt(uid: String) -> String:
 		return "%s加工中（剩 %d 天）" % [display, int(record.get("days_left", 0))]
 	var output_id := str(record.get("output", ""))
 	if not output_id.is_empty():
-		return "收取%s ×%d" % [str(ITEM_NAMES.get(output_id, output_id)), int(record.get("output_count", 0))]
+		return "收取%s ×%d" % [str(ITEM_NAMES.get(output_id, output_id)), maxi(1, int(record.get("output_count", 0)))]
 	match machine_id:
 		"furnace":
 			return "熔炉：放入铁矿石×5 + 木材×1"

@@ -208,6 +208,7 @@ func _build_hotbar() -> void:
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.tooltip_text = "点击使用/选中；在背包中拖拽物品可放入快捷栏"
 		slot.pressed.connect(_on_hotbar_slot_clicked.bind(i))
+		slot.swap_requested.connect(_on_hotbar_swap_requested)
 		var disc := UiThemeHelper.make_slot_bg(false)
 		slot.add_child(disc)
 		var icon := TextureRect.new()
@@ -282,6 +283,14 @@ func _refresh_hotbar() -> void:
 func _on_hotbar_slot_clicked(index: int) -> void:
 	GameState.use_hotbar_slot(index)
 	_refresh_hotbar()
+
+
+func _on_hotbar_swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int, _dragged_item_id: String = "") -> void:
+	# Dragging one HUD hotbar slot onto another swaps them (the backpack row does
+	# the same); without this the drag preview promised an action that never ran.
+	if from_kind == "hotbar" and to_kind == "hotbar":
+		GameState.swap_hotbar_slots(from_index, to_index)
+		_refresh_hotbar()
 
 
 func _set_atlas_region(tex_rect: TextureRect, col: int, row: int) -> void:
