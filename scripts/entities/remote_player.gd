@@ -5,6 +5,8 @@ const BOAT_TEX := preload("res://assets/sprites/props/sunnyside/coracle_water_st
 
 const DIR_NAMES: Array[String] = ["down", "up", "left", "right"]
 const INTERP_DURATION := 0.10
+# NameLabel's design box: offset_left -36 .. offset_right 180 in remote_player.tscn.
+const NAME_LABEL_WIDTH := 216.0
 
 var peer_id: int = -1
 var display_name: String = "旅人"
@@ -18,6 +20,7 @@ var _target_pos: Vector2 = Vector2.ZERO
 var _interp_elapsed: float = INTERP_DURATION
 var _state_bits: int = 0
 var _anim_idx: int = 0
+var _name_base_font_size: int = 0
 var _tool_tex_cache: Dictionary = {}
 var _swing_tween: Tween = null
 var _chat_tween: Tween = null
@@ -87,6 +90,7 @@ func setup(p_peer_id: int, state: Dictionary, camera_zoom: float = 3.0) -> void:
 
 	if name_label != null:
 		name_label.text = display_name
+		_fit_name_label()
 	apply_zoom_scale(camera_zoom)
 	_refresh_appearance()
 	apply_network_state(state, true)
@@ -96,8 +100,42 @@ func apply_zoom_scale(camera_zoom: float) -> void:
 	var inv := 1.0 / maxf(0.01, camera_zoom)
 	if name_label != null:
 		name_label.scale = Vector2(inv, inv)
+		_center_name_label()
 	if chat_bubble != null:
 		chat_bubble.scale = Vector2(inv, inv)
+
+
+func _fit_name_label() -> void:
+	if name_label == null:
+		return
+	if _name_base_font_size <= 0:
+		_name_base_font_size = name_label.get_theme_font_size("font_size")
+	var font := name_label.get_theme_font("font")
+	if font == null:
+		return
+	var text_w := font.get_string_size(
+		name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _name_base_font_size
+	).x
+	var font_size := _name_base_font_size
+	if text_w > NAME_LABEL_WIDTH:
+		# A 16-char CJK name measures 320 px at the design size, and a Label's
+		# minimum size wins over its offsets: the 216 px box grew to the right and
+		# the name slid ~17 px off the actor's head. Fit the font to the box
+		# instead of truncating, so the full name still tells players apart.
+		font_size = maxi(8, int(floor(float(_name_base_font_size) * NAME_LABEL_WIDTH / text_w)))
+	name_label.add_theme_font_size_override("font_size", font_size)
+	name_label.size = Vector2(NAME_LABEL_WIDTH, name_label.size.y)
+	_center_name_label()
+
+
+func _center_name_label() -> void:
+	if name_label == null:
+		return
+	# The scene pins offset_left = -36, which only centres a 216 px box at the
+	# scene's 1/3 scale. Worlds with camera_zoom 4 (tiny_city, cottage_interior,
+	# tiny_ski) scale the label to 1/4 and put every name 9 px left of its actor;
+	# derive the offset from the live size and scale instead of hard-coding it.
+	name_label.position.x = -name_label.size.x * name_label.scale.x * 0.5
 
 
 func apply_appearance(p_gender: String, p_outfit: String, p_hair: String) -> void:

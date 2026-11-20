@@ -198,6 +198,24 @@ func _run() -> void:
 		await _wait(0.8)
 		_report["spam_hellos"] = true
 
+	if _role == "S1":
+		# Co-op sprinkler end-to-end: the server seeded a dry bed + a sprinkler;
+		# after a sleep vote the client-side machine must ask the server to water.
+		change_scene_to_file("res://scenes/world/cottage_yard.tscn")
+		await _wait(1.8)
+		_report["scene_loaded"] = current_scene != null
+		var s1_plot: Dictionary = _gs.get_farm_plot("yard_plot_carrot")
+		_report["farm_before"] = bool(s1_plot.get("watered", false))
+		_report["machines"] = (_gs.placed_machines as Array).size()
+		_nm.request_sleep_ready(true)
+		await _wait(3.5)
+		var s1_after: Dictionary = _gs.get_farm_plot("yard_plot_carrot")
+		_report["day"] = int(_gs.get("current_day"))
+		_report["farm_after"] = bool(s1_after.get("watered", false))
+		_report["farm_stage"] = int(s1_after.get("stage", -1))
+		_write_report()
+		return
+
 	if _role == "GF1":
 		# End-to-end gift settlement: the server picks the item from the record,
 		# pays the full loved value and marks the day; a second gift is refused.

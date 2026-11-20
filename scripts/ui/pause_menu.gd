@@ -316,6 +316,9 @@ func _on_return_title_pressed() -> void:
 	SceneManager.return_to_title()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("pause_menu"):
+	# pause_menu is Esc / gamepad Start only; ui_cancel adds the gamepad B button
+	# that closes every other overlay (shop, board, day summary, journal). Without
+	# it, B was a dead key on the one menu a controller reaches first.
+	if visible and (event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel")):
 		close_menu()
 		get_viewport().set_input_as_handled()

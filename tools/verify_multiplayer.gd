@@ -145,6 +145,23 @@ func _run() -> void:
 	_project_dir = ProjectSettings.globalize_path("res://")
 	_reset_dirs()
 
+	# Seed a dry bed next to a sprinkler: the co-op client must ask the server to
+	# water it after the sleep vote (the dedicated server has no world geometry).
+	var gs_mp := root.get_node("GameState")
+	var sm_mp := root.get_node("SaveManager")
+	gs_mp.call("reset_new_game", "洒水验收", "girl", "spring", "sunny")
+	(gs_mp.farm_plots as Dictionary).clear()
+	(gs_mp.inventory as Dictionary)["carrot_seed"] = 5
+	gs_mp.call("plant_crop", "yard_plot_carrot", "carrot")
+	(gs_mp.placed_machines as Array).clear()
+	gs_mp.machine_counter = 0
+	gs_mp.call("place_machine", "sprinkler", "cottage_yard", Vector2(552, 152))
+	sm_mp.call("save_mp_world", _abs_user(SAVE_DIR))
+	var uid_s1 := "bee33333000000000000000000000003"
+	var tok_s1 := "b".repeat(64)
+	var rec_s1: Dictionary = sm_mp.call("create_default_player_record", uid_s1, tok_s1, {"player_name": "洒水验收", "player_gender": "girl"})
+	sm_mp.call("save_mp_player", _abs_user(SAVE_DIR), rec_s1)
+
 	# A leftover server from an interrupted run would silently answer the
 	# clients below while writing to another save dir, which looks like missing
 	# player records rather than a port clash.
@@ -174,6 +191,21 @@ func _run() -> void:
 	var ident_path := ProjectSettings.globalize_path("user://player_identity.json")
 	var ident_had_before := FileAccess.file_exists(ident_path)
 	var ident_before := FileAccess.get_file_as_string(ident_path) if ident_had_before else ""
+
+	# --- co-op sprinkler: client sees the bed, server waters it --------------
+	print("[VerifyMP] testing the co-op sprinkler")
+	_spawn_client("S1", uid_s1, tok_s1, SERVER_PASSWORD, true, "洒水验收", false)
+	var s1_spr := await _read_report("S1")
+	_assert_true(bool(s1_spr.get("connected", false)), "sprinkler client connected")
+	_assert_true(bool(s1_spr.get("scene_loaded", false)), "sprinkler client loaded the world")
+	_assert_eq(bool(s1_spr.get("farm_before", true)), false, "the seeded bed starts dry")
+	_assert_true(bool(s1_spr.get("farm_after", false)), "the sprinkler waters the bed after the day roll")
+	_assert_true(int(s1_spr.get("day", 0)) >= 2, "the sleep vote rolled the day")
+	await _wait(1.0)
+	var world_s1 := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	var plot_s1: Dictionary = (world_s1.get("farm_plots", {}) as Dictionary).get("yard_plot_carrot", {})
+	_assert_true(bool(plot_s1.get("watered", false)), "the server records the sprinkler watering")
+	var shared_day_after_ab := int(s1_spr.get("day", 1)) + 1
 
 	var uid_a := "aaaa1111bbbb2222cccc3333dddd4444"
 	var uid_b := "bbbb1111cccc2222dddd3333eeee4444"
@@ -215,8 +247,8 @@ func _run() -> void:
 	_assert_true(bool(b.get("day_received", false)), "B received day-started after all players slept")
 	_assert_eq(int(a.get("coins", 0)), 90, "A wallet got only its own carrot shipment (50+5*8)")
 	_assert_eq(int(b.get("coins", 0)), 83, "B wallet got only its own pumpkin shipment (50+3*11)")
-	_assert_eq(int(a.get("day", 0)), 2, "Shared day advanced to day 2")
-	_assert_eq(int(b.get("day", 0)), 2, "Both clients share the same day")
+	_assert_eq(int(a.get("day", 0)), shared_day_after_ab, "Shared day advanced by the sleep vote")
+	_assert_eq(int(b.get("day", 0)), shared_day_after_ab, "Both clients share the same day")
 
 	# --- server split save files -------------------------------------------
 	var world := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
@@ -225,7 +257,7 @@ func _run() -> void:
 	_assert_true(not world.is_empty(), "world.json exists on the server")
 	_assert_true(not rec_a.is_empty(), "players/<A>.json exists on the server")
 	_assert_true(not rec_b.is_empty(), "players/<B>.json exists on the server")
-	_assert_eq(int(world.get("current_day", 0)), 2, "world.json persisted the advanced day")
+	_assert_eq(int(world.get("current_day", 0)), shared_day_after_ab, "world.json persisted the advanced day")
 	_assert_true(typeof(world.get("gather_cooldowns", null)) == TYPE_DICTIONARY, "world.json persists gather_cooldowns")
 	_assert_eq(int(rec_a.get("coins", 0)), 90, "A record persisted its own coins")
 	_assert_eq(int(rec_b.get("coins", 0)), 83, "B record persisted its own coins")
@@ -247,7 +279,7 @@ func _run() -> void:
 	var c := await _read_report("C")
 	_assert_true(bool(c.get("connected", false)), "Client reconnected after server restart")
 	_assert_eq(int(c.get("coins", 0)), 90, "Restart restored A's coins")
-	_assert_eq(int(c.get("day", 0)), 2, "Restart restored the shared day")
+	_assert_eq(int(c.get("day", 0)), shared_day_after_ab, "Restart restored the shared day")
 	_assert_eq(int(c.get("carrot", 0)), 0, "Restart restored A's shipped inventory (carrots left the bag)")
 
 	# --- duplicate display names + reconnect keeps the name -----------------

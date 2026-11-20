@@ -126,6 +126,10 @@ func _run_verification() -> void:
 	await _test_machine_server_interact_guards()
 	await _test_story_effect_guards()
 	await _test_farm_plot_mp_guards()
+	await _test_rpc_payload_fuzz_guards()
+	await _test_overlay_priority_guards()
+	await _test_remote_player_state_guards()
+	await _test_bag_outfit_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -8444,6 +8448,362 @@ func _test_farm_plot_mp_guards() -> void:
 	gs.inventory = saved_inv
 	gs.energy = saved_energy
 	_reset_ui_state()
+
+
+func _test_rpc_payload_fuzz_guards() -> void:
+	# A modified client can send any JSON-shaped payload for any action. The
+	# server must stay on its own tables, keep the record's types sane, and still
+	# be able to settle the day afterwards.
+	_reset_ui_state()
+	var nm_fz := root.get_node("NetworkManager")
+	var saved_mode := int(nm_fz.get("mode"))
+	var saved_peers: Dictionary = (nm_fz.get("peers_by_id") as Dictionary).duplicate(true)
+	var saved_dir := str(nm_fz.get("server_save_dir"))
+	nm_fz.set("server_save_dir", "user://verify_rpc_fuzz_day")
+	gs.reset_new_game("RPC模糊", "boy", "spring", "sunny")
+	var fz_rec := {
+		"player_uid": "gggggggggggggggggggggggggggggggg",
+		"player_name": "模糊",
+		"coins": 100,
+		"inventory": {"wood": 5, "iron_ore": 5, "egg": 1, "milk": 1, "carrot_seed": 3},
+		"npc_friendship": {},
+		"npc_gifts_today": {},
+		"animals_cared_today": {},
+		"active_quests": [],
+		"available_quests": [],
+		"skills": {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0},
+		"owned_tools": ["axe"],
+		"tool_levels": {"axe": 0},
+		"energy": 50.0,
+		"health": 100.0,
+		"max_energy": 100.0,
+		"max_health": 100.0,
+		"shipping_bin": {},
+		"total_shipped_gold": 0,
+		"times_passed_out": 0,
+	}
+	nm_fz.set("mode", 2) # NetworkManager.NetMode.DEDICATED_SERVER
+	nm_fz.set("peers_by_id", {9: fz_rec})
+	(nm_fz.get("_alive_peers") as Dictionary).clear()
+	var fz_actions := ["claim_festival", "buy_seed", "buy_tool", "upgrade_tool", "craft_artisan_toolset", "craft_item", "cook_recipe", "eat_item", "gift", "sync_personal_snapshot", "nope"]
+	var fz_payloads: Array = [
+		{},
+		{"seed_id": null, "tool_id": {}, "recipe_id": 3.5, "item_id": [], "npc_id": null},
+		{"seed_id": ["x"], "tool_id": -1, "recipe_id": "", "item_id": "egg", "npc_id": "florist"},
+		{"coin_cost": "999", "price": -50, "item_id": "wood", "count": -3, "npc_id": "florist"},
+		{"coins": "NaN", "inventory": {"wood": "inf", "iron_ore": -8}, "energy": "nan", "health": {},
+			"npc_friendship": {"florist": "9999"}, "npc_gifts_today": {"florist": null},
+			"animals_cared_today": [1, 2], "skills": {"farming": "999999"},
+			"hotbar_ids": ["", 1, {}, "wood"], "owned_tools": [null, 3, "axe"],
+			"active_quests": {"a": 1}, "available_quests": ["x", {}, {"id": null}]},
+		{"coins": -1000000, "inventory": {"wood": 99999999}, "energy": 1e400, "health": -1e400,
+			"best_ski_time": "NaN", "affection": "inf", "personal_story_flags": {"a": null, "b": 2}},
+		{"coins": null, "inventory": null, "energy": null, "health": null, "npc_friendship": null,
+			"active_quests": null, "available_quests": null},
+	]
+	var bad_fields := 0
+	for action in fz_actions:
+		for payload in fz_payloads:
+			nm_fz.call("_apply_player_action", 9, action, payload)
+			if typeof(fz_rec.get("coins", -1)) not in [TYPE_INT, TYPE_FLOAT] or int(fz_rec.get("coins", -1)) < 0:
+				bad_fields += 1
+			var fz_inv: Variant = fz_rec.get("inventory", null)
+			if typeof(fz_inv) != TYPE_DICTIONARY:
+				bad_fields += 1
+				fz_rec["inventory"] = {}
+			else:
+				for k in (fz_inv as Dictionary).keys():
+					if typeof((fz_inv as Dictionary)[k]) != TYPE_INT or int((fz_inv as Dictionary)[k]) < 0:
+						bad_fields += 1
+			if typeof(fz_rec.get("active_quests", null)) != TYPE_ARRAY:
+				bad_fields += 1
+	_assert_eq(bad_fields, 0, "Malformed action payloads never leave the record with bad field types")
+	_assert_true(int(fz_rec.get("coins", -1)) >= 0, "Malformed payloads cannot drive the wallet negative")
+	# The record must still be settle-able after the fuzz.
+	fz_rec["shipping_bin"] = {"carrot": 1}
+	nm_fz.call("server_trigger_new_day", false)
+	_assert_true((fz_rec["shipping_bin"] as Dictionary).is_empty(), "A fuzzed record still settles its shipping bin")
+	_assert_true(int(fz_rec.get("coins", 0)) >= 0, "A fuzzed record settles to a sane wallet")
+	nm_fz.set("mode", saved_mode)
+	nm_fz.set("peers_by_id", saved_peers)
+	nm_fz.set("server_save_dir", saved_dir)
+	for path in ["user://verify_rpc_fuzz_day/world.json", "user://verify_rpc_fuzz_day/players", "user://verify_rpc_fuzz_day"]:
+		var abs_path := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(abs_path):
+			var dir := DirAccess.open(path)
+			if dir != null:
+				dir.list_dir_begin()
+				var f := dir.get_next()
+				while f != "":
+					if not dir.current_is_dir():
+						DirAccess.remove_absolute(ProjectSettings.globalize_path(path.path_join(f)))
+					f = dir.get_next()
+			DirAccess.remove_absolute(abs_path)
+	_reset_ui_state()
+
+
+func _test_overlay_priority_guards() -> void:
+	# Gamepad B is the ui_cancel action; every overlay (shop, board, journal, day
+	# summary) closes on it, but the pause menu only listened to pause_menu
+	# (Esc / Start), so B was a dead key on the menu a controller reaches first.
+	# The close must still release exactly the pause/modal that open_menu() took.
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		for pressed in [true, false]:
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = button_index
+			ev.pressed = pressed
+			ev.device = 0
+			Input.parse_input_event(ev)
+	var esc := func() -> void:
+		for pressed in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ESCAPE
+			ev.physical_keycode = KEY_ESCAPE
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	gs.reset_new_game("覆盖优先级", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var pause: Node = null
+	var bag: Node = null
+	for c in world.get_children():
+		if c.has_method("toggle_menu"):
+			pause = c
+		elif c.has_method("toggle_modal"):
+			bag = c
+	_assert_true(pause != null and bag != null, "The world builds the pause menu and the backpack")
+	if pause == null or bag == null:
+		world.queue_free()
+		root.size = saved_size
+		return
+
+	# 1. B on the open pause menu closes it and hands the clock back.
+	pause.call("open_menu")
+	await process_frame
+	_assert_true(paused, "The pause menu freezes the world before the B press")
+	joy.call(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(pause.get("visible")), "Gamepad B closes the open pause menu")
+	_assert_true(not paused, "B on the pause menu releases the pause it took")
+
+	# 2. Esc and Start keep working: B is an addition, not a replacement.
+	pause.call("open_menu")
+	await process_frame
+	joy.call(JOY_BUTTON_START)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(pause.get("visible")) and not paused, "Start still closes the pause menu")
+	pause.call("open_menu")
+	await process_frame
+	esc.call()
+	await process_frame
+	await process_frame
+	_assert_true(not bool(pause.get("visible")) and not paused, "Esc still closes the pause menu")
+
+	# 3. Priority when another overlay owns the pause: B closes only this menu.
+	gs.set_modal_open("overlay_priority_probe", true)
+	paused = true
+	pause.call("open_menu")
+	await process_frame
+	joy.call(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(pause.get("visible")), "B closes the pause menu stacked on another overlay")
+	_assert_true(paused, "A pause owned by another overlay survives the pause menu close")
+	gs.clear_open_modals()
+	paused = false
+
+	# 4. The bag owns its own pause: Start closes the bag, not a hidden pause menu.
+	bag.call("open_modal")
+	await process_frame
+	joy.call(JOY_BUTTON_START)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(bag.get("visible")) and not paused, "Start closes the bag and releases its own pause")
+	_assert_true(not bool(pause.get("visible")), "Start on the bag never opens the pause menu behind it")
+
+	# 5. Journal over the pause action: Start closes the journal and its pause.
+	world.call("_on_quest_journal_requested")
+	await process_frame
+	await process_frame
+	var board: Node = null
+	for c in world.get_children():
+		if c.has_method("open_board") and not c.is_queued_for_deletion():
+			board = c
+	_assert_true(board != null and bool(board.get("visible")) and paused, "The journal opens and owns the pause")
+	if board != null:
+		joy.call(JOY_BUTTON_START)
+		await process_frame
+		await process_frame
+		var board_gone := not is_instance_valid(board) or board.is_queued_for_deletion()
+		_assert_true(board_gone and not paused, "Start closes the journal and releases its pause")
+
+	# 6. MP: the pause menu owns a modal key instead of the clock; B releases it.
+	_reset_ui_state()
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	pause.call("open_menu")
+	await process_frame
+	_assert_true(bool(gs.has_open_modal()) and not paused, "MP pause menu owns a modal key instead of the clock")
+	joy.call(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(pause.get("visible")) and not bool(gs.has_open_modal()),
+		"B releases the MP pause modal key")
+	nm.set("mode", 0)
+	nm.call("disconnect_from_server")
+	_reset_ui_state()
+	world.queue_free()
+	root.size = saved_size
+
+
+func _test_remote_player_state_guards() -> void:
+	# A 16-char CJK name measures 320 px at NameLabel's design font while its box
+	# is 216 px: the Label's minimum size overrode the offsets, so the box grew
+	# right and the name drifted off the actor's head. The box was also only
+	# centred at zoom 3, leaving every name 9 px left in the zoom-4 worlds
+	# (tiny_city / cottage_interior / tiny_ski).
+	var packed := load("res://scenes/entities/remote_player.tscn") as PackedScene
+	_assert_true(packed != null, "remote_player scene loads for state guards")
+	if packed == null:
+		return
+	var rp := packed.instantiate() as Node2D
+	root.add_child(rp)
+	await process_frame
+	var label := rp.get_node_or_null("NameLabel") as Label
+	var spr := rp.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	var boat := rp.get_node_or_null("BoatSprite") as AnimatedSprite2D
+	_assert_true(label != null and spr != null and boat != null,
+		"remote_player exposes its label and sprites")
+	if label == null or spr == null or boat == null:
+		rp.queue_free()
+		return
+
+	rp.call("setup", 41, {"player_name": "阿哲", "pos": Vector2(120.0, 120.0)}, 4.0)
+	await process_frame
+	_assert_true(absf(label.get_global_rect().get_center().x - rp.global_position.x) < 1.0,
+		"A short peer name stays centred in a zoom-4 world")
+
+	var long_name := "小明".repeat(8)
+	rp.call("setup", 41, {"player_name": long_name, "pos": Vector2(120.0, 120.0)}, 3.0)
+	await process_frame
+	_assert_eq(label.text, long_name, "A 16-char name is shown in full, not truncated")
+	_assert_true(label.size.x <= 217.0, "A 16-char name stays inside the 216 px name box")
+	_assert_true(label.get_theme_font_size("font_size") < 20,
+		"A long name shrinks its font instead of widening the label")
+	_assert_true(absf(label.get_global_rect().get_center().x - rp.global_position.x) < 1.0,
+		"A long name stays centred over its actor")
+	rp.call("setup", 41, {"player_name": "阿哲#2", "pos": Vector2(120.0, 120.0)}, 3.0)
+	await process_frame
+	_assert_eq(label.get_theme_font_size("font_size"), 20, "A short name restores the design font")
+
+	# Audited clean while fixing the label: every state packet rebuilds the pose
+	# from its bits, so standing always clears sitting/lying/boating, and a far
+	# state snaps instead of gliding off the actor.
+	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 4}, true)
+	_assert_true(spr.scale.is_equal_approx(Vector2(0.41, 0.35)), "The sitting pose still applies")
+	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 0}, true)
+	_assert_true(spr.scale.is_equal_approx(Vector2(0.4, 0.4)) and absf(spr.offset.y + 24.0) < 0.001,
+		"Standing clears the sitting pose and offset")
+	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 1}, true)
+	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 0}, true)
+	_assert_true(not boat.visible and not boat.is_playing(), "Standing also hides and stops the boat")
+	rp.call("apply_network_state", {"pos": Vector2(900.0, 120.0)}, false)
+	_assert_true(rp.global_position.distance_to(Vector2(900.0, 120.0)) < 0.01,
+		"A far state update snaps instead of gliding")
+	rp.queue_free()
+	await process_frame
+
+
+func _test_bag_outfit_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("背包换装守卫", "boy", "spring", "sunny", false)
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("fried_egg", 2)
+	gs.set_player_appearance("classic", "curlyhair")
+	var bp := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp)
+	await process_frame
+	bp.call("open_modal")
+	await process_frame
+	await process_frame
+	var bar: Node = bp.get_node("Root/CenterPanel/Margin/VBox/OutfitBoard/OutfitBar")
+	var grid: Node = bp.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var hot: Node = bp.get_node("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	var press := func(b: Button) -> void:
+		b.button_pressed = not b.button_pressed
+		b.pressed.emit()
+	_assert_true((bar.get_node("ClassicOutfitButton") as Button).button_pressed, "Bag starts on the classic outfit")
+	press.call(bar.get_node("SunnysideOutfitButton"))
+	await process_frame
+	_assert_eq(gs.player_outfit_style, "sunnyside", "Bag outfit button switches the player style")
+	_assert_true((bar.get_node("SunnysideOutfitButton") as Button).button_pressed
+		and not (bar.get_node("ClassicOutfitButton") as Button).button_pressed,
+		"Only the active outfit button stays pressed")
+	press.call(bar.get_node("HairButton_longhair"))
+	await process_frame
+	_assert_eq(gs.player_hair_style, "longhair", "Bag hair button applies the hair style")
+	var hair_pressed := 0
+	for hair_id in gs.SUNNYSIDE_HAIRS:
+		if (bar.get_node("HairButton_%s" % hair_id) as Button).button_pressed:
+			hair_pressed += 1
+	_assert_eq(hair_pressed, 1, "Exactly one hair button is selected after a change")
+	press.call(bar.get_node("ClassicOutfitButton"))
+	await process_frame
+	press.call(bar.get_node("ClassicOutfitButton"))
+	await process_frame
+	_assert_eq(gs.player_outfit_style, "classic", "Re-clicking the active outfit keeps it selected")
+	_assert_true((bar.get_node("ClassicOutfitButton") as Button).button_pressed,
+		"Active outfit button survives its own re-click")
+	var slot := grid.get_node("ItemSlot_fried_egg") as Button
+	slot.grab_focus()
+	await process_frame
+	gs.set_player_appearance("sunnyside", "curlyhair")
+	await process_frame
+	await process_frame
+	var kept := root.gui_get_focus_owner()
+	_assert_true(kept != null and kept.name == "ItemSlot_fried_egg",
+		"Appearance state change keeps the grid cursor on its slot")
+	gs.set_hotbar_slot(0, "fried_egg")
+	await process_frame
+	(hot.get_node("HotbarSlot_0") as Button).grab_focus()
+	await process_frame
+	bp.call("_on_swap_requested", "hotbar", 0, "hotbar", 0, "fried_egg")
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_hotbar_id(0), "fried_egg", "Dropping a hotbar slot on itself keeps its item")
+	var self_owner := root.gui_get_focus_owner()
+	_assert_true(self_owner != null and self_owner.name == "HotbarSlot_0",
+		"Self-drop keeps the hotbar cursor on that slot")
+	var carrot_slot := grid.get_node("ItemSlot_fried_egg") as Button
+	carrot_slot.grab_focus()
+	await process_frame
+	bp.call("_on_swap_requested", "item", int(carrot_slot.get("slot_index")), "hotbar", 1, "fried_egg")
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_hotbar_id(1), "fried_egg", "Dragging a grid item assigns that exact id to the hotbar")
+	var grid_owner := root.gui_get_focus_owner()
+	_assert_true(grid_owner != null and grid_owner.name == "ItemSlot_fried_egg",
+		"Grid drag to the hotbar keeps the grid cursor")
+	bp.call("close_modal")
+	root.remove_child(bp)
+	bp.free()
+	_reset_ui_state()
+	await process_frame
 
 
 func _test_pause_menu_guards() -> void:
