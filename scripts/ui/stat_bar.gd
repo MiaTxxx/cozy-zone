@@ -103,7 +103,11 @@ func _draw_vertical_tube(w: float, h: float, ratio: float) -> void:
 	draw_rect(Rect2(gx, gy, gw, gh), Color(0.12, 0.11, 0.13, 0.95), true)
 
 	# Rising liquid column from bottom
-	var fill_h := roundf(gh * ratio)
+	var fill_h := 0.0
+	if ratio > 0.0:
+		# roundf() alone erased the last pixel of the tube (1/270 energy -> 0 px),
+		# so a living-but-nearly-empty bar looked identical to a dead one.
+		fill_h = maxf(1.0, roundf(gh * ratio))
 	if fill_h > 0.0:
 		var liq_col := _resolve_vertical_liquid_color(ratio)
 		var fy := gy + gh - fill_h
@@ -149,7 +153,9 @@ func _draw() -> void:
 	draw_rect(track, track_color, true)
 	draw_rect(Rect2(0, 0, w, h), border_color, false, 1.0)
 
-	var fill_w := maxf(0.0, track.size.x * ratio)
+	var fill_w := 0.0
+	if ratio > 0.0:
+		fill_w = maxf(1.0, track.size.x * ratio)
 	if fill_w > 0.0:
 		var color := low_color if ratio <= low_threshold else fill_color
 		var fill_rect := Rect2(track.position.x, track.position.y, fill_w, track.size.y)

@@ -60,6 +60,8 @@ var _water_tween: Tween = null
 var _winter_tween: Tween = null
 var _rain_gentle_tween: Tween = null
 var _rain_storm_tween: Tween = null
+var _amb_goal_db: Dictionary = {}   # ambient slot -> level its current fade targets
+var _warned_missing: Dictionary = {}  # "bgm:title" style keys already reported
 var _current_scene_audio_id: String = ""
 
 var _sfx_pool: Array[AudioStreamPlayer] = []
@@ -111,6 +113,7 @@ func _exit_tree() -> void:
 func stop_all() -> void:
 	_current_bgm_id = ""
 	_current_scene_audio_id = ""
+	_amb_goal_db.clear()
 	for tw in [_bgm_tween, _breeze_tween, _water_tween, _winter_tween, _rain_gentle_tween, _rain_storm_tween]:
 		if tw != null and tw.is_valid():
 			tw.kill()
@@ -251,6 +254,19 @@ func _get_active_bgm_player() -> AudioStreamPlayer:
 	return _bgm_a if _bgm_active_is_a else _bgm_b
 
 
+func _warn_missing(kind: String, id: String) -> void:
+	# A gameplay loop with a typo'd id would otherwise flood stderr every frame;
+	# one warning per id still makes the mistake loud without drowning the log.
+	var key := kind + ":" + id
+	if _warned_missing.has(key):
+		return
+	_warned_missing[key] = true
+	if kind == "bgm":
+		push_warning("AudioManager: unknown bgm track_id '%s'" % id)
+	else:
+		push_warning("AudioManager: unknown sfx_id '%s'" % id)
+
+
 func get_current_bgm_id() -> String:
 	_ensure_initialized()
 	return _current_bgm_id
@@ -266,7 +282,7 @@ func play_bgm(track_id: String, fade_sec: float = 0.6) -> void:
 		return
 	_ensure_initialized()
 	if not _bgm_streams.has(track_id):
-		push_warning("AudioManager: unknown bgm track_id '%s'" % track_id)
+		_warn_missing("bgm", track_id)
 		return
 
 	var current_player := _get_active_bgm_player()
@@ -280,7 +296,13 @@ func play_bgm(track_id: String, fade_sec: float = 0.6) -> void:
 	_bgm_active_is_a = not _bgm_active_is_a
 	var incoming := _get_active_bgm_player()
 	_current_bgm_id = track_id
-	incoming.stream = _bgm_streams[track_id] as AudioStream
+	var wanted := _bgm_streams[track_id] as AudioStream
+	# Stepping back to the previous track inside the fade window used to call
+	# play() on a player that was still playing that very stream, rewinding the
+	# music to 0:00. Keep the running playback and only re-target the volume.
+	var keep_playback := incoming.playing and incoming.stream == wanted
+	if not keep_playback:
+		incoming.stream = wanted
 	if not is_inside_tree():
 		return
 
@@ -288,12 +310,14 @@ func play_bgm(track_id: String, fade_sec: float = 0.6) -> void:
 		if outgoing.playing:
 			outgoing.stop()
 		incoming.volume_db = 0.0
-		incoming.play()
+		if not keep_playback:
+			incoming.play()
 		return
 
 	var start_db := -24.0 if outgoing.playing else -16.0
-	incoming.volume_db = start_db
-	incoming.play()
+	if not keep_playback:
+		incoming.volume_db = start_db
+		incoming.play()
 
 	_bgm_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
 	_bgm_tween.tween_property(incoming, "volume_db", 0.0, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -305,6 +329,20 @@ func play_bgm(track_id: String, fade_sec: float = 0.6) -> void:
 func _fade_ambient_slot(player: AudioStreamPlayer, slot: String, active: bool, target_db: float, fade_sec: float = 0.6) -> void:
 	if player == null or player.stream == null or not player.is_inside_tree():
 		return
+
+	# set_scene_audio() runs on every map load *and* on every season/weather
+	# change, so the same slot is often re-aimed at the level it is already
+	# fading to. Rebuilding the tween every time restarted the fade from its
+	# current level, which left beds short of their target while the caller kept
+	# re-applying the scene, and churned five tweens per call.
+	var goal_db := target_db if active else -40.0
+	if _amb_goal_db.has(slot) and is_equal_approx(float(_amb_goal_db[slot]), goal_db):
+		if active:
+			if player.playing:
+				return
+		elif not player.playing:
+			return
+	_amb_goal_db[slot] = goal_db
 
 	var prev_tw: Tween = null
 	match slot:
@@ -426,7 +464,7 @@ func play_sfx(sfx_id: String, pitch_min: float = 0.96, pitch_max: float = 1.04, 
 		return
 	_ensure_initialized()
 	if not _sfx_streams.has(sfx_id):
-		push_warning("AudioManager: unknown sfx_id '%s'" % sfx_id)
+		_warn_missing("sfx", sfx_id)
 		return
 	if _sfx_pool.is_empty() or not is_inside_tree():
 		return
@@ -447,8 +485,11 @@ func play_sfx(sfx_id: String, pitch_min: float = 0.96, pitch_max: float = 1.04, 
 	var player := _sfx_pool[chosen_idx]
 	_sfx_start_times[chosen_idx] = Time.get_ticks_usec()
 	player.stream = _sfx_streams[sfx_id] as AudioStream
-	var lo := minf(pitch_min, pitch_max)
-	var hi := maxf(pitch_min, pitch_max)
+	# AudioStreamPlayer rejects pitch_scale <= 0 with an engine error and keeps
+	# the voice's previous pitch, so a bad call would log per shot and play at
+	# whatever pitch the stolen voice last used.
+	var lo := clampf(minf(pitch_min, pitch_max), 0.01, 16.0)
+	var hi := clampf(maxf(pitch_min, pitch_max), 0.01, 16.0)
 	player.pitch_scale = lo if is_equal_approx(lo, hi) else randf_range(lo, hi)
 	player.volume_db = volume_offset_db
 	player.play()

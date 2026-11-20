@@ -10,10 +10,17 @@ signal closed
 @onready var pass_out_label: Label = $Root/Panel/Margin/VBox/PassOutLabel
 @onready var continue_btn: Button = $Root/Panel/Margin/VBox/ContinueButton
 
+# Only we may undo the pause we set: the morning report can be spawned while
+# another overlay already holds the pause (2AM pass-out while casting, a stacked
+# modal), and closing it there used to resume the world underneath.
+var _paused_world := false
+var _tree: SceneTree = null
+
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	continue_btn.pressed.connect(_close)
 
 
@@ -21,7 +28,8 @@ func show_report(report: Dictionary, date_text: String, weekday: String) -> void
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
-	else:
+	elif not get_tree().paused:
+		_paused_world = true
 		get_tree().paused = true
 	title_label.text = "新的一天"
 	date_label.text = "%s · %s" % [date_text, weekday]
@@ -58,8 +66,10 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
-		get_tree().paused = false
+	elif _paused_world:
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 	AudioManager.play_sfx("ui_click")
 	closed.emit()
 	queue_free()
@@ -68,6 +78,12 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap, world teardown): never leave the
+		# clock frozen behind a report that no longer exists.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:

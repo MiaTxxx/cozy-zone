@@ -2961,8 +2961,10 @@ func rpc_day_started(world_sync: Dictionary, personal_sync: Dictionary, report: 
 	GameState.total_shipped_gold = maxi(0, int(personal_sync.get("total_shipped_gold", GameState.total_shipped_gold)))
 	GameState.times_passed_out = maxi(0, int(personal_sync.get("times_passed_out", GameState.times_passed_out)))
 	GameState.shipping_bin = {}
-	GameState.energy = float(personal_sync.get("energy", GameState.max_energy))
-	GameState.health = float(personal_sync.get("health", GameState.max_health))
+	# A peer/server value can arrive outside the bounds; clamp it here so the bars,
+	# the printed numbers and restore_energy() all agree on the real range.
+	GameState.energy = clampf(float(personal_sync.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
+	GameState.health = clampf(float(personal_sync.get("health", GameState.max_health)), 0.0, GameState.max_health)
 	GameState.npc_gifts_today = {}
 	GameState.animals_cared_today = {}
 	if personal_sync.has("available_quests") and typeof(personal_sync["available_quests"]) == TYPE_ARRAY:

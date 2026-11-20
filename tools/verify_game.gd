@@ -36,6 +36,9 @@ func _run_verification() -> void:
 	_test_scenes_structure()
 	_test_story_loop_and_affection()
 	_test_save_and_load_roundtrip()
+	_test_save_hardening()
+	await _test_hud_guards()
+	await _test_animal_crate_guards()
 	_test_save_migration_legacy_calendar()
 	_test_mine_ladder_save_and_new_day()
 	_test_input_map_gamepad_coverage()
@@ -49,6 +52,7 @@ func _run_verification() -> void:
 	await _test_gather_node_guards()
 	await _test_npc_actor_guards()
 	await _test_boat_guards()
+	await _test_day_summary_guards()
 	await _test_overlay_invariants()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
@@ -56,6 +60,7 @@ func _run_verification() -> void:
 	_test_remote_player_poses()
 	await _test_tool_ownership()
 	_test_audio_system()
+	await _test_audio_regressions()
 	_test_four_seasons_system()
 	_test_villagers_and_story_arc()
 	_test_seven_maps_and_weather_system()
@@ -708,6 +713,260 @@ func _test_farm_plot_guards() -> void:
 	_assert_true(fade_crop.visible and fade_crop.modulate.a >= 0.99, "Crop is opaque after a grow tick lands in the plant fade")
 	fade_yard.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_animal_crate_guards() -> void:
+	_reset_ui_state()
+	# One product per animal per day, unaffected by a scene reload.
+	gs.reset_new_game("动物测试", "boy", "spring")
+	var yard_a := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_a)
+	await process_frame
+	for p in ["FarmChickenA", "FarmChickenB", "FarmDuck"]:
+		yard_a.get_node("YSortRoot/" + p).call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 3, "Three chickens yield exactly three eggs per day")
+	yard_a.queue_free()
+	await process_frame
+	var yard_b := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_b)
+	await process_frame
+	for p in ["FarmChickenA", "FarmChickenB", "FarmDuck"]:
+		yard_b.get_node("YSortRoot/" + p).call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 3, "Reloading the scene does not re-arm animal care")
+	_assert_true(not gs.can_care_animal("yard_chicken_a"), "Cared chicken stays cared across a reload")
+	yard_b.queue_free()
+	await process_frame
+
+	# A second care in the same day and the day rollover each grant exactly once.
+	gs.reset_new_game("动物测试2", "boy", "spring")
+	var yard_c := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard_c)
+	await process_frame
+	var chick := yard_c.get_node("YSortRoot/FarmChickenA")
+	chick.call("interact", null)
+	chick.call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 1, "Two interactions in one day yield one egg")
+	gs.call("_begin_new_day", {"items": [], "total": 0, "count": 0})
+	chick.call("interact", null)
+	chick.call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 2, "A day rollover re-arms care exactly once")
+	_assert_true(not gs.can_care_animal("yard_chicken_a"), "Care is consumed again after the new-day yield")
+	yard_c.queue_free()
+	await process_frame
+
+	# The crate rejects keepsakes/seeds and moves each stack once.
+	gs.reset_new_game("出货测试", "boy", "spring")
+	gs.add_item("carrot", 2)
+	gs.add_item("valley_postcard", 1)
+	gs.add_item("carrot_seed", 2)
+	_assert_eq(gs.ship_item("valley_postcard", 0), 0, "Crate rejects keepsakes")
+	_assert_eq(gs.ship_item("carrot_seed", 0), 0, "Crate rejects seeds")
+	_assert_eq(gs.ship_item("carrot", 0), 2, "Crate accepts sellable produce")
+	_assert_eq(gs.ship_item("carrot", 0), 0, "Shipping the same stack twice moves it once")
+	var crate := (load("res://scenes/entities/shipping_crate.tscn") as PackedScene).instantiate()
+	root.add_child(crate)
+	await process_frame
+	gs.add_item("egg", 1)
+	crate.call("interact", null)
+	crate.call("interact", null)
+	_assert_eq(int(gs.shipping_bin.get("egg", 0)), 1, "Bin holds one egg after two crate interactions")
+	crate.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_hud_guards() -> void:
+	_reset_ui_state()
+	# Three toasts in one frame must all appear, in order.
+	var toast_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(toast_hud)
+	await process_frame
+	var toast_lbl := toast_hud.get_node("Root/ToastPill/ToastLabel") as Label
+	var toast_bg := toast_hud.get_node("Root/ToastPill") as NinePatchRect
+	gs.toast_requested.emit("甲")
+	gs.toast_requested.emit("乙")
+	gs.toast_requested.emit("丙")
+	var toast_seen: Array[String] = [toast_lbl.text]
+	for _i in range(4000):
+		await process_frame
+		if not toast_seen.has(toast_lbl.text) and not toast_lbl.text.is_empty():
+			toast_seen.append(toast_lbl.text)
+		if (toast_hud.get("_toast_queue") as Array).is_empty() and toast_bg.modulate.a <= 0.001:
+			break
+	_assert_eq(toast_seen, ["甲", "乙", "丙"] as Array[String], "Same-frame toasts queue instead of overwriting each other")
+	toast_hud.free()
+	await process_frame
+
+	# Bars clamp and the printed numbers never leave [0, max].
+	var bars_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(bars_hud)
+	await process_frame
+	var probe_energy_lbl := bars_hud.get_node("Root/VitalityDock/EnergyPanel/EnergyLabel") as Label
+	var probe_energy_bar := bars_hud.get_node("Root/VitalityDock/EnergyPanel/EnergyBar") as Control
+	var probe_health_lbl := bars_hud.get_node("Root/VitalityDock/HealthPanel/HealthLabel") as Label
+	var probe_health_bar := bars_hud.get_node("Root/VitalityDock/HealthPanel/HealthBar") as Control
+	gs.energy = 400.0
+	gs.energy_changed.emit(gs.energy, gs.max_energy)
+	gs.health = -5.0
+	gs.health_changed.emit(gs.health, gs.max_health)
+	_assert_true(is_equal_approx(probe_energy_bar.call("get_ratio"), 1.0) and probe_energy_lbl.text == "270", "Over-max energy shows a full clamped tube and 270")
+	_assert_true(is_equal_approx(probe_health_bar.call("get_ratio"), 0.0) and probe_health_lbl.text == "0" and "0 / 100" in probe_health_bar.tooltip_text, "Negative health shows an empty clamped tube and 0")
+	gs.energy = 1.0
+	gs.energy_changed.emit(gs.energy, gs.max_energy)
+	_assert_true(float(probe_energy_bar.call("get_ratio")) > 0.0, "1 energy still yields a nonzero fill ratio")
+	gs.energy = 0.0
+	gs.energy_changed.emit(gs.energy, gs.max_energy)
+	_assert_true(is_equal_approx(probe_energy_bar.call("get_ratio"), 0.0) and probe_energy_lbl.text == "力竭", "Zero energy is exhausted with a zero tube")
+	bars_hud.free()
+	await process_frame
+
+	# Clock sky palette is continuous and the ski timer reuses its glyph nodes.
+	var clock_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(clock_hud)
+	await process_frame
+	var dial := clock_hud.get_node("Root/ClockPanel/MainRow/ClockBar") as Control
+	var worst_sky := 0.0
+	for edge in [0.60, 0.68, 0.72, 0.75]:
+		var lo: Color = dial.call("_sky_color_for_ratio", float(edge) - 0.0005)
+		var hi: Color = dial.call("_sky_color_for_ratio", float(edge) + 0.0005)
+		worst_sky = maxf(worst_sky, Vector3(lo.r - hi.r, lo.g - hi.g, lo.b - hi.b).length())
+	_assert_true(worst_sky < 0.05, "Clock sky palette has no one-tick colour jump at dusk")
+	clock_hud.call("set_ski_timer_state", true, 12.3, 2, 6)
+	var glyph_row := clock_hud.get_node("Root/SkiTimerBanner/HBox/GlyphRow") as Control
+	var glyph_count := glyph_row.get_child_count()
+	clock_hud.call("set_ski_timer_state", true, 13.4, 3, 6)
+	_assert_eq(glyph_row.get_child_count(), glyph_count, "Ski timer reuses pooled glyph nodes")
+	clock_hud.free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_audio_regressions() -> void:
+	# BGM must not rewind when the previous map is re-entered inside the fade.
+	am.set_scene_audio("stream_valley")
+	await create_timer(1.1).timeout
+	var bgm_a: AudioStreamPlayer = am.get_node("BGMPlayerA")
+	var bgm_b: AudioStreamPlayer = am.get_node("BGMPlayerB")
+	var meadow_player: AudioStreamPlayer = bgm_a if bgm_a.playing else bgm_b
+	var pos_before := meadow_player.get_playback_position()
+	_assert_true(pos_before > 0.9, "meadow BGM ran before the bounce (pos=%.2f)" % pos_before)
+	am.set_scene_audio("cottage_yard")
+	await create_timer(0.25).timeout
+	am.set_scene_audio("whispering_woods")
+	await create_timer(0.05).timeout
+	var pos_after := meadow_player.get_playback_position()
+	_assert_true(pos_after > pos_before, "BGM keeps playing instead of restarting at 0 (%.3f -> %.3f)" % [pos_before, pos_after])
+
+	# Repeated set_scene_audio must not restart the ambient fades.
+	gs.set_season("spring", false)
+	gs.set_weather("sunny", false)
+	am.set_scene_audio("mine")
+	await create_timer(1.0).timeout
+	am.set_scene_audio("stream_valley")
+	for i in range(60):
+		am.set_scene_audio("stream_valley")
+		await create_timer(1.0 / 60.0).timeout
+	var water := am.get_node("AmbientWater") as AudioStreamPlayer
+	_assert_true(water.playing, "stream water plays on stream_valley")
+	_assert_true(absf(water.volume_db + 2.0) < 0.05, "water bed reaches -2.00 dB despite per-frame scene re-applies (%.2f dB)" % water.volume_db)
+
+	# Out-of-range pitch is clamped instead of tripping the engine error path.
+	var pool: Array = am.get("_sfx_pool")
+	for pl in pool:
+		(pl as AudioStreamPlayer).stop()
+	am.play_sfx("ui_click", 0.0, 0.0)
+	_assert_true(is_equal_approx((pool[0] as AudioStreamPlayer).pitch_scale, 0.01), "play_sfx clamps pitch_scale above 0 (got %.3f)" % (pool[0] as AudioStreamPlayer).pitch_scale)
+
+
+func _test_save_hardening() -> void:
+	# bool(null) inside load_game used to abort it halfway with an engine error.
+	sm.save_game(Vector2(120, 120), TEST_SAVE_PATH)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
+	data["auto_season_cycle"] = null
+	data["auto_weather_cycle"] = null
+	data["auto_day_cycle"] = null
+	data["npc_gifts_today"] = {"lin": null}
+	data["festival_claims"] = {"spring_fair": null}
+	var f := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data, "	"))
+	f.close()
+	var res: Variant = sm.load_game(TEST_SAVE_PATH)
+	var ok := typeof(res) == TYPE_DICTIONARY and bool((res as Dictionary).get("ok", false))
+	_assert_true(ok, "Save with null boolean fields still loads")
+	_assert_eq(gs.auto_season_cycle, true, "null auto_season_cycle falls back to true")
+	_assert_eq(bool(gs.npc_gifts_today.get("lin", true)), false, "null gift flag reads as false")
+
+	# JSON hands every number back as a float, and ladder keys come back sorted as
+	# strings unless normalised: save -> load -> save must not drift.
+	gs.reset_new_game("往返", "girl", "autumn")
+	gs.add_item("wildflower", 7)
+	gs.current_day = 12
+	gs.mine_ladders = {1: Vector2(11.5, 22.5), 10: Vector2(50.0, 60.0)}
+	gs.set_flag("verify_int_flag", 7)
+	sm.save_game(Vector2(210.5, 140.25), TEST_SAVE_PATH)
+	var first_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
+	sm.load_game(TEST_SAVE_PATH)
+	# JSON hands numbers back as floats; the loader must normalise them so a
+	# reloaded save keeps integer flags and numeric ladder order.
+	_assert_eq(typeof(gs.story_flags.get("verify_int_flag")), TYPE_INT, "Reloaded story flag keeps an int type")
+	_assert_eq(int(gs.story_flags.get("verify_int_flag", -1)), 7, "Reloaded story flag keeps its value")
+	var ladder_keys: Array = (first_json.get("mine_ladders", {}) as Dictionary).keys()
+	var ladder_keys_reloaded: Array = []
+	for raw_k in gs.mine_ladders.keys():
+		ladder_keys_reloaded.append(str(raw_k))
+	ladder_keys_reloaded.sort_custom(func(a: String, b: String) -> bool: return int(a) < int(b))
+	_assert_true(ladder_keys_reloaded == ["1", "10"], "Ladder floors keep numeric order (1 then 10): %s" % str(ladder_keys_reloaded))
+	_assert_true(ladder_keys.size() == 2, "Ladder table keeps both floors after reload")
+	var second_path := TEST_SAVE_PATH + ".roundtrip"
+	sm.save_game(Vector2(210.5, 140.25), second_path)
+	var second_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(second_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(second_path))
+	var drift := 0
+	for key in ["story_flags", "mine_ladders", "coins", "player_name", "current_day", "current_season"]:
+		if JSON.stringify(first_json.get(key)) != JSON.stringify(second_json.get(key)):
+			drift += 1
+	_assert_eq(drift, 0, "save -> load -> save keeps the normalised fields identical")
+
+	# A failed atomic write must not leave a .tmp (or lose the old save).
+	var blocked := "user://verify_save_blocked.json"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(blocked))
+	var wrote: bool = sm.call("_atomic_write_json", blocked, {"x": 1})
+	_assert_true(not wrote, "Writing over a directory path reports failure")
+	_assert_true(not FileAccess.file_exists(blocked + ".tmp"), "Failed atomic write leaves no .tmp behind")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(blocked))
+
+
+func _test_day_summary_guards() -> void:
+	_reset_ui_state()
+	var dsum_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
+	# A report opening over an overlay that already owns the pause must not resume it.
+	var dsum_a := dsum_scene.instantiate()
+	root.add_child(dsum_a)
+	paused = true
+	dsum_a.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0}, gs.get_date_text(), gs.get_weekday_name())
+	dsum_a.call("_close")
+	_assert_true(paused, "Day summary keeps a pause owned by another overlay")
+	paused = false
+	await process_frame
+
+	# Freed without _close it still must not leave the clock frozen.
+	var dsum_b := dsum_scene.instantiate()
+	root.add_child(dsum_b)
+	dsum_b.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": true, "gold_lost": 12}, gs.get_date_text(), gs.get_weekday_name())
+	_assert_true(paused, "Day summary pauses the world it opened over")
+	root.remove_child(dsum_b)
+	dsum_b.free()
+	_assert_true(not paused, "Day summary freed without _close releases its own pause")
+
+	# The morning report must outrank every overlay that can still be up at 02:00.
+	var dsum_p := (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	var fish_p := (load("res://scenes/ui/fishing_minigame.tscn") as PackedScene).instantiate() as CanvasLayer
+	var pause_p := (load("res://scenes/ui/pause_menu.tscn") as PackedScene).instantiate() as CanvasLayer
+	_assert_true(dsum_p.layer > fish_p.layer and dsum_p.layer > pause_p.layer, "Day summary draws above fishing minigame and pause menu")
+	dsum_p.free()
+	fish_p.free()
+	pause_p.free()
 	_reset_ui_state()
 
 

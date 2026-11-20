@@ -19,11 +19,23 @@ func set_clock(new_ratio: float, new_phase: String) -> void:
 func _sky_color_for_ratio(r: float) -> Color:
 	if r < 0.20:
 		return Color(0.95, 0.73, 0.76, 1.0).lerp(Color(0.52, 0.79, 0.96, 1.0), r / 0.20)
+	var noon := Color(0.52, 0.79, 0.96, 1.0)
+	var dusk_blue := Color(0.38, 0.72, 0.95, 1.0)
 	if r < 0.60:
-		return Color(0.52, 0.79, 0.96, 1.0).lerp(Color(0.38, 0.72, 0.95, 1.0), (r - 0.20) / 0.40)
+		return noon.lerp(dusk_blue, (r - 0.20) / 0.40)
+	# Dusk has to leave the daytime blue and land exactly on the night navy at
+	# 0.75. The old palette cut blue -> orange in a single clock tick at 0.60
+	# (rgb delta 0.86) and lavender -> navy in one tick at 0.75 (delta 0.34).
+	var sunset := Color(0.96, 0.60, 0.32, 1.0)
+	var lavender := Color(0.48, 0.34, 0.62, 1.0)
+	var night := Color(0.20, 0.23, 0.46, 1.0)
+	if r < 0.68:
+		return dusk_blue.lerp(sunset, (r - 0.60) / 0.08)
+	if r < 0.72:
+		return sunset.lerp(lavender, (r - 0.68) / 0.04)
 	if r < 0.75:
-		return Color(0.96, 0.60, 0.32, 1.0).lerp(Color(0.48, 0.34, 0.62, 1.0), (r - 0.60) / 0.15)
-	return Color(0.20, 0.23, 0.46, 1.0).lerp(Color(0.11, 0.13, 0.28, 1.0), (r - 0.75) / 0.25)
+		return lavender.lerp(night, (r - 0.72) / 0.03)
+	return night.lerp(Color(0.11, 0.13, 0.28, 1.0), clampf((r - 0.75) / 0.25, 0.0, 1.0))
 
 
 func _draw_semicircle_poly(center: Vector2, radius: float, col: Color, steps: int = 24) -> void:

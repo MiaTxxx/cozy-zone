@@ -10,9 +10,14 @@ const INDICATOR_TEX := preload("res://assets/ui/sunnyside/indicator.png")
 const SKI_FONT_ATLAS := preload("res://assets/sprites/ski/ski_font_atlas.png")
 const STATUS_ICON_ATLAS := preload("res://assets/ui/hud_status_icons.png")
 const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
+const TOAST_HOLD_SEC := 1.5
+const TOAST_QUEUE_MAX := 3
 
 var _banner_tween: Tween = null
 var _toast_tween: Tween = null
+var _toast_queue: Array[String] = []
+var _ski_glyphs: Array[TextureRect] = []
+var _ski_glyph_tex: Dictionary = {}
 var _tool_banner_tween: Tween = null
 var _tool_slots: Array[Dictionary] = []
 var _ski_slash_tex: Texture2D = null
@@ -350,15 +355,18 @@ func _on_energy_changed(_value: float, _max_value: float) -> void:
 func _refresh_health() -> void:
 	if health_label == null or health_bar == null:
 		return
-	health_bar.set_values(GameState.health, GameState.max_health)
-	var cur_h := int(round(GameState.health))
-	var max_h := int(round(GameState.max_health))
-	var ratio := clampf(GameState.health / maxf(1.0, GameState.max_health), 0.0, 1.0)
+	var max_h := maxf(1.0, GameState.max_health)
+	# Same rule as the energy tube: the printed number and tooltip stay inside
+	# [0, max] so they match the clamped fill.
+	var cur_h := int(round(clampf(GameState.health, 0.0, max_h)))
+	var max_h_text := int(round(max_h))
+	health_bar.set_values(GameState.health, max_h)
+	var ratio := clampf(float(cur_h) / max_h, 0.0, 1.0)
 	health_label.text = "%d" % cur_h
-	health_bar.tooltip_text = "生命 %d / %d" % [cur_h, max_h]
+	health_bar.tooltip_text = "生命 %d / %d" % [cur_h, max_h_text]
 	health_label.add_theme_color_override("font_color", Color(1.0, 0.48, 0.44, 1.0) if ratio <= 0.3 else Color(1.0, 0.92, 0.90, 1.0))
 	if health_panel != null:
-		var in_danger := (cur_h < max_h) or (GameState.current_scene_id in ["mine", "whispering_woods"])
+		var in_danger := (cur_h < max_h_text) or (GameState.current_scene_id in ["mine", "whispering_woods"])
 		health_panel.modulate.a = 1.0 if in_danger else 0.78
 func _on_health_changed(_value: float, _max_value: float) -> void:
 	_refresh_health()
@@ -383,14 +391,39 @@ func show_area_banner(area_name: String) -> void:
 
 
 func show_toast(msg: String) -> void:
+	var clean := msg.strip_edges()
+	if clean.is_empty():
+		return
+	# Three toasts in one frame used to leave only the last one visible: each call
+	# killed the running tween and reset the pill alpha. Queue them instead.
+	if _toast_tween != null and _toast_tween.is_running():
+		if clean == toast_label.text or clean in _toast_queue:
+			return
+		if _toast_queue.size() >= TOAST_QUEUE_MAX:
+			_toast_queue.pop_front()
+		_toast_queue.append(clean)
+		return
+	_play_toast(clean)
+
+
+func _play_toast(msg: String) -> void:
 	toast_label.text = msg
 	if _toast_tween != null and _toast_tween.is_running():
 		_toast_tween.kill()
 	toast_pill.modulate.a = 0.0
 	_toast_tween = create_tween()
 	_toast_tween.tween_property(toast_pill, "modulate:a", 1.0, 0.2)
-	_toast_tween.tween_interval(1.5)
+	_toast_tween.tween_interval(TOAST_HOLD_SEC)
 	_toast_tween.tween_property(toast_pill, "modulate:a", 0.0, 0.4)
+	_toast_tween.tween_callback(_on_toast_shown)
+
+
+func _on_toast_shown() -> void:
+	# The finished tween must not be killed by the next _play_toast().
+	_toast_tween = null
+	if _toast_queue.is_empty():
+		return
+	_play_toast(_toast_queue.pop_front())
 
 
 func _on_season_changed(_new_season: String) -> void:
@@ -577,48 +610,70 @@ func _make_ski_glyph_rect(ch: String) -> Rect2:
 	return Rect2()
 
 
+func _ski_glyph_texture(ch: String) -> Texture2D:
+	if _ski_glyph_tex.has(ch):
+		return _ski_glyph_tex.get(ch, null) as Texture2D
+	var tex: Texture2D = null
+	if ch == "/":
+		tex = _get_ski_slash_texture()
+	else:
+		var region := _make_ski_glyph_rect(ch)
+		if region.size.x > 0 and SKI_FONT_ATLAS != null:
+			var at := AtlasTexture.new()
+			at.atlas = SKI_FONT_ATLAS
+			at.region = region
+			tex = at
+	_ski_glyph_tex[ch] = tex
+	return tex
+
+
 func set_ski_timer_state(active: bool, elapsed: float = 0.0, gates_passed: int = 0, total_gates: int = 6) -> void:
 	if ski_timer_banner == null or ski_glyph_row == null:
 		return
 	ski_timer_banner.visible = active
 	if not active:
 		return
-	for child in ski_glyph_row.get_children():
-		child.free()
+	# The slalom controller calls this every frame while racing; rebuilding 20-odd
+	# glyph nodes per call (free + new + atlas texture) churned allocations for a
+	# timer that only changes one digit. Pool the rects and reuse them.
 	var text := ("TIME %04.1fS  GATES %d/%d" % [elapsed, gates_passed, total_gates]).to_upper()
-	for idx in range(text.length()):
-		var ch := text.substr(idx, 1)
-		if ch == " ":
-			var sp := Control.new()
-			sp.custom_minimum_size = Vector2(7, 16)
-			ski_glyph_row.add_child(sp)
-			continue
+	while _ski_glyphs.size() < text.length():
 		var tr := TextureRect.new()
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		tr.custom_minimum_size = Vector2(14, 16)
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		if ch == "/":
-			tr.texture = _get_ski_slash_texture()
-		else:
-			var region := _make_ski_glyph_rect(ch)
-			if region.size.x > 0 and SKI_FONT_ATLAS != null:
-				var at := AtlasTexture.new()
-				at.atlas = SKI_FONT_ATLAS
-				at.region = region
-				tr.texture = at
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.visible = false
 		ski_glyph_row.add_child(tr)
+		_ski_glyphs.append(tr)
+	for idx in range(_ski_glyphs.size()):
+		var glyph := _ski_glyphs[idx]
+		if idx >= text.length():
+			glyph.visible = false
+			continue
+		var ch := text.substr(idx, 1)
+		glyph.visible = true
+		if ch == " ":
+			glyph.texture = null
+			glyph.custom_minimum_size = Vector2(7, 16)
+			continue
+		glyph.texture = _ski_glyph_texture(ch)
+		glyph.custom_minimum_size = Vector2(14, 16)
 
 
 func _refresh_energy() -> void:
 	if energy_label == null or energy_bar == null:
 		return
-	energy_bar.set_values(GameState.energy, GameState.max_energy)
-	var cur_e := int(round(GameState.energy))
-	var max_e := int(round(GameState.max_energy))
-	var exhausted := GameState.energy <= 0.0
-	var low_e := GameState.energy <= 54.0
+	var max_e := maxf(1.0, GameState.max_energy)
+	# The bar clamps internally; the number and tooltip must agree with it instead
+	# of printing raw state (a networked energy of -12 / 400 showed "-12" or "400"
+	# next to a 0% or 100% tube).
+	var cur_e := int(round(clampf(GameState.energy, 0.0, max_e)))
+	var max_e_text := int(round(max_e))
+	energy_bar.set_values(GameState.energy, max_e)
+	var exhausted := cur_e <= 0
+	var low_e := not exhausted and float(cur_e) / max_e <= energy_bar.low_threshold
 	energy_label.text = "力竭" if exhausted else ("%d[X]" % cur_e if low_e else "%d" % cur_e)
-	energy_bar.tooltip_text = "体力 %d / %d · 按 [X] 进食" % [cur_e, max_e]
+	energy_bar.tooltip_text = "体力 %d / %d · 按 [X] 进食" % [cur_e, max_e_text]
 	energy_label.add_theme_color_override(
 		"font_color",
 		Color(1.0, 0.45, 0.38, 1.0) if exhausted else (Color(1.0, 0.86, 0.44, 1.0) if low_e else Color(0.94, 1.0, 0.88, 1.0))
