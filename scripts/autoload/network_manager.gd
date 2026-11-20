@@ -11,6 +11,11 @@ const DEFAULT_MAX_PLAYERS := 16
 # Extra transport slots so a full server can still answer with "满员" instead of
 # letting the client sit in a ~30 s ENet timeout with a vague error.
 const SERVER_SLOT_HEADROOM := 4
+# Mine floors are announced by the client, so both the floor number and the
+# number of floors the server keeps state for are bounded: otherwise a hostile
+# client grows mine_floors without limit.
+const MAX_MINE_FLOOR_NUM := 9999
+const MAX_TRACKED_MINE_FLOORS := 64
 const IDENTITY_PATH := "user://player_identity.json"
 const CLIENT_CFG_PATH := "user://mp_client.cfg"
 const DEDICATED_SCENE_PATH := "res://scenes/net/dedicated_server.tscn"
@@ -914,9 +919,8 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 	rec["use_saved_pos"] = true
 	if scene_id == "mine":
 		var fl := maxi(1, floor_num)
-		rec["mine_floor"] = fl
 		if fl > GameState.mine_deepest:
-			GameState.mine_deepest = fl
+			GameState.mine_deepest = mini(fl, MAX_MINE_FLOOR_NUM)
 	var live: Dictionary = peer_live_state.get(sender_id, {})
 	live["pos"] = spawn_pos
 	peer_live_state[sender_id] = live
@@ -1931,8 +1935,10 @@ func req_ship_all() -> void:
 # ---------------------------------------------------------------------------
 
 func _get_or_create_mine_floor(floor_num: int) -> Dictionary:
-	var fl := maxi(1, floor_num)
+	var fl := clampi(floor_num, 1, MAX_MINE_FLOOR_NUM)
 	if not mine_floors.has(fl):
+		while mine_floors.size() >= MAX_TRACKED_MINE_FLOORS:
+			mine_floors.erase(mine_floors.keys()[0])
 		mine_floors[fl] = {
 			"seed": hash("%d_%s_%d_floor_%d" % [GameState.current_year, GameState.current_season, GameState.current_day, fl]),
 			"broken_rocks": {},
