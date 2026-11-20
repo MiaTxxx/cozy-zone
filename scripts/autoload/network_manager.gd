@@ -122,6 +122,9 @@ var client_port: int = DEFAULT_PORT
 var client_password: String = ""
 var client_profile: Dictionary = {}
 var client_identity: Dictionary = {}
+# True when this session was given an explicit identity (tests/tools): cache
+# writes must then never touch the player's real user://player_identity.json.
+var identity_is_override: bool = false
 var client_connected: bool = false
 var client_welcome_received: bool = false
 var current_zone_key: String = ""
@@ -543,7 +546,8 @@ func connect_to_server(host: String, port: int, password: String, profile: Dicti
 	client_port = clampi(port, 1, 65535)
 	client_password = password
 	client_profile = profile.duplicate(true)
-	client_identity = identity_override.duplicate(true) if not identity_override.is_empty() else get_or_create_identity()
+	identity_is_override = not identity_override.is_empty()
+	client_identity = identity_override.duplicate(true) if identity_is_override else get_or_create_identity()
 	client_connected = false
 	client_welcome_received = false
 	remote_peers_in_zone.clear()
@@ -584,6 +588,7 @@ func disconnect_from_server(reason: String = "") -> void:
 	current_zone_key = ""
 	pending_join_notice = ""
 	pending_lobby_notice = ""
+	identity_is_override = false
 	if was_mode != NetMode.SINGLEPLAYER:
 		mode_changed.emit(mode)
 		if not reason.is_empty():

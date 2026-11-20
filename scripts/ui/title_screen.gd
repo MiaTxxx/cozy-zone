@@ -727,12 +727,15 @@ func _on_mp_connected(welcome: Dictionary) -> void:
 	# The server may have suffixed the requested name; remember what it decided
 	# so the next login reuses it instead of overwriting it with a default.
 	var server_name := str(GameState.player_name)
-	NetworkManager.set_identity_profile(
-		server_name,
-		GameState.player_gender,
-		GameState.player_outfit_style,
-		GameState.player_hair_style
-	)
+	# Tools/tests connect with their own identity: do not overwrite the player's
+	# cached name and appearance with what that session happened to receive.
+	if not NetworkManager.identity_is_override:
+		NetworkManager.set_identity_profile(
+			server_name,
+			GameState.player_gender,
+			GameState.player_outfit_style,
+			GameState.player_hair_style
+		)
 	if bool(welcome.get("name_collided", false)):
 		NetworkManager.pending_join_notice = "名字已被占用，已改为 %s" % server_name
 	elif not str(welcome.get("name_adjusted_from", "")).is_empty():

@@ -149,6 +149,12 @@ func _run() -> void:
 	_spawn_server()
 	await _wait(5.0)
 
+	# Every client below connects with an explicit identity override; none of
+	# them may touch the real player's cached identity file.
+	var ident_path := ProjectSettings.globalize_path("user://player_identity.json")
+	var ident_had_before := FileAccess.file_exists(ident_path)
+	var ident_before := FileAccess.get_file_as_string(ident_path) if ident_had_before else ""
+
 	var uid_a := "aaaa1111bbbb2222cccc3333dddd4444"
 	var uid_b := "bbbb1111cccc2222dddd3333eeee4444"
 	var token_a := "1111111111111111111111111111111111111111111111111111111111111111"
@@ -449,6 +455,12 @@ func _run() -> void:
 
 	if _server_pid > 0:
 		OS.kill(_server_pid)
+
+	# The identity file must be exactly as found: probes may not rename the player.
+	var ident_had_after := FileAccess.file_exists(ident_path)
+	var ident_after := FileAccess.get_file_as_string(ident_path) if ident_had_after else ""
+	_assert_eq(ident_had_after, ident_had_before, "override clients do not create player_identity.json")
+	_assert_eq(ident_after, ident_before, "override clients leave player_identity.json untouched")
 
 	if _failures.is_empty():
 		print("ALL MULTIPLAYER VERIFICATION CHECKS PASSED!")
