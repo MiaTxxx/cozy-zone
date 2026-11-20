@@ -25,6 +25,11 @@ func _ready() -> void:
 func open_shop() -> void:
 	if visible:
 		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay already owns the screen: stacking here used to leave the
+		# world unpaused behind the first one when this panel closed.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)

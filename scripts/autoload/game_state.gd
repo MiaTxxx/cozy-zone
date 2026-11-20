@@ -51,6 +51,7 @@ const NPC_DISPLAY_NAMES := {
 	"blacksmith": "铁匠阿锻", "skeleton": "矿洞咔咔", "goblin": "蘑菇咕噜",
 	"lumberjack": "樵夫阿木", "angler": "钓客柳叔", "station_master": "站长",
 	"painter": "画家", "florist": "花匠", "grandma": "梅婶", "companion": "伙伴",
+	"farmer": "农场姑娘阿禾",
 }
 const NPC_LOVED_GIFTS := {
 	"blacksmith": ["iron_ore", "gold_ore", "crystal_gem"],
@@ -2082,7 +2083,7 @@ func give_gift(npc_id: String, npc_label: String = "") -> Dictionary:
 
 func get_npc_friendship_summary() -> String:
 	var parts: Array[String] = []
-	for npc_id in ["companion", "blacksmith", "florist", "grandma", "painter", "angler", "lumberjack", "goblin", "skeleton", "station_master"]:
+	for npc_id in ["companion", "farmer", "blacksmith", "florist", "grandma", "painter", "angler", "lumberjack", "goblin", "skeleton", "station_master"]:
 		parts.append("%s ♥%d" % [get_npc_name(npc_id), get_npc_hearts(npc_id)])
 	return " · ".join(parts)
 

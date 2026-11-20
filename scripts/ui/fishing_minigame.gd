@@ -19,6 +19,9 @@ var _bar_h := BAR_H
 @onready var time_label: Label = $Root/Panel/TimeLabel
 
 var active := false
+# Modal keys are node names, so two overlapping minigames used to alias: freeing
+# the earlier one cleared the later one's modal and unblocked hotkeys mid-cast.
+var _modal_key := ""
 var fish_id := "fish"
 var fish_name := "鲜鱼"
 var difficulty := 0.5
@@ -51,7 +54,9 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	visible = true
 	# Own a modal key while casting: otherwise hotkeys (1-8, X, C, G, B) keep
 	# working during the minigame and scenes can be paused behind it.
-	GameState.set_modal_open(name, true)
+	if _modal_key.is_empty():
+		_modal_key = "%s_%d" % [name, get_instance_id()]
+	GameState.set_modal_open(_modal_key, true)
 	_bar_y = (TRACK_H - _bar_h) * 0.5
 	_bar_vel = 0.0
 	_fish_y = _rng.randf_range(0.15, 0.75) * (TRACK_H - FISH_H)
@@ -128,7 +133,7 @@ func force_resolve(success: bool) -> void:
 
 
 func _exit_tree() -> void:
-	GameState.set_modal_open(name, false)
+	GameState.set_modal_open(_modal_key, false)
 
 
 func _finish(success: bool, perfect: bool) -> void:
@@ -136,7 +141,7 @@ func _finish(success: bool, perfect: bool) -> void:
 		return
 	active = false
 	visible = false
-	GameState.set_modal_open(name, false)
+	GameState.set_modal_open(_modal_key, false)
 	if success:
 		AudioManager.play_sfx("affection_up", 1.02, 1.1)
 	else:
