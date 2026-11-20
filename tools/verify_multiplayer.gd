@@ -518,6 +518,28 @@ func _run() -> void:
 	var best := float(world_ski.get("best_ski_time", -1.0))
 	_assert_true(best > 0.0 and best <= 3600.0, "the client's ski record reached the server (%.2f)" % best)
 
+	# --- festival gift is settled by the server, once per festival ----------
+	print("[VerifyMP] testing the festival claim")
+	_spawn_client("H13", "beefffff00000000000000000000000f", "8".repeat(64), SERVER_PASSWORD, false, "赶集者", true)
+	var h13 := await _read_report("H13")
+	_assert_true(bool(h13.get("connected", false)), "festival client connected")
+	_assert_eq(str(h13.get("season", "")), "spring", "the day loop stayed in spring")
+	_assert_eq(int(h13.get("day", 0)), 13, "the client walked the calendar to the festival")
+	_assert_true(str(h13.get("festival", "")).contains("花祭"), "day 13 is the spring festival")
+	var first: Array = h13.get("first_toasts", [])
+	var second: Array = h13.get("second_toasts", [])
+	var paid := false
+	for t in first:
+		if str(t).contains("祭典礼物"):
+			paid = true
+	_assert_true(paid, "the first claim pays the gift (%s)" % str(first))
+	var refused := false
+	for t in second:
+		if str(t).contains("已经领过"):
+			refused = true
+	_assert_true(refused, "the second claim is refused (%s)" % str(second))
+	_assert_eq(int(h13.get("gift_gained", -1)), 1, "exactly one gift entered the bag")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

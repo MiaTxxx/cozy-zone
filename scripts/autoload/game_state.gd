@@ -551,6 +551,11 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	_day_timer = 0.0
 	current_weather = start_weather if (start_weather in WEATHERS) else pick_random_weather(false)
 	tomorrow_weather = pick_random_weather(false)
+	# A new game must not inherit the previous session's frozen toggles
+	# (pause menu can turn weather/seasons off; those live outside reset scope).
+	auto_season_cycle = true
+	auto_weather_cycle = true
+	auto_day_cycle = true
 	var cleaned_name := p_name.strip_edges()
 	if cleaned_name.is_empty():
 		player_name = DEFAULT_BOY_NAME if g == "boy" else DEFAULT_GIRL_NAME
@@ -1590,6 +1595,11 @@ func get_festival_hint() -> String:
 
 func claim_festival_gift() -> Dictionary:
 	var festival := get_today_festival()
+	if NetworkManager.is_client():
+		# The server settles the gift and the once-per-festival claim flag;
+		# the result arrives as a delta/toast.
+		NetworkManager.send_player_action("claim_festival", {})
+		return {"ok": true, "reason": "sent"}
 	if festival.is_empty():
 		toast_requested.emit("今天不是祭典日，摊位还在筹备中")
 		return {"ok": false, "reason": "not_festival"}

@@ -243,7 +243,7 @@ func get_save_preview(path: String = SAVE_PATH) -> Dictionary:
 		"player_name": str(data["player_name"]),
 		"player_gender": str(data["player_gender"]),
 		"current_scene_id": str(data["current_scene_id"]),
-		"affection": int(data["affection"]),
+		"affection": _safe_int(data["affection"]),
 		"season": str(data.get("season", "spring")),
 		"year": int(data.get("year", 1)),
 		"day": int(data.get("day", 1)),
@@ -471,9 +471,9 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 	GameState._day_timer = 0.0
 	var saved_weather := str(data.get("weather", ""))
 	GameState.auto_weather_cycle = bool(data.get("auto_weather_cycle", true))
-	GameState.current_weather = saved_weather if (saved_weather in GameState.WEATHERS) else GameState.pick_random_weather(false)
+	GameState.current_weather = saved_weather if (saved_weather in GameState.WEATHERS) else "sunny"
 	var saved_tomorrow := str(data.get("tomorrow_weather", ""))
-	GameState.tomorrow_weather = saved_tomorrow if (saved_tomorrow in GameState.WEATHERS) else GameState.pick_random_weather(false)
+	GameState.tomorrow_weather = saved_tomorrow if (saved_tomorrow in GameState.WEATHERS) else GameState.current_weather
 	GameState.season_changed.emit(GameState.current_season)
 	GameState.weather_changed.emit(GameState.current_weather)
 	GameState.date_changed.emit(GameState.current_year, GameState.current_season, GameState.current_day)
@@ -633,6 +633,10 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 	GameState.mine_deepest = maxi(1, _safe_int(data.get("mine_deepest", 1)))
 
 	if data.has("global_story_flags") and typeof(data["global_story_flags"]) == TYPE_DICTIONARY:
+		# World-owned flags are authoritative: drop the ones this world no longer
+		# reports so a client that switched servers cannot keep the old world's story.
+		for gk in GLOBAL_STORY_FLAG_KEYS:
+			GameState.story_flags.erase(gk)
 		var gf := data["global_story_flags"] as Dictionary
 		for gk in gf.keys():
 			GameState.story_flags[str(gk)] = gf[gk]
@@ -904,8 +908,13 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 		if GameState.story_flags.has(gk):
 			preserved_global[gk] = GameState.story_flags[gk]
 	GameState.story_flags = preserved_global
-	if typeof(record.get("personal_story_flags", null)) == TYPE_DICTIONARY:
-		var pf := record["personal_story_flags"] as Dictionary
+	var personal_flags: Variant = record.get("personal_story_flags", null)
+	if typeof(personal_flags) != TYPE_DICTIONARY:
+		# Records written before the world/personal flag split kept every flag under
+		# "story_flags"; without this fallback a returning player loses that progress.
+		personal_flags = record.get("story_flags", null)
+	if typeof(personal_flags) == TYPE_DICTIONARY:
+		var pf := personal_flags as Dictionary
 		for pk in pf.keys():
 			GameState.story_flags[str(pk)] = pf[pk]
 
@@ -940,7 +949,17 @@ func load_mp_world(save_dir: String) -> bool:
 		push_warning("SaveManager: corrupted world.json at %s" % path)
 		_quarantine_corrupt(path)
 		return false
-	apply_world_state(parsed as Dictionary, true)
+	var world := parsed as Dictionary
+	# A dict that parsed is not necessarily a world: a truncated write, a hand-made
+	# file or a save from a newer build would apply every default and then be
+	# overwritten by the next flush. Keep the bytes and let the caller seed a new world.
+	var ver := _safe_int(world.get("version", 0))
+	var schema_ok := world.has("current_year") and world.has("current_season") and world.has("current_day")
+	if not schema_ok or ver < 1 or ver > SAVE_VERSION:
+		push_warning("SaveManager: world.json at %s is incomplete or unsupported (version=%d)" % [path, ver])
+		_quarantine_corrupt(path)
+		return false
+	apply_world_state(world, true)
 	return true
 
 
@@ -978,7 +997,15 @@ func load_mp_player(save_dir: String, player_uid: String) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		_quarantine_corrupt(path)
 		return {}
-	return parsed as Dictionary
+	var record := parsed as Dictionary
+	if str(record.get("player_uid", "")).is_empty() or str(record.get("auth_token", "")).is_empty():
+		# "{}" parses fine but carries no identity. Returning {} would make rpc_hello
+		# mint a default record and save over the file; quarantine first so the bytes
+		# survive, exactly like a JSON parse failure.
+		push_warning("SaveManager: player record at %s has no identity fields" % path)
+		_quarantine_corrupt(path)
+		return {}
+	return record
 
 
 func list_mp_player_uids(save_dir: String) -> Array[String]:

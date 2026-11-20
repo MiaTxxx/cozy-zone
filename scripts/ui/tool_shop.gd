@@ -26,6 +26,9 @@ func open_shop() -> void:
 		GameState.set_modal_open(name, true)
 	else:
 		get_tree().paused = true
+	# Static hint lives here: _refresh() runs after every buy/craft/upgrade and
+	# used to overwrite the result line it had just written.
+	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -122,7 +125,6 @@ func _refresh() -> void:
 			btn.pressed.connect(_on_upgrade.bind(tool_id))
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row, 12, 6))
-	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
 	craft_btn.disabled = GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2
 	craft_btn.text = "锻造工匠徽章（木材2 + 铁矿2）  持有木材%d / 铁矿%d" % [
 		GameState.get_item_count("wood"), GameState.get_item_count("iron_ore")
@@ -168,8 +170,12 @@ func _on_upgrade(tool_id: String) -> void:
 		status_label.text = "已向铁匠请求升级工具"
 		_refresh()
 		return
+	# upgrade_tool returns the *next* tier's info, whose "level" is the tool's
+	# level after the attempt (1+ for any upgraded tool), not a success flag.
+	var before_level := GameState.get_tool_level(tool_id)
 	var result := GameState.upgrade_tool(tool_id)
-	status_label.text = "升级结果：%s" % ("成功" if int(result.get("level", 99)) > 0 else str(result.get("reason", "")))
+	var upgraded := GameState.get_tool_level(tool_id) > before_level
+	status_label.text = "升级结果：%s" % ("成功" if upgraded else str(result.get("reason", "")))
 	_refresh()
 
 

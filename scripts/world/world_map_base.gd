@@ -469,11 +469,19 @@ func _setup_multiplayer_world() -> void:
 	if not NetworkManager.disconnected_from_server.is_connected(_on_mp_disconnected):
 		NetworkManager.disconnected_from_server.connect(_on_mp_disconnected)
 
-	# Spawn peers already known in this zone, then notify server of exact spawn pos
+	# Spawn peers already known in this zone, then notify server of exact spawn pos.
+	# The cache still belongs to the previous zone when a portal just moved us:
+	# materialising those peer nodes here creates ghosts, because the server only
+	# sends peer_left to the zone being left and the zone snapshot that replaces
+	# the cache never emits it for peers of another zone. The snapshot requested
+	# below is authoritative whenever the scene's zone does not match the cache.
+	var floor_num := GameState.mine_floor if scene_id == "mine" else -1
+	if NetworkManager.current_zone_key != NetworkManager.get_zone_key(scene_id, floor_num):
+		NetworkManager.remote_peers_in_zone.clear()
 	for pid in NetworkManager.remote_peers_in_zone.keys():
 		_on_remote_peer_joined(int(pid), NetworkManager.remote_peers_in_zone[pid])
 	var spawn_pos := _player.global_position if _player != null else Vector2(240.0, 190.0)
-	NetworkManager.notify_zone_entered(scene_id, spawn_pos, GameState.mine_floor if scene_id == "mine" else -1)
+	NetworkManager.notify_zone_entered(scene_id, spawn_pos, floor_num)
 
 
 func _exit_tree() -> void:

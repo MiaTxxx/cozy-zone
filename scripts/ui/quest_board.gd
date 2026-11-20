@@ -53,7 +53,11 @@ func _exit_tree() -> void:
 
 func _clear(node: Node) -> void:
 	for child in node.get_children():
-		child.free()
+		# The button that opened this refresh is still emitting "pressed" inside
+		# this subtree: free() is refused/mid-signal there ("Object is locked"),
+		# leaving duplicated rows. Detach now, delete at frame end.
+		node.remove_child(child)
+		child.queue_free()
 
 
 func _quest_line(q: Dictionary) -> String:

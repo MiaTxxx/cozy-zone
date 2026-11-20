@@ -695,6 +695,7 @@ func _setup_multiplayer_hud() -> void:
 	_mp_chat_input.add_theme_font_size_override("font_size", 13)
 	_mp_chat_input.text_submitted.connect(_on_mp_chat_submitted)
 	_mp_chat_input.focus_exited.connect(_on_mp_chat_focus_exited)
+	_mp_chat_input.gui_input.connect(_on_mp_chat_input_gui_input)
 	vbox.add_child(_mp_chat_input)
 
 	root_ctrl.add_child(_mp_chat_panel)
@@ -784,6 +785,15 @@ func _on_mp_chat_submitted(new_text: String) -> void:
 func _on_mp_chat_focus_exited() -> void:
 	if _mp_chat_typing:
 		_close_mp_chat_input()
+
+
+# A focused LineEdit swallows every key before _unhandled_input sees it, so the
+# Esc branch below never ran while the player was actually typing: the chat box
+# stayed open (and the player stayed frozen) until Enter was pressed.
+func _on_mp_chat_input_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_close_mp_chat_input()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:

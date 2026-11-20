@@ -504,6 +504,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_settings_modal()
 		elif creation_modal.visible:
 			close_creation_modal()
+		elif multiplayer_modal.visible:
+			# The lobby is a modal too: without this branch Esc stacked the
+			# settings modal on top of it instead of backing out.
+			_close_multiplayer_modal()
 		else:
 			_open_settings_modal()
 		get_viewport().set_input_as_handled()

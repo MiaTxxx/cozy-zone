@@ -8,6 +8,7 @@ const AUTO_SAVE_INTERVAL := 30.0
 var _auto_save_accum: float = 0.0
 var _last_broadcast_clock: int = -1
 var _clock_accum: float = 0.0
+var _shutdown_flushed: bool = false
 
 
 func _ready() -> void:
@@ -50,11 +51,21 @@ func _tick_server_clock(delta: float) -> void:
 			NetworkManager.broadcast_server_clock(GameState.clock_minutes)
 
 
+func _flush_shutdown_state() -> void:
+	# A windowed close request saves once and then quits; EXIT_TREE fires right
+	# after during teardown, so without this guard the same world.json and every
+	# player file were written twice on every graceful shutdown.
+	if _shutdown_flushed:
+		return
+	_shutdown_flushed = true
+	NetworkManager.save_all_server_state()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		print("[DedicatedServer] Shutdown signal received, flushing saves...")
-		NetworkManager.save_all_server_state()
+		_flush_shutdown_state()
 		get_tree().quit(0)
 	elif what == NOTIFICATION_EXIT_TREE:
 		if NetworkManager.is_dedicated_server():
-			NetworkManager.save_all_server_state()
+			_flush_shutdown_state()

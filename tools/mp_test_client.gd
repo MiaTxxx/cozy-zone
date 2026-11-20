@@ -24,6 +24,11 @@ const SOAK_NODE_IDS: Array[String] = [
 	"cottage_yard_oak_1", "cottage_yard_oak_2", "cottage_yard_cherry_1", "cottage_yard_cherry_2",
 ]
 var _spam_hellos: bool = false
+# What the server made of the requested display name. Reported verbatim so a
+# failed "小明#2" assertion shows whether the server saw a collision or the
+# client never asked for the name at all.
+var _name_collided: bool = false
+var _name_adjusted_from: String = ""
 var _report: Dictionary = {}
 var _gs: Node = null
 var _nm: Node = null
@@ -60,13 +65,25 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
+func _report_path() -> String:
+	return "user://mp_test/%s.json" % _role
+
+
 func _write_report() -> void:
 	if _finished:
 		return
 	_finished = true
 	_report["role"] = _role
+	_report["uid"] = _uid
+	_report["requested_name"] = _display_name
+	_report["name_collided"] = _name_collided
+	_report["name_adjusted_from"] = _name_adjusted_from
 	_report["connected"] = _connected
-	_report["server_name"] = str(_gs.get("player_name")) if _gs != null else ""
+	# GameState.player_name holds the local creation-screen default until the
+	# welcome is applied, so a failed connection must not report "林阳" as if the
+	# server had named us that.
+	_report["server_name"] = str(_gs.get("player_name")) if _connected and _gs != null else ""
+	_report["server_name_known"] = _connected and _gs != null and not str(_gs.get("player_name")).is_empty()
 	_report["day_received"] = _day_received
 	_report["peer_left_seen"] = _peer_left_seen
 	_report["peer_rejoin_seen"] = _peer_rejoin_seen
@@ -88,7 +105,7 @@ func _write_report() -> void:
 		_report["sleep_ready_count"] = int(_nm.get("sleep_ready_count"))
 		_report["total_online"] = int(_nm.get("online_player_count"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mp_test"))
-	var path := "user://mp_test/%s.json" % _role
+	var path := _report_path()
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(_report, "\t"))
@@ -110,6 +127,13 @@ func _run() -> void:
 	_hair_style = _arg("hair", "curlyhair")
 	_soak_seconds = float(_arg("soak", "20"))
 	_spam_hellos = _arg("spam-hellos", "0") == "1"
+
+	# A report left by an earlier spawn of this role would be read back by
+	# _read_report() as if it described this run. Drop it before connecting so
+	# the parent can only ever observe the report this process writes.
+	var stale := ProjectSettings.globalize_path(_report_path())
+	if FileAccess.file_exists(stale):
+		DirAccess.remove_absolute(stale)
 
 	_gs = root.get_node("GameState")
 	_nm = root.get_node("NetworkManager")
@@ -371,6 +395,36 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H13":
+		# Advance to the spring festival (day 13), then claim twice: the first
+		# must pay and the second must be refused by the server.
+		var guard := 0
+		while int(_gs.get("current_day")) < 13 and guard < 20:
+			guard += 1
+			_nm.request_sleep_ready(true)
+			var w := 0.0
+			while w < 4.0:
+				await _wait(0.2)
+				w += 0.2
+				if int(_gs.get("current_day")) >= 13:
+					break
+		_report["day"] = int(_gs.get("current_day"))
+		_report["season"] = str(_gs.get("current_season"))
+		_report["festival"] = str(_gs.get_today_festival().get("name", ""))
+		var toasts: Array[String] = []
+		_gs.toast_requested.connect(func(t: String) -> void: toasts.append(t))
+		var gift_before: int = int(_gs.get_item_count("floral_tea"))
+		_nm.send_player_action("claim_festival", {})
+		await _wait(1.0)
+		_report["first_toasts"] = toasts.duplicate()
+		toasts.clear()
+		_nm.send_player_action("claim_festival", {})
+		await _wait(1.0)
+		_report["second_toasts"] = toasts.duplicate()
+		_report["gift_gained"] = int(_gs.get_item_count("floral_tea")) - gift_before
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
@@ -566,8 +620,10 @@ func _run() -> void:
 	_write_report()
 
 
-func _on_connected(_welcome: Dictionary) -> void:
+func _on_connected(welcome: Dictionary) -> void:
 	_connected = true
+	_name_collided = bool(welcome.get("name_collided", false))
+	_name_adjusted_from = str(welcome.get("name_adjusted_from", ""))
 
 
 func _on_failed(reason: String) -> void:

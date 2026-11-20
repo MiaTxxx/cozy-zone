@@ -79,6 +79,7 @@
 		},
 		"plots": [
 			"yard_plot_cabbage",
+			"yard_plot_carrot",
 			"yard_plot_pumpkin",
 			"yard_plot_sunflower"
 		]

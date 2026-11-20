@@ -92,7 +92,9 @@ func close_modal() -> void:
 		_player.set("pause_open", false)
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif was_visible:
+		# Only undo the pause this modal applied: an un-opened close used to
+		# unfreeze a tree that something else (pause menu, day summary) paused.
 		get_tree().paused = false
 
 func _refresh_if_visible() -> void:
@@ -167,7 +169,10 @@ func _rebuild_hotbar() -> void:
 	if hotbar_row == null:
 		return
 	for child in hotbar_row.get_children():
-		child.free()
+		# A hotbar slot is still emitting "pressed" while this rebuild runs:
+		# free() is refused mid-signal and the row would grow every click.
+		hotbar_row.remove_child(child)
+		child.queue_free()
 	var title := Label.new()
 	title.text = "快捷栏\n拖入物品"
 	title.custom_minimum_size = Vector2(86, 0)
@@ -265,7 +270,9 @@ func _rebuild_grid() -> void:
 	if item_grid == null:
 		return
 	for child in item_grid.get_children():
-		child.free()
+		# Drag/drop swaps rebuild the grid from inside a slot's own signal.
+		item_grid.remove_child(child)
+		child.queue_free()
 
 	var all_keys: Array = []
 	for order_id in GameState.inventory_order:

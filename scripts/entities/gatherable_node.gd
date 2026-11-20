@@ -741,6 +741,11 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, trunk_pos + Vector2((idx - 1) * 7.0, -4.0), player_node)
 		GameState.add_item("wood", rem_wood)
 		GameState.advance_quests("chop", 1)
+		# Settle the payout now, not after the fade: _exit_tree() refunds
+		# (total - _wood_given_so_far) whenever is_felling is still set, so unloading
+		# the scene during the 0.4 s fade paid the same logs out a second time.
+		_wood_given_so_far = total_wood
+		GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
 
 		if variant in ["cherry_tree", "tall_cherry"]:
 			GameState.add_item("wildflower", 1)
@@ -764,7 +769,6 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 			main_sprite.rotation = 0.0
 			main_sprite.modulate = Color.WHITE
 			main_sprite.z_index = 0
-			GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
 			_refresh_state()
 		)
 	)
@@ -1058,8 +1062,11 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 					GameState.toast_requested.emit("树枝与落叶飘落！继续挥斧 (%d/%d)" % [hits_left, max_hits])
 			else:
 				hits_left = 0
-				GameState.add_skill_xp("foraging", 8)
+				# Mark the tree busy BEFORE any state_changed emit: _refresh_state()
+				# resets hits_left/_wood_given_so_far the moment it sees hits_left <= 0
+				# on a ready tree, which made the fall payout count the branch wood twice.
 				_play_tree_fall_sequence(player_node, eff_id)
+				GameState.add_skill_xp("foraging", 8)
 
 		"ore":
 			GameState.add_skill_xp("mining", 3)

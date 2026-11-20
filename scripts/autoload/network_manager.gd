@@ -71,6 +71,8 @@ const MAX_SNAPSHOT_QUESTS := 10
 const MAX_SNAPSHOT_FLAGS := 400
 # Per-day boolean maps are client-authored too; cap them like the flag map.
 const MAX_FARM_PLOTS := 400
+# One claim key per festival day; keep a couple of years' worth and drop the rest.
+const MAX_FESTIVAL_CLAIMS := 200
 # World-space bound for client-supplied positions (same range the save layer
 # accepts), so a machine/ladder cannot be parked at 1e30 for everyone to load.
 const MAX_WORLD_POS := 100000.0
@@ -761,6 +763,11 @@ func _peer_scene_id(peer_id: int) -> String:
 	return "mine" if zkey.begins_with("mine:") else zkey
 
 
+# Same formula as scripts/world/mine_level.gd's floor builder.
+func _mine_rock_total(floor_num: int) -> int:
+	return 8 + mini(8, int(maxi(1, floor_num) / 3))
+
+
 # False when the id cannot exist in the scene the sender is currently in.
 func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 	var scene_id := _peer_scene_id(peer_id)
@@ -774,7 +781,11 @@ func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 		if not (floor_ok and idx_ok):
 			return false
 		var my_floor := int(str(peer_zones.get(peer_id, "mine:1")).split(":")[1]) if str(peer_zones.get(peer_id, "")).contains(":") else 1
-		return int(parts[1]) == my_floor and int(parts[3]) >= 0 and int(parts[3]) < MAX_MINE_ROCKS
+		if int(parts[1]) != my_floor:
+			return false
+		# The level generator only spawns 8..16 rocks per floor; accepting the
+		# full 0..63 range let a client farm invented indexes ("mine_1_rock_63").
+		return int(parts[3]) >= 0 and int(parts[3]) < _mine_rock_total(my_floor)
 	var table := _valid_nodes()
 	if not table.has(scene_id):
 		return false
@@ -2261,7 +2272,10 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 		var floor_rocks := 8 + mini(8, int(fl / 3))
 		var nearly_done := broken.size() + 1 >= floor_rocks - 1
 		if broken.size() >= 4 and (nearly_done or _mine_rng.randf() < chance):
-			var safe_pos := Vector2(clampf(rock_pos.x, -MAX_WORLD_POS, MAX_WORLD_POS), clampf(rock_pos.y, -MAX_WORLD_POS, MAX_WORLD_POS))
+			var mine_limit := 4096.0
+			var safe_pos := Vector2(clampf(rock_pos.x, -mine_limit, mine_limit), clampf(rock_pos.y, -mine_limit, mine_limit))
+			if safe_pos == Vector2.ZERO:
+				safe_pos = Vector2(8, 8)
 			fstate["has_ladder"] = true
 			fstate["ladder_pos"] = safe_pos
 			ladder_pos = safe_pos
@@ -2351,6 +2365,38 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 		return
 	var rec: Dictionary = peers_by_id[sender_id]
 	match action_type:
+		"claim_festival":
+			# The festival stall used to be settled fully client-side, and its
+			# claim flag lives in world state, so a reconnect re-armed the gift.
+			var fest := GameState.get_today_festival()
+			if fest.is_empty():
+				_send_player_delta(sender_id, {}, "今天不是祭典日，摊位还在筹备中")
+				return
+			var fkey := "%d_%s_%d" % [GameState.current_year, GameState.current_season, GameState.current_day]
+			var claims: Dictionary = rec.get("festival_claims", {})
+			if bool(claims.get(fkey, false)):
+				_send_player_delta(sender_id, {}, "今天的祭典礼物已经领过了")
+				return
+			claims[fkey] = true
+			if claims.size() > MAX_FESTIVAL_CLAIMS:
+				var stale: Array = claims.keys()
+				stale.sort()
+				while claims.size() > MAX_FESTIVAL_CLAIMS:
+					claims.erase(stale.pop_front())
+			rec["festival_claims"] = claims
+			var gift := str(fest.get("gift", "wildflower"))
+			if not GameState.DEFAULT_INVENTORY.has(gift):
+				gift = "wildflower"
+			_rec_add_item(rec, gift, 1)
+			rec["affection"] = mini(int(rec.get("affection", 0)) + 2, 9999)
+			var friends: Dictionary = rec.get("npc_friendship", {})
+			friends["companion"] = mini(int(friends.get("companion", 0)) + 50, 9999)
+			rec["npc_friendship"] = friends
+			_send_player_delta(sender_id, {
+				"inventory_items": {gift: _rec_get_item(rec, gift)},
+				"affection": int(rec["affection"]),
+				"npc_friendship": (friends as Dictionary).duplicate(true),
+			}, "%s快乐！获得祭典礼物：%s ×1 · 好感 +2" % [str(fest.get("name", "祭典")), str(GameState.ITEM_NAMES.get(gift, gift))])
 		"buy_seed":
 			var seed_id := str(payload.get("seed_id", ""))
 			if not GameState.SEED_PRICES.has(seed_id):

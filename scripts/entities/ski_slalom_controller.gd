@@ -144,9 +144,14 @@ func ride_gondola_to_summit(player_node: Node2D = null) -> void:
 	var p := player_node if player_node != null else (get_tree().get_first_node_in_group("player") as Node2D)
 	if p == null:
 		return
+	if race_active:
+		# Boarding the lift abandons the run: without this the stopwatch banner kept
+		# counting off the course and the finish line could be crossed on foot.
+		race_active = false
+		_sync_hud_timer(false)
 	p.set("is_skiing", false)
 	p.global_position = summit_drop_pos
-	AudioManager.play_sfx("portal_chime", 1.02, 1.08)
+	AudioManager.play_sfx("portal_transition", 1.02, 1.08)
 	GameState.toast_requested.emit("乘云顶缆车抵达山巅！可在起点横幅或雪怪白团处开启回转赛")
 
 

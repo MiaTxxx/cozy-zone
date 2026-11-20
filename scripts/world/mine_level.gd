@@ -23,6 +23,8 @@ func _ready() -> void:
 			NetworkManager.mine_rock_broken_synced.connect(_on_mp_mine_rock_broken)
 		if not NetworkManager.mine_slime_killed_synced.is_connected(_on_mp_mine_slime_killed):
 			NetworkManager.mine_slime_killed_synced.connect(_on_mp_mine_slime_killed)
+		if not NetworkManager.mine_floor_synced.is_connected(_on_mp_mine_floor_synced):
+			NetworkManager.mine_floor_synced.connect(_on_mp_mine_floor_synced)
 
 
 func _apply_clock_tint(_minutes: int) -> void:
@@ -200,6 +202,58 @@ func _on_rock_gathered(kind_arg: String, variant_arg: String, pos: Vector2, rock
 		_spawn_ladder(pos)
 
 
+func _find_mine_rock(ysort: Node, rock_id: String) -> Node:
+	if rock_id.is_empty():
+		return null
+	var direct := ysort.get_node_or_null(rock_id)
+	if direct != null:
+		return direct
+	for child in ysort.get_children():
+		if str(child.get("node_id")) == rock_id:
+			return child
+	return null
+
+
+# A late joiner must rebuild the floor the server already knows about: rocks
+# broken earlier today never come back, and the day's single ladder is the only
+# way down (the server will not drop a second one). Without this the newcomer
+# saw a fresh floor, got "刚被同伴敲碎了" for rocks that looked intact, and could
+# never descend while the ladder stayed invisible.
+func _on_mp_mine_floor_synced(floor_num: int, floor_state: Dictionary) -> void:
+	if floor_num != _floor_num:
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var broken_raw: Variant = floor_state.get("broken_rocks", {})
+	var broken: Dictionary = broken_raw if typeof(broken_raw) == TYPE_DICTIONARY else {}
+	for raw_id in broken.keys():
+		var broken_id := str(raw_id)
+		if not broken_id.is_empty():
+			GameState.set_gather_cooldown(broken_id, 9999.0)
+		var rock := _find_mine_rock(ysort, broken_id)
+		if rock != null:
+			rock.queue_free()
+	_rocks_cleared = mini(_rocks_total, broken.size())
+	var dead_raw: Variant = floor_state.get("dead_slimes", {})
+	var dead: Dictionary = dead_raw if typeof(dead_raw) == TYPE_DICTIONARY else {}
+	for raw_idx in dead.keys():
+		var slime := ysort.get_node_or_null("Slime_%s" % str(raw_idx))
+		if slime != null:
+			slime.queue_free()
+	if _ladder_spawned or not bool(floor_state.get("has_ladder", false)):
+		return
+	var ladder_pos := Vector2.ZERO
+	var lp_raw: Variant = floor_state.get("ladder_pos", null)
+	if typeof(lp_raw) == TYPE_VECTOR2:
+		ladder_pos = lp_raw
+	elif typeof(lp_raw) == TYPE_DICTIONARY:
+		var lp: Dictionary = lp_raw
+		ladder_pos = Vector2(float(lp.get("x", 0.0)), float(lp.get("y", 0.0)))
+	if ladder_pos != Vector2.ZERO:
+		_spawn_ladder(ladder_pos, false)
+
+
 func _on_mp_mine_rock_broken(floor_num: int, rock_id: String, ladder_pos: Vector2) -> void:
 	if floor_num != _floor_num:
 		return
@@ -207,12 +261,7 @@ func _on_mp_mine_rock_broken(floor_num: int, rock_id: String, ladder_pos: Vector
 		GameState.set_gather_cooldown(rock_id, 9999.0)
 	var ysort := get_node_or_null("YSortRoot")
 	if ysort != null:
-		var rock := ysort.get_node_or_null(rock_id)
-		if rock == null:
-			for child in ysort.get_children():
-				if str(child.get("node_id")) == rock_id:
-					rock = child
-					break
+		var rock := _find_mine_rock(ysort, rock_id)
 		if rock != null:
 			rock.queue_free()
 	if _ladder_spawned or ladder_pos == Vector2.ZERO:
@@ -231,11 +280,26 @@ func _on_mp_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
 		slime.queue_free()
 
 
-func _spawn_ladder(pos: Vector2) -> void:
+func _safe_ladder_pos(pos: Vector2) -> Vector2:
+	# In multiplayer the server takes the ladder position from the breaking
+	# client's report, so a bad/malicious report could plant it outside the
+	# chamber (only +-100000 is clamped server-side). Rocks only ever spawn in
+	# the inner tile ring, so clamp there: a real rock position is unchanged and
+	# a bogus one can no longer leave the ladder unreachable inside the walls.
+	var lo_x := 3.0 * 16.0 + 8.0
+	var hi_x := float(map_width_tiles - 4) * 16.0 + 8.0
+	var lo_y := 3.0 * 16.0 + 8.0
+	var hi_y := float(map_height_tiles - 4) * 16.0 + 8.0
+	return Vector2(clampf(pos.x, lo_x, hi_x), clampf(pos.y, lo_y, hi_y))
+
+
+func _spawn_ladder(pos: Vector2, announce: bool = true) -> void:
 	_ladder_spawned = true
 	var ladder := LADDER_SCENE.instantiate()
 	ladder.name = "MineLadder"
-	ladder.position = pos
+	ladder.position = _safe_ladder_pos(pos)
 	get_node("YSortRoot").add_child(ladder)
+	if not announce:
+		return
 	GameState.toast_requested.emit("岩石下露出一架木梯！走近按 E 下到更深一层")
 	AudioManager.play_sfx("affection_up", 1.02, 1.1)

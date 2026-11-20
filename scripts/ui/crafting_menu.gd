@@ -57,7 +57,10 @@ func _refresh() -> void:
 		return
 	coin_label.text = "金币 %d" % GameState.coins
 	for child in rows.get_children():
-		child.free()
+		# The craft button is still emitting "pressed" when GameState's signals
+		# land back here; free() would be refused mid-signal and leak rows.
+		rows.remove_child(child)
+		child.queue_free()
 	for raw in GameState.CRAFT_RECIPES:
 		var recipe: Dictionary = raw
 		var recipe_id := str(recipe.get("id", ""))

@@ -49,7 +49,10 @@ func _refresh() -> void:
 	coin_label.text = "金币 %d" % GameState.coins
 	summary_label.text = GameState.get_bundle_summary()
 	for child in rows.get_children():
-		child.free()
+		# A submit button in these rows is still emitting "pressed" while
+		# GameState replays its signals into this refresh.
+		rows.remove_child(child)
+		child.queue_free()
 	for raw in GameState.BUNDLE_DEFS:
 		var def: Dictionary = raw
 		var bundle_id := str(def.get("id", ""))
