@@ -3,8 +3,9 @@
 ; Output: build\installer\CozyZone_Setup_v0.2.0.exe
 ;
 ; Two things this installer deliberately does that the portable exe cannot:
-;   1. Optional "delete all existing save data" task, checked by default, so a newly
-;      installed build never silently resumes an old save and look identical.
+;   1. An optional "delete all existing save data" task on a FIRST install
+;      (Inno "checkedonce"). Upgrades leave saves untouched - the save layer
+;      migrates older formats - and the uninstaller removes user data.
 ;   2. Uninstall deletes the game's user data folder as well.
 
 #define AppName "Cozy Zone"
@@ -20,7 +21,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
@@ -35,8 +36,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
-; Admin is required because the default folder is Program Files.
-PrivilegesRequired=admin
+; Per-user install: the game keeps its saves under {userappdata}, so the
+; installer must run as the player (admin elevation would redirect that path to
+; the approving admin's profile and the "wipe saves" task would miss).
+PrivilegesRequired=lowest
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -46,6 +49,7 @@ LaunchApp=立即启动 {#AppName}
 CreateDesktopIcon=创建桌面快捷方式
 WipeDataTask=删除旧版本的全部存档数据（推荐：避免新版本读到旧进度）
 WipeDataHint=将清空 %APPDATA%\Godot\app_userdata\Cozy Zone 下的所有存档，操作不可恢复。
+AdditionalIcons=附加快捷方式：
 
 [Messages]
 SetupAppTitle=安装程序
