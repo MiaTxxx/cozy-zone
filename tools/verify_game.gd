@@ -120,6 +120,8 @@ func _run_verification() -> void:
 	await _test_hud_chat_clock_guards()
 	await _test_scene_fade_guards()
 	await _test_companion_hooks_guards()
+	await _test_fishing_payout_guards()
+	await _test_gather_payout_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -7993,6 +7995,177 @@ func _test_companion_hooks_guards() -> void:
 	station_comp.queue_free()
 	await process_frame
 	gs.set("auto_day_cycle", true)
+	_reset_ui_state()
+
+
+func _test_fishing_payout_guards() -> void:
+	# Online the server owns a catch. The client used to add the fish (and print
+	# its own 垂钓上钩 toast) before the server answered, so a spot a peer took
+	# first still showed a fish that vanished on the next inventory delta.
+	_reset_ui_state()
+	var nm_fish := root.get_node("NetworkManager")
+	nm_fish.call("disconnect_from_server")
+	gs.reset_new_game("钓鱼结算", "boy", "spring", "sunny")
+	var paid_toasts: Array[String] = []
+	var on_fish_toast := func(t: String) -> void: paid_toasts.append(t)
+	gs.toast_requested.connect(on_fish_toast)
+
+	nm_fish.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	nm_fish.set("client_welcome_received", false)
+	var fish0 := int(gs.get_item_count("fish"))
+	var spot_client := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	spot_client.set("kind", "fish_spot")
+	spot_client.set("variant", "fish_01")
+	spot_client.set("node_id", "verify_fish_client")
+	spot_client.set("reward_item", "fish")
+	spot_client.set("cooldown_sec", 12.0)
+	root.add_child(spot_client)
+	await process_frame
+	spot_client.call("_start_fishing_minigame", null, "verify_fish_client", "fish", 0.3)
+	await process_frame
+	var mini_client: Node = null
+	for c in spot_client.get_children():
+		if c is CanvasLayer and c.has_method("_finish"):
+			mini_client = c
+	_assert_true(mini_client != null, "The fishing overlay opens over the spot")
+	if mini_client != null:
+		mini_client.call("_finish", true, false)
+	for _i in range(4):
+		await process_frame
+	_assert_eq(int(gs.get_item_count("fish")), fish0, "An online catch banks no fish before the server answers")
+	var local_toast := false
+	for t in paid_toasts:
+		if str(t).contains("垂钓上钩"):
+			local_toast = true
+	_assert_true(not local_toast, "An online catch does not print a second local toast")
+	spot_client.queue_free()
+	await process_frame
+
+	nm_fish.call("disconnect_from_server")
+	paid_toasts.clear()
+	var fish1 := int(gs.get_item_count("fish"))
+	var spot_solo := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	spot_solo.set("kind", "fish_spot")
+	spot_solo.set("variant", "fish_01")
+	spot_solo.set("node_id", "verify_fish_solo")
+	spot_solo.set("reward_item", "fish")
+	spot_solo.set("cooldown_sec", 12.0)
+	root.add_child(spot_solo)
+	await process_frame
+	spot_solo.call("_start_fishing_minigame", null, "verify_fish_solo", "fish", 0.3)
+	await process_frame
+	var mini_solo: Node = null
+	for c in spot_solo.get_children():
+		if c is CanvasLayer and c.has_method("_finish"):
+			mini_solo = c
+	_assert_true(mini_solo != null, "The single-player fishing overlay opens")
+	if mini_solo != null:
+		mini_solo.call("_finish", true, false)
+	for _i in range(4):
+		await process_frame
+	_assert_eq(int(gs.get_item_count("fish")), fish1 + 1, "A single-player catch still pays its fish")
+	var solo_toast := false
+	for t in paid_toasts:
+		if str(t).contains("垂钓上钩"):
+			solo_toast = true
+	_assert_true(solo_toast, "A single-player catch still prints its toast")
+	gs.toast_requested.disconnect(on_fish_toast)
+	spot_solo.queue_free()
+	await process_frame
+	nm_fish.set("mode", 0)
+	nm_fish.call("disconnect_from_server")
+	_reset_ui_state()
+
+
+func _test_gather_payout_guards() -> void:
+	# Online the server pays every gather. The client used to bank forage/dig/
+	# tree loot and its own toast first, so a node a peer took (or an RPC that
+	# never left) showed loot that vanished on the next inventory delta.
+	_reset_ui_state()
+	var nm_g := root.get_node("NetworkManager")
+	nm_g.call("disconnect_from_server")
+	gs.reset_new_game("采集结算", "boy", "spring", "sunny")
+	gs.energy = 400.0
+	var gather_toasts: Array[String] = []
+	var on_gather_toast := func(t: String) -> void: gather_toasts.append(t)
+	gs.toast_requested.connect(on_gather_toast)
+	nm_g.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	nm_g.set("client_welcome_received", false)
+
+	var mush0 := int(gs.get_item_count("mushroom_blue"))
+	var coins0 := int(gs.coins)
+	var forage_node := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	forage_node.set("kind", "forage")
+	forage_node.set("variant", "bush_01")
+	forage_node.set("node_id", "verify_gather_forage")
+	forage_node.set("reward_item", "mushroom_blue")
+	forage_node.set("cooldown_sec", 35.0)
+	root.add_child(forage_node)
+	await process_frame
+	forage_node.call("interact", null)
+	for _i in range(3):
+		await process_frame
+	_assert_eq(int(gs.get_item_count("mushroom_blue")), mush0, "An online forage banks no mushroom before the server answers")
+	_assert_eq(int(gs.coins), coins0, "An online forage changes no coins")
+	_assert_true(gather_toasts.is_empty(), "An online forage prints no local payout toast")
+	forage_node.queue_free()
+
+	gather_toasts.clear()
+	coins0 = int(gs.coins)
+	var shell0 := int(gs.get_item_count("seashell"))
+	var dig_node := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	dig_node.set("kind", "dig")
+	dig_node.set("variant", "dig_01")
+	dig_node.set("node_id", "verify_gather_dig")
+	dig_node.set("reward_item", "seashell")
+	dig_node.set("cooldown_sec", 40.0)
+	root.add_child(dig_node)
+	await process_frame
+	dig_node.call("_play_dig_sequence", null, "verify_gather_dig", 1)
+	await create_timer(0.7).timeout
+	_assert_eq(int(gs.get_item_count("seashell")), shell0, "An online dig banks no shell before the server answers")
+	_assert_eq(int(gs.coins), coins0, "An online dig does not add its local +3 coins")
+	_assert_true(gather_toasts.is_empty(), "An online dig prints no local payout toast")
+	dig_node.queue_free()
+
+	nm_g.call("disconnect_from_server")
+	gather_toasts.clear()
+	mush0 = int(gs.get_item_count("mushroom_blue"))
+	var solo_forage := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	solo_forage.set("kind", "forage")
+	solo_forage.set("variant", "bush_01")
+	solo_forage.set("node_id", "verify_gather_forage_solo")
+	solo_forage.set("reward_item", "mushroom_blue")
+	solo_forage.set("cooldown_sec", 35.0)
+	root.add_child(solo_forage)
+	await process_frame
+	solo_forage.call("interact", null)
+	for _i in range(3):
+		await process_frame
+	_assert_eq(int(gs.get_item_count("mushroom_blue")), mush0 + 1, "A solo forage still pays its mushroom")
+	_assert_true(not gather_toasts.is_empty(), "A solo forage still prints its toast")
+	solo_forage.queue_free()
+
+	gather_toasts.clear()
+	coins0 = int(gs.coins)
+	shell0 = int(gs.get_item_count("seashell"))
+	var solo_dig := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	solo_dig.set("kind", "dig")
+	solo_dig.set("variant", "dig_01")
+	solo_dig.set("node_id", "verify_gather_dig_solo")
+	solo_dig.set("reward_item", "seashell")
+	solo_dig.set("cooldown_sec", 40.0)
+	root.add_child(solo_dig)
+	await process_frame
+	solo_dig.call("_play_dig_sequence", null, "verify_gather_dig_solo", 1)
+	await create_timer(0.7).timeout
+	_assert_eq(int(gs.get_item_count("seashell")), shell0 + 1, "A solo dig still pays its shell")
+	_assert_eq(int(gs.coins), coins0 + 3, "A solo dig still pays its +3 coins")
+	solo_dig.queue_free()
+	gs.toast_requested.disconnect(on_gather_toast)
+	await process_frame
+	nm_g.set("mode", 0)
+	nm_g.call("disconnect_from_server")
 	_reset_ui_state()
 
 

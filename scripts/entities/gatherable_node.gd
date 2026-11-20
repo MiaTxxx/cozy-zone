@@ -784,7 +784,11 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 		_notify_server_gathered("wood", rem_wood, eff_id)
 		for idx in range(mini(3, rem_wood)):
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, trunk_pos + Vector2((idx - 1) * 7.0, -4.0), player_node)
-		GameState.add_item("wood", rem_wood)
+		# Online the server grants the logs and prints its own 获得 toast; the
+		# client banking them first showed a payout the server could refuse.
+		var solo_tree_loot := not NetworkManager.is_client()
+		if solo_tree_loot:
+			GameState.add_item("wood", rem_wood)
 		GameState.advance_quests("chop", 1)
 		# Settle the payout now, not after the fade: _exit_tree() refunds
 		# (total - _wood_given_so_far) whenever is_felling is still set, so unloading
@@ -795,13 +799,16 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 		if variant in ["cherry_tree", "tall_cherry"]:
 			GameState.add_item("wildflower", 1)
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture("wildflower"), impact_pos, player_node)
-			GameState.toast_requested.emit("大树轰然倒地！木材 (+%d) · 山野花 (+1)" % rem_wood)
+			if solo_tree_loot:
+				GameState.toast_requested.emit("大树轰然倒地！木材 (+%d) · 山野花 (+1)" % rem_wood)
 		elif (variant == "tree_02" and _fish_rng.randf() < 0.35) or reward_item == "apple_berry":
 			GameState.add_item("apple_berry", 1)
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture("apple_berry"), impact_pos, player_node)
-			GameState.toast_requested.emit("大树轰然倒地！木材 (+%d) · 果香红莓 (+1)" % rem_wood)
+			if solo_tree_loot:
+				GameState.toast_requested.emit("大树轰然倒地！木材 (+%d) · 果香红莓 (+1)" % rem_wood)
 		else:
-			GameState.toast_requested.emit("大树轰然倒地！木材 (+%d)" % rem_wood)
+			if solo_tree_loot:
+				GameState.toast_requested.emit("大树轰然倒地！木材 (+%d)" % rem_wood)
 
 		var fade_tw := create_tween()
 		fade_tw.tween_property(main_sprite, "modulate:a", 0.0, 0.40)
@@ -837,11 +844,12 @@ func _play_dig_sequence(player_node: Node2D, eff_id: String, amt: int) -> void:
 		if not is_instance_valid(self):
 			return
 		_notify_server_gathered(reward_item, amt, eff_id)
-		GameState.add_item(reward_item, amt)
-		GameState.add_coins(3)
+		if not NetworkManager.is_client():
+			GameState.add_item(reward_item, amt)
+			GameState.add_coins(3)
+			GameState.toast_requested.emit("掘出闪光物：%s (+%d) · 金币 (+3)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), amt])
 		ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -6), player_node)
 		GameState.add_skill_xp("foraging", 6)
-		GameState.toast_requested.emit("掘出闪光物：%s (+%d) · 金币 (+3)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), amt])
 		is_busy = false
 		GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 40.0)
 		_refresh_state()
@@ -965,11 +973,16 @@ func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String
 	if success:
 		ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(caught), global_position, player_node)
 		_notify_server_gathered(caught, 1, eff_id)
-		GameState.add_item(caught, 1)
+		# Online the server answers with the authoritative inventory delta and its
+		# own "获得 …" toast. Banking the fish here first showed a catch the server
+		# could refuse (a peer took the spot, or the RPC never left) and erased it
+		# on the next sync, with a second toast on top.
+		if not NetworkManager.is_client():
+			GameState.add_item(caught, 1)
+			var perfect_txt := " · 完美收杆！" if perfect else ""
+			GameState.toast_requested.emit("垂钓上钩：%s (+1)%s" % [caught_name, perfect_txt])
 		GameState.add_skill_xp("fishing", 25 if perfect else 15)
 		GameState.advance_quests("fish", 1)
-		var perfect_txt := " · 完美收杆！" if perfect else ""
-		GameState.toast_requested.emit("垂钓上钩：%s (+1)%s" % [caught_name, perfect_txt])
 		GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 12.0)
 	else:
 		GameState.toast_requested.emit("鱼儿挣脱了……调整节奏再试一次吧")
@@ -1142,10 +1155,13 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 
 				var hits_done := max_hits - hits_left
 				if hits_done >= 2:
-					GameState.add_item("wood", 1)
+					# The fall settles the tree's whole wood payout with the server, so
+					# online the branch wood is not banked here (it would be paid twice).
+					if not NetworkManager.is_client():
+						GameState.add_item("wood", 1)
+						GameState.toast_requested.emit("砍下枝干：木材 (+1) · 剩余 %d/%d 击" % [hits_left, max_hits])
 					_wood_given_so_far += 1
 					ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, global_position + Vector2(0, -10), player_node)
-					GameState.toast_requested.emit("砍下枝干：木材 (+1) · 剩余 %d/%d 击" % [hits_left, max_hits])
 				else:
 					GameState.toast_requested.emit("树枝与落叶飘落！继续挥斧 (%d/%d)" % [hits_left, max_hits])
 			else:
@@ -1265,12 +1281,13 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_BRANCH_TWIG, global_position + Vector2(0, -8), 3, 20.0, 14.0, 16.0, 0.50, Color.WHITE, 4.5)
 				var drop_id := reward_item if (reward_item == "apple_berry" or reward_item == "wildflower") else ("apple_berry" if variant == "round_shrub" else "wildflower")
 				_notify_server_gathered(drop_id, 1, eff_id)
-				GameState.add_item(drop_id, 1)
-				GameState.add_coins(2)
+				if not NetworkManager.is_client():
+					GameState.add_item(drop_id, 1)
+					GameState.add_coins(2)
+					GameState.toast_requested.emit("木剑清理荆棘：%s (+1) · 金币 (+2)" % str(GameState.ITEM_NAMES.get(drop_id, drop_id)))
 				GameState.add_skill_xp("combat", 5)
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(drop_id), global_position + Vector2(0, -8), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 40.0)
-				GameState.toast_requested.emit("木剑清理荆棘：%s (+1) · 金币 (+2)" % str(GameState.ITEM_NAMES.get(drop_id, drop_id)))
 				is_busy = false
 				_refresh_state()
 
@@ -1283,8 +1300,9 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 		_:
 			AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
 			_notify_server_gathered(reward_item, amt, eff_id)
-			GameState.add_item(reward_item, amt)
+			if not NetworkManager.is_client():
+				GameState.add_item(reward_item, amt)
+				GameState.toast_requested.emit("采集获得：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), amt])
 			ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -6), player_node)
 			GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 35.0)
-			GameState.toast_requested.emit("采集获得：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), amt])
 			_refresh_state()
