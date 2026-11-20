@@ -12,6 +12,9 @@ build/
 tools/_raw_cache/
 tools/_preview/
 
+# Screenshots written by tools/playtest_driver.gd (34 PNGs, ~9 MB per run)
+tools/_playtest/
+
 # OS junk
 Thumbs.db
 desktop.ini

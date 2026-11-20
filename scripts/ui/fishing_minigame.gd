@@ -61,7 +61,7 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	_elapsed = 0.0
 	title_label.text = "鱼儿上钩了！"
 	fish_label.text = "目标：%s" % fish_name
-	hint_label.text = "按住 F / 鼠标左键 抬杆，让绿框套住鱼影"
+	hint_label.text = "按住 F / 鼠标左键 / [手柄A] 抬杆，让绿框套住鱼影"
 	_apply_layout()
 	AudioManager.play_sfx("dialogue_open", 1.08, 1.15, -4.0)
 

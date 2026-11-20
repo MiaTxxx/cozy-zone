@@ -1171,6 +1171,36 @@ func _test_full_asset_pack_expansion() -> void:
 		_assert_true(lake.get_node_or_null(n_name) != null, "mirror_lake has " + n_name)
 	lake.free()
 
+	# Overlays must not stack: the fishing minigame owns a modal, so the backpack
+	# hotkey/HUD button and the settings button have to be ignored while it runs.
+	var lake_mod := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(lake_mod)
+	await process_frame
+	var mini_scene := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
+	var mini := mini_scene.instantiate()
+	root.add_child(mini)
+	mini.call("start", "fish", "鲜鱼", 0.4)
+	await process_frame
+	_assert_true(gs.has_open_modal(), "Fishing minigame registers a modal")
+	var bp_mod := lake_mod.get("_backpack_modal") as Node
+	var pm_mod := lake_mod.get("_pause_menu") as Node
+	lake_mod.call("toggle_backpack")
+	await process_frame
+	_assert_true(bp_mod == null or not bool(bp_mod.get("visible")), "Backpack refuses to open on top of the fishing minigame")
+	lake_mod.call("_on_settings_requested")
+	await process_frame
+	_assert_true(pm_mod == null or not bool(pm_mod.get("visible")), "Pause menu refuses to open on top of the fishing minigame")
+	mini.call("force_resolve", false)
+	await process_frame
+	_assert_true(not gs.has_open_modal(), "Closing the minigame releases its modal")
+	lake_mod.call("toggle_backpack")
+	await process_frame
+	_assert_true(bp_mod != null and bool(bp_mod.get("visible")), "Backpack opens normally once the minigame is gone")
+	lake_mod.call("toggle_backpack")
+	await process_frame
+	_assert_true(bp_mod != null and not bool(bp_mod.get("visible")), "Backpack toggle still closes its own modal")
+	lake_mod.free()
+
 	var market := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
 	for cid in gs.MARKET_CROP_ORDER:
 		_assert_true(market.get_node_or_null("YSortRoot/MarketPlot" + cid.capitalize()) != null, "windmill_market has MarketPlot" + cid.capitalize())
@@ -2138,6 +2168,10 @@ func _test_calendar_snow_and_ecology() -> void:
 	root.add_child(fishing_ui)
 	_assert_true(fishing_ui.get_node_or_null("Root/Panel/TrackBg") != null, "Fishing minigame has catch track")
 	_assert_true(fishing_ui.get_node_or_null("Root/Panel/ProgressBg") != null, "Fishing minigame has progress bar")
+	fishing_ui.call("start", "fish", "鲜鱼", 0.4)
+	var fish_hint := fishing_ui.get_node_or_null("Root/Panel/HintLabel") as Label
+	_assert_true(fish_hint != null and "手柄A" in fish_hint.text and "F" in fish_hint.text,
+		"Fishing minigame start() keeps keyboard and gamepad hints ([手柄A])")
 	fishing_ui.free()
 	var tool_shop_scene := load("res://scenes/ui/tool_shop.tscn") as PackedScene
 	_assert_true(tool_shop_scene != null, "Tool shop scene loads")
@@ -2153,6 +2187,24 @@ func _test_calendar_snow_and_ecology() -> void:
 	if belt != null and belt.get_child_count() > 0:
 		var slot0 := belt.get_child(0) as Control
 		_assert_true(slot0.custom_minimum_size.x == 44.0 and slot0.custom_minimum_size.y == 44.0, "HUD ToolBelt slot uses unified 44x44 size")
+	if hud != null:
+		var banner_label := hud.get_node_or_null("Root/ActiveToolBanner/ActiveToolLabel") as Label
+		_assert_true(banner_label != null and banner_label.clip_text, "Active tool banner clips instead of bleeding past its frame")
+		if banner_label != null:
+			var bfont := banner_label.get_theme_font("font")
+			var bfs := banner_label.get_theme_font_size("font_size")
+			var widest := 0.0
+			var widest_tool := ""
+			for tid in gs.TOOL_ORDER:
+				var bmeta: Dictionary = gs.TOOL_META.get(tid, {})
+				var b_idx: int = gs.TOOL_ORDER.find(tid)
+				var b_line := "【%d】%s · %s · [F/左键/手柄A] 使用" % [b_idx + 1, gs.get_tool_display_name(tid), str(bmeta.get("desc", ""))]
+				var b_w := bfont.get_string_size(b_line, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+				if b_w > widest:
+					widest = b_w
+					widest_tool = tid
+			_assert_true(widest <= banner_label.size.x,
+				"Widest tool banner line (%s %.0fpx) fits the label (%.0fpx)" % [widest_tool, widest, banner_label.size.x])
 	hud.queue_free()
 	await process_frame
 

@@ -786,10 +786,21 @@ func _on_bench_moment_triggered() -> void:
 func _on_settings_requested() -> void:
 	if SceneManager.is_transitioning or DialogueManager.is_active:
 		return
+	# A modal we do not own (fishing minigame, shop, day summary) keeps the pause menu away.
+	if GameState.has_open_modal() and not _controls_any_open_modal():
+		return
 	if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
 		_backpack_modal.close_modal()
 	if _pause_menu != null and _pause_menu.has_method("toggle_menu"):
 		_pause_menu.toggle_menu()
+
+
+func _controls_any_open_modal() -> bool:
+	if _backpack_modal != null and _backpack_modal.visible:
+		return true
+	if _pause_menu != null and _pause_menu.visible:
+		return true
+	return false
 
 
 func open_backpack() -> void:
@@ -805,6 +816,11 @@ func toggle_backpack() -> void:
 	if SceneManager.is_transitioning or DialogueManager.is_active:
 		return
 	if _pause_menu != null and _pause_menu.visible:
+		return
+	# Hotkey and HUD click share this path: while the fishing minigame (or any
+	# other overlay we do not own) holds a modal, the backpack must not stack on
+	# top of it. The backpack's own modal is exempt so its button can close it.
+	if GameState.has_open_modal() and not (_backpack_modal != null and _backpack_modal.visible):
 		return
 	if _backpack_modal != null and _backpack_modal.has_method("toggle_modal"):
 		_backpack_modal.toggle_modal()
