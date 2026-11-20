@@ -122,8 +122,18 @@ func _sync_audio_controls() -> void:
 	_syncing_ui = false
 
 
+func _disarm_wipe() -> void:
+	# The two-step wipe must not survive closing/reopening the menu: the status
+	# line that explains the danger is rewritten by open_menu().
+	if _wipe_armed:
+		_wipe_armed = false
+	if _wipe_btn != null:
+		_wipe_btn.text = "清除所有存档数据"
+
+
 func open_menu() -> void:
 	visible = true
+	_disarm_wipe()
 	var is_mp := NetworkManager.is_multiplayer()
 	var skill_parts: Array[String] = []
 	for skill_id in ["farming", "mining", "foraging", "fishing", "combat"]:
@@ -163,6 +173,7 @@ func open_menu() -> void:
 
 func close_menu() -> void:
 	var was_visible := visible
+	_disarm_wipe()
 	visible = false
 	if was_visible:
 		AudioManager.play_sfx("ui_cancel")

@@ -364,6 +364,21 @@ func _test_ui_instantiation() -> void:
 			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SnowWeatherRow/LightSnowButton") != null, "PauseMenu has LightSnowButton")
 			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/SnowWeatherRow/HeavySnowButton") != null, "PauseMenu has HeavySnowButton")
 			_assert_true(inst.get_node_or_null("Root/CenterPanel/Margin/VBox/WeatherAutoButton") != null, "PauseMenu has WeatherAutoButton")
+			# The wipe button arms twice; that armed state must not survive a
+			# close/reopen, where the danger text is replaced by the skill summary.
+			root.add_child(inst)
+			inst.call("open_menu")
+			var wipe_btn := inst.get_node_or_null("Root/CenterPanel/Margin/VBox/WipeSaveButton") as Button
+			_assert_true(wipe_btn != null, "PauseMenu builds WipeSaveButton")
+			inst.call("_on_wipe_pressed")
+			_assert_true(bool(inst.get("_wipe_armed")) and wipe_btn != null and String(wipe_btn.text).find("再点一次") >= 0,
+				"Wipe button arms on the first click")
+			inst.call("close_menu")
+			inst.call("open_menu")
+			_assert_true(not bool(inst.get("_wipe_armed")), "Reopening the pause menu clears the wipe arm flag")
+			_assert_true(wipe_btn != null and String(wipe_btn.text).find("再点一次") < 0,
+				"Reopening the pause menu restores the wipe button label")
+			inst.call("close_menu")
 		inst.free()
 
 

@@ -1525,7 +1525,6 @@ func generate_daily_quests(force: bool = false) -> void:
 			"reward_coins": int(tpl["coins"]) + day_scale * 10,
 			"reward_item": str(tpl["item"]),
 			"reward_amount": int(tpl["amount"]),
-			"expires": get_date_text(),
 		}
 		available_quests.append(quest)
 		active_types[qtype] = true
