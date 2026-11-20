@@ -48,6 +48,7 @@ func _run_verification() -> void:
 	await _test_visual_polish()
 	await _test_stardew_hud_title_walk_and_map_polish()
 	await _test_farm_plot_seeding_visuals()
+	_test_security_limits_match_docs()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
 		if FileAccess.file_exists(temp_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
@@ -2562,6 +2563,33 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 
 	yard.queue_free()
 	await process_frame
+
+
+func _test_security_limits_match_docs() -> void:
+	# The deployment README states the anti-cheat limits; if someone changes a
+	# constant without updating the doc, operators get a false picture.
+	var nm := root.get_node("NetworkManager")
+	var doc := FileAccess.get_file_as_string("res://deploy/README_SERVER.md")
+	_assert_true(not doc.is_empty(), "README_SERVER.md readable for the limits check")
+	var pairs := [
+		["采集 ≤%d" % int(nm.get("MAX_GATHER_AMOUNT")), "gather amount"],
+		["矿石/史莱姆 ≤%d" % int(nm.get("MAX_MINE_AMOUNT")), "mine amount"],
+		["宝箱物品 ≤%d" % int(nm.get("MAX_CHEST_ITEM_AMOUNT")), "chest item amount"],
+		["金币 ≤%d" % int(nm.get("MAX_CHEST_COINS")), "chest coin amount"],
+		["10 秒最多 %d 次" % int(nm.get("MAX_GRANTS_PER_WINDOW")), "grant window"],
+		["%d 次/10 秒" % int(nm.get("MAX_FLOWER_PICKS_PER_WINDOW")), "flower window"],
+		["单次金币 +%d" % int(nm.get("MAX_SNAPSHOT_COIN_GAIN")), "snapshot coins"],
+		["每件物品 +%d" % int(nm.get("MAX_SNAPSHOT_ITEM_GAIN")), "snapshot items"],
+		["好感 +%d" % int(nm.get("MAX_SNAPSHOT_AFFECTION_GAIN")), "snapshot affection"],
+		["采过的花 %d" % int(nm.get("MAX_PICKED_FLOWERS")), "flower capacity"],
+		["开过的宝箱 %d" % int(nm.get("MAX_OPENED_CHESTS")), "chest capacity"],
+		["摆放设备 %d" % int(nm.get("MAX_PLACED_MACHINES")), "machine capacity"],
+		["各 %d" % int(nm.get("MAX_FLOOR_ENTRIES")), "floor entry capacity"],
+		["1..%d" % int(nm.get("MAX_MINE_FLOOR_NUM")), "mine floor clamp"],
+		["最多同时跟踪 %d 层" % int(nm.get("MAX_TRACKED_MINE_FLOORS")), "tracked floors"],
+	]
+	for pair in pairs:
+		_assert_true(doc.contains(str(pair[0])), "README documents the shipped %s limit (%s)" % [str(pair[1]), str(pair[0])])
 
 
 func _test_tool_ownership() -> void:
