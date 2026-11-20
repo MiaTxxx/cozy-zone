@@ -69,12 +69,14 @@ func _run_verification() -> void:
 	await _test_farm_harvest_repeat_guard()
 	await _test_quest_schema_fallbacks()
 	_test_economy_quest_guards()
+	await _test_quest_journal_guards()
 	_test_recipe_data_guards()
 	await _test_mine_floor_reentry()
 	await _test_mine_floor_guards()
 	await _test_spawn_clearance()
 	await _test_player_tool_guards()
 	await _test_player_body_guards()
+	await _test_player_interaction_camera_guards()
 	await _test_gather_node_guards()
 	await _test_gatherable_facility_and_fishing_guards()
 	await _test_npc_actor_guards()
@@ -89,14 +91,18 @@ func _run_verification() -> void:
 	await _test_elevator_modal_ownership()
 	await _test_pause_menu_modal_guard()
 	await _test_portal_transition_guards()
+	await _test_scene_soak_guards()
+	await _test_flower_request_retry()
 	await _test_arrival_story_hooks()
 	await _test_title_continue_error()
+	await _test_title_frontend_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
 	await _test_story_credit_guards()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
+	await _test_character_sprite_guards()
 	await _test_remote_and_slime_guards()
 	await _test_tool_ownership()
 	_test_audio_system()
@@ -5144,6 +5150,714 @@ func _test_story_credit_guards() -> void:
 	await process_frame
 	_assert_true(not bool(dm.get("is_active")), "A seen bench only shows the sit toast")
 	bench.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_character_sprite_guards() -> void:
+	var helper_script := load("res://scripts/utils/character_sprite_helper.gd")
+	var dirs := ["down", "up", "left", "right"]
+	var hairs := ["bowlhair", "shorthair", "mophair", "spikeyhair", "curlyhair", "longhair"]
+
+	# 1. All 2x2x6 looks: right sheet, 4f idle on rows 0-3, 8f walk on rows 4-7,
+	#    rects inside the texture and locked to the 48x64 grid (no drifting crop,
+	#    so no neighbour frame can bleed in).
+	for gender in ["boy", "girl"]:
+		for outfit in ["classic", "sunnyside"]:
+			for hair in hairs:
+				var expect := ""
+				if outfit == "sunnyside":
+					expect = "res://assets/sprites/characters/sunnyside_%s_full_sheet.png" % hair
+				elif hair != "curlyhair":
+					expect = "res://assets/sprites/characters/classic_%s_%s_full_sheet.png" % [gender, hair]
+				else:
+					expect = "res://assets/sprites/characters/%s_full_sheet.png" % gender
+				var sf: SpriteFrames = helper_script.load_player_frames(gender, outfit, hair)
+				var tag := "%s/%s/%s" % [gender, outfit, hair]
+				_assert_eq(sf.get_animation_names().size(), 8, tag + " exposes 4 idle + 4 walk animations")
+				var idle0 := sf.get_frame_texture("idle_down", 0) as AtlasTexture
+				_assert_true(idle0 != null and idle0.atlas != null, tag + " idle_down has an atlas slice")
+				_assert_eq(str(idle0.atlas.resource_path), expect, tag + " uses its own sheet")
+				var tex_w := int(idle0.atlas.get_width())
+				var tex_h := int(idle0.atlas.get_height())
+				for d in dirs:
+					var row := dirs.find(d)
+					_assert_eq(sf.get_frame_count("idle_" + d), 4, "%s idle_%s has 4 breathing frames" % [tag, d])
+					_assert_eq(sf.get_frame_count("walk_" + d), 8, "%s walk_%s has 8 stride frames" % [tag, d])
+					_assert_true(sf.get_animation_loop("idle_" + d) and sf.get_animation_loop("walk_" + d),
+						"%s %s idle+walk loop" % [tag, d])
+					_assert_true(sf.get_animation_speed("walk_" + d) > sf.get_animation_speed("idle_" + d),
+						"%s %s walk plays faster than idle" % [tag, d])
+					for i in sf.get_frame_count("idle_" + d):
+						var r := (sf.get_frame_texture("idle_" + d, i) as AtlasTexture).region
+						_assert_true(r.position.is_equal_approx(Vector2(i * 48.0, row * 64.0))
+							and r.end.x <= tex_w and r.end.y <= tex_h, "%s idle_%s frame %d sits on the grid" % [tag, d, i])
+					for i in sf.get_frame_count("walk_" + d):
+						var wr := (sf.get_frame_texture("walk_" + d, i) as AtlasTexture).region
+						_assert_true(wr.position.is_equal_approx(Vector2(i * 48.0, (row + 4) * 64.0))
+							and wr.end.x <= tex_w and wr.end.y <= tex_h, "%s walk_%s frame %d sits on the grid" % [tag, d, i])
+			# 2. classic + curlyhair has no classic_*_curlyhair sheet: it must resolve to
+			#    the gender default sheet, and the portrait must fall back the same way.
+			var curly: SpriteFrames = helper_script.load_player_frames(gender, "classic", "curlyhair")
+			var curly_atlas := (curly.get_frame_texture("walk_left", 0) as AtlasTexture).atlas
+			_assert_eq(str(curly_atlas.resource_path),
+				"res://assets/sprites/characters/%s_full_sheet.png" % gender,
+				"classic curlyhair %s uses the gender default sheet" % gender)
+
+	# 3. Sprite family and portrait family must never disagree (two separate
+	#    fallback chains: this helper and DialogueManager._resolve_portrait_path).
+	var old_gender := str(gs.player_gender)
+	var old_style := str(gs.player_outfit_style)
+	var old_hair := str(gs.player_hair_style)
+	for gender in ["boy", "girl"]:
+		for outfit in ["classic", "sunnyside"]:
+			for hair in hairs:
+				gs.player_gender = gender
+				gs.player_outfit_style = outfit
+				gs.player_hair_style = hair
+				var portrait := str(dm._resolve_portrait_path("player"))
+				_assert_true(ResourceLoader.exists(portrait), "portrait exists for %s/%s/%s" % [gender, outfit, hair])
+				var sf: SpriteFrames = helper_script.load_player_frames(gender, outfit, hair)
+				var sheet := str((sf.get_frame_texture("idle_down", 0) as AtlasTexture).atlas.resource_path)
+				var want_portrait := "res://assets/sprites/characters/sunnyside_%s_portrait.png" % hair
+				if outfit != "sunnyside":
+					want_portrait = "res://assets/sprites/characters/%s_portrait.png" % gender
+					if hair != "curlyhair":
+						want_portrait = "res://assets/sprites/characters/classic_%s_%s_portrait.png" % [gender, hair]
+				_assert_eq(portrait, want_portrait, "portrait matches look %s/%s/%s" % [gender, outfit, hair])
+				_assert_true(sheet.get_file().begins_with(portrait.get_file().trim_suffix("_portrait.png")),
+					"sheet %s and portrait %s are the same look" % [sheet.get_file(), portrait.get_file()])
+	gs.player_gender = old_gender
+	gs.player_outfit_style = old_style
+	gs.player_hair_style = old_hair
+
+	# 4. NPC ids used by villager_npc.tscn instances, plus the typo fallback.
+	for npc_id in ["station_master", "painter", "florist", "grandma"]:
+		var nsf: SpriteFrames = helper_script.load_character_frames(npc_id)
+		_assert_eq(nsf.get_frame_count("walk_right"), 8, "npc %s walks on an 8-frame stride" % npc_id)
+		_assert_eq(nsf.get_frame_count("idle_up"), 4, "npc %s idles on 4 frames" % npc_id)
+	var fallback: SpriteFrames = helper_script.load_character_frames("npc_ghost_typo")
+	var boy: SpriteFrames = helper_script.load_player_frames("boy", "classic", "curlyhair")
+	_assert_eq(str((fallback.get_frame_texture("idle_down", 0) as AtlasTexture).atlas.resource_path),
+		str((boy.get_frame_texture("idle_down", 0) as AtlasTexture).atlas.resource_path),
+		"unknown villager id falls back to the boy sheet instead of an empty SpriteFrames")
+
+	# 5. Legacy 4x4 sheets: column 0 is the standing pose, so the walk cycle must
+	#    start at column 1 - otherwise every loop replays the idle frame (freeze).
+	for legacy in ["boy_sheet", "girl_sheet", "sunnyside_bowlhair_sheet", "sunnyside_curlyhair_sheet",
+			"florist_sheet", "grandma_sheet", "painter_sheet", "station_master_sheet"]:
+		var ltex: Texture2D = load("res://assets/sprites/characters/%s.png" % legacy)
+		var lsf: SpriteFrames = helper_script.build_sprite_frames(ltex)
+		for d in dirs:
+			var row := dirs.find(d)
+			var standing := (lsf.get_frame_texture("idle_" + d, 0) as AtlasTexture).region
+			_assert_eq(lsf.get_frame_count("walk_" + d), 3, "%s walk_%s uses the 3 stride columns" % [legacy, d])
+			for i in lsf.get_frame_count("walk_" + d):
+				var lr := (lsf.get_frame_texture("walk_" + d, i) as AtlasTexture).region
+				_assert_true(lr != standing, "%s walk_%s frame %d is not the standing pose" % [legacy, d, i])
+				_assert_true(lr.position.is_equal_approx(Vector2((i + 1) * 48.0, row * 64.0))
+					and lr.end.x <= ltex.get_width() and lr.end.y <= ltex.get_height(),
+					"%s walk_%s frame %d sits on the grid" % [legacy, d, i])
+
+	# 6. Remote players share one cached SpriteFrames per look: two nodes must be
+	#    able to play different animations, and a look swap must not disturb them.
+	var shared: SpriteFrames = helper_script.load_player_frames("girl", "sunnyside", "longhair")
+	var node_a := AnimatedSprite2D.new()
+	var node_b := AnimatedSprite2D.new()
+	root.add_child(node_a)
+	root.add_child(node_b)
+	node_a.sprite_frames = shared
+	node_b.sprite_frames = shared
+	node_a.play("walk_left")
+	node_b.play("idle_up")
+	await process_frame
+	await process_frame
+	await process_frame
+	_assert_eq(node_a.animation, "walk_left", "shared frames: first peer keeps its animation")
+	_assert_eq(node_b.animation, "idle_up", "shared frames: second peer keeps its own animation")
+	node_a.sprite_frames = helper_script.load_player_frames("boy", "classic", "spikeyhair")
+	_assert_true(node_b.sprite_frames == shared and node_b.animation == "idle_up",
+		"swapping one peer's look leaves the other peer untouched")
+	_assert_eq(shared.get_frame_count("walk_left"), 8, "shared SpriteFrames is never mutated in place")
+	node_a.free()
+	node_b.free()
+
+	# 7. Frame bleeding needs linear filtering; the project renders pixel art with
+	#    nearest, so AtlasTexture slices cannot sample their neighbours.
+	_assert_eq(int(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter", -1)), 0,
+		"2D canvas default filter is nearest (no atlas edge bleeding)")
+
+
+func _test_quest_journal_guards() -> void:
+	# Round 80: the journal (J / the HUD 任务 button) is a log, not a second
+	# market counter. It used to build the same 接受 buttons as the physical
+	# board, so a commission could be taken from anywhere; keyboard/gamepad
+	# could not scroll a long journal and gamepad B could not close it.
+	_reset_ui_state()
+	var saved_coins: int = int(gs.coins)
+	var base_conns: int = gs.state_changed.get_connections().size()
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	gs.coins = 50
+	for i in range(3):
+		gs.available_quests.append({
+			"id": "verify_avail_%d" % i, "type": "harvest", "title": "验证委托 %d" % i,
+			"desc": "交付 2 份作物", "target": 2, "goal": 2, "progress": 0,
+			"status": "available", "reward_coins": 40, "reward": 40,
+		})
+	for i in range(25):
+		gs.active_quests.append({
+			"id": "verify_run_%d" % i, "type": "ship", "title": "验证进度 %d" % i,
+			"desc": "交付 5 件物产", "target": 5, "goal": 5, "progress": 1,
+			"status": "active", "reward_coins": 40, "reward": 40,
+		})
+
+	var journal := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(journal)
+	await process_frame
+	journal.call("open_board", "journal")
+	await process_frame
+	await process_frame
+	var avail_rows: Node = journal.get_node("Root/Panel/Margin/VBox/AvailableTitle/AvailableRows")
+	var journal_buttons := 0
+	for card in avail_rows.get_children():
+		for inner in card.get_children():
+			if inner is HBoxContainer:
+				for leaf in inner.get_children():
+					if leaf is Button:
+						journal_buttons += 1
+	_assert_eq(journal_buttons, 0, "Journal mode builds no accept buttons")
+	_assert_eq(avail_rows.get_child_count(), 3, "Journal mode still lists today's commissions")
+	_assert_true((journal.get_node("Root/Panel/Margin/VBox/HintLabel") as Label).text.contains("委托板"),
+		"Journal hint sends the player to the market board")
+	_assert_true((journal.get_node("Root/Panel/Margin/VBox/ActiveHeader") as Label).text.contains("历史"),
+		"Journal header covers completed history")
+	var scroll: ScrollContainer = journal.get_node("Root/Panel/Margin/VBox/ActiveScroll")
+	_assert_true(scroll.get_v_scroll_bar().max_value > scroll.size.y, "25 journal rows overflow the scroll")
+	var scroll_before := int(scroll.scroll_vertical)
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.physical_keycode = KEY_DOWN
+	down.pressed = true
+	root.push_input(down)
+	await process_frame
+	_assert_true(scroll.scroll_vertical > scroll_before, "Down arrow scrolls the journal")
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	root.push_input(cancel)
+	await process_frame
+	_assert_true(not is_instance_valid(journal) or not bool(journal.visible), "Gamepad B closes the journal")
+	_reset_ui_state()
+
+	# Only the physical board hands out a commission.
+	gs.active_quests.clear()
+	var board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(board)
+	await process_frame
+	board.call("open_board", "board")
+	await process_frame
+	await process_frame
+	var board_rows: Node = board.get_node("Root/Panel/Margin/VBox/AvailableTitle/AvailableRows")
+	var board_buttons := 0
+	var first_btn: Button = null
+	for card in board_rows.get_children():
+		for inner in card.get_children():
+			if inner is HBoxContainer:
+				for leaf in inner.get_children():
+					if leaf is Button:
+						board_buttons += 1
+						if first_btn == null:
+							first_btn = leaf
+	_assert_eq(board_buttons, 3, "The physical board builds one accept button per commission")
+	# A gather tick lands inside the accept button's own pressed emission: the
+	# rebuild must not duplicate rows or accept two commissions.
+	var reentered := [false]
+	var nested := func() -> void:
+		if reentered[0]:
+			return
+		reentered[0] = true
+		gs.state_changed.emit()
+	if first_btn != null:
+		gs.state_changed.connect(nested)
+		first_btn.emit_signal("pressed")
+		if gs.state_changed.is_connected(nested):
+			gs.state_changed.disconnect(nested)
+	await process_frame
+	await process_frame
+	_assert_eq(gs.active_quests.size(), 1, "A press with a re-entrant rebuild accepts one commission")
+	_assert_eq(gs.available_quests.size(), 2, "The accepted commission leaves the board")
+	_assert_eq(board_rows.get_child_count(), 2, "A re-entrant rebuild leaves two commission rows")
+
+	# Completing work while the panel is open pays once and flips the row.
+	var active_rows_node: Node = board.get_node("Root/Panel/Margin/VBox/ActiveScroll/ActiveRows")
+	gs.active_quests.clear()
+	gs.coins = 0
+	gs.active_quests.append({
+		"id": "verify_near", "type": "harvest", "title": "验证收成", "desc": "",
+		"target": 2, "goal": 2, "progress": 1, "status": "active",
+		"reward_coins": 40, "reward": 40,
+	})
+	gs.state_changed.emit()
+	await process_frame
+	gs.advance_quests("harvest", 1)
+	await process_frame
+	await process_frame
+	_assert_eq(int(gs.coins), 40, "Completing a commission with the board open pays once")
+	gs.advance_quests("harvest", 1)
+	_assert_eq(int(gs.coins), 40, "A second tick on a completed commission pays nothing")
+	var done_text := ""
+	for card in active_rows_node.get_children():
+		for inner in card.get_children():
+			if inner is Label:
+				done_text = (inner as Label).text
+	_assert_true(done_text.contains("已完成") and done_text.contains("2/2"),
+		"The finished row flips to 已完成 2/2 while open")
+
+	# A goal-only server record renders its goal and coin reward.
+	gs.active_quests.clear()
+	gs.active_quests.append({
+		"id": "verify_goal_only", "type": "ship", "title": "小镇委托", "desc": "",
+		"goal": 4, "progress": 2, "status": "active", "reward": 60,
+	})
+	gs.state_changed.emit()
+	await process_frame
+	await process_frame
+	var goal_text := ""
+	for card in active_rows_node.get_children():
+		for inner in card.get_children():
+			if inner is Label:
+				goal_text = (inner as Label).text
+	_assert_true(goal_text.contains("2/4") and goal_text.contains("60金币"),
+		"A goal-only server quest prints 2/4 and its 60金币 reward")
+
+	# Empty states.
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	board.call("_refresh")
+	await process_frame
+	await process_frame
+	var empty_texts: Array[String] = []
+	for holder in [active_rows_node, board_rows]:
+		for card in holder.get_children():
+			if card is Label:
+				empty_texts.append((card as Label).text)
+			for inner in card.get_children():
+				if inner is Label:
+					empty_texts.append((inner as Label).text)
+	_assert_eq(empty_texts.size(), 2, "Both empty states render")
+	if empty_texts.size() == 2:
+		_assert_true(empty_texts[0].contains("还没有接受任何委托"), "Empty journal explains there is no work")
+		_assert_true(empty_texts[1].contains("全部接下或完成"), "Empty board explains the day is done")
+
+	board.call("_close")
+	await process_frame
+	await process_frame
+	_assert_eq(gs.state_changed.get_connections().size(), base_conns,
+		"Closing the board drops its state_changed connection")
+
+	# A board refused by another overlay frees itself and leaves that owner's key.
+	_reset_ui_state()
+	gs.set_modal_open("verify_owner", true)
+	var refused := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(refused)
+	refused.call("open_board", "board")
+	await process_frame
+	_assert_true(not is_instance_valid(refused), "A board refused by another modal frees itself")
+	_assert_true(gs.has_open_modal() and gs._open_modals.has("verify_owner"),
+		"A refused board leaves the owning modal key intact")
+	gs.set_modal_open("verify_owner", false)
+	gs.coins = saved_coins
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_flower_request_retry() -> void:
+	# A refused/never-answered client pick must not leave the flower standing but
+	# permanently unpickable (a rate-limit refusal sends no sync, only a toast).
+	_reset_ui_state()
+	gs.reset_new_game("采花重试", "boy", "spring")
+	var nm := root.get_node("NetworkManager")
+	nm.set("mode", 0)
+	var flower := (load("res://scenes/entities/flower_pickup.tscn") as PackedScene).instantiate()
+	flower.set("flower_id", "verify_flower_retry")
+	root.add_child(flower)
+	await process_frame
+	flower.set("_requested", true)
+	flower.set("_request_left", 3.0)
+	flower.call("_process", 2.9)
+	_assert_true(bool(flower.get("_requested")), "A pick request stays locked while the server may still answer")
+	flower.call("_process", 0.2)
+	_assert_true(not bool(flower.get("_requested")), "An unanswered pick request expires so the flower stays pickable")
+	var before: int = gs.get_item_count("wildflower")
+	flower.call("interact", null)
+	_assert_eq(gs.get_item_count("wildflower"), before + 1, "The flower can be picked again after the request expires")
+	await process_frame
+	_assert_true(not is_instance_valid(flower), "A successful pick still frees the flower")
+	gs.picked_flower_ids.erase("verify_flower_retry")
+	_reset_ui_state()
+
+
+func _test_player_interaction_camera_guards() -> void:
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.call("_close_dialogue")
+	gs.reset_new_game("互动镜头守卫", "boy", "spring", "sunny")
+
+	# --- E target priority: a resting resource must not outrank a usable prop. ---
+	var iworld := Node2D.new()
+	root.add_child(iworld)
+	var p := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	iworld.add_child(p)
+	await process_frame
+	p.global_position = Vector2.ZERO
+	p.set("facing", Vector2.DOWN)
+	p.set("facing_dir_name", "down")
+	p.call("_update_finder_position")
+	var tree := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	tree.set("kind", "tree")
+	tree.set("node_id", "r80_priority_tree")
+	iworld.add_child(tree)
+	tree.global_position = Vector2(0, 18)
+	var sign_node := (load("res://scenes/entities/signpost.tscn") as PackedScene).instantiate()
+	iworld.add_child(sign_node)
+	sign_node.global_position = Vector2(0, 24)
+	for _i in range(3):
+		await physics_frame
+	_assert_true(p.get_node("InteractionFinder").get_overlapping_areas().size() >= 2, "Probe layout: tree and sign both overlap the finder")
+	gs.set_gather_cooldown("r80_priority_tree", 30.0)
+	await physics_frame
+	p.call("_refresh_interactable")
+	_assert_true(p.get("_active_target") == sign_node, "A cooling tree does not steal E from a usable sign")
+	_assert_true((p.get_node("PromptLabel") as Label).text.contains("告示牌"), "Prompt names the sign E will use")
+
+	tree.global_position = Vector2(0, -4)
+	sign_node.global_position = Vector2(0, 30)
+	for _i in range(2):
+		await physics_frame
+	p.call("_refresh_interactable")
+	_assert_true(p.get("_active_target") == sign_node, "A cooling tree behind the player is not targeted")
+
+	tree.global_position = Vector2(0, 18)
+	sign_node.queue_free()
+	for _i in range(2):
+		await physics_frame
+	p.call("_refresh_interactable")
+	_assert_true(p.get("_active_target") == tree, "A lone cooling tree is still the target")
+	_assert_true((p.get_node("PromptLabel") as Label).text.contains("恢复中"), "A lone cooling tree keeps its recovery prompt")
+
+	gs.set_gather_cooldown("r80_priority_tree", 0.0)
+	await physics_frame
+	p.call("_refresh_interactable")
+	_assert_true(p.get("_active_target") == tree, "A ready tree wins again once the cooldown ends")
+	_assert_true((p.get_node("PromptLabel") as Label).text.contains("智能处理"), "A ready tree with a mismatched tool advertises smart use")
+
+	tree.set("kind", "forage")
+	tree.set("node_id", "r80_priority_bush")
+	tree.set("prompt_title", "摘取苹果")
+	gs.set_gather_cooldown("r80_priority_bush", 30.0)
+	for _i in range(2):
+		await physics_frame
+	p.call("_refresh_interactable")
+	var fprompt := (p.get_node("PromptLabel") as Label).text
+	_assert_true(not fprompt.begins_with("[E"), "A cooling forage bush does not advertise E")
+	gs.set_gather_cooldown("r80_priority_bush", 0.0)
+	gs.set_active_tool("harvest")
+	await physics_frame
+	p.call("_refresh_interactable")
+	fprompt = (p.get_node("PromptLabel") as Label).text
+	_assert_true(fprompt.contains("左键") and fprompt.contains("摘取苹果"), "A ready bush with the basket advertises the direct tool action")
+	gs.set_active_tool("seed")
+	gs.set_gather_cooldown("r80_priority_bush", 0.0)
+
+	# --- Camera: an in-scene teleport snaps instead of dragging the view. ---
+	var cam := p.get_node("Camera2D") as Camera2D
+	await physics_frame
+	await physics_frame
+	p.global_position = Vector2(320, 240)
+	await physics_frame
+	await physics_frame
+	_assert_true(cam.get_screen_center_position().distance_to(p.global_position) < 2.0, "Camera snaps to a teleported player")
+	_assert_true(p.call("_resolve_interactable", null) == null, "Interact resolver ignores a null area")
+	iworld.queue_free()
+	await process_frame
+
+	# --- Camera: per-map zoom, limits and prompt counter-scale. ---
+	var map := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(map)
+	await process_frame
+	await physics_frame
+	var mp := map.get_node("YSortRoot/Player") as CharacterBody2D
+	var mcam := mp.get_node("Camera2D") as Camera2D
+	var mzoom := float(map.get("camera_zoom"))
+	_assert_true(absf(mcam.zoom.x - mzoom) < 0.01, "Camera zoom follows the map export")
+	_assert_eq(mcam.limit_right, int(map.get("map_width_tiles")) * 16, "Camera limit_right covers the map width")
+	_assert_eq(mcam.limit_bottom, int(map.get("map_height_tiles")) * 16, "Camera limit_bottom covers the map height")
+	_assert_true(absf((mp.get_node("PromptLabel") as Label).scale.x - 1.0 / mzoom) < 0.001, "Prompt label is counter-scaled to camera zoom")
+	map.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_scene_soak_guards() -> void:
+	# One lap over every map: each visit must settle with input restored and no
+	# pause/modal left behind, and a map rebuilt after ten other maps must have
+	# exactly the same node/signal/CanvasLayer footprint as its first build. The
+	# lap ends by asking for the title while the last fade still runs: that
+	# request used to be dropped, leaving the caller in a map it had asked to leave.
+	_reset_ui_state()
+	dm.force_close()
+	gs.reset_new_game("遍历测试", "boy")
+	gs.set_flag("intro_seen", true)
+	var auto_day := bool(gs.auto_day_cycle)
+	var auto_weather := bool(gs.auto_weather_cycle)
+	gs.auto_day_cycle = false
+	gs.auto_weather_cycle = false
+	var scene_mgr := root.get_node("SceneManager")
+	var fade := scene_mgr.get("_fade_rect") as ColorRect
+	if current_scene != null:
+		unload_current_scene()
+	await process_frame
+
+	var scene_ids: Array[String] = []
+	for key in scene_mgr.SCENES.keys():
+		scene_ids.append(str(key))
+	scene_ids.sort()
+	var coins_before := int(gs.coins)
+	var inventory_before := str(gs.inventory)
+	var day_before := int(gs.current_day)
+	var year_before := int(gs.current_year)
+	var quests_before := str(gs.active_quests)
+
+	await _soak_visit_scene(scene_mgr, "station_path")
+	_soak_assert_clean_visit(scene_mgr, fade, "station_path")
+	var first_root := current_scene
+	var base_nodes := _soak_count_nodes(root)
+	var base_scene_nodes := _soak_count_nodes(current_scene)
+	var base_canvases := _soak_count_scene_canvases(current_scene)
+	var base_root_children := root.get_child_count()
+	var base_conn_gs := _soak_count_connections(gs)
+	var base_conn_dm := _soak_count_connections(dm)
+
+	for scene_id in scene_ids:
+		if scene_id == "station_path":
+			continue
+		await _soak_visit_scene(scene_mgr, scene_id)
+		_soak_assert_clean_visit(scene_mgr, fade, scene_id)
+
+	# 12th transition_to of the lap: rebuild the first map and sample it while the
+	# fade-in still owns the manager, then request the title in that window.
+	scene_mgr.call("transition_to", "station_path", "DefaultSpawn", false)
+	var guard := 0
+	while (current_scene == null or current_scene.scene_file_path != "res://scenes/world/station_path.tscn") and guard < 1200:
+		await process_frame
+		guard += 1
+	_assert_true(bool(scene_mgr.get("is_transitioning")), "The rebuilt map is sampled while the fade still runs")
+	_assert_true(not is_instance_valid(first_root), "The first map's root is freed by the lap")
+	_assert_eq(_soak_count_nodes(root), base_nodes, "A map rebuilt after a full lap keeps its node count")
+	_assert_eq(_soak_count_nodes(current_scene), base_scene_nodes, "A rebuilt map keeps its scene subtree size")
+	_assert_eq(_soak_count_scene_canvases(current_scene), base_canvases, "A rebuilt map keeps its CanvasLayer count")
+	_assert_eq(root.get_child_count(), base_root_children, "No extra scene root is stacked in the tree")
+	_assert_eq(_soak_count_connections(gs), base_conn_gs, "GameState connections do not grow across a lap of maps")
+	_assert_eq(_soak_count_connections(dm), base_conn_dm, "DialogueManager connections do not grow across a lap of maps")
+	scene_mgr.call("return_to_title")
+	guard = 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 2400:
+		await process_frame
+		guard += 1
+	guard = 0
+	while (current_scene == null or current_scene.scene_file_path != "res://scenes/ui/title_screen.tscn") and guard < 600:
+		await process_frame
+		guard += 1
+	for _i in range(4):
+		await process_frame
+	_assert_true(current_scene != null and current_scene.scene_file_path == "res://scenes/ui/title_screen.tscn", "A title return requested mid-fade is honoured instead of dropped")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "The mid-fade title return settles the manager")
+	_assert_true(fade.color.a == 0.0, "The fade is exactly transparent after the last scene change")
+	_assert_eq(fade.mouse_filter, Control.MOUSE_FILTER_IGNORE, "The fade rect does not keep eating clicks")
+	_assert_true(not paused, "No pause survives the lap")
+	_assert_true(not gs.has_open_modal(), "No modal key survives the lap")
+	_assert_eq(int(gs.coins), coins_before, "A lap of maps does not change coins")
+	_assert_eq(str(gs.inventory), inventory_before, "A lap of maps does not change the inventory")
+	_assert_eq(int(gs.current_day), day_before, "A lap of maps does not advance the day")
+	_assert_eq(int(gs.current_year), year_before, "A lap of maps does not advance the year")
+	_assert_eq(str(gs.active_quests), quests_before, "A lap of maps does not change the quest log")
+	unload_current_scene()
+	await process_frame
+	gs.auto_day_cycle = auto_day
+	gs.auto_weather_cycle = auto_weather
+	_reset_ui_state()
+
+
+func _soak_visit_scene(scene_mgr: Node, scene_id: String) -> void:
+	scene_mgr.call("transition_to", scene_id, "DefaultSpawn", false)
+	var guard := 0
+	while not bool(scene_mgr.get("is_transitioning")) and guard < 60:
+		await process_frame
+		guard += 1
+	guard = 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 1200:
+		await process_frame
+		guard += 1
+
+
+func _soak_assert_clean_visit(scene_mgr: Node, fade: ColorRect, scene_id: String) -> void:
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "%s: the visit settles" % scene_id)
+	_assert_true(not paused, "%s: the visit does not leave the tree paused" % scene_id)
+	_assert_true(not gs.has_open_modal(), "%s: the visit does not leave a modal key" % scene_id)
+	_assert_true(fade.color.a == 0.0, "%s: the fade ends exactly transparent" % scene_id)
+	_assert_eq(fade.mouse_filter, Control.MOUSE_FILTER_IGNORE, "%s: the fade rect stops eating clicks" % scene_id)
+	_assert_true(current_scene != null and current_scene.scene_file_path == str(scene_mgr.SCENES[scene_id]["path"]), "%s: the requested map is the live scene" % scene_id)
+	_assert_eq(str(gs.current_scene_id), scene_id, "%s: GameState tracks the loaded map" % scene_id)
+	_assert_eq(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), 0, "%s: no orphan node survives the visit" % scene_id)
+
+
+func _soak_count_nodes(node: Node) -> int:
+	var total := 1
+	for child in node.get_children():
+		total += _soak_count_nodes(child)
+	return total
+
+
+func _soak_count_scene_canvases(node: Node) -> int:
+	var total := 0
+	for child in node.get_children():
+		if child is CanvasLayer:
+			total += 1
+	return total
+
+
+func _soak_count_connections(obj: Object) -> int:
+	var total := 0
+	for sig in obj.get_signal_list():
+		total += obj.get_signal_connection_list(str(sig["name"])).size()
+	return total
+
+
+func _test_title_frontend_guards() -> void:
+	# Round 80 title front end: gamepad focus layer, Esc past focused LineEdits,
+	# sunnyside preview ground line, backdrop wrapping/chimney anchor, and the
+	# vanished-save message.
+	_reset_ui_state()
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	gs.reset_new_game("标题探针", "boy", "spring", "sunny", true)
+	var ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(ts)
+	await process_frame
+	await process_frame
+	var new_story := ts.get_node("MainMenuLayer/MenuSignRow/NewStorySignButton") as Button
+	var cont := ts.get_node("MainMenuLayer/MenuSignRow/ContinueSignButton") as Button
+	_assert_eq(new_story.focus_mode, Control.FOCUS_ALL, "Title signs accept keyboard/joypad focus")
+	var boot_focus := ts.get_viewport().gui_get_focus_owner()
+	_assert_true(boot_focus == new_story or boot_focus == cont,
+		"Title boots with a main-menu sign focused (got: %s)" % str(boot_focus))
+	if cont.disabled:
+		_assert_eq(cont.focus_mode, Control.FOCUS_NONE, "暂无存档 is not a D-pad stop")
+
+	# A gamepad A press on the focused sign must reach the handler.
+	new_story.grab_focus()
+	var creation := ts.get_node("CreationModal") as Control
+	var pad_down := InputEventJoypadButton.new()
+	pad_down.device = 0
+	pad_down.button_index = 0
+	pad_down.pressed = true
+	Input.parse_input_event(pad_down)
+	var pad_up := InputEventJoypadButton.new()
+	pad_up.device = 0
+	pad_up.button_index = 0
+	pad_up.pressed = false
+	Input.parse_input_event(pad_up)
+	await process_frame
+	_assert_true(creation.visible, "Joypad A on the focused 新的故事 opens the creator")
+
+	# A focused name box swallows Esc in gui_input; the title must listen earlier.
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	var esc_up := InputEventKey.new()
+	esc_up.keycode = KEY_ESCAPE
+	esc_up.physical_keycode = KEY_ESCAPE
+	esc_up.pressed = false
+	Input.parse_input_event(esc_up)
+	await process_frame
+	_assert_true(not creation.visible, "Esc backs out of the creator with the name box focused")
+	_assert_true(ts.get_viewport().gui_get_focus_owner() == new_story,
+		"Closing the creator returns focus to its opener")
+
+	# Both outfit previews must stand on the stage ground line / shadow.
+	ts.call("open_creation_modal")
+	await process_frame
+	var cp := ts.get_node("CreationModal/Panel/Margin/MainVBox/ContentRow/StageCard/StageCanvas/CharPreview") as AnimatedSprite2D
+	for style in ["classic", "sunnyside"]:
+		ts.call("_select_outfit_style", style, false)
+		await process_frame
+		var tex := cp.sprite_frames.get_frame_texture("walk_down", 0) as AtlasTexture
+		_assert_true(tex != null, "%s preview has a walk_down frame" % style)
+		if tex != null:
+			var region := Rect2i(tex.region)
+			var sub := tex.atlas.get_image().get_region(region)
+			var feet := cp.position.y + (float(sub.get_used_rect().end.y) - tex.get_size().y * 0.5) * cp.scale.y
+			_assert_true(absf(feet - 198.0) <= 5.0,
+				"%s preview feet sit on the stage path (feet=%.1f)" % [style, feet])
+	ts.call("close_creation_modal")
+
+	# Backdrop must wrap/anchor against the viewport, not its oversized Control rect.
+	var dyn := ts.get_node("DynamicScenery") as Control
+	var viewport := root.get_visible_rect().size
+	_assert_true((dyn.call("_canvas_size") as Vector2).is_equal_approx(viewport),
+		"Backdrop scenery bounds follow the viewport (got: %s)" % str(dyn.call("_canvas_size")))
+	var chimney: Vector2 = dyn.call("_world_uv_to_screen", Vector2(0.775, 0.174), dyn.call("_canvas_size"))
+	_assert_true(chimney.x > 0.0 and chimney.x < viewport.x and chimney.y > 0.0 and chimney.y < viewport.y,
+		"Chimney smoke anchors inside the screen (got: %s)" % str(chimney))
+	var motes: Array = dyn.get("_motes")
+	motes[0]["x"] = viewport.x + 500.0
+	motes[0]["vx"] = 10.0
+	dyn.call("_process", 0.016)
+	_assert_true(float(motes[0]["x"]) < 0.0, "A mote past the right edge wraps back on screen")
+
+	# Single-player season pick: shader crossfade + spring petal gate.
+	ts.call("_open_settings_modal")
+	ts.call("_on_pick_season", "winter")
+	for _i in range(4):
+		dyn.call("_process", 0.5)
+	_assert_true(not (ts.get_node("PetalParticles") as GPUParticles2D).visible, "Winter hides spring petals")
+	ts.call("_on_pick_season", "spring")
+	for _i in range(4):
+		dyn.call("_process", 0.5)
+	_assert_true((ts.get_node("PetalParticles") as GPUParticles2D).visible, "Spring shows petals again")
+	ts.call("_close_settings_modal")
+
+	# A repeated welcome must not run a second transition.
+	ts.set("_mp_welcome_handled", true)
+	ts.call("_on_mp_connected", {"name_collided": true})
+	await process_frame
+	var scene_mgr := root.get_node("SceneManager")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "A repeated welcome does not start a transition")
+	ts.set("_mp_welcome_handled", false)
+
+	# 踏上旅途 during an in-flight transition must not reset the new game again.
+	var name_before := str(gs.player_name)
+	scene_mgr.set("is_transitioning", true)
+	ts.call("_on_start_pressed")
+	_assert_eq(str(gs.player_name), name_before, "A second 踏上旅途 press during a transition is a no-op")
+	scene_mgr.set("is_transitioning", false)
+
+	# A save deleted between the title refresh and the click reports in Chinese
+	# and hands focus to 新的故事. Only exercised when no real save is present.
+	if not FileAccess.file_exists("user://cozy_zone_save.json"):
+		ts.call("_on_continue_pressed")
+		await process_frame
+		var badge := (ts.get_node("MainMenuLayer/SaveBadge/SaveBadgeLabel") as Label).text
+		_assert_true("存档已不存在" in badge and not "Save file" in badge,
+			"Continue with a vanished save explains itself in Chinese (got: %s)" % badge)
+		_assert_true(ts.get_viewport().gui_get_focus_owner() == new_story,
+			"Focus moves off the disabled Continue after a load failure")
+	ts.queue_free()
 	await process_frame
 	_reset_ui_state()
 

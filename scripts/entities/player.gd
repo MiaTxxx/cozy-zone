@@ -23,6 +23,8 @@ var _bed_quilt_sprite: Sprite2D = null
 var _seat_tween: Tween = null
 var _rest_energy_accum: float = 0.0
 var _last_dialogue_end_msec: int = 0
+var _last_physics_pos: Vector2 = Vector2.ZERO
+var _last_physics_pos_valid: bool = false
 var _active_target: Node = null
 var _step_timer: float = 0.0
 var _walk_bob_phase: float = 0.0
@@ -237,6 +239,15 @@ func _is_control_blocked() -> bool:
 func _physics_process(delta: float) -> void:
 	if is_skiing and GameState.current_scene_id != "tiny_ski":
 		is_skiing = false
+	# In-scene teleports (ski lift, race start, boat exit) move the player across
+	# the map in a single frame. With position smoothing on, the camera then
+	# glides toward the new spot for about a second and the player is off-screen
+	# while skiing away; snap instead of smoothing over a jump no walk could make.
+	if camera != null:
+		if _last_physics_pos_valid and global_position.distance_squared_to(_last_physics_pos) > 64.0 * 64.0:
+			camera.reset_smoothing()
+		_last_physics_pos = global_position
+		_last_physics_pos_valid = true
 	if _is_control_blocked():
 		velocity = Vector2.ZERO
 		_step_timer = 0.08
@@ -666,8 +677,8 @@ func _update_finder_position() -> void:
 
 
 func _resolve_interactable(area: Area2D) -> Node:
-	if area == null or not area.monitoring:
-		pass
+	if area == null:
+		return null
 	if area.has_method("interact"):
 		return area
 	var parent := area.get_parent()
@@ -680,6 +691,12 @@ func _refresh_interactable() -> void:
 	var areas := interaction_finder.get_overlapping_areas()
 	var best: Node = null
 	var best_dist := INF
+	# Resting resources (cooldown / felling) only answer E with a "still
+	# recovering" toast. Keep them as a last resort so the prompt can still
+	# explain them, but never let one outrank a shop/NPC/sign the player can
+	# actually use just because its 20px area happens to be nearer.
+	var resting: Node = null
+	var resting_dist := INF
 	for a in areas:
 		if not a.monitorable:
 			continue
@@ -688,10 +705,21 @@ func _refresh_interactable() -> void:
 			continue
 		if candidate is CanvasItem and not (candidate as CanvasItem).visible:
 			continue
+		# A gather target behind the back cannot be hit by the swing that follows
+		# (use_active_tool_in_front applies the same rule); allowing E to pick it
+		# chopped trees the player was facing away from.
+		if _is_gather_target(candidate) and not _target_in_front(candidate):
+			continue
 		var d := global_position.distance_squared_to(a.global_position)
-		if d < best_dist:
-			best_dist = d
-			best = candidate
+		if _gather_target_ready(candidate):
+			if d < best_dist:
+				best_dist = d
+				best = candidate
+		elif d < resting_dist:
+			resting_dist = d
+			resting = candidate
+	if best == null:
+		best = resting
 
 	_active_target = best
 	prompt_label.visible = (_active_target != null)
@@ -706,7 +734,10 @@ func _refresh_interactable() -> void:
 		prompt_text = str(_active_target.get_interaction_prompt())
 
 	var t_kind := str(_active_target.get("kind")) if _active_target.get("kind") != null else ""
-	var is_tool_gather := t_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot"]
+	# "forage" belongs here too: apple bushes share the gather cooldown, and
+	# leaving them in the generic branch advertised "[E] 采集…" on a bush that
+	# could only answer with a recovery toast.
+	var is_tool_gather := t_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot", "forage"]
 	var on_cd := bool(_active_target.call("is_on_cooldown")) if _active_target.has_method("is_on_cooldown") else false
 	var matched := _tool_matches_candidate(GameState.active_tool, _active_target) and _target_in_front(_active_target)
 	var sug := _suggested_tool_label(_active_target)
@@ -1153,6 +1184,14 @@ func _is_gather_target(cand: Node) -> bool:
 	if cand_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot", "forage"]:
 		return true
 	return ("plot_id" in cand) or ("animal_id" in cand)
+
+
+func _gather_target_ready(cand: Node) -> bool:
+	if not _is_gather_target(cand):
+		return true
+	if cand.has_method("is_on_cooldown"):
+		return not bool(cand.call("is_on_cooldown"))
+	return true
 
 
 func _open_crafting_menu() -> void:

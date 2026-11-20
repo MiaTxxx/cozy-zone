@@ -38,6 +38,8 @@ var _mp_last_password: String = ""
 # A welcome must move the player exactly once; a duplicate rpc_welcome would
 # otherwise re-run the transition bookkeeping.
 var _mp_welcome_handled: bool = false
+# Control to hand keyboard/gamepad focus back to when a modal closes.
+var _focus_return: Control = null
 var _preview_dir_idx: int = 0
 var _syncing_audio_ui: bool = false
 var _logo_time: float = 0.0
@@ -211,8 +213,47 @@ func _ready() -> void:
 	_select_outfit_style("classic", false)
 	_refresh_continue_button()
 	_refresh_audio_ui()
+	_enable_focus_navigation()
+	_focus_entry(continue_sign_btn if not continue_sign_btn.disabled else new_story_sign_btn)
 	AudioManager.set_scene_audio("title")
 	set_process(true)
+
+
+# Every button in this scene is authored mouse-only (focus_mode = NONE), which
+# left keyboard/joypad players with no way to start the game at all. Re-enable
+# focus on the whole screen and let Godot resolve D-pad neighbours by geometry.
+func _enable_focus_navigation() -> void:
+	for node in _collect_buttons(self):
+		var button := node as BaseButton
+		# A disabled sign (e.g. 暂无存档) must not swallow a D-pad stop.
+		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
+
+
+func _collect_buttons(node: Node) -> Array[Control]:
+	var found: Array[Control] = []
+	for child in node.get_children():
+		if child is Button:
+			found.append(child as Control)
+		found.append_array(_collect_buttons(child))
+	return found
+
+
+func _focus_entry(node: Control) -> void:
+	if node != null and is_instance_valid(node) and node.is_inside_tree() and node.is_visible_in_tree():
+		node.grab_focus()
+
+
+func _remember_focus(opener: Control) -> void:
+	var current := get_viewport().gui_get_focus_owner()
+	_focus_return = current if current != null and current != opener and current.is_visible_in_tree() else opener
+
+
+func _restore_focus() -> void:
+	var target := _focus_return
+	_focus_return = null
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not target.is_visible_in_tree():
+		target = continue_sign_btn if not continue_sign_btn.disabled else new_story_sign_btn
+	_focus_entry(target)
 
 
 func _process(delta: float) -> void:
@@ -302,12 +343,14 @@ func _on_stage_canvas_draw() -> void:
 
 func open_creation_modal() -> void:
 	AudioManager.play_sfx("ui_click")
+	_remember_focus(new_story_sign_btn)
 	creation_modal.visible = true
 	main_menu_layer.visible = false
 	status_label.text = "背景溪谷会随启程季节实时变换"
 	_refresh_stage_previews()
 	if stage_canvas != null:
 		stage_canvas.queue_redraw()
+	_focus_entry(player_name_input)
 
 
 func close_creation_modal() -> void:
@@ -315,6 +358,7 @@ func close_creation_modal() -> void:
 		creation_modal.visible = false
 		main_menu_layer.visible = true
 		AudioManager.play_sfx("ui_cancel")
+		_restore_focus()
 
 
 func _rotate_preview(step: int) -> void:
@@ -404,7 +448,12 @@ func _refresh_stage_previews() -> void:
 		)
 		var is_sun := (_selected_outfit_style == "sunnyside")
 		char_preview.scale = Vector2(2.6, 2.6) if is_sun else Vector2(2.0, 2.0)
-		char_preview.position = Vector2(74, 152 if is_sun else 134)
+		# The pixel sheet's art sits 29 px above its 64 px frame centre; 2.6x of
+		# that lands the feet at y=198, the same ground line/shadow as the
+		# classic sheet (which fills its frame down to the bottom). Placing it at
+		# 152 like the old code dropped the 像素小人 below the stepping path and
+		# hid the shadow behind its legs.
+		char_preview.position = Vector2(74, 123 if is_sun else 134)
 		var anim_name := "walk_" + dir_name
 		if char_preview.sprite_frames != null and char_preview.sprite_frames.has_animation(anim_name):
 			char_preview.play(anim_name)
@@ -419,6 +468,7 @@ func _refresh_continue_button() -> void:
 	var preview := SaveManager.get_save_preview()
 	if bool(preview.get("ok", false)):
 		continue_sign_btn.disabled = false
+		continue_sign_btn.focus_mode = Control.FOCUS_ALL
 		continue_sign_btn.text = "继续旅程"
 		var s_id := str(preview.get("season", "spring"))
 		var s_name := GameState.get_season_name(s_id)
@@ -426,6 +476,7 @@ func _refresh_continue_button() -> void:
 		save_badge_label.text = "存档：%s · %s %d日" % [str(preview.get("player_name", "")), s_name, day_num]
 	else:
 		continue_sign_btn.disabled = true
+		continue_sign_btn.focus_mode = Control.FOCUS_NONE
 		continue_sign_btn.text = "暂无存档"
 		save_badge_label.text = "尚未留下旅途记录 · 点击「新的故事」启程"
 
@@ -460,14 +511,17 @@ func _refresh_audio_ui() -> void:
 
 func _open_settings_modal() -> void:
 	_refresh_audio_ui()
+	_remember_focus(settings_sign_btn)
 	settings_modal.visible = true
 	AudioManager.play_sfx("ui_click")
+	_focus_entry(close_settings_btn)
 
 
 func _close_settings_modal() -> void:
 	if settings_modal.visible:
 		settings_modal.visible = false
 		AudioManager.play_sfx("ui_cancel")
+		_restore_focus()
 
 
 func _on_quit_pressed() -> void:
@@ -507,7 +561,10 @@ func _on_pick_season(season_id: String) -> void:
 	_refresh_audio_ui()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+# `_input`, not `_unhandled_input`: a focused LineEdit consumes Esc inside its
+# own gui_input, so the creator/lobby name boxes used to swallow the back-out
+# key (and the creator now opens with the name box focused for keyboard users).
+func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_menu"):
 		if settings_modal.visible:
 			_close_settings_modal()
@@ -537,11 +594,25 @@ func _on_continue_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	var res := SaveManager.load_game()
 	if not bool(res.get("ok", false)):
+		var reason := str(res.get("error", "")).strip_edges()
+		# The validator names file-level failures in English; a save deleted or
+		# locked between the title refresh and this click must still explain
+		# itself in Chinese.
+		if not FileAccess.file_exists(SaveManager.SAVE_PATH) or reason == "Save file does not exist":
+			reason = "存档已不存在"
+		elif reason == "Failed to open save file":
+			reason = "存档无法打开"
+		elif reason.is_empty():
+			reason = "未知错误"
 		# Refresh first: it rewrites the badge, which used to erase the error
 		# text set on the line before it, so a save that broke between opening
 		# the title screen and pressing the button failed silently.
 		_refresh_continue_button()
-		save_badge_label.text = "读档失败：" + str(res.get("error", "未知错误"))
+		save_badge_label.text = "读档失败：" + reason
+		# The refresh may have disabled Continue under the player's focus; a
+		# disabled button drops keyboard/joypad focus, leaving the menu dead.
+		if continue_sign_btn.disabled:
+			_focus_entry(new_story_sign_btn)
 		return
 	SceneManager.transition_to(str(res["scene_id"]), "DefaultSpawn", true)
 
@@ -637,6 +708,7 @@ func _mp_name_was_edited(clean_name: String) -> bool:
 
 func open_multiplayer_modal() -> void:
 	AudioManager.play_sfx("ui_click")
+	_remember_focus(multiplayer_sign_btn)
 	var prefs := NetworkManager.load_client_connect_prefs()
 	mp_host_input.text = str(prefs.get("host", NetworkManager.DEFAULT_HOST))
 	mp_port_input.text = str(prefs.get("port", NetworkManager.DEFAULT_PORT))
@@ -683,6 +755,7 @@ func open_multiplayer_modal() -> void:
 	mp_connect_btn.disabled = attempt_in_flight
 	multiplayer_modal.visible = true
 	main_menu_layer.visible = false
+	_focus_entry(mp_cancel_btn if attempt_in_flight else mp_connect_btn)
 
 
 func _close_multiplayer_modal() -> void:
@@ -696,6 +769,7 @@ func _close_multiplayer_modal() -> void:
 	multiplayer_modal.visible = false
 	main_menu_layer.visible = true
 	AudioManager.play_sfx("ui_cancel")
+	_restore_focus()
 
 
 func _on_mp_reveal_pressed() -> void:

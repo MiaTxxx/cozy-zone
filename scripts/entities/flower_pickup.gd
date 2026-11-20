@@ -5,6 +5,12 @@ extends Area2D
 # A pick request is in flight to the server: re-picking the same node in that
 # window would only earn a "flower already taken" refusal.
 var _requested: bool = false
+# The server answers a request with either sync_flower_picked (node freed) or a
+# refusal delta (too far / rate-limited / unknown id). A refusal leaves this node
+# alive, so the flag must expire or the flower stays "there but unpickable" for the
+# rest of the session.
+const REQUEST_TIMEOUT_SEC := 3.0
+var _request_left: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -29,6 +35,13 @@ func _on_flower_picked_synced(picked_id: String) -> void:
 		queue_free()
 
 
+func _process(delta: float) -> void:
+	if _requested:
+		_request_left -= delta
+		if _request_left <= 0.0:
+			_requested = false
+
+
 func get_interaction_prompt() -> String:
 	return "采摘山野花"
 
@@ -45,6 +58,7 @@ func interact(_player: Node2D) -> void:
 		# The server decides: the flower vanishes when sync_flower_picked comes
 		# back, so a refused pick no longer eats it with no flower awarded.
 		_requested = true
+		_request_left = REQUEST_TIMEOUT_SEC
 		NetworkManager.send_pick_flower(flower_id)
 		return
 	GameState.mark_flower_picked(flower_id)

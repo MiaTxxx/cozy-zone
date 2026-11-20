@@ -109,6 +109,18 @@ func _snap(v: Vector2) -> Vector2:
 	return Vector2(roundf(v.x / PIXEL_SNAP) * PIXEL_SNAP, roundf(v.y / PIXEL_SNAP) * PIXEL_SNAP)
 
 
+# This Control is authored 853x244 larger than the screen (offset_right/offset_bottom
+# on a full-rect anchor), so using `size` as the scenery bounds made motes, snow,
+# leaves and birds wrap hundreds of pixels past the right/bottom edge: most of
+# them sat invisible for tens of seconds, and the chimney smoke was anchored off
+# screen entirely. What matters is the viewport the player actually sees.
+func _canvas_size() -> Vector2:
+	var vp_size := get_viewport_rect().size
+	if vp_size.x > 10.0 and vp_size.y > 10.0:
+		return vp_size
+	return size if size.x > 10.0 else Vector2(1280.0, 720.0)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 
@@ -123,8 +135,9 @@ func _process(delta: float) -> void:
 		sm.set_shader_parameter("w_winter", _season_weights.w)
 	if petals_node != null:
 		petals_node.visible = (_season_weights.x > 0.25)
-	var w := size.x if size.x > 10.0 else 1280.0
-	var h := size.y if size.y > 10.0 else 720.0
+	var view_size := _canvas_size()
+	var w := view_size.x
+	var h := view_size.y
 
 	for c in _clouds:
 		c["x"] = float(c["x"]) + float(c["speed"]) * delta
@@ -179,7 +192,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var view_size := size if size.x > 10.0 else Vector2(1280.0, 720.0)
+	var view_size := _canvas_size()
 
 	# 1. Soft pixel clouds in upper sky
 	for c in _clouds:

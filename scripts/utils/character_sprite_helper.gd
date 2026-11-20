@@ -77,7 +77,11 @@ static func build_sprite_frames(sheet: Texture2D) -> SpriteFrames:
 		frames.add_animation(walk_anim)
 		frames.set_animation_speed(walk_anim, 8.5)
 		frames.set_animation_loop(walk_anim, true)
-		for col in range(4):
+		# Legacy 4x4 sheets pack the standing pose in column 0 and the stride in
+		# columns 1..3 (every other frame of the 8-frame walk row on the matching
+		# full sheet). Walk used to start at column 0, so every loop replayed the
+		# idle pose for one frame - the sprite froze for ~0.12 s each cycle.
+		for col in range(1, 4):
 			var walk_atlas := AtlasTexture.new()
 			walk_atlas.atlas = sheet
 			walk_atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)

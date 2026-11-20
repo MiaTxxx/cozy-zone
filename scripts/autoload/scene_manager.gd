@@ -54,6 +54,11 @@ const SCENES := {
 var is_transitioning: bool = false
 var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect
+# A leave-to-title requested while a fade already owns the screen used to be
+# dropped outright: the caller (a server drop, the pause menu) then sat in a map
+# it had asked to leave, with the player frozen and every portal dead. Remember
+# the request and run it as soon as that fade finishes.
+var _pending_title_return: bool = false
 
 
 func _ready() -> void:
@@ -123,8 +128,7 @@ func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_sa
 		GameState.pending_spawn_name = prev_spawn
 		GameState.use_saved_pos = prev_saved
 		_fade_rect.color.a = 0.0
-		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		is_transitioning = false
+		_settle_transition()
 		return
 
 	await get_tree().process_frame
@@ -134,13 +138,30 @@ func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_sa
 	fade_in.tween_property(_fade_rect, "color:a", 0.0, 0.22)
 	await fade_in.finished
 
+	_settle_transition()
+
+
+func _settle_transition() -> void:
+	# Single exit point for every fade: restores input, clears the busy flag and
+	# then honours a leave-to-title request that arrived while we were busy.
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	is_transitioning = false
+	if not _pending_title_return:
+		return
+	_pending_title_return = false
+	var tree_scene := get_tree().current_scene
+	if tree_scene != null and tree_scene.scene_file_path == TITLE_SCENE_PATH:
+		# A duplicate request arrived while the title itself was fading in;
+		# reloading it would only reset the freshly built screen.
+		return
+	return_to_title()
 
 
 func return_to_title() -> void:
 	if is_transitioning:
+		_pending_title_return = true
 		return
+	_pending_title_return = false
 	is_transitioning = true
 	_release_ui_locks()
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -157,5 +178,4 @@ func return_to_title() -> void:
 	fade_in.tween_property(_fade_rect, "color:a", 0.0, 0.22)
 	await fade_in.finished
 
-	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	is_transitioning = false
+	_settle_transition()

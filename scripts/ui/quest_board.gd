@@ -3,6 +3,8 @@ extends CanvasLayer
 @onready var title_label: Label = $Root/Panel/Margin/VBox/Header/TitleLabel
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var available_rows: VBoxContainer = $Root/Panel/Margin/VBox/AvailableTitle/AvailableRows
+@onready var active_header: Label = $Root/Panel/Margin/VBox/ActiveHeader
+@onready var active_scroll: ScrollContainer = $Root/Panel/Margin/VBox/ActiveScroll
 @onready var active_rows: VBoxContainer = $Root/Panel/Margin/VBox/ActiveScroll/ActiveRows
 @onready var hint_label: Label = $Root/Panel/Margin/VBox/HintLabel
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
@@ -11,7 +13,14 @@ extends CanvasLayer
 # lands on the button that moved up into that slot and silently accepts the next
 # quest too. A short lock keeps one gesture to exactly one quest.
 const ACCEPT_LOCK_MSEC := 300
+# One keyboard/gamepad tap of the journal list.
+const SCROLL_STEP := 56
 
+# "board" is the physical market board (accept buttons); "journal" is the
+# anywhere hotkey view (J / the HUD button). The journal must not accept: the
+# HUD hint advertises it as a place to *read* today's commissions, and letting
+# it hand out contracts turned a log into a remote shop counter.
+var _mode := "board"
 var _last_accept_msec := -ACCEPT_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked board must never resume
 # the world behind another overlay.
@@ -49,6 +58,7 @@ func open_board(mode: String = "board") -> void:
 		queue_free()
 		return
 	visible = true
+	_mode = "journal" if mode == "journal" else "board"
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 		_modal_open = true
@@ -56,7 +66,6 @@ func open_board(mode: String = "board") -> void:
 		_paused_world = true
 		get_tree().paused = true
 	_last_accept_msec = Time.get_ticks_msec() - ACCEPT_LOCK_MSEC
-	title_label.text = "风车集市 · 委托板" if mode == "board" else "任务日志 · 委托与进度"
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -147,6 +156,9 @@ func _journal_order() -> Array:
 func _refresh() -> void:
 	if available_rows == null:
 		return
+	var is_board := _mode == "board"
+	title_label.text = "风车集市 · 委托板" if is_board else "任务日志 · 委托与进度"
+	active_header.text = "进行中的委托" if is_board else "委托进度与历史"
 	coin_label.text = "金币 %d" % GameState.coins
 	_clear(available_rows)
 	_clear(active_rows)
@@ -169,13 +181,17 @@ func _refresh() -> void:
 		lbl.add_theme_color_override("font_color", Color(0.3, 0.22, 0.14, 1))
 		lbl.text = _quest_line(q)
 		row.add_child(lbl)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(96, 40)
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.text = "接受"
-		btn.pressed.connect(_on_accept.bind(str(q.get("id", ""))))
-		row.add_child(btn)
+		# Only the physical board hands out contracts. The journal still lists
+		# today's commissions (the HUD hint sends players here to read them) but
+		# accepting from anywhere bypassed walking to the market.
+		if is_board:
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(96, 40)
+			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.text = "接受"
+			btn.pressed.connect(_on_accept.bind(str(q.get("id", ""))))
+			row.add_child(btn)
 		available_rows.add_child(UiThemeHelper.wrap_row_card(row))
 	if GameState.active_quests.is_empty():
 		var empty_lbl := Label.new()
@@ -191,7 +207,9 @@ func _refresh() -> void:
 		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if _quest_done(q) else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
 		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
-	hint_label.text = "完成委托会立即发放金币与物品奖励。按 J 随时查看任务日志，按 B / Esc 关闭。"
+	hint_label.text = ("接受委托后完成会立即发放金币与物品奖励。↑↓ / 十字键滚动，B / Esc 关闭。"
+		if is_board
+		else "↑↓ / 十字键滚动日志；新委托请到风车集市的委托板接取，B / Esc 关闭。")
 
 
 func _on_accept(quest_id: String) -> void:
@@ -209,12 +227,32 @@ func _on_accept(quest_id: String) -> void:
 	_refresh()
 
 
+func _scroll_by(delta: int) -> void:
+	# Every row is FOCUS_NONE (labels, not selectable cards), so the scroll
+	# container never follows keyboard focus: a gamepad or arrow-key player had
+	# no way past the first screenful of a long journal.
+	var bar := active_scroll.get_v_scroll_bar()
+	var limit := maxi(0, int(bar.max_value - bar.page))
+	active_scroll.scroll_vertical = clampi(active_scroll.scroll_vertical + delta, 0, limit)
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu"):
+	# ui_cancel also covers the gamepad B button (pause_menu only has Start);
+	# the hint advertised "B" and gamepad players could not close the panel.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
 		_close()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_B or event.keycode == KEY_J):
 		_close()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_down"):
+		_scroll_by(SCROLL_STEP)
+	elif event.is_action_pressed("ui_up"):
+		_scroll_by(-SCROLL_STEP)
+	elif event.is_action_pressed("ui_page_down"):
+		_scroll_by(maxi(SCROLL_STEP, int(active_scroll.size.y) - SCROLL_STEP))
+	elif event.is_action_pressed("ui_page_up"):
+		_scroll_by(-maxi(SCROLL_STEP, int(active_scroll.size.y) - SCROLL_STEP))
