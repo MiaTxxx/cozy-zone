@@ -457,7 +457,7 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 		var raw_ship := data["shipping_bin"] as Dictionary
 		for ship_key in raw_ship.keys():
 			var ship_id := str(ship_key)
-			var ship_cnt := int(raw_ship[ship_key])
+			var ship_cnt := _safe_int(raw_ship[ship_key])
 			if ship_cnt > 0 and GameState.ITEM_SELL_PRICES.has(ship_id):
 				GameState.shipping_bin[ship_id] = ship_cnt
 
@@ -466,8 +466,8 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 	GameState.auto_season_cycle = bool(data.get("auto_season_cycle", true))
 	GameState.current_season = saved_season if (saved_season in GameState.SEASONS) else "spring"
 	GameState._season_timer = 0.0
-	GameState.current_year = maxi(1, int(data.get("year", 1)))
-	GameState.current_day = clampi(int(data.get("day", 1)), 1, GameState.DAYS_PER_SEASON)
+	GameState.current_year = maxi(1, _safe_int(data.get("year", 1)))
+	GameState.current_day = clampi(_safe_int(data.get("day", 1)), 1, GameState.DAYS_PER_SEASON)
 	GameState._day_timer = 0.0
 	var saved_weather := str(data.get("weather", ""))
 	GameState.auto_weather_cycle = bool(data.get("auto_weather_cycle", true))
@@ -541,10 +541,10 @@ func serialize_world_state() -> Dictionary:
 
 
 func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
-	GameState.current_year = maxi(1, int(data.get("current_year", 1)))
+	GameState.current_year = maxi(1, _safe_int(data.get("current_year", 1)))
 	var saved_season := str(data.get("current_season", "spring"))
 	GameState.current_season = saved_season if (saved_season in GameState.SEASONS) else "spring"
-	GameState.current_day = clampi(int(data.get("current_day", 1)), 1, GameState.DAYS_PER_SEASON)
+	GameState.current_day = clampi(_safe_int(data.get("current_day", 1)), 1, GameState.DAYS_PER_SEASON)
 	GameState._season_timer = 0.0
 	GameState._day_timer = 0.0
 	var saved_weather := str(data.get("current_weather", "sunny"))
@@ -555,12 +555,12 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 	GameState.auto_weather_cycle = bool(data.get("auto_weather_cycle", true))
 	GameState.auto_day_cycle = bool(data.get("auto_day_cycle", true))
 	GameState.clock_minutes = clampi(
-		int(data.get("clock_minutes", GameState.CLOCK_START_MINUTES)),
+		_safe_int(data.get("clock_minutes", GameState.CLOCK_START_MINUTES)),
 		GameState.CLOCK_START_MINUTES,
 		GameState.CLOCK_END_MINUTES
 	)
 	GameState._clock_tick_accum = 0.0
-	GameState.daily_luck = clampf(float(data.get("daily_luck", 0.0)), -0.1, 0.1)
+	GameState.daily_luck = clampf(_safe_float(data.get("daily_luck", 0.0)), -0.1, 0.1)
 
 	var plots_variant: Variant = data.get("farm_plots", {})
 	GameState.farm_plots = (plots_variant as Dictionary).duplicate(true) if typeof(plots_variant) == TYPE_DICTIONARY else {}
@@ -571,13 +571,13 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 			continue
 		var p := entry as Dictionary
 		var crop_id := str(p.get("crop", ""))
-		var stage := int(p.get("stage", -1))
+		var stage := _safe_int(p.get("stage", -1))
 		if not GameState.FARM_CROPS.has(crop_id) or stage < 0 or stage > GameState.FARM_MAX_STAGE:
 			GameState.farm_plots.erase(plot_key)
 			continue
 		p["crop"] = crop_id
 		p["stage"] = stage
-		p["growth"] = maxf(0.0, float(p.get("growth", 0.0)))
+		p["growth"] = maxf(0.0, _safe_float(p.get("growth", 0.0)))
 		p["watered"] = bool(p.get("watered", false))
 
 	GameState.placed_machines.clear()
@@ -589,13 +589,13 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 			if str(m.get("uid", "")).is_empty() or not GameState.is_machine_item(str(m.get("machine_id", ""))):
 				continue
 			GameState.placed_machines.append(m)
-	GameState.machine_counter = maxi(0, int(data.get("machine_counter", GameState.placed_machines.size())))
+	GameState.machine_counter = maxi(0, _safe_int(data.get("machine_counter", GameState.placed_machines.size())))
 
 	var cooldowns: Dictionary = {}
 	if data.has("gather_cooldowns") and typeof(data["gather_cooldowns"]) == TYPE_DICTIONARY:
 		var raw_cd := data["gather_cooldowns"] as Dictionary
 		for cd_k in raw_cd.keys():
-			var val := float(raw_cd[cd_k])
+			var val := _safe_float(raw_cd[cd_k])
 			if val > 0.0:
 				cooldowns[str(cd_k)] = val
 	GameState.gather_cooldowns = cooldowns
@@ -629,8 +629,8 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 		for fk in raw_f.keys():
 			GameState.festival_claims[str(fk)] = bool(raw_f[fk])
 
-	GameState.best_ski_time = maxf(0.0, float(data.get("best_ski_time", 0.0)))
-	GameState.mine_deepest = maxi(1, int(data.get("mine_deepest", 1)))
+	GameState.best_ski_time = maxf(0.0, _safe_float(data.get("best_ski_time", 0.0)))
+	GameState.mine_deepest = maxi(1, _safe_int(data.get("mine_deepest", 1)))
 
 	if data.has("global_story_flags") and typeof(data["global_story_flags"]) == TYPE_DICTIONARY:
 		var gf := data["global_story_flags"] as Dictionary
@@ -767,18 +767,23 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 	var pos_val: Variant = record.get("player_pos", {})
 	if typeof(pos_val) == TYPE_DICTIONARY and (pos_val as Dictionary).has("x") and (pos_val as Dictionary).has("y"):
 		var pd := pos_val as Dictionary
-		GameState.pending_saved_pos = Vector2(float(pd["x"]), float(pd["y"]))
+		GameState.pending_saved_pos = Vector2(
+		clampf(_safe_float(pd["x"]), -100000.0, 100000.0),
+		clampf(_safe_float(pd["y"]), -100000.0, 100000.0)
+	)
 		GameState.use_saved_pos = bool(record.get("use_saved_pos", false))
 	else:
 		GameState.pending_saved_pos = Vector2.ZERO
 		GameState.use_saved_pos = false
 	GameState.pending_spawn_name = "DefaultSpawn"
-	GameState.mine_floor = maxi(1, int(record.get("mine_floor", 1)))
+	GameState.mine_floor = maxi(1, _safe_int(record.get("mine_floor", 1)))
 
-	GameState.coins = maxi(0, int(record.get("coins", 50)))
+	GameState.coins = maxi(0, _safe_int(record.get("coins", 50)))
 	var inv: Dictionary = {}
 	if typeof(record.get("inventory", null)) == TYPE_DICTIONARY:
-		inv = (record["inventory"] as Dictionary).duplicate(true)
+		var raw_rec_inv: Dictionary = record["inventory"]
+		for raw_key in raw_rec_inv.keys():
+			inv[str(raw_key)] = maxi(0, _safe_int(raw_rec_inv[raw_key]))
 	for item_key in GameState.DEFAULT_INVENTORY.keys():
 		if not inv.has(item_key):
 			inv[item_key] = GameState.DEFAULT_INVENTORY[item_key]
@@ -819,12 +824,12 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 		for tk in raw_tl.keys():
 			var tid := str(tk)
 			if GameState.tool_levels.has(tid):
-				GameState.tool_levels[tid] = clampi(int(raw_tl[tk]), 0, GameState.TOOL_TIER_NAMES.size() - 1)
+				GameState.tool_levels[tid] = clampi(_safe_int(raw_tl[tk]), 0, GameState.TOOL_TIER_NAMES.size() - 1)
 
-	GameState.max_energy = maxf(50.0, float(record.get("max_energy", GameState.MAX_ENERGY)))
-	GameState.energy = clampf(float(record.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
-	GameState.max_health = maxf(20.0, float(record.get("max_health", GameState.MAX_HEALTH)))
-	GameState.health = clampf(float(record.get("health", GameState.max_health)), 0.0, GameState.max_health)
+	GameState.max_energy = clampf(_safe_float(record.get("max_energy", GameState.MAX_ENERGY)), 50.0, 9999.0)
+	GameState.energy = clampf(_safe_float(record.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
+	GameState.max_health = clampf(_safe_float(record.get("max_health", GameState.MAX_HEALTH)), 20.0, 9999.0)
+	GameState.health = clampf(_safe_float(record.get("health", GameState.max_health)), 0.0, GameState.max_health)
 
 	GameState.skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
 	if typeof(record.get("skills", null)) == TYPE_DICTIONARY:
@@ -832,14 +837,14 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 		for sk in raw_s.keys():
 			var sid := str(sk)
 			if GameState.skills.has(sid):
-				GameState.skills[sid] = maxi(0, int(raw_s[sk]))
+				GameState.skills[sid] = maxi(0, _safe_int(raw_s[sk]))
 
 	GameState.npc_friendship = {}
 	if typeof(record.get("npc_friendship", null)) == TYPE_DICTIONARY:
 		var raw_nf := record["npc_friendship"] as Dictionary
 		for nk in raw_nf.keys():
-			GameState.npc_friendship[str(nk)] = maxi(0, int(raw_nf[nk]))
-	GameState.affection = maxi(0, int(record.get("affection", 0)))
+			GameState.npc_friendship[str(nk)] = maxi(0, _safe_int(raw_nf[nk]))
+	GameState.affection = maxi(0, _safe_int(record.get("affection", 0)))
 
 	GameState.npc_gifts_today = {}
 	if typeof(record.get("npc_gifts_today", null)) == TYPE_DICTIONARY:
@@ -873,7 +878,7 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 				codex.append(k)
 	for inv_key in GameState.inventory.keys():
 		var k := str(inv_key)
-		if int(GameState.inventory[inv_key]) > 0 and not (k in codex):
+		if _safe_int(GameState.inventory[inv_key]) > 0 and not (k in codex):
 			codex.append(k)
 	GameState.unlocked_codex = codex
 
@@ -882,11 +887,11 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 		var raw_sb := record["shipping_bin"] as Dictionary
 		for sbk in raw_sb.keys():
 			var sid := str(sbk)
-			var cnt := int(raw_sb[sbk])
+			var cnt := _safe_int(raw_sb[sbk])
 			if cnt > 0 and GameState.ITEM_SELL_PRICES.has(sid):
 				GameState.shipping_bin[sid] = cnt
-	GameState.total_shipped_gold = maxi(0, int(record.get("total_shipped_gold", 0)))
-	GameState.times_passed_out = maxi(0, int(record.get("times_passed_out", 0)))
+	GameState.total_shipped_gold = maxi(0, _safe_int(record.get("total_shipped_gold", 0)))
+	GameState.times_passed_out = maxi(0, _safe_int(record.get("times_passed_out", 0)))
 
 	GameState.heart_events_seen.clear()
 	if typeof(record.get("heart_events_seen", null)) == TYPE_ARRAY:
