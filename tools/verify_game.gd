@@ -48,6 +48,7 @@ func _run_verification() -> void:
 	await _test_visual_polish()
 	await _test_stardew_hud_title_walk_and_map_polish()
 	await _test_farm_plot_seeding_visuals()
+	await _test_fishing_pauses()
 	_test_security_limits_match_docs()
 	_test_valid_node_table()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
@@ -2611,6 +2612,28 @@ func _test_valid_node_table() -> void:
 			_assert_true(nid in all_ids, "%s: node id '%s' is in the table" % [str(scene_id), nid])
 		scenes_ok += 1
 	_assert_true(scenes_ok >= 9, "node table covers every scene with gatherables (%d)" % scenes_ok)
+
+
+func _test_fishing_pauses() -> void:
+	# A timed challenge must freeze with the game: the pause menu used to let the
+	# fish escape while the player was away.
+	var packed := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
+	_assert_true(packed != null, "fishing minigame scene loads")
+	if packed == null:
+		return
+	var mini := packed.instantiate()
+	root.add_child(mini)
+	await create_timer(0.1).timeout
+	mini.call("start", "fish", "鲜鱼", 1.0)
+	await create_timer(0.25).timeout
+	var before: float = float(mini.get("_progress"))
+	paused = true
+	await create_timer(0.7).timeout
+	var during: float = float(mini.get("_progress"))
+	paused = false
+	mini.queue_free()
+	_assert_true(absf(during - before) < 0.01,
+		"the fishing minigame freezes while paused (%.4f -> %.4f)" % [before, during])
 
 
 func _test_security_limits_match_docs() -> void:

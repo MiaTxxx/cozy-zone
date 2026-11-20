@@ -34,7 +34,9 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	visible = false
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	# A timed challenge must not keep ticking while the player has the game
+	# paused, or opening the pause menu silently costs the fish.
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_rng.randomize()
 
 
