@@ -29,10 +29,15 @@ func _on_dialogue_finished(_story_id: String) -> void:
 
 func _refresh_state() -> void:
 	var met := bool(GameState.get_flag("met_companion", false))
+	# Heart events are gated on hearts, not on the station greeting, and gifting
+	# her at the station earns friendship before met_companion is set. Gating the
+	# yard on met_companion alone then played companion_heart_2/4/6 with nobody at
+	# the fence: two hearts also put her in the yard so her story has a speaker.
+	var yard_present := met or GameState.get_npc_hearts("companion") >= 2
 	var should_show := true
 	if hide_when_met and met:
 		should_show = false
-	elif visible_when_met and not met:
+	elif visible_when_met and not yard_present:
 		should_show = false
 
 	# The station intro sets met_companion from a dialogue choice; hiding her at
@@ -61,7 +66,7 @@ func _refresh_state() -> void:
 		var has_flower_gift := GameState.get_item_count("wildflower") > 0 and not bool(GameState.get_flag("gave_flower", false))
 		var has_tea_party := GameState.get_item_count("honey_pastry") > 0 and not bool(GameState.get_flag("tea_party_done", false))
 		var has_sketch_gift := GameState.get_item_count("season_sketch") > 0 and not bool(GameState.get_flag("gave_sketch", false))
-		if met and (has_flower_gift or has_tea_party or has_sketch_gift):
+		if yard_present and (has_flower_gift or has_tea_party or has_sketch_gift):
 			marker_label.text = "♥"
 			marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
 			marker_label.visible = true

@@ -12,6 +12,9 @@ const STATUS_ICON_ATLAS := preload("res://assets/ui/hud_status_icons.png")
 const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 const TOAST_HOLD_SEC := 1.5
 const TOAST_QUEUE_MAX := 3
+# The chat log lives for the whole visit and is never closed, so a rolling
+# window keeps an evening of chatter from growing it without bound.
+const MP_CHAT_MAX_PARAGRAPHS := 40
 
 var _banner_tween: Tween = null
 var _toast_tween: Tween = null
@@ -869,6 +872,12 @@ func _on_mp_chat_message(_sender_peer_id: int, sender_name: String, text: String
 	var safe_name := sender_name.replace("[", "[lb]")
 	var safe_text := text.replace("[", "[lb]")
 	_mp_chat_log.append_text("[color=#ffe39e]%s:[/color] [color=#fffaf0]%s[/color]\n" % [safe_name, safe_text])
+	# Nothing ever closed or cleared the log, so every line of the visit was
+	# kept: after a few hundred messages the label held that many paragraphs and
+	# every append reflowed all of them. Drop the oldest lines off the top once
+	# the window is full (scroll_following keeps the newest line in view).
+	while _mp_chat_log.get_paragraph_count() > MP_CHAT_MAX_PARAGRAPHS:
+		_mp_chat_log.remove_paragraph(0)
 	_mp_chat_panel.modulate.a = 1.0
 	_mp_chat_idle_timer = 6.0
 

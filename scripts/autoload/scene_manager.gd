@@ -149,11 +149,6 @@ func _settle_transition() -> void:
 	if not _pending_title_return:
 		return
 	_pending_title_return = false
-	var tree_scene := get_tree().current_scene
-	if tree_scene != null and tree_scene.scene_file_path == TITLE_SCENE_PATH:
-		# A duplicate request arrived while the title itself was fading in;
-		# reloading it would only reset the freshly built screen.
-		return
 	return_to_title()
 
 
@@ -162,6 +157,13 @@ func return_to_title() -> void:
 		_pending_title_return = true
 		return
 	_pending_title_return = false
+	# Already home: a leave request that arrives once the title is the live scene
+	# (the MP drop timer firing after the pause menu's own return, or a second
+	# owner asking for the same exit) used to fade the title to black, rebuild it
+	# and drop whatever the player had open on it. Keep the screen they are on.
+	var tree_scene := get_tree().current_scene
+	if tree_scene != null and tree_scene.scene_file_path == TITLE_SCENE_PATH:
+		return
 	is_transitioning = true
 	_release_ui_locks()
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP

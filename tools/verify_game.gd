@@ -117,6 +117,9 @@ func _run_verification() -> void:
 	await _test_chest_forage_guards()
 	await _test_slime_mine_combat_guards()
 	await _test_audio_settings_guards()
+	await _test_hud_chat_clock_guards()
+	await _test_scene_fade_guards()
+	await _test_companion_hooks_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -7767,6 +7770,229 @@ func _test_audio_settings_guards() -> void:
 	am.set_muted(prev_muted, false)
 	DirAccess.remove_absolute(abs_settings)
 	DirAccess.remove_absolute(abs_settings + ".tmp")
+	_reset_ui_state()
+
+
+func _test_hud_chat_clock_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("HUD聊天", "boy")
+	gs.current_scene_id = "station_path"
+	var nm_hud := root.get_node("NetworkManager")
+	nm_hud.call("disconnect_from_server")
+	nm_hud.set("mode", 1) # NetworkManager.NetMode.CLIENT
+
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	await process_frame
+
+	# 1. Chat log: the panel never closes, so the log is a rolling window.
+	var chat_log := hud.get("_mp_chat_log") as RichTextLabel
+	_assert_true(chat_log != null, "A client HUD builds the chat log")
+	if chat_log != null:
+		var cap := int((hud.get_script() as Script).get_script_constant_map().get("MP_CHAT_MAX_PARAGRAPHS", 40))
+		_assert_true(cap > 0 and cap <= 60, "The chat window cap is a sane line count")
+		for i in range(200):
+			hud.call("_on_mp_chat_message", 2, "小明", "消息 %d" % i, "town")
+		await process_frame
+		_assert_true(chat_log.get_paragraph_count() <= cap, "Chat history stops growing once the window is full (cap=%d, paragraphs=%d)" % [cap, chat_log.get_paragraph_count()])
+		var parsed := chat_log.get_parsed_text()
+		_assert_true(parsed.contains("消息 199"), "The newest chat line stays in the log")
+		_assert_true(not parsed.contains("消息 0"), "The oldest chat line falls off the window")
+
+	# 2. Clock/date panel: a day roll refreshes the label instead of showing yesterday.
+	var day_label := hud.get_node("Root/ClockPanel/MainRow/RightCol/TopStatusRow/ClockDayLabel") as Label
+	var old_day := int(gs.current_day)
+	gs.current_day = old_day + 1
+	gs.date_changed.emit(int(gs.current_year), str(gs.current_season), int(gs.current_day))
+	await process_frame
+	var stamp := "%s %d日" % [gs.get_season_name().substr(0, 1), int(gs.current_day)]
+	_assert_true(day_label.text.begins_with(stamp), "The clock day label follows a day roll")
+	gs.current_day = old_day
+	gs.date_changed.emit(int(gs.current_year), str(gs.current_season), old_day)
+	await process_frame
+	_assert_true(day_label.text.begins_with("%s %d日" % [gs.get_season_name().substr(0, 1), old_day]), "The clock day label follows a roll back")
+
+	# 3. Online count: a peer leaving re-renders the player row.
+	var player_label := hud.get_node("Root/TopLeftCard/Margin/VBox/PlayerLabel") as Label
+	var old_count := int(nm_hud.get("online_player_count"))
+	nm_hud.set("online_player_count", 4)
+	nm_hud.online_count_changed.emit(4)
+	await process_frame
+	_assert_true(player_label.text.contains("在线 4 人"), "The online count label follows an online-count update")
+	nm_hud.set("online_player_count", 2)
+	nm_hud.online_count_changed.emit(2)
+	await process_frame
+	_assert_true(player_label.text.contains("在线 2 人"), "The online count label drops after a peer leaves")
+	nm_hud.set("online_player_count", old_count)
+
+	hud.free()
+	await process_frame
+	nm_hud.call("disconnect_from_server")
+	nm_hud.set("mode", 0)
+	_reset_ui_state()
+
+
+func _test_scene_fade_guards() -> void:
+	# A leave-to-title request that arrives while the title is already the live
+	# scene must be a no-op: the old path faded to black, reloaded the title and
+	# wiped whatever the player had open on it (lobby modal, typed address).
+	_reset_ui_state()
+	gs.set_flag("intro_seen", true)
+	var scene_mgr := root.get_node("SceneManager")
+	var fade := scene_mgr.get("_fade_rect") as ColorRect
+	if current_scene != null:
+		unload_current_scene()
+		await process_frame
+
+	scene_mgr.call("transition_to", "station_path")
+	var guard := 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 1200:
+		await process_frame
+		guard += 1
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "The baseline map transition settles")
+
+	scene_mgr.call("return_to_title")
+	guard = 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 2400:
+		await process_frame
+		guard += 1
+	guard = 0
+	while (current_scene == null or current_scene.scene_file_path != "res://scenes/ui/title_screen.tscn") and guard < 600:
+		await process_frame
+		guard += 1
+	for _i in range(4):
+		await process_frame
+	var title_node := current_scene
+	_assert_true(title_node != null and title_node.scene_file_path == "res://scenes/ui/title_screen.tscn", "The leave request brings the title screen up")
+
+	# Two duplicate leave requests on the live title: no fade, no reload.
+	scene_mgr.call("return_to_title")
+	scene_mgr.call("return_to_title")
+	await process_frame
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "A leave request on the live title starts no transition")
+	_assert_true(not bool(scene_mgr.get("_pending_title_return")), "A leave request on the live title arms no pending exit")
+	await create_timer(0.6).timeout
+	_assert_true(current_scene == title_node, "A leave request on the live title does not rebuild it")
+	_assert_true(fade.color.a == 0.0, "A leave request on the live title leaves the fade transparent")
+	_assert_eq(fade.mouse_filter, Control.MOUSE_FILTER_IGNORE, "A leave request on the live title does not block input")
+
+	# A request issued mid map-fade is still honoured: the exit must not be lost.
+	scene_mgr.call("transition_to", "stream_valley")
+	await process_frame
+	scene_mgr.call("return_to_title")
+	guard = 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 2400:
+		await process_frame
+		guard += 1
+	guard = 0
+	while (current_scene == null or current_scene.scene_file_path != "res://scenes/ui/title_screen.tscn") and guard < 600:
+		await process_frame
+		guard += 1
+	for _i in range(4):
+		await process_frame
+	_assert_true(current_scene != null and current_scene.scene_file_path == "res://scenes/ui/title_screen.tscn", "A leave request issued mid map-fade still lands on the title")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "The mid-fade leave request settles")
+	_assert_true(not bool(scene_mgr.get("_pending_title_return")), "The mid-fade leave request drains the pending flag")
+	_assert_true(fade.color.a == 0.0, "The mid-fade leave request leaves the fade transparent")
+	_assert_eq(fade.mouse_filter, Control.MOUSE_FILTER_IGNORE, "The mid-fade leave request does not leave the fade eating clicks")
+
+	unload_current_scene()
+	await process_frame
+	await process_frame
+	_assert_true(current_scene == null, "The fade guard probe leaves no live scene behind")
+	_reset_ui_state()
+
+
+func _test_companion_hooks_guards() -> void:
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.call("_close_dialogue")
+	var scene_mgr_comp := root.get_node("SceneManager")
+	# A heart event is gated on hearts, not on the station greeting, so gifting her
+	# at the station reaches two hearts before met_companion is set. The yard then
+	# played companion_heart_2 with the speaker off screen and un-interactable.
+	gs.reset_new_game("伙伴钩子", "boy", "spring")
+	gs.set("auto_day_cycle", false)
+	gs.set_flag("intro_seen", true)
+	gs.npc_friendship["companion"] = gs.FRIENDSHIP_PER_HEART * 2
+	gs.heart_events_seen.clear()
+	scene_mgr_comp.set("is_transitioning", true)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await process_frame
+	scene_mgr_comp.set("is_transitioning", false)
+	for _i in range(40):
+		await process_frame
+	var yard_comp := yard.get_node("YSortRoot/CompanionNPC")
+	var yard_body := yard_comp.get_node("CollisionShape2D") as CollisionShape2D
+	var yard_area := yard_comp.get_node("InteractArea") as Area2D
+	_assert_true(not bool(gs.get_flag("met_companion", false)), "The yard case starts before the station greeting")
+	_assert_eq(str(dm.get("_current_story_id")), "companion_heart_2", "The 2-heart event still opens on yard arrival")
+	_assert_true((yard_comp as Node2D).visible, "The companion is on screen for her own heart event")
+	_assert_true(not yard_body.disabled and yard_area.monitorable, "The heart scene's speaker is a real body and interact target")
+	dm.force_close()
+	for _i in range(3):
+		await process_frame
+	yard.queue_free()
+	for _i in range(3):
+		await process_frame
+
+	# Negative control: one heart and no greeting still keeps her off the yard, and
+	# interact must not start a story for an NPC that is not there.
+	gs.reset_new_game("伙伴钩子", "boy", "spring")
+	gs.set("auto_day_cycle", false)
+	gs.npc_friendship["companion"] = gs.FRIENDSHIP_PER_HEART
+	var absent := (load("res://scenes/entities/companion_npc.tscn") as PackedScene).instantiate()
+	absent.set("location_role", "yard")
+	absent.set("visible_when_met", true)
+	root.add_child(absent)
+	await process_frame
+	var absent_area := absent.get_node("InteractArea") as Area2D
+	var walker := Node2D.new()
+	root.add_child(walker)
+	absent.call("interact", walker)
+	await process_frame
+	_assert_true(not (absent as Node2D).visible and not absent_area.monitorable, "Below two hearts and unmet she is still absent from the yard")
+	_assert_eq(str(dm.get("_current_story_id")), "", "An absent companion cannot open her greet story")
+	walker.queue_free()
+	absent.queue_free()
+	await process_frame
+
+	# Her gift hint belongs to the greet story she actually offers, not to the flag.
+	gs.reset_new_game("伙伴钩子", "boy", "spring")
+	gs.set("auto_day_cycle", false)
+	gs.npc_friendship["companion"] = gs.FRIENDSHIP_PER_HEART * 2
+	gs.add_item("wildflower", 1)
+	var present := (load("res://scenes/entities/companion_npc.tscn") as PackedScene).instantiate()
+	present.set("location_role", "yard")
+	present.set("visible_when_met", true)
+	root.add_child(present)
+	await process_frame
+	var present_marker := present.get_node("MarkerLabel") as Label
+	_assert_true(present_marker.visible and present_marker.text == "♥", "The present companion advertises the flower the greet story wants")
+	gs.consume_item("wildflower", 1)
+	await process_frame
+	_assert_true(not present_marker.visible, "The gift hint clears once the bag no longer backs the greet choice")
+	present.queue_free()
+	await process_frame
+
+	# Unchanged guard: the station copy still leaves once the intro is done, and
+	# keeps its quest bang while she is still waiting there.
+	gs.reset_new_game("伙伴钩子", "boy", "spring")
+	gs.set("auto_day_cycle", false)
+	var station_comp := (load("res://scenes/entities/companion_npc.tscn") as PackedScene).instantiate()
+	station_comp.set("hide_when_met", true)
+	root.add_child(station_comp)
+	await process_frame
+	var station_marker := station_comp.get_node("MarkerLabel") as Label
+	_assert_true((station_comp as Node2D).visible and station_marker.text == "!" and station_marker.visible, "The unmet station companion waits with her quest bang")
+	gs.set_flag("met_companion", true)
+	await process_frame
+	_assert_true(not (station_comp as Node2D).visible and not station_marker.visible, "The met companion still leaves the platform")
+	station_comp.queue_free()
+	await process_frame
+	gs.set("auto_day_cycle", true)
 	_reset_ui_state()
 
 

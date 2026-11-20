@@ -557,6 +557,26 @@ func _run() -> void:
 	_assert_true(refused, "the second claim is refused (%s)" % str(second))
 	_assert_eq(int(h13.get("gift_gained", -1)), 1, "exactly one gift entered the bag")
 
+	# --- NPC gifts are settled by the server, once per NPC per day ---------
+	print("[VerifyMP] testing NPC gifts are server-settled")
+	var sm_gift := root.get_node("SaveManager")
+	var uid_gf := "bee22222000000000000000000000002"
+	var tok_gf := "a".repeat(64)
+	var rec_seed: Dictionary = sm_gift.call("create_default_player_record", uid_gf, tok_gf, {"player_name": "送礼者"})
+	(rec_seed["inventory"] as Dictionary)["wildflower"] = 3
+	_assert_true(bool(sm_gift.call("save_mp_player", _abs_user(SAVE_DIR), rec_seed)), "the gift fixture record was written")
+	_spawn_client("GF1", uid_gf, tok_gf, SERVER_PASSWORD, false, "送礼者", false)
+	var gf_gift := await _read_report("GF1")
+	_assert_true(bool(gf_gift.get("connected", false)), "gift client connected")
+	_assert_true(bool(gf_gift.get("gift_applied", false)), "the server records the gift for the day")
+	_assert_eq(int(gf_gift.get("gift_friendship", -1)), 80, "a loved gift pays its full 80 points")
+	_assert_eq(int(gf_gift.get("gift_wildflower", -1)), 2, "the gift spent exactly one wildflower")
+	_assert_eq(int(gf_gift.get("gift_friendship_after_second", -1)), 80, "a second gift on the same day pays nothing")
+	await _wait(1.5)
+	var rec_gf := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("%s.json" % uid_gf))
+	_assert_eq(int((rec_gf.get("inventory", {}) as Dictionary).get("wildflower", -1)), 2, "the server record saved the spent flower")
+	_assert_eq(int((rec_gf.get("npc_friendship", {}) as Dictionary).get("florist", -1)), 80, "the server record saved the friendship")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

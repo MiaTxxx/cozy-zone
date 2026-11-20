@@ -198,6 +198,26 @@ func _run() -> void:
 		await _wait(0.8)
 		_report["spam_hellos"] = true
 
+	if _role == "GF1":
+		# End-to-end gift settlement: the server picks the item from the record,
+		# pays the full loved value and marks the day; a second gift is refused.
+		var toasts: Array[String] = []
+		var on_toast := func(msg: String) -> void: toasts.append(msg)
+		_gs.toast_requested.connect(on_toast)
+		_report["gift_before_wildflower"] = int((_gs.inventory as Dictionary).get("wildflower", 0))
+		_nm.send_player_action("gift", {"npc_id": "florist"})
+		await _wait(1.2)
+		_gs.toast_requested.disconnect(on_toast)
+		_report["gift_applied"] = bool((_gs.npc_gifts_today as Dictionary).get("florist", false))
+		_report["gift_friendship"] = int((_gs.npc_friendship as Dictionary).get("florist", 0))
+		_report["gift_wildflower"] = int((_gs.inventory as Dictionary).get("wildflower", 0))
+		_report["gift_toasts"] = toasts
+		_nm.send_player_action("gift", {"npc_id": "florist"})
+		await _wait(0.8)
+		_report["gift_friendship_after_second"] = int((_gs.npc_friendship as Dictionary).get("florist", 0))
+		_write_report()
+		return
+
 	if _role == "H1":
 		# Regression: a reward delta must not roll client XP back to the server's
 		# lagging record, and the strict anti-cheat clip must still pull it down.
