@@ -153,6 +153,7 @@ func _run_verification() -> void:
 	await _test_community_mp_guards()
 	await _test_npc_schedule_sweep_guards()
 	await _test_camera_bounds_guards()
+	await _test_ui_resolutions_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -6834,6 +6835,28 @@ func _test_backpack_focus_guards() -> void:
 	var empty_owner := root.gui_get_focus_owner()
 	_assert_true(empty_owner != null and bp_focus.is_ancestor_of(empty_owner),
 		"An emptied hotbar slot leaves focus on another control in the bag")
+	# Gamepad B is ui_cancel. Pause menu, quest board and fishing minigame all
+	# accept it; the bag only listened for pause_menu (Esc/Start) and the KEY_B
+	# key, so a controller player had to D-pad back to 关闭 to leave.
+	_assert_true(bp_focus.visible and paused, "The bag is open and paused before the B press")
+	var joy_b_press := InputEventJoypadButton.new()
+	joy_b_press.button_index = JOY_BUTTON_B
+	joy_b_press.pressed = true
+	joy_b_press.device = 0
+	Input.parse_input_event(joy_b_press)
+	var joy_b_release := InputEventJoypadButton.new()
+	joy_b_release.button_index = JOY_BUTTON_B
+	joy_b_release.pressed = false
+	joy_b_release.device = 0
+	Input.parse_input_event(joy_b_release)
+	await process_frame
+	await process_frame
+	_assert_true(not bp_focus.visible, "Gamepad B closes the bag")
+	_assert_true(not paused, "Gamepad B unpauses the world the bag paused")
+	_assert_true(not gs.has_open_modal(), "Gamepad B clears the bag's modal registration")
+	bp_focus.call("open_modal")
+	await process_frame
+	_assert_true(bp_focus.visible and paused, "The bag reopens for the Esc path")
 	bp_focus.call("close_modal")
 	root.remove_child(bp_focus)
 	bp_focus.free()
@@ -10466,6 +10489,90 @@ func _test_camera_bounds_guards() -> void:
 	await process_frame
 	root.size = saved_window
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_ui_resolutions_guards() -> void:
+	# canvas_items + expand keeps the layout canvas at least 1280x720, so a
+	# window smaller than that only scales the UI down -- it must never crop it.
+	# Nothing asserted that: a stretch-mode/aspect change or a taller panel would
+	# silently push the lobby's Connect button or the pause rows off the window.
+	# Sweep the five shapes players actually use, and require every interactive
+	# control of the title menu, lobby and pause menu inside the canvas AND its
+	# own 9-patch panel.
+	_reset_ui_state()
+	var saved_window := root.size
+	var identity_path := "user://player_identity.json"
+	var identity_existed := FileAccess.file_exists(identity_path)
+	var identity_backup := FileAccess.get_file_as_string(identity_path) if identity_existed else ""
+	for window_size in [Vector2i(640, 360), Vector2i(1024, 768), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
+		root.size = window_size
+		await process_frame
+		await process_frame
+		var canvas_rect := root.get_visible_rect()
+		var canvas := Rect2(canvas_rect.position, canvas_rect.size)
+		_assert_true(canvas.size.x >= 1280.0 - 0.5 and canvas.size.y >= 720.0 - 0.5,
+			"Window %s keeps a >=1280x720 layout canvas (got %s)" % [str(window_size), str(canvas.size)])
+
+		var title := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+		root.add_child(title)
+		await process_frame
+		await process_frame
+		for sign_name in ["NewStorySignButton", "ContinueSignButton", "SettingsSignButton", "QuitSignButton", "MultiplayerSignButton"]:
+			var sign_btn := title.get_node("MainMenuLayer/MenuSignRow/" + sign_name) as Control
+			_assert_true(canvas.encloses(sign_btn.get_global_rect()),
+				"Title sign %s is inside the canvas at %s (rect=%s)" % [sign_name, str(window_size), str(sign_btn.get_global_rect())])
+		title.call("open_multiplayer_modal")
+		await process_frame
+		await process_frame
+		var lobby_panel := title.get_node("MultiplayerModal/Panel") as Control
+		var lobby_panel_rect := lobby_panel.get_global_rect()
+		_assert_true(canvas.encloses(lobby_panel_rect),
+			"Lobby panel is inside the canvas at %s (rect=%s)" % [str(window_size), str(lobby_panel_rect)])
+		for ctrl_name in ["AddrRow/HostInput", "AddrRow/PortInput", "PassRow/PasswordInput", "PassRow/RevealButton", "NameRow/MPNameInput", "NameRow/MPRandomNameButton", "GenderRow/MPBoyButton", "GenderRow/MPGirlButton", "StyleRow/MPClassicButton", "StyleRow/MPSunnysideButton", "HairRow/MPHairOption", "ActionRow/MPCancelButton", "ActionRow/MPConnectButton"]:
+			var lobby_ctrl := title.get_node("MultiplayerModal/Panel/Margin/VBox/" + ctrl_name) as Control
+			var lobby_ctrl_rect := lobby_ctrl.get_global_rect()
+			_assert_true(canvas.encloses(lobby_ctrl_rect),
+				"Lobby control %s is inside the canvas at %s (rect=%s)" % [ctrl_name, str(window_size), str(lobby_ctrl_rect)])
+			_assert_true(lobby_panel_rect.encloses(lobby_ctrl_rect),
+				"Lobby control %s is inside its panel at %s (rect=%s)" % [ctrl_name, str(window_size), str(lobby_ctrl_rect)])
+		title.queue_free()
+		await process_frame
+
+		var pause := (load("res://scenes/ui/pause_menu.tscn") as PackedScene).instantiate()
+		root.add_child(pause)
+		await process_frame
+		pause.call("open_menu")
+		await process_frame
+		await process_frame
+		var pause_panel := pause.get_node("Root/CenterPanel") as Control
+		var pause_panel_rect := pause_panel.get_global_rect()
+		var pause_rows := pause.get_node("Root/CenterPanel/Margin/VBox") as Control
+		_assert_true(canvas.encloses(pause_panel_rect),
+			"Pause panel is inside the canvas at %s (rect=%s)" % [str(window_size), str(pause_panel_rect)])
+		_assert_true(pause_rows.get_combined_minimum_size().y <= pause_rows.size.y + 0.5,
+			"Pause rows fit their panel at %s (need=%d have=%d)" % [str(window_size), int(pause_rows.get_combined_minimum_size().y), int(pause_rows.size.y)])
+		for row_name in ["SaveButton", "MuteToggleButton", "ResumeButton", "BagButton", "JournalButton", "WipeSaveButton", "ReturnTitleButton"]:
+			var row := pause.get_node("Root/CenterPanel/Margin/VBox/" + row_name) as Control
+			var row_rect := row.get_global_rect()
+			_assert_true(canvas.encloses(row_rect),
+				"Pause row %s is reachable at %s (rect=%s)" % [row_name, str(window_size), str(row_rect)])
+			_assert_true(pause_panel_rect.encloses(row_rect),
+				"Pause row %s is inside its panel at %s (rect=%s)" % [row_name, str(window_size), str(row_rect)])
+		pause.call("close_menu")
+		pause.queue_free()
+		await process_frame
+	root.size = saved_window
+	await process_frame
+	# open_multiplayer_modal() seeds player_identity.json on a fresh profile;
+	# leave the player's real identity byte-identical.
+	if identity_existed:
+		var identity_write := FileAccess.open(identity_path, FileAccess.WRITE)
+		if identity_write != null:
+			identity_write.store_string(identity_backup)
+			identity_write.close()
+	elif FileAccess.file_exists(identity_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(identity_path))
 	_reset_ui_state()
 
 

@@ -59,7 +59,11 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu"):
+	# pause_menu is Esc / gamepad Start only; ui_cancel adds the gamepad B button
+	# every sibling overlay accepts (pause menu, quest board, fishing minigame).
+	# It was a dead key here: a controller player who opened the bag could only
+	# walk back to 关闭 with the D-pad.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
 		close_modal()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
