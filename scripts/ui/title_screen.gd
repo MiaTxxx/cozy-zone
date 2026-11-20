@@ -347,6 +347,15 @@ func open_creation_modal() -> void:
 	creation_modal.visible = true
 	main_menu_layer.visible = false
 	status_label.text = "背景溪谷会随启程季节实时变换"
+	var create_preview := SaveManager.get_save_preview()
+	if bool(create_preview.get("ok", false)):
+		# A single save slot: the new story does not touch the file until it is saved,
+		# and then it overwrites the only one. Say so before the player invests a day.
+		status_label.text = "已有存档：%s · %s %d日，新故事保存时会覆盖它" % [
+			str(create_preview.get("player_name", "旅人")),
+			GameState.get_season_name(str(create_preview.get("season", "spring"))),
+			maxi(1, int(create_preview.get("day", 1))),
+		]
 	_refresh_stage_previews()
 	if stage_canvas != null:
 		stage_canvas.queue_redraw()

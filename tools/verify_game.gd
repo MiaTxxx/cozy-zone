@@ -144,6 +144,7 @@ func _run_verification() -> void:
 	await _test_shop_mp_guards()
 	await _test_mine_ladder_floor_guards()
 	await _test_portal_elevator_guards()
+	await _test_creation_overwrite_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9694,6 +9695,44 @@ func _test_portal_elevator_guards() -> void:
 	await process_frame
 	world.free()
 	gs.current_scene_id = prev_scene
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_creation_overwrite_guards() -> void:
+	# One save slot: "新的故事" silently kept the old file until the new game's
+	# first save, then overwrote it. The creation modal now says so before the
+	# player invests a day.
+	var real_save := "user://cozy_zone_save.json"
+	var backup_existed := FileAccess.file_exists(real_save)
+	var backup := FileAccess.get_file_as_string(real_save) if backup_existed else ""
+	_reset_ui_state()
+	gs.reset_new_game("警告甲", "boy", "spring")
+	gs.current_day = 5
+	_assert_true(sm.save_game(Vector2(200.0, 140.0)), "The warning probe seeds a readable save")
+	var ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(ts)
+	await process_frame
+	ts.call("open_creation_modal")
+	await process_frame
+	var warn_label := ts.get_node("CreationModal/Panel/Margin/MainVBox/BottomActionRow/StatusLabel") as Label
+	_assert_true(warn_label.text.contains("覆盖") and warn_label.text.contains("警告甲"),
+		"The new-story modal names the save it will overwrite (%s)" % warn_label.text)
+	ts.call("close_creation_modal")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_save))
+	ts.call("open_creation_modal")
+	await process_frame
+	_assert_true(not warn_label.text.contains("覆盖"),
+		"With no save the modal shows the neutral hint (%s)" % warn_label.text)
+	ts.queue_free()
+	await process_frame
+	if backup_existed:
+		var restore := FileAccess.open(real_save, FileAccess.WRITE)
+		if restore != null:
+			restore.store_string(backup)
+			restore.close()
+	elif FileAccess.file_exists(real_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(real_save))
 	_reset_ui_state()
 	await process_frame
 
