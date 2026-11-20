@@ -24,7 +24,7 @@ def main() -> None:
     for path in SCENES:
         scene_id = os.path.splitext(os.path.basename(path))[0]
         text = open(path, encoding="utf-8", errors="ignore").read()
-        gather, flowers, chests = [], [], []
+        gather, flowers, chests, facilities = [], [], [], []
         kinds = {}  # kind -> reward_item set (export value, default "wood")
         for block in blocks(text):
             name_m = re.search(r'^\[node name="([^"]+)"', block, re.M)
@@ -36,23 +36,31 @@ def main() -> None:
             fid = re.search(r'^flower_id = "([^"]*)"', block, re.M)
             if fid:
                 flowers.append(fid.group(1))
-            if kind:
+            # A node may rely on the script default (kind = "forage") instead of
+            # overriding it in the scene; the client still sees "forage", so the
+            # table must contain it or the server refuses the harvest.
+            kind_name = kind.group(1) if kind else ("forage" if nid else "")
+            if kind_name:
                 ident = nid.group(1) if nid and nid.group(1) else "gather_" + name
-                if kind.group(1) == "chest":
+                if kind_name == "chest":
                     # Chests settle through req_chest_open; leaving their ids in
                     # the gather list would let a client mint their loot with a
                     # plain gather call.
                     chests.append(ident)
+                elif kind_name == "facility":
+                    # Facilities are interactables, not harvestables.
+                    facilities.append(ident)
                 else:
                     gather.append(ident)
                 rm = re.search(r'^reward_item = "([^"]*)"', block, re.M)
-                kinds.setdefault(kind.group(1), set()).add(
+                kinds.setdefault(kind_name, set()).add(
                     rm.group(1) if rm and rm.group(1) else "wood")
-        if gather or flowers or chests:
+        if gather or flowers or chests or facilities:
             table[scene_id] = {
                 "gather": sorted(set(gather)),
                 "chests": sorted(set(chests)),
                 "flowers": sorted(set(flowers)),
+                "facilities": sorted(set(facilities)),
                 "kinds": {k: sorted(v) for k, v in sorted(kinds.items())},
             }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

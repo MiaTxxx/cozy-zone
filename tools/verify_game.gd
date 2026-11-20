@@ -2585,18 +2585,30 @@ func _test_valid_node_table() -> void:
 		if text.is_empty():
 			continue
 		var entry := dict[scene_id] as Dictionary
+		# Every node block that declares a kind (or leans on the script default
+		# through node_id) must appear in exactly one of the three lists.
 		var kind_count := 0
-		for line in text.split("\n"):
-			if line.begins_with("kind = "):
+		for block in text.split("[node "):
+			if block.contains("\nkind = ") or block.contains("\nnode_id = "):
 				kind_count += 1
 		var flower_count := 0
 		for line in text.split("\n"):
 			if line.begins_with("flower_id = "):
 				flower_count += 1
-		_assert_eq((entry.get("gather", []) as Array).size() + (entry.get("chests", []) as Array).size(),
-			kind_count, "node table gather+chest count matches %s.tscn (rerun tools/generate_valid_nodes.py)" % str(scene_id))
+		_assert_eq((entry.get("gather", []) as Array).size() + (entry.get("chests", []) as Array).size()
+			+ (entry.get("facilities", []) as Array).size(),
+			kind_count, "node table gather+chest+facility count matches %s.tscn (rerun tools/generate_valid_nodes.py)" % str(scene_id))
 		_assert_eq((entry.get("flowers", []) as Array).size(), flower_count,
 			"node table flower count matches %s.tscn" % str(scene_id))
+		# An id the client can send must be in the table, or the harvest is
+		# refused on a real server ("Unknown gather id"). This caught nodes that
+		# rely on the script's default kind instead of overriding it.
+		var all_ids: Array = (entry.get("gather", []) as Array) + (entry.get("chests", []) as Array) + (entry.get("facilities", []) as Array)
+		for line in text.split("\n"):
+			if not line.begins_with("node_id = \""):
+				continue
+			var nid := line.trim_prefix("node_id = \"").trim_suffix("\"")
+			_assert_true(nid in all_ids, "%s: node id '%s' is in the table" % [str(scene_id), nid])
 		scenes_ok += 1
 	_assert_true(scenes_ok >= 9, "node table covers every scene with gatherables (%d)" % scenes_ok)
 

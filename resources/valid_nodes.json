@@ -1,13 +1,14 @@
 {
 	"cottage_interior": {
 		"chests": [],
-		"flowers": [],
-		"gather": [
+		"facilities": [
 			"interior_bed",
 			"interior_bookshelf",
 			"interior_table",
 			"interior_wardrobe"
 		],
+		"flowers": [],
+		"gather": [],
 		"kinds": {
 			"facility": [
 				"wood"
@@ -16,6 +17,9 @@
 	},
 	"cottage_yard": {
 		"chests": [],
+		"facilities": [
+			"yard_mailbox"
+		],
 		"flowers": [
 			"yard_flower_1",
 			"yard_flower_2"
@@ -30,7 +34,6 @@
 			"yard_boulder_3",
 			"yard_bramble_1",
 			"yard_bramble_2",
-			"yard_mailbox",
 			"yard_sapling_1",
 			"yard_spruce_1",
 			"yard_tree_1",
@@ -56,6 +59,9 @@
 		"chests": [
 			"lake_islet_chest"
 		],
+		"facilities": [
+			"lake_festival_stall"
+		],
 		"flowers": [
 			"lake_flower_1",
 			"lake_flower_2"
@@ -68,14 +74,15 @@
 			"lake_bramble_1",
 			"lake_bramble_2",
 			"lake_dig_1",
-			"lake_festival_stall",
 			"lake_fish_1",
 			"lake_fish_2",
 			"lake_fish_3",
 			"lake_forest_oak_1",
 			"lake_sapling_1",
+			"lake_seashell_1",
 			"lake_spruce_1",
 			"lake_spruce_2",
+			"lake_starfish_1",
 			"lake_tree_1",
 			"lake_tree_2",
 			"mirror_lake_cherry_1",
@@ -104,6 +111,10 @@
 			"fish_spot": [
 				"fish"
 			],
+			"forage": [
+				"seashell",
+				"starfish"
+			],
 			"tree": [
 				"apple_berry",
 				"wood"
@@ -112,6 +123,10 @@
 	},
 	"starlight_hill": {
 		"chests": [],
+		"facilities": [
+			"hill_campfire",
+			"hill_festival_stall"
+		],
 		"flowers": [
 			"hill_flower_1",
 			"hill_flower_2"
@@ -123,9 +138,7 @@
 			"hill_boulder_4",
 			"hill_bramble_1",
 			"hill_bramble_2",
-			"hill_campfire",
 			"hill_dig_1",
-			"hill_festival_stall",
 			"hill_forest_oak_1",
 			"hill_ore_crystal",
 			"hill_ore_gold",
@@ -166,6 +179,10 @@
 	},
 	"station_path": {
 		"chests": [],
+		"facilities": [
+			"station_community_center",
+			"station_festival_stall"
+		],
 		"flowers": [
 			"station_flower_1"
 		],
@@ -175,9 +192,7 @@
 			"station_boulder_3",
 			"station_bramble_1",
 			"station_bramble_2",
-			"station_community_center",
 			"station_dig_1",
-			"station_festival_stall",
 			"station_path_cherry_1",
 			"station_path_cherry_2",
 			"station_path_oak_1",
@@ -211,6 +226,7 @@
 	},
 	"stream_valley": {
 		"chests": [],
+		"facilities": [],
 		"flowers": [
 			"valley_flower_1",
 			"valley_flower_2",
@@ -221,6 +237,7 @@
 			"stream_valley_cherry_2",
 			"stream_valley_oak_1",
 			"stream_valley_oak_2",
+			"valley_berry_1",
 			"valley_boulder_1",
 			"valley_boulder_2",
 			"valley_boulder_3",
@@ -246,6 +263,9 @@
 			"fish_spot": [
 				"fish"
 			],
+			"forage": [
+				"apple_berry"
+			],
 			"tree": [
 				"apple_berry",
 				"wood"
@@ -256,10 +276,11 @@
 		"chests": [
 			"ski_summit_chest"
 		],
-		"flowers": [],
-		"gather": [
+		"facilities": [
 			"ski_snowman"
 		],
+		"flowers": [],
+		"gather": [],
 		"kinds": {
 			"chest": [
 				"gold_ore"
@@ -272,6 +293,9 @@
 	"whispering_woods": {
 		"chests": [
 			"woods_mine_chest"
+		],
+		"facilities": [
+			"woods_campfire"
 		],
 		"flowers": [
 			"woods_flower_1",
@@ -297,9 +321,12 @@
 			"woods_bramble_1",
 			"woods_bramble_2",
 			"woods_bramble_3",
-			"woods_campfire",
 			"woods_forest_oak_1",
 			"woods_forest_oak_2",
+			"woods_mush_b1",
+			"woods_mush_b2",
+			"woods_mush_r1",
+			"woods_mush_r2",
 			"woods_ore_crystal",
 			"woods_ore_gold",
 			"woods_ore_iron",
@@ -325,6 +352,10 @@
 			"facility": [
 				"wood"
 			],
+			"forage": [
+				"mushroom_blue",
+				"mushroom_red"
+			],
 			"ore": [
 				"crystal_gem",
 				"gold_ore",
@@ -338,28 +369,30 @@
 	},
 	"windmill_market": {
 		"chests": [],
+		"facilities": [
+			"market_anvil",
+			"market_festival_stall",
+			"market_hero_statue",
+			"market_quest_board",
+			"market_seed_shop",
+			"market_water_trough",
+			"market_well"
+		],
 		"flowers": [
 			"market_flower_1",
 			"market_flower_2"
 		],
 		"gather": [
-			"market_anvil",
 			"market_boulder_1",
 			"market_boulder_2",
 			"market_boulder_3",
 			"market_bramble_1",
 			"market_bramble_2",
-			"market_festival_stall",
 			"market_forest_oak_1",
-			"market_hero_statue",
-			"market_quest_board",
 			"market_sapling_1",
-			"market_seed_shop",
 			"market_spruce_1",
 			"market_tree_1",
 			"market_tree_2",
-			"market_water_trough",
-			"market_well",
 			"windmill_market_cherry_1",
 			"windmill_market_cherry_2",
 			"windmill_market_oak_1",
