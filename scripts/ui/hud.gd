@@ -22,6 +22,7 @@ var _tool_banner_tween: Tween = null
 var _tool_slots: Array[Dictionary] = []
 var _ski_slash_tex: Texture2D = null
 var _quest_pulse: float = 0.0
+var _quest_actionable: bool = false
 @onready var title_area_label: Label = $Root/TopLeftCard/Margin/VBox/TitleAreaLabel
 @onready var date_label: Label = $Root/TopLeftCard/Margin/VBox/DateLabel
 @onready var player_label: Label = $Root/TopLeftCard/Margin/VBox/PlayerLabel
@@ -118,8 +119,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if quest_btn != null:
-		var has_quest := (not GameState.active_quests.is_empty()) or (not GameState.available_quests.is_empty())
-		if has_quest:
+		# Cached in _refresh(): walking the quest ledger every frame grew into
+		# per-frame work once completed quests piled up.
+		if _quest_actionable:
 			_quest_pulse += delta * 3.2
 			var g := 0.94 + 0.08 * sin(_quest_pulse)
 			quest_btn.modulate = Color(1.0, g, 0.88, 1.0)
@@ -131,7 +133,28 @@ func _process(delta: float) -> void:
 			_mp_chat_panel.modulate.a = 0.28
 
 
+func _has_actionable_quest() -> bool:
+	# Completed quests stay in active_quests (they are the payout ledger, and the
+	# journal reads them), so testing the array for emptiness made the button
+	# pulse forever over "今天没有新的委托". Mirror get_active_quest_hint instead.
+	for raw in GameState.active_quests:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		if str((raw as Dictionary).get("status", "active")) == "active":
+			return true
+	return not GameState.available_quests.is_empty()
+
+
 func _on_dialogue_started(_story_id: String) -> void:
+	# A story can start on top of an open chatbox (arrival strolls, bench
+	# moments). The focused LineEdit eats the interact key, so the dialogue could
+	# not be advanced until the player clicked back into it.
+	if _mp_chat_typing:
+		_close_mp_chat_input()
+	if _mp_chat_panel != null:
+		_mp_chat_panel.visible = false
+	if _sleep_vote_panel != null:
+		_sleep_vote_panel.visible = false
 	if action_row != null:
 		action_row.visible = false
 	if tool_belt_bg != null:
@@ -151,6 +174,10 @@ func _on_dialogue_finished(_story_id: String) -> void:
 		active_tool_banner.visible = true
 	if vitality_dock != null:
 		vitality_dock.visible = true
+	if _mp_chat_panel != null:
+		_mp_chat_panel.visible = true
+	if _sleep_vote_panel != null:
+		_on_mp_sleep_votes_changed(NetworkManager.sleep_ready_count, NetworkManager.sleep_total_online)
 func _on_affection_changed(_val: int) -> void:
 	_refresh()
 
@@ -191,6 +218,7 @@ func _refresh() -> void:
 		farm_label.text = GameState.get_farm_summary()
 	if quest_label != null:
 		quest_label.text = GameState.get_active_quest_hint()
+	_quest_actionable = _has_actionable_quest()
 	_refresh_status_icons()
 	_refresh_tool_belt()
 	_refresh_hotbar()
@@ -263,6 +291,11 @@ func _refresh_hotbar() -> void:
 		if slot == null:
 			continue
 		var item_id := GameState.get_hotbar_id(i)
+		# get_item_icon() falls back to the seed art, so a slot holding an id that
+		# no longer exists (renamed item in an old save) painted "3 seeds" with a
+		# count while use_hotbar_slot() refused it. Draw it as the empty slot it is.
+		if not item_id.is_empty() and not GameState.ITEM_NAMES.has(item_id):
+			item_id = ""
 		var cnt := GameState.get_item_count(item_id) if not item_id.is_empty() else 0
 		slot.configure("hotbar", i, item_id, cnt)
 		var disc := slot.get_node_or_null("Disc") as NinePatchRect
@@ -380,6 +413,11 @@ func _on_day_started(_report: Dictionary) -> void:
 
 
 func show_area_banner(area_name: String) -> void:
+	# The map scene shows the banner when it builds this HUD, then SceneManager
+	# reports the same arrival two frames later. Restarting the fade there reset
+	# the alpha mid-fade and made the arrival banner blink.
+	if area_banner_label.text == area_name and _banner_tween != null and _banner_tween.is_running():
+		return
 	area_banner_label.text = area_name
 	if _banner_tween != null and _banner_tween.is_running():
 		_banner_tween.kill()
@@ -713,6 +751,7 @@ func _setup_multiplayer_hud() -> void:
 	_sleep_vote_panel.add_theme_stylebox_override("panel", sv_style)
 	_sleep_vote_label = Label.new()
 	_sleep_vote_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sleep_vote_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sleep_vote_label.add_theme_font_size_override("font_size", 15)
 	_sleep_vote_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78, 1.0))
 	_sleep_vote_panel.add_child(_sleep_vote_label)
@@ -727,6 +766,10 @@ func _setup_multiplayer_hud() -> void:
 	_mp_chat_panel.offset_top = -240.0
 	_mp_chat_panel.offset_bottom = -94.0
 	_mp_chat_panel.modulate.a = 0.28
+	# The log has nothing to click: a STOP panel here is an invisible 326x146
+	# wall that swallows world clicks (hoeing, harvesting) on the lower-left
+	# ground. Children still receive input, so the LineEdit keeps working.
+	_mp_chat_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var chat_style := StyleBoxFlat.new()
 	chat_style.bg_color = Color(0.16, 0.12, 0.08, 0.78)
 	chat_style.border_color = Color(0.68, 0.54, 0.34, 0.85)
@@ -740,6 +783,9 @@ func _setup_multiplayer_hud() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
+	# The container covers the same lower-left ground; it must not eat clicks
+	# either (the LineEdit child keeps its own filter).
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mp_chat_panel.add_child(vbox)
 
 	_mp_chat_log = RichTextLabel.new()

@@ -527,7 +527,8 @@ func _run() -> void:
 		var row: Array = entry
 		if row.size() < 5 or int(row[1]) < 1 or int(row[2]) <= 0 or str(row[3]).is_empty():
 			q_payable = false
-		# Local quests are "quest_<y>_<s>_<d>_<type>"; the server's are "q_<day>_<rand>",
+		# Local quests are "quest_<y>_<s>_<d>_<type>"; the server's are
+		# "q_<year>_<season>_<day>_<index>" (unique per day).
 		# so this proves the delivered list came from the server, not a local rebuild.
 		if not str(row[0]).begins_with("q_"):
 			q_server_authored = false

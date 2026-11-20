@@ -194,6 +194,10 @@ func _on_accept(quest_id: String) -> void:
 		_last_accept_msec = Time.get_ticks_msec()
 		# accept_quest emits state_changed, which rebuilds the rows already;
 		# refreshing here again tore the pressed button down twice per click.
+		# Online the server must learn about the acceptance, or the board keeps
+		# re-offering it and the server-side copy never advances.
+		if NetworkManager.is_client():
+			NetworkManager.push_local_personal_snapshot()
 		return
 	_refresh()
 

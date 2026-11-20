@@ -745,20 +745,30 @@ func _sanitize_bool_map(raw: Dictionary, max_keys: int) -> Dictionary:
 
 
 func _sanitize_quest_list(raw: Array) -> Array:
-	var out: Array = []
+	var active: Array = []
+	var rest: Array = []
 	for entry in raw:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var q := (entry as Dictionary).duplicate(true)
 		if str(q.get("id", "")).is_empty() or str(q.get("type", "")).is_empty():
 			continue
-		q["goal"] = maxi(1, int(q.get("goal", 1)))
+		# Local quests carry target/reward_coins; server records goal/reward.
+		# Reading only the server keys rewrote every local quest to 1 unit / 0
+		# coins, so one action finished a "ship 6" contract.
+		q["goal"] = maxi(1, int(q.get("goal", q.get("target", 1))))
 		q["progress"] = clampi(int(q.get("progress", 0)), 0, int(q["goal"]))
-		q["reward"] = clampi(int(q.get("reward", 0)), 0, 500)
-		out.append(q)
-		if out.size() >= MAX_SNAPSHOT_QUESTS:
-			break
-	return out
+		q["reward"] = clampi(int(q.get("reward", q.get("reward_coins", 0))), 0, 500)
+		if str(q.get("status", "active")) == "active":
+			active.append(q)
+		else:
+			rest.append(q)
+	# Unfinished work must survive the cap: completed rows are journal history and
+	# otherwise push today's accepted quest out of the 10-entry snapshot.
+	active.append_array(rest)
+	if active.size() > MAX_SNAPSHOT_QUESTS:
+		active.resize(MAX_SNAPSHOT_QUESTS)
+	return active
 
 
 func _valid_nodes() -> Dictionary:
@@ -2483,6 +2493,12 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			var tlevels: Dictionary = rec.get("tool_levels", {})
 			if not tlevels.has(tool_id):
 				return
+			# tool_levels carries all six tools from new-game, so an unowned tool
+			# could be upgraded server-side for coins and ore (the shop UI is not
+			# the authority here).
+			if not (tool_id in (rec.get("owned_tools", []) as Array)):
+				_send_player_delta(sender_id, {}, "尚未拥有这件工具")
+				return
 			var lv := int(tlevels[tool_id])
 			if lv >= GameState.TOOL_TIER_NAMES.size() - 1:
 				return
@@ -2929,7 +2945,6 @@ func _settle_player_shipping(rec: Dictionary, date_label: String) -> Dictionary:
 
 
 func _refresh_player_daily_quests(rec: Dictionary) -> void:
-	var rng := GameState._quest_rng()
 	var pool: Array = GameState.QUEST_TEMPLATES.duplicate(true)
 	pool.shuffle()
 	var active_types: Dictionary = {}
@@ -2951,8 +2966,16 @@ func _refresh_player_daily_quests(rec: Dictionary) -> void:
 		var reward := int(tmpl.get("coins", 40)) + day_scale * 15
 		# Carry the same keys as a local daily quest so the client's advance_quests()
 		# can complete it and pay exactly once (target/reward_coins/reward_item).
+		# QUEST_TEMPLATES has no id field, so every server quest used to fall back
+		# to "q_<day>_<rand10..99>": two of the three could collide (~3%/day) and
+		# accept_quest then mapped both rows to one id.
 		avail.append({
-			"id": "%s_%d_%d" % [str(tmpl.get("id", "q")), GameState.current_day, rng.randi_range(10, 99)],
+			"id": "q_%d_%d_%d_%d" % [
+				GameState.current_year,
+				maxi(0, GameState.SEASONS.find(GameState.current_season)),
+				GameState.current_day,
+				avail.size(),
+			],
 			"title": str(tmpl.get("title", "小镇委托")),
 			"giver": str(tmpl.get("giver", "companion")),
 			"type": str(tmpl.get("type", "harvest")),

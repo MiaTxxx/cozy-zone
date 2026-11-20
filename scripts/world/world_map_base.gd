@@ -602,6 +602,10 @@ func _on_mp_machine_added(record: Dictionary) -> void:
 
 func _on_mp_disconnected(reason: String) -> void:
 	GameState.clear_open_modals()
+	# clear_open_modals() unblocks input but leaves every overlay that owned a key
+	# on screen, so for the 1.4 s before the title screen the player could walk,
+	# fish or shop behind a panel that is no longer modal.
+	_close_exit_overlays()
 	var msg := reason if not reason.is_empty() else "已与服务器断开连接"
 	GameState.toast_requested.emit(msg)
 	# The title screen replaces this HUD, so without the pause the toast dies with
@@ -611,6 +615,23 @@ func _on_mp_disconnected(reason: String) -> void:
 		await get_tree().create_timer(1.4).timeout
 		if is_inside_tree():
 			SceneManager.return_to_title()
+
+
+func _close_exit_overlays() -> void:
+	# Every overlay we can be showing is a CanvasLayer child of this map (shops,
+	# fishing minigame, elevator, pause menu, backpack, day summary).
+	for child in get_children():
+		if not (child is CanvasLayer) or child == _hud:
+			continue
+		if child.has_method("force_resolve"):
+			child.call("force_resolve", false)
+		elif child.has_method("close_menu"):
+			child.call("close_menu")
+		elif child.has_method("close_modal"):
+			child.call("close_modal")
+		elif child.has_method("_close"):
+			child.call("_close")
+
 
 func place_machine_near_player(item_id: String) -> bool:
 	if not GameState.is_machine_item(item_id) or GameState.get_item_count(item_id) <= 0:
@@ -820,7 +841,11 @@ func _controls_any_open_modal() -> bool:
 
 
 func open_backpack() -> void:
-	if SceneManager.is_transitioning:
+	if SceneManager.is_transitioning or DialogueManager.is_active:
+		return
+	# The bookshelf path used to stack the backpack over a shop / fishing overlay;
+	# unlike toggle_backpack it had no foreign-modal guard.
+	if GameState.has_open_modal() and not _controls_any_open_modal():
 		return
 	if _pause_menu != null and _pause_menu.visible and _pause_menu.has_method("close_menu"):
 		_pause_menu.close_menu()

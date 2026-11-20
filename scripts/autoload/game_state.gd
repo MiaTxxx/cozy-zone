@@ -1519,22 +1519,47 @@ func generate_daily_quests(force: bool = false) -> void:
 		if active_types.has(qtype):
 			continue
 		var target := int(tpl["target"]) + day_scale
+		var coins_reward := int(tpl["coins"]) + day_scale * 10
 		var quest := {
 			"id": "quest_%d_%d_%d_%s" % [current_year, maxi(0, SEASONS.find(current_season)), current_day, qtype],
 			"type": qtype,
 			"title": str(tpl["title"]),
 			"desc": "交付 %d %s" % [target, str(tpl["unit"])],
 			"target": target,
+			# Also write the co-op schema. The server's snapshot sanitizer only
+			# knows goal/reward, so a synced local quest used to be clipped to
+			# "1 unit / 0 coins" and was marked ready after a single action.
+			"goal": target,
 			"progress": 0,
 			"status": "available",
-			"reward_coins": int(tpl["coins"]) + day_scale * 10,
+			"reward_coins": coins_reward,
+			"reward": coins_reward,
 			"reward_item": str(tpl["item"]),
 			"reward_amount": int(tpl["amount"]),
 		}
 		available_quests.append(quest)
 		active_types[qtype] = true
 		picked += 1
+	_prioritize_active_quests()
 	state_changed.emit()
+
+
+func _prioritize_active_quests() -> void:
+	# `active_quests` keeps completed rows as journal history. Co-op snapshots
+	# are capped to MAX_SNAPSHOT_QUESTS (10) in list order, so a long history
+	# pushed newly accepted quests out of the sync entirely (they silently
+	# vanished on reconnect). Unfinished work always stays in the first block;
+	# the relative order inside each block is preserved.
+	var ordered: Array[Dictionary] = []
+	for raw in active_quests:
+		var q: Dictionary = raw
+		if str(q.get("status", "active")) == "active":
+			ordered.append(q)
+	for raw in active_quests:
+		var q: Dictionary = raw
+		if str(q.get("status", "active")) != "active":
+			ordered.append(q)
+	active_quests = ordered
 
 
 func accept_quest(quest_id: String) -> bool:
@@ -1542,8 +1567,20 @@ func accept_quest(quest_id: String) -> bool:
 		var q: Dictionary = available_quests[i]
 		if str(q.get("id", "")) != quest_id:
 			continue
+		# A quest loaded from an older save only has target/reward_coins; fill in
+		# the co-op keys before it can reach a server snapshot.
+		if not q.has("goal"):
+			q["goal"] = maxi(1, int(q.get("target", 1)))
+		if not q.has("reward"):
+			q["reward"] = maxi(0, int(q.get("reward_coins", 0)))
 		q["status"] = "active"
-		active_quests.append(q)
+		_prioritize_active_quests()
+		var insert_at := 0
+		for raw in active_quests:
+			if str((raw as Dictionary).get("status", "active")) != "active":
+				break
+			insert_at += 1
+		active_quests.insert(insert_at, q)
 		available_quests.remove_at(i)
 		toast_requested.emit("已接受委托：%s" % str(q.get("title", "")))
 		AudioManager.play_sfx("ui_click")
@@ -1595,6 +1632,7 @@ func advance_quests(type: String, amount: int = 1) -> void:
 			toast_requested.emit("委托完成：%s！奖励 %s" % [str(q.get("title", "")), get_quest_reward_text(q)])
 			quest_completed.emit(q)
 			AudioManager.play_sfx("affection_up", 1.0, 1.08)
+	_prioritize_active_quests()
 	state_changed.emit()
 
 

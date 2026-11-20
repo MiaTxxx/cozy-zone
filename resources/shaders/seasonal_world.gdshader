@@ -24,8 +24,12 @@ void fragment() {
 		COLOR = tex * v_modulate;
 	} else {
 		vec3 c = tex.rgb;
-		float w_sum = max(0.0001, w_spring + w_summer + w_autumn + w_winter);
-		vec4 w = vec4(w_spring, w_summer, w_autumn, w_winter) / w_sum;
+		// A degenerate weight set (all zero, negative, or summing to almost
+		// nothing) used to normalise straight to black and blank the whole
+		// world; fall back to plain spring instead.
+		vec4 raw_w = max(vec4(w_spring, w_summer, w_autumn, w_winter), vec4(0.0));
+		float w_sum = raw_w.x + raw_w.y + raw_w.z + raw_w.w;
+		vec4 w = w_sum > 0.001 ? raw_w / w_sum : vec4(1.0, 0.0, 0.0, 0.0);
 
 		float lum = dot(c, vec3(0.299, 0.587, 0.114));
 		float not_outline = smoothstep(0.07, 0.15, lum);
@@ -36,7 +40,12 @@ void fragment() {
 		float m_dirt = smoothstep(0.62, 0.75, c.r) * smoothstep(0.05, 0.18, c.r - c.g) * smoothstep(0.12, 0.24, c.g - c.b) * (1.0 - m_roof) * not_outline;
 		float m_green = smoothstep(0.02, 0.07, c.g - c.r) * smoothstep(-0.02, 0.05, c.g - c.b) * (1.0 - m_water) * not_outline;
 		float m_pink_blossom = smoothstep(0.025, 0.08, c.r - c.g) * smoothstep(-0.04, 0.03, c.b - c.g) * smoothstep(0.36, 0.56, c.r);
-		float m_shrub_flower = smoothstep(0.16, 0.28, c.r - c.g) * smoothstep(0.48, 0.65, c.r) * (1.0 - m_roof) * (1.0 - m_dirt);
+		// Petals are red-dominant (g-b <= ~0.06); timber, fences, doors and dark
+		// terracotta share the reddish signature but are brown-dominant
+		// (g-b 0.12-0.23). Without the g-b term every wooden prop was read as a
+		// flowering shrub and turned green in summer, crimson in autumn and
+		// lavender in winter.
+		float m_shrub_flower = smoothstep(0.16, 0.28, c.r - c.g) * smoothstep(0.48, 0.65, c.r) * (1.0 - smoothstep(0.06, 0.10, c.g - c.b)) * (1.0 - m_roof) * (1.0 - m_dirt);
 		float m_blossom = clamp(m_pink_blossom + m_shrub_flower, 0.0, 1.0) * not_outline;
 		vec3 c_spring = c;
 

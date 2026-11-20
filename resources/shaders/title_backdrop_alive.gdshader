@@ -82,13 +82,19 @@ void fragment() {
 	col.rgb += vec3(1.0, 0.74, 0.38) * warm_glow;
 
 	// 5. Seasonal palette transformation on TitleScreen backdrop
-	float w_sum = max(0.0001, w_spring + w_summer + w_autumn + w_winter);
-	vec4 sw = vec4(w_spring, w_summer, w_autumn, w_winter) / w_sum;
+	// Same degenerate-weight guard as the world shader: normalising an all-zero
+	// set used to blank the title backdrop to black.
+	vec4 raw_w = max(vec4(w_spring, w_summer, w_autumn, w_winter), vec4(0.0));
+	float w_sum = raw_w.x + raw_w.y + raw_w.z + raw_w.w;
+	vec4 sw = w_sum > 0.001 ? raw_w / w_sum : vec4(1.0, 0.0, 0.0, 0.0);
 	vec3 base_c = col.rgb;
 	float lum = dot(base_c, vec3(0.299, 0.587, 0.114));
 	float not_dark = smoothstep(0.07, 0.15, lum);
 	float m_green = smoothstep(0.025, 0.075, base_c.g - base_c.r) * smoothstep(0.035, 0.09, base_c.g - base_c.b) * not_dark * step(0.22, uv.y);
-	float m_blossom = smoothstep(0.03, 0.085, base_c.r - base_c.g) * smoothstep(-0.04, 0.03, base_c.b - base_c.g) * smoothstep(0.55, 0.68, base_c.r) * not_dark * (1.0 - smoothstep(0.26, 0.05, uv.y) * (1.0 - step(0.70, uv.x)));
+	// smoothstep(0.26, 0.05, y) has edge0 > edge1, which GLSL leaves undefined
+	// (Metal and some ANGLE paths read it as 0). Use the equivalent forward ramp.
+	float sky_gate = 1.0 - smoothstep(0.05, 0.26, uv.y);
+	float m_blossom = smoothstep(0.03, 0.085, base_c.r - base_c.g) * smoothstep(-0.04, 0.03, base_c.b - base_c.g) * smoothstep(0.55, 0.68, base_c.r) * not_dark * (1.0 - sky_gate * (1.0 - step(0.70, uv.x)));
 	float m_roof = smoothstep(0.62, 0.74, base_c.r) * smoothstep(0.18, 0.28, base_c.r - base_c.g) * smoothstep(0.10, 0.20, base_c.g - base_c.b) * not_dark;
 
 	vec3 s_spr = base_c;

@@ -38,6 +38,7 @@ func _run_verification() -> void:
 	_test_save_and_load_roundtrip()
 	_test_save_hardening()
 	await _test_hud_guards()
+	await _test_hud_surface_guards()
 	await _test_slime_guards()
 	await _test_vfx_lifecycle()
 	await _test_dedicated_server_guards()
@@ -50,18 +51,22 @@ func _run_verification() -> void:
 	_test_inventory_guards()
 	_test_ski_reward_cap()
 	await _test_backpack_hotbar_guards()
+	await _test_backpack_modal_guards()
 	await _test_machine_guards()
 	await _test_farm_plot_guards()
 	await _test_quest_schema_fallbacks()
+	_test_economy_quest_guards()
 	await _test_mine_floor_reentry()
 	await _test_player_tool_guards()
 	await _test_player_body_guards()
 	await _test_gather_node_guards()
+	await _test_gatherable_facility_and_fishing_guards()
 	await _test_npc_actor_guards()
 	await _test_boat_guards()
 	await _test_day_summary_guards()
 	await _test_overlay_invariants()
 	await _test_pause_menu_guards()
+	await _test_elevator_modal_ownership()
 	await _test_pause_menu_modal_guard()
 	await _test_portal_transition_guards()
 	await _test_arrival_story_hooks()
@@ -74,6 +79,7 @@ func _run_verification() -> void:
 	_test_audio_system()
 	await _test_audio_regressions()
 	await _test_weather_fx_guards()
+	_test_shader_guards()
 	_test_four_seasons_system()
 	_test_villagers_and_story_arc()
 	_test_seven_maps_and_weather_system()
@@ -661,6 +667,171 @@ func _test_player_body_guards() -> void:
 	_reset_ui_state()
 
 
+func _test_gatherable_facility_and_fishing_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("采集节点守卫", "boy", "spring")
+	gs.energy = 200.0
+	var nm := root.get_node("NetworkManager")
+	var scene_mgr := root.get_node("SceneManager")
+
+	# A held interact key is one facility activation, not one per call: the
+	# hold-to-repeat tool path used to repeat the festival toast every 400 ms.
+	var stall := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	stall.set("kind", "facility")
+	stall.set("variant", "festival_stall")
+	stall.set("facility_story_id", "facility_festival_stall")
+	stall.set("node_id", "verify_festival_stall")
+	root.add_child(stall)
+	await process_frame
+	var stall_toasts: Array[String] = []
+	var stall_spy := func(text: String) -> void:
+		stall_toasts.append(text)
+	gs.toast_requested.connect(stall_spy)
+	for _i in range(5):
+		stall.call("interact", null)
+	_assert_eq(stall_toasts.size(), 1, "Five interacts on the festival stall make one toast")
+	while Time.get_ticks_msec() - int(stall.get("_last_facility_use_msec")) < 300:
+		await process_frame
+	stall.call("interact", null)
+	_assert_eq(stall_toasts.size(), 2, "A fresh press after the throttle window still reaches the stall")
+	gs.toast_requested.disconnect(stall_spy)
+	stall.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+	# A facility must not build its shop during a scene transition: the fade
+	# cleared the pause/modal locks, so the shop landed over it and paused the
+	# map that was being swapped in.
+	var board := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	board.set("kind", "facility")
+	board.set("variant", "quest_board")
+	board.set("facility_story_id", "facility_quest_board")
+	board.set("node_id", "verify_quest_board")
+	root.add_child(board)
+	await process_frame
+	scene_mgr.set("is_transitioning", true)
+	board.call("interact", null)
+	await process_frame
+	var shops_during := 0
+	for child in board.get_children():
+		if child is CanvasLayer:
+			shops_during += 1
+	_assert_eq(shops_during, 0, "A facility refuses to open its shop during a scene transition")
+	_assert_true(not paused, "A refused facility leaves the world clock running")
+	scene_mgr.set("is_transitioning", false)
+	while Time.get_ticks_msec() - int(board.get("_last_facility_use_msec")) < 300:
+		await process_frame
+	board.call("interact", null)
+	await process_frame
+	var shops_after := 0
+	for child in board.get_children():
+		if child is CanvasLayer:
+			shops_after += 1
+	_assert_eq(shops_after, 1, "The same press opens the board once the transition ends")
+	for child in board.get_children():
+		if child is CanvasLayer and child.has_method("_close"):
+			child.call("_close")
+	paused = false
+	gs.clear_open_modals()
+	await process_frame
+
+	# A shop scene without open_shop() used to be added and left invisible.
+	var leak_before := board.get_child_count()
+	board.call("_open_shop", "res://scenes/ui/backpack_modal.tscn")
+	_assert_eq(board.get_child_count(), leak_before, "A shop without open_shop() is not left behind")
+	board.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+	# An overlay torn down without emitting `finished` stranded the fishing spot:
+	# is_busy stayed true, the prompt kept offering the cast and every press was
+	# swallowed for the rest of the session.
+	var spot := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	spot.set("kind", "fish_spot")
+	spot.set("variant", "lake_fish")
+	spot.set("node_id", "verify_fish_spot")
+	spot.set("cooldown_sec", 12.0)
+	root.add_child(spot)
+	await process_frame
+	var spot_id := str(spot.call("_effective_id"))
+	gs.set_gather_cooldown(spot_id, 0.0)
+	spot.call("interact", null)
+	_assert_true(bool(spot.get("is_busy")), "Casting locks the fishing spot")
+	var mini: Node = null
+	var wait_until := Time.get_ticks_msec() + 5000
+	while mini == null and Time.get_ticks_msec() < wait_until:
+		await process_frame
+		for child in spot.get_children():
+			if child.get_script() != null and str(child.get_script().resource_path).ends_with("fishing_minigame.gd"):
+				mini = child
+	_assert_true(mini != null, "The cast builds the fishing minigame")
+	if mini != null:
+		mini.free()
+		await process_frame
+		await process_frame
+	_assert_true(not bool(spot.get("is_busy")), "A torn-down minigame releases the spot")
+	_assert_true(gs.get_gather_cooldown(spot_id) > 0.0, "A torn-down cast arms a short cooldown")
+	_assert_true(not bool(gs.has_open_modal()), "A torn-down minigame clears its modal key")
+
+	gs.set_gather_cooldown(spot_id, 0.0)
+	spot.call("interact", null)
+	mini = null
+	wait_until = Time.get_ticks_msec() + 5000
+	while mini == null and Time.get_ticks_msec() < wait_until:
+		await process_frame
+		for child in spot.get_children():
+			if child.get_script() != null and str(child.get_script().resource_path).ends_with("fishing_minigame.gd"):
+				mini = child
+	var fish_before: int = gs.get_item_count("fish")
+	if mini != null:
+		mini.call("force_resolve", true)
+		await process_frame
+		await process_frame
+	_assert_eq(gs.get_item_count("fish"), fish_before + 1, "A finished cast still pays the catch")
+	_assert_true(gs.get_gather_cooldown(spot_id) > 5.0, "A finished cast arms its full cooldown")
+	_assert_true(not bool(spot.get("is_busy")), "A finished cast releases the spot")
+	spot.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+	# Online, one gesture must send one chest open: the extra RPC came back as
+	# "这个宝箱已经被同伴开启过了" about the player's own chest, plus a pickup.
+	nm.call("disconnect_from_server")
+	var chest := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	chest.set("kind", "chest")
+	chest.set("variant", "water_chest")
+	chest.set("node_id", "verify_chest_pending")
+	chest.set("reward_item", "crystal_gem")
+	chest.set("reward_amount", 1)
+	root.add_child(chest)
+	await process_frame
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT: no welcome yet, so the RPC is a no-op
+	var sprites_before := 0
+	for child in root.get_children():
+		if child is Sprite2D:
+			sprites_before += 1
+	chest.call("interact", null)
+	var sprites_first := 0
+	for child in root.get_children():
+		if child is Sprite2D:
+			sprites_first += 1
+	chest.call("interact", null)
+	var sprites_second := 0
+	for child in root.get_children():
+		if child is Sprite2D:
+			sprites_second += 1
+	_assert_eq(sprites_first, sprites_before + 1, "The first online chest tap plays its pickup")
+	_assert_eq(sprites_second, sprites_first, "A second tap sends no second open and plays no second pickup")
+	gs.mark_chest_opened("verify_chest_pending")
+	await process_frame
+	_assert_true(int(chest.get("_chest_open_sent_msec")) < 0, "The server's chest sync clears the pending window")
+	nm.set("mode", 0)
+	nm.call("disconnect_from_server")
+	chest.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
 func _test_gather_node_guards() -> void:
 	_reset_ui_state()
 	# One felled tree = one chop, even when the map unloads during the fade.
@@ -812,6 +983,242 @@ func _test_player_tool_guards() -> void:
 	_assert_true(chest_toasts.size() <= 3, "Holding the tool by an opened chest does not toast every frame")
 	c_woods.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_economy_quest_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("经济守卫", "boy", "spring", "sunny")
+
+	# --- coins ---
+	gs.coins = 10
+	gs.add_coins(-4)
+	_assert_eq(gs.coins, 6, "add_coins(-4) subtracts from the wallet")
+	gs.add_coins(-100)
+	_assert_eq(gs.coins, 0, "add_coins clamps at zero instead of going negative")
+	_assert_true(not gs.spend_coins(-5), "Negative spend is refused")
+	_assert_eq(gs.coins, 0, "Refused negative spend leaves coins untouched")
+	gs.coins = 5
+	_assert_true(gs.spend_coins(0), "Zero spend succeeds without charging")
+	_assert_eq(gs.coins, 5, "Zero spend keeps coins")
+	_assert_true(not gs.spend_coins(6), "Spending more than held is refused")
+	_assert_eq(gs.coins, 5, "Failed spend leaves coins untouched")
+
+	# --- items ---
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("wood", 0)
+	_assert_eq(gs.get_item_count("wood"), 0, "Zero add leaves the stack at zero")
+	gs.add_item("wood", -3)
+	_assert_eq(gs.get_item_count("wood"), 0, "Negative add clamps at zero")
+	_assert_true(gs.consume_item("wood", 0), "Zero consume is a no-op success")
+	_assert_true(gs.consume_item("wood", -2), "Negative consume is a no-op success")
+	_assert_eq(gs.get_item_count("wood"), 0, "Negative consume does not mint items")
+	gs.add_item("wood", 3)
+	_assert_true(not gs.consume_item("wood", 4), "Consuming more than held is refused")
+	_assert_eq(gs.get_item_count("wood"), 3, "Refused over-consume keeps the stack")
+	_assert_true(gs.consume_item("wood", 3), "Exact consume succeeds")
+	_assert_eq(gs.get_item_count("wood"), 0, "Exact consume empties the stack")
+
+	# --- skills ---
+	gs.skills["farming"] = 99
+	_assert_eq(gs.get_skill_level("farming"), 0, "99 XP is still level 0")
+	gs.skills["farming"] = 100
+	_assert_eq(gs.get_skill_level("farming"), 1, "100 XP reaches level 1")
+	gs.skills["farming"] = 15000
+	_assert_eq(gs.get_skill_level("farming"), gs.SKILL_MAX_LEVEL, "15000 XP reaches the max level")
+	_assert_true("满级" in gs.get_skill_progress_text("farming"), "Max level shows 满级")
+	gs.skills["farming"] = 0
+	gs.add_skill_xp("farming", -10)
+	_assert_eq(gs.get_skill_xp("farming"), 0, "Negative XP is ignored")
+	gs.add_skill_xp("ghost_skill", 10)
+	_assert_true(not gs.skills.has("ghost_skill"), "Unknown skills are ignored")
+	gs.add_skill_xp("farming", 20000)
+	_assert_eq(gs.get_skill_level("farming"), gs.SKILL_MAX_LEVEL, "XP past the last threshold stays at max level")
+
+	# --- tools ---
+	gs.reset_new_game("工具守卫", "boy", "spring", "sunny")
+	gs.coins = 1000
+	gs.add_item("rock", 5)
+	_assert_true(not gs.unlock_tool("ghost_tool"), "Unknown tool ids cannot be unlocked")
+	gs.unlock_tool("axe")
+	_assert_true(bool(gs.get_tool_upgrade_info("axe").get("ok", false)), "An owned axe is upgradable")
+	gs.upgrade_tool("axe")
+	_assert_eq(gs.get_tool_level("axe"), 1, "Owned axe upgrades to copper")
+	gs.tool_levels["axe"] = 4
+	_assert_true(bool(gs.get_tool_upgrade_info("axe").get("maxed", false)), "Iridium is the max tier")
+	_assert_eq(gs.get_tool_power("axe"), 5, "Max-tier axe power is 5")
+	_assert_eq(gs.get_tool_power("ghost_tool"), 1, "Unknown tool falls back to base power")
+	_assert_true(is_equal_approx(gs.get_tool_energy_cost("ghost_tool"), 0.0), "Unknown tool has no energy cost")
+	_assert_true(gs.get_tool_energy_cost("water") >= 0.5, "Water cost never underflows its floor")
+
+	# --- quests ---
+	gs.reset_new_game("委托守卫", "boy", "spring", "sunny")
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	gs.coins = 0
+	var q0: Dictionary = {"id": "verify_zero_target", "type": "harvest", "title": "零目标", "target": 0,
+		"progress": 0, "status": "active", "reward_coins": 10}
+	gs.active_quests.append(q0)
+	gs.advance_quests("harvest", 1)
+	_assert_eq(str(q0.get("status", "")), "completed", "A zero-target quest completes after one action")
+	_assert_eq(int(q0.get("progress", 0)), 1, "A zero-target quest never completes at 0/0")
+	_assert_eq(int(gs.coins), 10, "A zero-target quest pays once")
+	gs.advance_quests("harvest", 99)
+	_assert_eq(int(gs.coins), 10, "A completed quest never pays again")
+
+	gs.active_quests.clear()
+	gs.coins = 0
+	var q1: Dictionary = {"id": "verify_overshoot", "type": "harvest", "title": "超量", "target": 5,
+		"progress": 0, "status": "active", "reward_coins": 50,
+		"reward_item": "carrot_seed", "reward_amount": 2}
+	gs.active_quests.append(q1)
+	gs.advance_quests("harvest", -5)
+	_assert_eq(int(q1.get("progress", 0)), 0, "A non-positive advance is a no-op")
+	gs.advance_quests("harvest", 999)
+	_assert_eq(int(q1.get("progress", 0)), 5, "Progress clamps at the target")
+	_assert_eq(str(q1.get("status", "")), "completed", "Overshoot completes the quest")
+	_assert_eq(int(gs.coins), 50, "Overshoot pays the exact coin reward")
+	_assert_eq(gs.get_item_count("carrot_seed"), 2, "Overshoot pays the exact item reward")
+	gs.advance_quests("harvest", 999)
+	_assert_eq(int(gs.coins), 50, "A completed quest pays exactly once")
+	_assert_eq(gs.get_item_count("carrot_seed"), 2, "A completed quest grants its item exactly once")
+
+	# Every newly generated quest carries both the local and co-op key sets.
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	var multi: Dictionary = {}
+	for _attempt in range(30):
+		gs.generate_daily_quests(true)
+		for raw in gs.available_quests:
+			var cand: Dictionary = raw
+			if int(cand.get("target", 0)) > 1:
+				multi = cand
+				break
+		if not multi.is_empty():
+			break
+	_assert_true(not multi.is_empty(), "The board offers at least one multi-unit quest")
+	if not multi.is_empty():
+		_assert_true(multi.has("goal") and multi.has("reward"), "Local quests carry the co-op goal/reward schema")
+		_assert_eq(int(multi["goal"]), int(multi["target"]), "A local quest's goal matches its target")
+		_assert_eq(int(multi["reward"]), int(multi["reward_coins"]), "A local quest's reward matches reward_coins")
+		var nm := root.get_node("NetworkManager")
+		nm.call("disconnect_from_server")
+		_assert_true(gs.accept_quest(str(multi["id"])), "The multi-unit quest can be accepted")
+		var sanitized: Array = nm.call("_sanitize_quest_list", gs.active_quests.duplicate(true))
+		_assert_eq((sanitized[0] as Dictionary).get("goal", -1), int(multi["target"]),
+			"The co-op sanitizer keeps a local quest's goal instead of clipping it to 1")
+		var rec := {"active_quests": sanitized, "coins": 0, "inventory": {}}
+		nm.call("_rec_advance_quests", rec, str(multi["type"]), 1)
+		_assert_eq(str((rec["active_quests"] as Array)[0].get("status", "")), "active",
+			"One action no longer finishes a multi-unit co-op quest")
+	# A quest saved before this schema existed gets the co-op keys on accept.
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	gs.available_quests.append({"id": "legacy_q", "type": "mine", "title": "旧委托",
+		"target": 4, "progress": 0, "status": "available", "reward_coins": 55,
+		"reward_item": "iron_ore", "reward_amount": 2})
+	_assert_true(gs.accept_quest("legacy_q"), "A legacy quest can still be accepted")
+	_assert_eq(gs.active_quests[0].get("goal", -1), 4, "A legacy quest gains goal on accept")
+	_assert_eq(gs.active_quests[0].get("reward", -1), 55, "A legacy quest gains reward on accept")
+
+	# Two concurrently active quests of one type each count the same action and
+	# pay their own reward exactly once.
+	gs.active_quests.clear()
+	gs.coins = 0
+	var qa: Dictionary = {"id": "same_a", "type": "ship", "title": "甲", "target": 2,
+		"progress": 0, "status": "active", "reward_coins": 10}
+	var qb: Dictionary = {"id": "same_b", "type": "ship", "title": "乙", "target": 2,
+		"progress": 0, "status": "active", "reward_coins": 20}
+	gs.active_quests.append(qa)
+	gs.active_quests.append(qb)
+	gs.advance_quests("ship", 2)
+	_assert_eq(int(gs.coins), 30, "Two same-type quests each pay their own reward")
+	_assert_eq(str(qa.get("status", "")), "completed", "First same-type quest completes")
+	_assert_eq(str(qb.get("status", "")), "completed", "Second same-type quest completes")
+	gs.advance_quests("ship", 2)
+	_assert_eq(int(gs.coins), 30, "A repeat action does not repay same-type quests")
+
+	# Completed quests must not replay their reward after a day rollover.
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	gs.coins = 0
+	var qd: Dictionary = {"id": "rollover_q", "type": "harvest", "title": "过夜", "target": 1,
+		"progress": 0, "status": "active", "reward_coins": 25}
+	gs.active_quests.append(qd)
+	gs.advance_quests("harvest", 1)
+	var rolled_coins := int(gs.coins)
+	gs.sleep_to_next_day()
+	gs.advance_quests("harvest", 1)
+	_assert_eq(int(gs.coins), rolled_coins, "A completed quest is not repaid after the day rolls")
+
+	# Completed history must not push today's quests out of the 10-entry co-op
+	# snapshot window.
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	for i in range(10):
+		gs.active_quests.append({"id": "hist_%d" % i, "type": "harvest", "title": "旧",
+			"target": 2, "goal": 2, "progress": 2, "status": "completed", "reward_coins": 40, "reward": 40})
+	gs.generate_daily_quests(true)
+	var fresh_id := str(gs.available_quests[0].get("id", ""))
+	_assert_true(gs.accept_quest(fresh_id), "A quest can be accepted on top of completed history")
+	_assert_eq(str(gs.active_quests[0].get("status", "")), "active", "New work sits in front of completed history")
+	var seen_done := false
+	var ordered_ok := true
+	for raw in gs.active_quests:
+		if str((raw as Dictionary).get("status", "")) == "active":
+			if seen_done:
+				ordered_ok = false
+		else:
+			seen_done = true
+	_assert_true(ordered_ok, "Unfinished quests always precede completed history")
+	var cap_nm := root.get_node("NetworkManager")
+	var sent: Array = cap_nm.call("_sanitize_quest_list", gs.active_quests.duplicate(true))
+	var fresh_kept := false
+	for raw in sent:
+		if str((raw as Dictionary).get("id", "")) == fresh_id:
+			fresh_kept = true
+	_assert_true(fresh_kept, "The co-op snapshot cap still carries today's accepted quest")
+
+	# --- day report / shipment ---
+	gs.reset_new_game("日结守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("carrot", 3)
+	gs.coins = 0
+	gs.ship_item("carrot", 3)
+	var expected := 3 * int(gs.ITEM_SELL_PRICES["carrot"])
+	var report: Dictionary = gs.process_shipping()
+	_assert_eq(int(gs.coins), expected, "Shipping pays exactly the pending value")
+	_assert_eq(int(report.get("total", 0)), expected, "The shipping report matches the payout")
+	_assert_eq(gs.shipping_bin.size(), 0, "A settled shipping bin is cleared")
+	var report2: Dictionary = gs.process_shipping()
+	_assert_eq(int(gs.coins), expected, "A second settlement pays nothing")
+	_assert_eq(int(report2.get("total", 0)), 0, "A second settlement reports zero")
+
+	gs.npc_gifts_today["companion"] = true
+	gs.animals_cared_today["yard_chicken_a"] = true
+	gs.max_energy = 500.0
+	gs.energy = 3.0
+	gs.sleep_to_next_day()
+	_assert_true(gs.npc_gifts_today.is_empty(), "A new day clears gift flags")
+	_assert_true(gs.animals_cared_today.is_empty(), "A new day clears animal-care flags")
+	_assert_true(is_equal_approx(gs.energy, 500.0), "A new day restores energy to max_energy")
+	_assert_eq(gs.add_npc_friendship("companion", 999999), gs.FRIENDSHIP_PER_HEART * gs.FRIENDSHIP_MAX_HEARTS,
+		"Friendship caps at ten hearts")
+	_assert_eq(gs.get_npc_hearts("companion"), gs.FRIENDSHIP_MAX_HEARTS, "Capped friendship reads ten hearts")
+	_assert_eq(gs.add_npc_friendship("companion", -999999), 0, "Friendship floors at zero")
+	gs.affection = 5
+	gs.add_affection(-99)
+	_assert_eq(gs.affection, 0, "Affection floors at zero")
+
+	# --- inventory order invariants ---
+	var seen := {}
+	for order_id in gs.inventory_order:
+		_assert_true(not seen.has(order_id), "Inventory order has no duplicate ids")
+		seen[order_id] = true
+	for raw_key in gs.inventory.keys():
+		_assert_true(int(gs.inventory[raw_key]) >= 0, "Inventory counts never go negative")
 	_reset_ui_state()
 
 
@@ -1231,6 +1638,108 @@ func _test_slime_guards() -> void:
 	slime_mine.queue_free()
 	await process_frame
 	_reset_ui_state()
+
+
+func _test_hud_surface_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("HUD外壳", "boy")
+	gs.current_scene_id = "station_path"
+	var nm_hud := root.get_node("NetworkManager")
+	nm_hud.call("disconnect_from_server")
+
+	# 1. Arrival banner: the map shows it and SceneManager reports the same
+	#    arrival two frames later; the repeat must not restart the fade.
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	await process_frame
+	var banner := hud.get_node("Root/AreaBanner") as NinePatchRect
+	var banner_label := hud.get_node("Root/AreaBanner/AreaBannerLabel") as Label
+	hud.call("show_area_banner", "林间小站")
+	await create_timer(0.30).timeout
+	var alpha_mid := banner.modulate.a
+	hud.call("show_area_banner", banner_label.text)
+	await process_frame
+	_assert_true(banner.modulate.a >= alpha_mid - 0.01, "A repeated arrival banner keeps its fade instead of restarting")
+	hud.call("show_area_banner", "溪流花谷")
+	await process_frame
+	_assert_true(banner.modulate.a < 0.1 and banner_label.text == "溪流花谷", "A different area restarts the arrival banner")
+
+	# 2. Quest button: completed quests are the payout ledger, not a to-do.
+	var quest_btn := hud.get_node("Root/TopRightBar/QuestButton") as Button
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	gs.active_quests.append({"id": "hud_done", "title": "旧委托", "type": "harvest", "target": 1, "progress": 1, "status": "completed"})
+	gs.state_changed.emit()
+	var done_colours := {}
+	for _i in range(12):
+		await process_frame
+		done_colours[str(quest_btn.modulate)] = true
+	_assert_eq(done_colours.size(), 1, "A completed quest alone leaves the quest button still")
+	_assert_eq(quest_btn.modulate, Color.WHITE, "The quest button is untinted when nothing is actionable")
+	gs.active_quests.append({"id": "hud_open", "title": "新委托", "type": "ship", "target": 3, "progress": 0, "status": "active"})
+	gs.state_changed.emit()
+	var open_colours := {}
+	for _i in range(12):
+		await process_frame
+		open_colours[str(quest_btn.modulate)] = true
+	_assert_true(open_colours.size() > 1, "An active quest pulses the quest button")
+	gs.active_quests.clear()
+	gs.state_changed.emit()
+
+	# 3. A hotbar id from an old save (renamed item) must not paint seed art.
+	var hotbar_row := hud.get_node("Root/ActionRow/HotbarRow") as HBoxContainer
+	gs.set_hotbar_slot(1, "legacy_ghost_item")
+	gs.inventory["legacy_ghost_item"] = 3
+	gs.inventory_changed.emit("legacy_ghost_item", 3)
+	await process_frame
+	var ghost_slot := hotbar_row.get_node("HotbarSlot_1") as Button
+	_assert_true(not (ghost_slot.get_node("Icon") as TextureRect).visible, "A renamed item in the hotbar draws no icon")
+	_assert_eq((ghost_slot.get_node("Count") as Label).text, "", "A renamed item in the hotbar shows no count")
+	_assert_eq(str(ghost_slot.get("item_id")), "", "A renamed hotbar entry is not draggable")
+	gs.inventory.erase("legacy_ghost_item")
+	gs.set_hotbar_slot(1, "")
+	var slot_nodes := _count_hud_nodes(hud)
+	for _i in range(20):
+		hud.call("_refresh")
+	await process_frame
+	_assert_eq(_count_hud_nodes(hud), slot_nodes, "HUD refreshes do not leak hotbar/tool-belt nodes")
+	hud.free()
+	await process_frame
+
+	# 4. Client chat: click-through while idle, and it yields to a dialogue.
+	nm_hud.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var chat_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(chat_hud)
+	await process_frame
+	var chat_panel := chat_hud.get("_mp_chat_panel") as PanelContainer
+	_assert_true(chat_panel != null, "A client HUD builds the chat panel")
+	if chat_panel != null:
+		_assert_eq(chat_panel.mouse_filter, Control.MOUSE_FILTER_IGNORE, "The faded chat log lets world clicks through")
+		var enter := InputEventKey.new()
+		enter.keycode = KEY_ENTER
+		enter.pressed = true
+		chat_hud.call("_unhandled_input", enter)
+		await process_frame
+		_assert_true(bool(chat_hud.get("_mp_chat_typing")) and gs.has_open_modal(), "Enter opens the chat box and its modal")
+		dm.dialogue_started.emit("hud_probe_story")
+		await process_frame
+		_assert_true(not bool(chat_hud.get("_mp_chat_typing")) and not gs.has_open_modal(), "A story starting over the chat box closes it and releases the modal")
+		_assert_true(not chat_panel.visible, "The chat log yields the dialogue area")
+		dm.dialogue_finished.emit("hud_probe_story")
+		await process_frame
+		_assert_true(chat_panel.visible, "The chat log comes back when the story ends")
+		_assert_true(not (chat_hud.get("_mp_chat_input") as LineEdit).visible, "The chat box does not re-open itself after a story")
+	chat_hud.free()
+	await process_frame
+	nm_hud.call("disconnect_from_server")
+	_reset_ui_state()
+
+
+func _count_hud_nodes(node: Node) -> int:
+	var total := 1
+	for child in node.get_children():
+		total += _count_hud_nodes(child)
+	return total
 
 
 func _test_hud_guards() -> void:
@@ -1751,6 +2260,29 @@ func _test_arrival_story_hooks() -> void:
 	_reset_ui_state()
 
 
+func _test_elevator_modal_ownership() -> void:
+	# Same ownership rule as the pause menu: a server drop flips the client to
+	# single player while the elevator panel is open, and a close that asks
+	# "am I in MP now?" leaves the modal key behind, locking the backpack and
+	# every interaction for the rest of the session.
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var ui := (load("res://scenes/ui/mine_elevator_ui.tscn") as PackedScene).instantiate()
+	root.add_child(ui)
+	await process_frame
+	ui.call("open_shop")
+	_assert_true(bool(gs.has_open_modal()), "MP elevator registers its modal key")
+	nm.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	ui.call("_close")
+	await process_frame
+	_assert_true(not bool(gs.has_open_modal()), "Closing after an MP drop clears the elevator modal key")
+	nm.call("disconnect_from_server")
+	_reset_ui_state()
+	await process_frame
+
+
 func _test_pause_menu_guards() -> void:
 	# The pause menu must release exactly the pause/modal it took in open_menu().
 	# Another overlay can already own the pause, and a server drop flips the
@@ -1893,6 +2425,19 @@ func _test_pause_menu_modal_guard() -> void:
 	await process_frame
 	_assert_true(not bool(pause.get("visible")), "Esc closes the pause menu it opened")
 	_assert_true(not paused, "Closing the pause menu restores the clock")
+
+	# A disconnect clears every modal key but used to leave the overlay on screen:
+	# for the 1.4 s before the title screen the player could walk and fish behind it.
+	var mini := (load("res://scenes/ui/fishing_minigame.tscn") as PackedScene).instantiate()
+	world_ts.add_child(mini)
+	await process_frame
+	mini.call("start", "fish", "鲜鱼", 0.5)
+	_assert_true(bool(gs.has_open_modal()), "The fishing minigame owns a modal key")
+	world_ts.call("_on_mp_disconnected", "断线测试")
+	await process_frame
+	await process_frame
+	_assert_true(not bool(gs.has_open_modal()), "A disconnect clears the minigame modal key")
+	_assert_true(not is_instance_valid(mini), "A disconnect closes the overlay it was showing")
 	world_ts.free()
 	_reset_ui_state()
 	await process_frame
@@ -2125,6 +2670,97 @@ func _test_backpack_hotbar_guards() -> void:
 	_assert_eq(str(sanitized[3]), "axe", "Hotbar sanitizer still accepts tool ids")
 	var sanitized_junk: Array = nm_hotbar.call("_sanitize_hotbar_ids", ["carrot", "junk_id", "", ""])
 	_assert_eq(str(sanitized_junk[1]), "", "Hotbar sanitizer drops an unknown id")
+
+
+func _test_backpack_modal_guards() -> void:
+	# The backpack must release exactly the pause/modal it took, and a grid drop
+	# must resolve items by id: the grid lists DEFAULT_INVENTORY order plus any
+	# extra held id, which is not GameState.inventory_order order.
+	_reset_ui_state()
+	var nm_bp := root.get_node("NetworkManager")
+	nm_bp.call("disconnect_from_server")
+	gs.reset_new_game("背包拖拽守卫", "boy", "spring", "sunny", false)
+	gs.add_item("carrot", 2)
+	gs.add_item("cabbage", 3)
+	# An order entry the grid skips used to shift every grid drop onto its neighbour.
+	gs.inventory_order.insert(0, "legacy_ghost_item")
+	var bp_packed := load("res://scenes/ui/backpack_modal.tscn") as PackedScene
+	_assert_true(bp_packed != null, "BackpackModal scene loads for the ownership test")
+	var bp := bp_packed.instantiate() as CanvasLayer
+	root.add_child(bp)
+	await process_frame
+	bp.call("open_modal")
+	await process_frame
+	var swap_grid := bp.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var ids_before: Array[String] = []
+	for child in swap_grid.get_children():
+		ids_before.append(str(child.name).trim_prefix("ItemSlot_"))
+	var carrot_at := ids_before.find("carrot")
+	var cabbage_at := ids_before.find("cabbage")
+	swap_grid.get_node("ItemSlot_cabbage").call("_drop_data", Vector2.ZERO, {
+		"kind": "item", "index": int(swap_grid.get_node("ItemSlot_carrot").get("slot_index")),
+		"item_id": "carrot",
+	})
+	await process_frame
+	var ids_after: Array[String] = []
+	for child in swap_grid.get_children():
+		ids_after.append(str(child.name).trim_prefix("ItemSlot_"))
+	_assert_eq(ids_after.find("carrot"), cabbage_at, "Backpack grid drag moves the dragged item onto the drop target")
+	_assert_eq(ids_after.find("cabbage"), carrot_at, "Backpack grid drag moves the target item onto the source slot")
+	_assert_eq(str(gs.inventory_order[0]), "legacy_ghost_item", "Backpack grid drag leaves order-only ids in place")
+	# A held id outside DEFAULT_INVENTORY (older save, server snapshot) needs a slot,
+	# or it can never be sold, placed or eaten again.
+	gs.inventory["moon_shard"] = 2
+	gs.state_changed.emit()
+	await process_frame
+	_assert_true(swap_grid.get_node_or_null("ItemSlot_moon_shard") != null, "Backpack lists a held id outside DEFAULT_INVENTORY")
+	gs.inventory.erase("moon_shard")
+	gs.state_changed.emit()
+	await process_frame
+	_assert_true(swap_grid.get_node_or_null("ItemSlot_moon_shard") == null, "The extra slot disappears with the stack")
+	# Single player: open/close is symmetric, and a teardown while open releases it.
+	bp.call("close_modal")
+	_assert_true(not paused, "Backpack close restores the clock")
+	bp.call("open_modal")
+	_assert_true(paused, "Backpack pauses the world in single player")
+	bp.call("open_modal")
+	bp.call("close_modal")
+	_assert_true(not paused, "A double open still releases the world on one close")
+	bp.call("open_modal")
+	root.remove_child(bp)
+	bp.free()
+	_assert_true(not paused, "Backpack freed while open restores the clock")
+	# A pause owned by somebody else stays owned by them.
+	var stacked_bp := bp_packed.instantiate() as CanvasLayer
+	root.add_child(stacked_bp)
+	await process_frame
+	paused = true
+	stacked_bp.call("open_modal")
+	stacked_bp.call("close_modal")
+	_assert_true(paused, "Backpack close keeps a pause owned by another overlay")
+	stacked_bp.free()
+	_reset_ui_state()
+	await process_frame
+	# Multiplayer: no world pause, one modal key, handed back on close and on teardown
+	# even when the server dropped us to single player in between.
+	nm_bp.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var mp_bp := bp_packed.instantiate() as CanvasLayer
+	root.add_child(mp_bp)
+	await process_frame
+	mp_bp.call("open_modal")
+	_assert_true(not paused, "MP backpack does not freeze the client world")
+	_assert_true(bool(gs.has_open_modal()), "MP backpack registers a modal key")
+	nm_bp.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	mp_bp.call("close_modal")
+	_assert_true(not bool(gs.has_open_modal()), "Closing after an MP drop still clears the modal key")
+	mp_bp.call("open_modal")
+	root.remove_child(mp_bp)
+	mp_bp.free()
+	_assert_true(not bool(gs.has_open_modal()), "Freeing an open backpack clears its modal key")
+	gs.inventory_order.erase("legacy_ghost_item")
+	nm_bp.call("disconnect_from_server")
+	_reset_ui_state()
+	await process_frame
 
 
 func _test_machine_guards() -> void:
@@ -2410,6 +3046,190 @@ func _test_weather_fx_guards() -> void:
 		dm.force_close()
 	_reset_ui_state()
 	await process_frame
+
+
+func _test_shader_guards() -> void:
+	# A typo in set_shader_parameter is silent: the material keeps the value it
+	# already had (stale winter palette, frozen dapple). A declared uniform no
+	# script writes keeps its authored default for the whole session.
+	var table := [
+		["res://resources/shaders/seasonal_world.gdshader",
+			["res://scripts/world/world_map_base.gd"], ""],
+		["res://resources/shaders/world_grade.gdshader",
+			["res://scripts/world/world_map_base.gd"], ""],
+		["res://resources/shaders/title_backdrop_alive.gdshader",
+			["res://scripts/ui/title_backdrop_fx.gd"], "res://scenes/ui/title_screen.tscn"],
+	]
+	var all_declared: Array[String] = []
+	var all_written: Array[String] = []
+	for row in table:
+		var shader_path := str(row[0])
+		var src := _shader_read_text(shader_path)
+		_assert_true(not src.is_empty(), "shader is readable: " + shader_path)
+		if src.is_empty():
+			continue
+		var declared := _shader_uniform_names(src)
+		_assert_true(declared.size() > 0, "shader declares uniforms: " + shader_path)
+		var written: Array[String] = []
+		for path in (row[1] as Array):
+			for name in _shader_script_parameters(_shader_read_text(str(path))):
+				if not written.has(name):
+					written.append(name)
+		if not str(row[2]).is_empty():
+			for name in _shader_scene_parameters(_shader_read_text(str(row[2]))):
+				if not written.has(name):
+					written.append(name)
+		for name in declared:
+			_assert_true(written.has(name),
+				"%s declares uniform '%s' that no script/scene ever sets" % [shader_path, name])
+			if not all_declared.has(name):
+				all_declared.append(name)
+		for name in written:
+			if not all_written.has(name):
+				all_written.append(name)
+		_assert_eq(_shader_descending_smoothsteps(src), 0,
+			"%s has a smoothstep with edge0 >= edge1 (undefined in GLSL)" % shader_path)
+		var broken := src.replace("uniform float wetness = 0.0;", "uniform float wetnesss = 0.0;")
+		if broken != src:
+			_assert_true(_shader_uniform_names(broken).has("wetnesss"), "uniform parser reads renamed names")
+			_assert_true(not _shader_uniform_names(broken).has("wetness"), "uniform parser drops removed names")
+	for name in all_written:
+		_assert_true(all_declared.has(name),
+			"set_shader_parameter('%s') matches no uniform in the three seasonal shaders" % name)
+
+	var tscn := _shader_read_text("res://scenes/ui/title_screen.tscn")
+	_assert_true("title_backdrop_alive.gdshader" in tscn, "title_screen.tscn uses the alive backdrop shader")
+	var title_declared := _shader_uniform_names(_shader_read_text("res://resources/shaders/title_backdrop_alive.gdshader"))
+	for name in _shader_scene_parameters(tscn):
+		_assert_true(title_declared.has(name),
+			"title_screen.tscn sets unknown backdrop parameter '%s'" % name)
+
+	# Degenerate weight sets used to normalise to vec4(0): the whole map rendered
+	# black (measured luma 0.0000). Both shaders must fall back to spring.
+	_assert_eq(_season_weights_for_shader(Vector4(0, 0, 0, 0)), Vector4(1, 0, 0, 0),
+		"all-zero season weights resolve to spring instead of black")
+	_assert_eq(_season_weights_for_shader(Vector4(-1, -1, 0, 0)), Vector4(1, 0, 0, 0),
+		"negative season weights resolve to spring instead of black")
+	_assert_eq(_season_weights_for_shader(Vector4(0.00001, 0, 0, 0)), Vector4(1, 0, 0, 0),
+		"a weight sum under the guard floor resolves to spring, never a 10%-lit frame")
+	_assert_eq(_season_weights_for_shader(Vector4(0, 0, 1, 0)), Vector4(0, 0, 1, 0),
+		"a normal single-season vector passes through unchanged")
+	for w in [Vector4(0.5, 0.5, 0, 0), Vector4(0.2, 0.3, 0.25, 0.25), Vector4(0, 0, 0, 1)]:
+		var got := _season_weights_for_shader(w)
+		_assert_true(is_equal_approx(got.x + got.y + got.z + got.w, 1.0),
+			"normalised weights stay a unit vector for " + str(w))
+		_assert_true(minf(minf(got.x, got.y), minf(got.z, got.w)) >= 0.0,
+			"normalised weights stay non-negative for " + str(w))
+
+	for season in ["spring", "summer", "autumn", "winter"]:
+		var v: Vector4 = gs.get_season_weights(season)
+		_assert_true(is_equal_approx(v.x + v.y + v.z + v.w, 1.0),
+			"GameState.get_season_weights(%s) is a unit weight vector" % season)
+		_assert_true(minf(minf(v.x, v.y), minf(v.z, v.w)) >= 0.0,
+			"GameState.get_season_weights(%s) has no negative component" % season)
+	var seasons := ["spring", "summer", "autumn", "winter"]
+	for i in range(seasons.size()):
+		for j in range(seasons.size()):
+			if i == j:
+				continue
+			var a: Vector4 = gs.get_season_weights(str(seasons[i]))
+			var b: Vector4 = gs.get_season_weights(str(seasons[j]))
+			var mid := _season_weights_for_shader(a.lerp(b, 0.5))
+			_assert_true(is_equal_approx(mid.x + mid.y + mid.z + mid.w, 1.0),
+				"50/50 %s+%s transition still sums to 1" % [str(seasons[i]), str(seasons[j])])
+
+	for path in ["res://resources/shaders/seasonal_world.gdshader",
+			"res://resources/shaders/title_backdrop_alive.gdshader"]:
+		var s := _shader_read_text(path)
+		_assert_true("> 0.001 ?" in s, "%s keeps the degenerate-season guard" % path)
+		_assert_true("max(vec4(w_spring" in s, "%s clamps season weights at zero before normalising" % path)
+	# Reverse-verify the invariants themselves: the pre-fix source must fail.
+	var pre_fix := "float w_sum = max(0.0001, w_spring + w_summer + w_autumn + w_winter);\nvec4 w = vec4(w_spring, w_summer, w_autumn, w_winter) / w_sum;"
+	_assert_true(not ("> 0.001 ?" in pre_fix), "guard assertion rejects the pre-fix weight normalisation")
+	_assert_eq(_shader_descending_smoothsteps("float x = smoothstep(0.26, 0.05, uv.y);"), 1,
+		"smoothstep scan flags a reversed edge pair")
+
+
+func _shader_read_text(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	return f.get_as_text()
+
+
+func _shader_uniform_names(src: String) -> Array[String]:
+	var out: Array[String] = []
+	for raw in src.split("\n"):
+		var line := raw.strip_edges()
+		if not line.begins_with("uniform "):
+			continue
+		if "hint_screen_texture" in line:
+			continue
+		var rest := line.substr(8).strip_edges()
+		var idx := rest.find(" ")
+		if idx <= 0:
+			continue
+		var name := rest.substr(idx + 1).strip_edges()
+		for sep in [" ", "=", ":"]:
+			var cut := name.find(sep)
+			if cut > 0:
+				name = name.substr(0, cut)
+		name = name.strip_edges()
+		if not name.is_empty() and not out.has(name):
+			out.append(name)
+	return out
+
+
+func _shader_script_parameters(src: String) -> Array[String]:
+	var out: Array[String] = []
+	var re := RegEx.new()
+	re.compile("set_shader_parameter\\(\\s*\"([A-Za-z0-9_]+)\"")
+	for m in re.search_all(src):
+		var name := m.get_string(1)
+		if not out.has(name):
+			out.append(name)
+	return out
+
+
+func _shader_scene_parameters(src: String) -> Array[String]:
+	var out: Array[String] = []
+	var re := RegEx.new()
+	re.compile("(?m)^shader_parameter/([A-Za-z0-9_]+) =")
+	for m in re.search_all(src):
+		var name := m.get_string(1)
+		if not out.has(name):
+			out.append(name)
+	return out
+
+
+func _shader_descending_smoothsteps(src: String) -> int:
+	var bad := 0
+	var re := RegEx.new()
+	re.compile("smoothstep\\(\\s*(-?[0-9.]+)\\s*,\\s*(-?[0-9.]+)\\s*,")
+	for m in re.search_all(_shader_strip_comments(src)):
+		if float(m.get_string(1)) >= float(m.get_string(2)):
+			bad += 1
+	return bad
+
+
+func _shader_strip_comments(src: String) -> String:
+	var lines: Array[String] = []
+	for raw in src.split("\n"):
+		var line := raw
+		var cut := line.find("//")
+		if cut >= 0:
+			line = line.substr(0, cut)
+		lines.append(line)
+	return "\n".join(lines)
+
+
+func _season_weights_for_shader(w: Vector4) -> Vector4:
+	# Mirrors the guard in seasonal_world.gdshader / title_backdrop_alive.gdshader.
+	var raw := Vector4(maxf(w.x, 0.0), maxf(w.y, 0.0), maxf(w.z, 0.0), maxf(w.w, 0.0))
+	var total := raw.x + raw.y + raw.z + raw.w
+	if total <= 0.001:
+		return Vector4(1.0, 0.0, 0.0, 0.0)
+	return raw / total
 
 
 func _test_four_seasons_system() -> void:
@@ -2774,11 +3594,17 @@ func _test_seven_maps_and_weather_system() -> void:
 	var slime_node := mine_inst.get_node("YSortRoot/Slime_0")
 	var rocks_before_slime: int = gs.get_item_count("rock")
 	var coins_before_slime: int = gs.coins
+	_assert_eq(int(root.get_node("NetworkManager").get("mode")), 0,
+		"The mine drop probe runs in single player (a leaked CLIENT mode would pay no loot)")
+	slime_node.set("_dead", false)
+	slime_node.set("hp", 5)
+	# The drops are paid synchronously inside _die(); assert before the next frame so
+	# a day rollover (or any other world event) cannot land between kill and check.
 	slime_node.call("take_damage", 999, Vector2.ZERO)
-	await process_frame
 	_assert_eq(gs.get_item_count("rock"), rocks_before_slime + 1, "Slime death drops stone")
 	_assert_eq(gs.coins, coins_before_slime + 2, "Slime death drops 2 coins")
 	gs.coins = coins_before_slime
+	await process_frame
 	mine_inst.queue_free()
 	await process_frame
 	_assert_true(map_nodes["whispering_woods"].get_node_or_null("YSortRoot/StoneLantern_1") != null, "whispering_woods mounts StoneLantern_1")
@@ -3296,7 +4122,6 @@ func _test_full_asset_pack_expansion() -> void:
 	var woods_live := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
 	root.add_child(woods_live)
 	var woods_player := woods_live.get_node("YSortRoot/Player")
-	var coins_before := int(gs.coins)
 	var woods_tree := woods_live.get_node("YSortRoot/WoodsTree_1")
 	var woods_ysort := woods_live.get_node("YSortRoot")
 	var ysort_children_before := woods_ysort.get_child_count()
@@ -3331,6 +4156,9 @@ func _test_full_asset_pack_expansion() -> void:
 	gold_vein.interact(woods_player)
 	_assert_eq(gs.get_item_count("gold_ore"), 1, "Mining gold vein 3 hits grants gold_ore")
 
+	# Baseline immediately before the click: felling/mining above may legitimately
+	# complete a quest and move coins.
+	var coins_before := int(gs.coins)
 	woods_live.get_node("YSortRoot/WoodsMineChest").interact(woods_player)
 	_assert_true(gs.is_chest_opened("woods_mine_chest"), "WoodsMineChest marked opened")
 	_assert_eq(gs.coins, coins_before + 25, "Chest grants +25 coins")

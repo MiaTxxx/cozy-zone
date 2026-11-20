@@ -37,6 +37,20 @@ var hits_left: int = 1
 var is_felling: bool = false
 var is_busy: bool = false
 var _wood_given_so_far: int = 0
+# One facility activation per gesture: the hold-to-repeat tool path re-fires the
+# fallback interact every 400 ms, which used to repeat the festival toast (and
+# any other refused facility use) for as long as the key was held.
+const FACILITY_REPRESS_MSEC := 250
+var _last_facility_use_msec: int = -FACILITY_REPRESS_MSEC
+# The fishing overlay answers through an await; a teardown that skips `finished`
+# would strand the spot, so the instance is tracked and settled when it leaves.
+var _fishing_mini: Node = null
+var _fishing_player_ref: WeakRef = null
+# Client chest opens are settled by the server a round trip later. Without this
+# window a double tap sent a second RPC and came back with "已经被同伴开启过了"
+# about the player's own chest.
+const CHEST_OPEN_REPLY_MSEC := 2500
+var _chest_open_sent_msec: int = -CHEST_OPEN_REPLY_MSEC
 var _fish_rng := RandomNumberGenerator.new()
 var _green_bars: Array[Texture2D] = []
 var _bar_hide_tween: Tween = null
@@ -471,6 +485,9 @@ func _refresh_state() -> void:
 	var eff_id := _effective_id()
 	if kind == "chest":
 		var opened := GameState.is_chest_opened(eff_id)
+		if opened:
+			# The server's sync landed: the next press is its own gesture again.
+			_chest_open_sent_msec = -CHEST_OPEN_REPLY_MSEC
 		main_sprite.play("open" if opened else "closed")
 		sparkle_sprite.visible = not opened
 		return
@@ -613,14 +630,39 @@ func get_interaction_icon() -> Texture2D:
 
 
 func _open_shop(scene_path: String) -> void:
+	# A missing path used to hit load() every press (engine error spam) and a
+	# scene without open_shop() stayed in the tree as an invisible full-screen
+	# control nobody could close.
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		return
 	var scene_res := load(scene_path) as PackedScene
 	if scene_res == null:
 		return
 	var shop := scene_res.instantiate()
+	if not shop.has_method("open_shop"):
+		shop.free()
+		return
 	_top_world_node().add_child(shop)
-	if shop.has_method("open_shop"):
-		shop.call("open_shop")
+	shop.call("open_shop")
 	AudioManager.play_sfx("ui_click")
+
+
+func _can_activate_facility() -> bool:
+	# A scene change cleared the pause/modal locks before the fade even started:
+	# building a shop there opened it over the fade and paused the map that was
+	# being swapped in.
+	if SceneManager.is_transitioning:
+		return false
+	# Another screen owns the input. The shops refuse too, but they only find out
+	# after being instantiated, and the festival / anvil / bed paths would still
+	# fire behind the overlay.
+	if DialogueManager.is_active or get_tree().paused or GameState.has_open_modal():
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_facility_use_msec < FACILITY_REPRESS_MSEC:
+		return false
+	_last_facility_use_msec = now
+	return true
 
 
 func _required_tool_for_kind() -> String:
@@ -893,12 +935,19 @@ func _top_world_node() -> Node:
 
 
 func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String, difficulty: float) -> void:
+	# One cast owns the spot: a second overlay stacked here left the first one
+	# waiting on a signal nobody would ever emit.
+	if _fishing_mini != null and is_instance_valid(_fishing_mini):
+		return
 	var scene_res := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
 	if scene_res == null:
 		is_busy = false
 		return
 	var mini := scene_res.instantiate()
 	_top_world_node().add_child(mini)
+	_fishing_mini = mini
+	_fishing_player_ref = weakref(player_node) if player_node != null else null
+	mini.tree_exited.connect(_on_fishing_mini_exited.bind(mini))
 	if player_node != null and player_node.has_method("set_action_lock"):
 		player_node.set_action_lock(16.0)
 	var caught_name := str(GameState.ITEM_NAMES.get(caught, caught))
@@ -906,6 +955,9 @@ func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String
 	var result: Array = await mini.finished
 	if not is_instance_valid(self):
 		return
+	if _fishing_mini == mini:
+		_fishing_mini = null
+	_fishing_player_ref = null
 	if player_node != null and is_instance_valid(player_node) and player_node.has_method("release_action_lock"):
 		player_node.call("release_action_lock")
 	var success := bool(result[0]) if result.size() > 0 else false
@@ -926,9 +978,31 @@ func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String
 	_refresh_state()
 
 
+func _on_fishing_mini_exited(mini: Node) -> void:
+	if mini != _fishing_mini:
+		return
+	# The overlay left the tree without emitting `finished` (a scene swap, a
+	# disconnect that clears overlay state, any teardown that skips the result).
+	# The await in _start_fishing_minigame never resumes in that case, so the
+	# spot stayed busy for the rest of the session: the prompt still offered the
+	# cast and every press was swallowed. Settle the cast here instead.
+	_fishing_mini = null
+	var fisher: Node = _fishing_player_ref.get_ref() if _fishing_player_ref != null else null
+	_fishing_player_ref = null
+	if fisher != null and is_instance_valid(fisher) and fisher.has_method("release_action_lock"):
+		fisher.call("release_action_lock")
+	if not is_inside_tree():
+		return
+	is_busy = false
+	GameState.set_gather_cooldown(_effective_id(), 4.0)
+	_refresh_state()
+
+
 func interact(player_node: Node2D) -> void:
 	var eff_id := _effective_id()
 	if kind == "facility":
+		if not _can_activate_facility():
+			return
 		if facility_story_id == "facility_quest_board":
 			_open_shop("res://scenes/ui/quest_board.tscn")
 			return
@@ -943,8 +1017,12 @@ func interact(player_node: Node2D) -> void:
 			if bool(fest_result.get("ok", false)):
 				if player_node != null and player_node.has_method("play_tool_action"):
 					player_node.play_tool_action("harvest", 0.35)
-				var gift_id := str(fest_result.get("gift", "wildflower"))
-				ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(gift_id), global_position + Vector2(0, -10), player_node)
+				# Online the server owns the claim flag and the gift: the local
+				# wildflower pickup was a lie on every refused press, and the
+				# wrong icon whenever the festival gift was something else.
+				if not NetworkManager.is_client():
+					var gift_id := str(fest_result.get("gift", "wildflower"))
+					ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(gift_id), global_position + Vector2(0, -10), player_node)
 			return
 		if facility_story_id == "facility_seed_shop":
 			_open_shop("res://scenes/ui/seed_shop.tscn")
@@ -982,6 +1060,13 @@ func interact(player_node: Node2D) -> void:
 			GameState.toast_requested.emit("宝箱已经收好啦")
 			return
 		if NetworkManager.is_client():
+			var now_ms := Time.get_ticks_msec()
+			# The server answers a round trip later. A second press inside that
+			# window sent a second open that came back as "这个宝箱已经被同伴
+			# 开启过了" about the player's own chest, plus a second pickup burst.
+			if now_ms - _chest_open_sent_msec < CHEST_OPEN_REPLY_MSEC:
+				return
+			_chest_open_sent_msec = now_ms
 			NetworkManager.send_open_chest(eff_id, reward_item, maxi(1, reward_amount), 25)
 			AudioManager.play_sfx("affection_up", 1.02, 1.08)
 			ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(reward_item), global_position + Vector2(0, -8), player_node)

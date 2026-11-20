@@ -6,6 +6,14 @@ var _player: CharacterBody2D = null
 var _selected_item_id: String = ""
 var _outfit_buttons: Dictionary = {}
 var _filter: String = "owned"
+# Grid slot position -> item id for the last _rebuild_grid(). The grid lists the
+# ordered defaults (plus any extra held id), which is NOT the same sequence as
+# GameState.inventory_order; drag/drop must resolve ids, never raw positions.
+var _grid_item_ids: Array[String] = []
+# What this modal actually took when it opened, so close/_exit_tree release only
+# that and never unfreeze something else's pause or modal slot.
+var _paused_tree: bool = false
+var _registered_modal: bool = false
 
 @onready var coin_summary_label: Label = $Root/CenterPanel/Margin/VBox/HeaderRow/CoinBox/CoinSummaryLabel
 @onready var codex_summary_label: Label = $Root/CenterPanel/Margin/VBox/HeaderRow/CodexSummaryLabel
@@ -71,16 +79,21 @@ func toggle_modal() -> void:
 
 
 func open_modal() -> void:
+	if not visible:
+		if NetworkManager.is_multiplayer():
+			GameState.set_modal_open(name, true)
+			_registered_modal = true
+		else:
+			# Record only the pause this modal applies: a day summary or an
+			# elevator/shop overlay may already own the freeze.
+			_paused_tree = not get_tree().paused
+			get_tree().paused = true
 	visible = true
 	_rebuild_grid()
 	_refresh_outfit_buttons()
 	AudioManager.play_sfx("ui_click")
 	if _player != null:
 		_player.set("pause_open", true)
-	if NetworkManager.is_multiplayer():
-		GameState.set_modal_open(name, true)
-	else:
-		get_tree().paused = true
 
 
 func close_modal() -> void:
@@ -90,12 +103,28 @@ func close_modal() -> void:
 		AudioManager.play_sfx("ui_cancel")
 	if _player != null:
 		_player.set("pause_open", false)
-	if NetworkManager.is_multiplayer():
-		GameState.set_modal_open(name, false)
-	elif was_visible:
-		# Only undo the pause this modal applied: an un-opened close used to
-		# unfreeze a tree that something else (pause menu, day summary) paused.
+	if _paused_tree:
+		_paused_tree = false
 		get_tree().paused = false
+	if _registered_modal:
+		_registered_modal = false
+		GameState.set_modal_open(name, false)
+
+
+func _exit_tree() -> void:
+	# Freed while open (scene change, MP seat reset, quit): hand back exactly
+	# what open_modal() took, or the world stays frozen behind a modal key
+	# nobody is left to clear.
+	if _paused_tree:
+		_paused_tree = false
+		var tree := get_tree()
+		if tree != null:
+			tree.paused = false
+	if _registered_modal:
+		_registered_modal = false
+		if is_instance_valid(GameState):
+			GameState.set_modal_open(name, false)
+
 
 func _refresh_if_visible() -> void:
 	if visible:
@@ -222,17 +251,33 @@ func _rebuild_hotbar() -> void:
 		hotbar_row.add_child(slot)
 
 
+func _grid_id_at(index: int) -> String:
+	if index < 0 or index >= _grid_item_ids.size():
+		return ""
+	return _grid_item_ids[index]
+
+
 func _on_swap_requested(from_kind: String, from_index: int, to_kind: String, to_index: int, dragged_item_id: String = "") -> void:
 	if from_kind == "item" and to_kind == "item":
-		GameState.swap_inventory_order(from_index, to_index)
+		# Both sides are grid positions, but the grid lists the ordered defaults
+		# (and any extra held id) while inventory_order can hold ids the grid
+		# skips. Swapping raw positions then moved a different pair, so resolve
+		# both ends by item id.
+		var from_id := dragged_item_id
+		if from_id.is_empty():
+			from_id = _grid_id_at(from_index)
+		var a := GameState.inventory_order.find(from_id)
+		var b := GameState.inventory_order.find(_grid_id_at(to_index))
+		if a >= 0 and b >= 0:
+			GameState.swap_inventory_order(a, b)
 	elif from_kind == "item" and to_kind == "hotbar":
 		# Assign the item that was actually dragged. `from_index` is a grid
 		# position; the grid skips ids missing from DEFAULT_INVENTORY, so
 		# looking the index up in inventory_order could hand the hotbar a
 		# different item (or an empty id, which clears the slot).
 		var item_id := dragged_item_id
-		if item_id.is_empty() and from_index >= 0 and from_index < GameState.inventory_order.size():
-			item_id = str(GameState.inventory_order[from_index])
+		if item_id.is_empty():
+			item_id = _grid_id_at(from_index)
 		GameState.set_hotbar_slot(to_index, item_id)
 	elif from_kind == "hotbar" and to_kind == "hotbar":
 		GameState.swap_hotbar_slots(from_index, to_index)
@@ -287,6 +332,22 @@ func _rebuild_grid() -> void:
 	for default_key in GameState.DEFAULT_INVENTORY.keys():
 		if not (str(default_key) in all_keys):
 			all_keys.append(str(default_key))
+	# A save or an MP snapshot can carry an id this build has no DEFAULT_INVENTORY
+	# entry for (older item, server-side content). Without a slot it was invisible
+	# and could never be sold, placed or eaten again.
+	var held_extra: Array[String] = []
+	for raw_id in GameState.inventory.keys():
+		var extra_id := str(raw_id)
+		if extra_id.is_empty() or extra_id in all_keys or held_extra.has(extra_id):
+			continue
+		if GameState.get_item_count(extra_id) > 0:
+			held_extra.append(extra_id)
+	held_extra.sort()
+	for extra_id in held_extra:
+		all_keys.append(extra_id)
+	_grid_item_ids.clear()
+	for key in all_keys:
+		_grid_item_ids.append(str(key))
 	var unlocked_total := 0
 	for slot_index in range(all_keys.size()):
 		var item_id := str(all_keys[slot_index])

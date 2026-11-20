@@ -13,6 +13,10 @@ var _tree: SceneTree = null
 var _picked: bool = false
 # Only restore the pause we set ourselves; never release a pause owned elsewhere.
 var _paused_tree: bool = false
+# Same for the modal key: a server drop flips the client to single player while
+# the panel is open, and asking "am I in MP now?" on close then leaks the key,
+# which blocks the backpack, quest journal and every interaction for good.
+var _modal_open: bool = false
 
 
 func _ready() -> void:
@@ -33,6 +37,7 @@ func open_shop() -> void:
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
+		_modal_open = true
 	else:
 		_paused_tree = true
 		get_tree().paused = true
@@ -57,7 +62,8 @@ func open_shop() -> void:
 
 
 func _release_modal() -> void:
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
 	elif _paused_tree:
 		_paused_tree = false
