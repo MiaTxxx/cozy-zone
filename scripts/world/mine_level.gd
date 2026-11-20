@@ -98,9 +98,20 @@ func _generate_floor() -> void:
 		var is_ore := i < 2 + int(_floor_num / 8)
 		_spawn_rock(pos, is_ore, i)
 	for j in range(1 + mini(3, int(_floor_num / 8))):
+		# Roll for every index, killed or not, for the same reason as the rocks
+		# above: a skip must not shift the RNG stream of the entities after it.
+		var slime_pos := _random_floor_pos(spawn_pos, w, h)
+		var slime_id := "mine_%d_slime_%d" % [_floor_num, j]
+		# A slime killed earlier today pays rock + coins + combat XP, while the
+		# floor's rocks stay broken until tomorrow. Respawning it on every
+		# re-entry made walk-in / walk-out an unlimited faucet, and disagreed
+		# with the multiplayer server, which remembers dead slimes per floor.
+		if not NetworkManager.is_multiplayer() and GameState.get_gather_cooldown(slime_id) > 0.0:
+			continue
 		var slime := SLIME_SCENE.instantiate()
 		slime.name = "Slime_%d" % j
-		slime.position = _random_floor_pos(spawn_pos, w, h)
+		slime.set("node_id", slime_id)
+		slime.position = slime_pos
 		ysort.add_child(slime)
 		slime.owner = null
 

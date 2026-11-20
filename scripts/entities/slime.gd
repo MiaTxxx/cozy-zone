@@ -7,6 +7,7 @@ const TEX_SLIME_STRIP := preload("res://assets/sprites/characters/slime_idle_str
 @export var move_speed: float = 24.0
 
 var hp: int = 20
+var node_id: String = ""
 var _attack_cooldown: float = 0.0
 var _hit_flash: float = 0.0
 var _dead: bool = false
@@ -136,6 +137,15 @@ func _die() -> void:
 	GameState.add_item("rock", 1)
 	GameState.add_coins(2)
 	GameState.add_skill_xp("combat", 5)
+	# Mark this floor slot dead for the rest of the day: gather_cooldowns is the
+	# same per-day channel the floor's rocks use, and mine_level skips a slime
+	# whose id is still armed. Without it every re-entry paid rock + coins + XP
+	# again (unlimited faucet) while the rocks stayed broken.
+	var death_id := node_id
+	if death_id.is_empty() and slime_idx >= 0:
+		death_id = "mine_%d_slime_%d" % [GameState.mine_floor, slime_idx]
+	if not death_id.is_empty():
+		GameState.set_gather_cooldown(death_id, 9999.0)
 	GameState.toast_requested.emit("击败了一只矿洞史莱姆：石材 (+1) · 金币 (+2)")
 	var parent := get_parent()
 	if parent != null:

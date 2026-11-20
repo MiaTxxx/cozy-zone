@@ -112,6 +112,11 @@ func _run_verification() -> void:
 	await _test_hotbar_access_guards()
 	await _test_pause_overlay_entries_guards()
 	await _test_panel_scroll_focus_guards()
+	await _test_tool_visual_guards()
+	await _test_day_flow_guards()
+	await _test_chest_forage_guards()
+	await _test_slime_mine_combat_guards()
+	await _test_audio_settings_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -7311,6 +7316,457 @@ func _test_panel_scroll_focus_guards() -> void:
 		panel.queue_free()
 		await process_frame
 	root.size = saved_size
+	_reset_ui_state()
+
+
+func _test_tool_visual_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("持械视觉测试", "girl", "spring", "sunny")
+	var tv_world := Node2D.new()
+	root.add_child(tv_world)
+	var tv_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	tv_world.add_child(tv_player)
+	await process_frame
+	await physics_frame
+	var tv_held := tv_player.get_node("HeldToolSprite") as Sprite2D
+	var tv_burst := tv_player.get_node("ActionBurstSprite") as AnimatedSprite2D
+	_assert_true(tv_held != null and tv_held.visible, "Held tool is visible at rest")
+
+	# Sunnyside action bursts replace the body sprite; the held tool must stay
+	# hidden with the body instead of being re-shown by the per-frame pose sync.
+	gs.player_outfit_style = "sunnyside"
+	gs.unlock_tool("axe")
+	gs.set_active_tool("axe")
+	tv_player.call("release_action_lock")
+	await process_frame
+	tv_player.call("play_tool_action", "axe", 0.6)
+	_assert_true(tv_burst.visible and not tv_held.visible, "Burst action hides the held tool at start")
+	await physics_frame
+	await physics_frame
+	_assert_true(not tv_held.visible, "Held tool stays hidden while the burst animation plays")
+	var tv_frames := 0
+	while tv_burst.visible and tv_frames < 240:
+		await physics_frame
+		tv_frames += 1
+	_assert_true(not tv_burst.visible and tv_player.sprite.visible, "Burst animation ends and restores the body sprite")
+	_assert_true(tv_held != null and tv_held.visible, "Held tool returns after the burst animation ends")
+	_assert_true(is_equal_approx(tv_held.scale.x, 0.45) and tv_held.z_index == 1, "Held tool returns with its rest pose, not a swing/stale pose")
+
+	# Classic (non-burst) swing must keep the tool in hand and settle back.
+	gs.player_outfit_style = "classic"
+	tv_player.call("_refresh_held_tool")
+	tv_player.call("play_tool_action", "axe", 0.36)
+	await physics_frame
+	_assert_true(tv_held.visible, "Classic swing keeps the held tool visible")
+	await create_timer(0.5).timeout
+	_assert_true(tv_held.visible and not bool(tv_player.get("_is_swinging_tool")), "Classic swing settles back to the rest pose")
+
+	# Seat / boat transitions keep the tool stowed, and restore it on exit.
+	tv_player.call("enter_boat", Rect2(-500.0, -500.0, 1000.0, 1000.0))
+	await physics_frame
+	_assert_true(not tv_held.visible, "Held tool is hidden while boating")
+	tv_player.call("exit_boat", Vector2.ZERO)
+	await physics_frame
+	_assert_true(tv_held.visible, "Held tool returns after leaving the boat")
+	tv_world.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_day_flow_guards() -> void:
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	var rep_d := {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0}
+	var dsum_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
+	var yard_scene := load("res://scenes/world/cottage_yard.tscn") as PackedScene
+	var date_d: String = gs.get_date_text()
+	var week_d: String = gs.get_weekday_name()
+
+	# A day change in a headless run must not freeze the clock behind a report nobody can see.
+	var yard := yard_scene.instantiate()
+	root.add_child(yard)
+	await process_frame
+	yard.call("_on_day_started", rep_d)
+	_assert_true(not paused and yard.get("_day_summary") == null,
+		"Headless day start spawns no report and leaves the clock running")
+
+	# The report lives inside the world: tearing the world down must release its pause.
+	var rep := dsum_scene.instantiate()
+	yard.add_child(rep)
+	rep.call("show_report", rep_d, date_d, week_d)
+	_assert_true(paused, "Morning report pauses the world it opened over")
+	yard.queue_free()
+	await process_frame
+	_assert_true(not paused, "World teardown frees the report and releases the pause")
+
+	# MP keeps the clock out of it: the modal key is the only lock, and it must not outlive the world.
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	gs.clear_open_modals()
+	var mp_world := yard_scene.instantiate()
+	root.add_child(mp_world)
+	await process_frame
+	var mp_rep := dsum_scene.instantiate()
+	mp_world.add_child(mp_rep)
+	mp_rep.call("show_report", rep_d, date_d, week_d)
+	_assert_true(gs.has_open_modal() and not paused, "MP report claims a modal key instead of pausing")
+	mp_world.queue_free()
+	await process_frame
+	_assert_true(not gs.has_open_modal(), "MP world teardown clears the report modal key")
+	nm.set("mode", 0)
+
+	# A report opening over a pause it does not own must not release it on close.
+	paused = true
+	var foreign := dsum_scene.instantiate()
+	root.add_child(foreign)
+	foreign.call("show_report", rep_d, date_d, week_d)
+	foreign.call("_close")
+	_assert_true(paused, "Report keeps a pause owned by another overlay")
+	paused = false
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_chest_forage_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("宝箱采集守卫", "boy", "spring")
+	gs.energy = 200.0
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+
+	# A forage node pays once per cooldown, and the cooldown it arms is the one
+	# its prompt advertises: three presses in one window used to be one reward but
+	# the node came back early whenever a branch armed a fallback instead.
+	var bush := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	bush.set("kind", "forage")
+	bush.set("variant", "mushroom_blue_01")
+	bush.set("node_id", "verify_forage_bush")
+	bush.set("reward_item", "mushroom_blue")
+	bush.set("cooldown_sec", 35.0)
+	root.add_child(bush)
+	await process_frame
+	var mush0: int = gs.get_item_count("mushroom_blue")
+	bush.call("interact", null)
+	bush.call("interact", null)
+	bush.call("apply_tool_hit", null, "harvest")
+	_assert_eq(gs.get_item_count("mushroom_blue"), mush0 + 1, "Three presses inside one cooldown gather one mushroom")
+	_assert_true(is_equal_approx(gs.get_gather_cooldown("verify_forage_bush"), 35.0), "The forage node arms the 35s its prompt claims")
+	gs.tick_gatherables(34.0)
+	_assert_true(bool(bush.call("is_on_cooldown")), "A forage node still rests one second before its cooldown ends")
+	_assert_eq(str(bush.call("get_interaction_prompt")).find("恢复") >= 0, true, "The resting forage node says 恢复中")
+	gs.tick_gatherables(2.0)
+	_assert_true(not bool(bush.call("is_on_cooldown")), "The forage node is ready once the cooldown ends")
+	bush.queue_free()
+	await process_frame
+
+	# A chest pays once and the opened flag survives a scene reload: a fresh
+	# instance of the same chest must not hand out the reward again.
+	var chest_gem0: int = gs.get_item_count("crystal_gem")
+	var chest_coin0: int = gs.coins
+	var chest := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	chest.set("kind", "chest")
+	chest.set("variant", "water_chest")
+	chest.set("node_id", "verify_chest_reload")
+	chest.set("reward_item", "crystal_gem")
+	chest.set("reward_amount", 1)
+	chest.set("cooldown_sec", 0.0)
+	root.add_child(chest)
+	await process_frame
+	chest.call("interact", null)
+	chest.call("interact", null)
+	chest.call("apply_tool_hit", null, "harvest")
+	_assert_eq(gs.get_item_count("crystal_gem"), chest_gem0 + 1, "Three presses on one chest pay one gem")
+	_assert_eq(gs.coins, chest_coin0 + 25, "Three presses on one chest pay 25 coins once")
+	chest.queue_free()
+	await process_frame
+	var reloaded := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	reloaded.set("kind", "chest")
+	reloaded.set("variant", "water_chest")
+	reloaded.set("node_id", "verify_chest_reload")
+	reloaded.set("reward_item", "crystal_gem")
+	reloaded.set("reward_amount", 1)
+	reloaded.set("cooldown_sec", 0.0)
+	root.add_child(reloaded)
+	await process_frame
+	var gem_after_reload: int = gs.get_item_count("crystal_gem")
+	reloaded.call("interact", null)
+	_assert_eq(gs.get_item_count("crystal_gem"), gem_after_reload, "A reloaded already-opened chest pays nothing")
+	_assert_true(str(reloaded.call("get_interaction_prompt")).contains("已开启"), "A reloaded opened chest says 已开启")
+	reloaded.queue_free()
+	await process_frame
+
+	# Online, the server owns the rock: the client used to add the stone itself
+	# before the answer, so a rock a peer broke first still appeared in the bag
+	# (and its "+2" toast fired) until the next delta erased it.
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT: no welcome yet, so the RPC is a no-op
+	var rock0: int = gs.get_item_count("rock")
+	var online_rock := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	online_rock.set("kind", "boulder")
+	online_rock.set("variant", "boulder_med")
+	online_rock.set("node_id", "verify_online_rock")
+	online_rock.set("reward_item", "rock")
+	online_rock.set("reward_amount", 2)
+	online_rock.set("cooldown_sec", 45.0)
+	root.add_child(online_rock)
+	await process_frame
+	for _i in range(3):
+		online_rock.call("interact", null)
+	_assert_eq(gs.get_item_count("rock"), rock0, "An online boulder banks no stone before the server answers")
+	_assert_true(gs.get_gather_cooldown("verify_online_rock") > 0.0, "An online boulder still arms its cooldown locally")
+	online_rock.queue_free()
+	await process_frame
+	var online_vein := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	online_vein.set("kind", "ore")
+	online_vein.set("variant", "stone")
+	online_vein.set("node_id", "verify_online_vein")
+	online_vein.set("reward_item", "rock")
+	online_vein.set("reward_amount", 2)
+	online_vein.set("cooldown_sec", 50.0)
+	root.add_child(online_vein)
+	await process_frame
+	for _i in range(3):
+		online_vein.call("interact", null)
+	_assert_eq(gs.get_item_count("rock"), rock0, "An online vein banks no ore before the server answers")
+	online_vein.queue_free()
+	await process_frame
+	nm.set("mode", 0)
+	nm.call("disconnect_from_server")
+
+	# Single player is still its own authority: the guard must not remove the payout.
+	gs.tick_gatherables(9999.0)
+	var solo0: int = gs.get_item_count("rock")
+	var solo_rock := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	solo_rock.set("kind", "boulder")
+	solo_rock.set("variant", "boulder_med")
+	solo_rock.set("node_id", "verify_solo_rock")
+	solo_rock.set("reward_item", "rock")
+	solo_rock.set("reward_amount", 2)
+	solo_rock.set("cooldown_sec", 45.0)
+	root.add_child(solo_rock)
+	await process_frame
+	for _i in range(3):
+		solo_rock.call("interact", null)
+	_assert_eq(gs.get_item_count("rock"), solo0 + 2, "A solo boulder still pays 2 stone for one press")
+	solo_rock.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_slime_mine_combat_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("史莱姆防线", "boy", "spring")
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	var mine_scene := load("res://scenes/world/mine.tscn") as PackedScene
+
+	# 1. A slime killed today must stay dead: the floor's rocks are once-per-day,
+	# and a respawning slime paid rock + coins + combat XP on every re-entry.
+	gs.enter_mine_floor(1)
+	var farm := mine_scene.instantiate()
+	root.add_child(farm)
+	await process_frame
+	await physics_frame
+	var w: int = farm.get("map_width_tiles")
+	var h: int = farm.get("map_height_tiles")
+	var slimes: Array[Node] = []
+	var rock_positions: Dictionary = {}
+	for child in farm.get_node("YSortRoot").get_children():
+		if str(child.name).begins_with("Slime_"):
+			slimes.append(child)
+			var sp := (child as Node2D).global_position
+			_assert_true(
+				sp.x > 8.0 and sp.y > 8.0 and sp.x < w * 16.0 - 8.0 and sp.y < h * 16.0 - 8.0,
+				"A slime spawns inside the mine chamber, not in the wall/void (%s)" % str(sp)
+			)
+		elif str(child.name).begins_with("MineRock_"):
+			rock_positions[str(child.name)] = (child as Node2D).position
+	_assert_true(slimes.size() >= 1, "Floor 1 spawns a slime")
+	var coins0 := int(gs.coins)
+	var rocks0 := int(gs.get_item_count("rock"))
+	var xp0 := int(gs.get_skill_xp("combat"))
+	for s in slimes:
+		s.set("hp", 1)
+		s.call("take_damage", 9999)
+	await process_frame
+	_assert_eq(int(gs.coins) - coins0, 2, "A slime kill pays its coins once")
+	_assert_eq(int(gs.get_item_count("rock")) - rocks0, 1, "A slime kill pays its rock once")
+	_assert_eq(int(gs.get_skill_xp("combat")) - xp0, 5, "A slime kill pays its combat XP once")
+	farm.queue_free()
+	await process_frame
+
+	gs.enter_mine_floor(1)
+	var reentry := mine_scene.instantiate()
+	root.add_child(reentry)
+	await process_frame
+	var relive := 0
+	var shifted: Array[String] = []
+	for child in reentry.get_node("YSortRoot").get_children():
+		if str(child.name).begins_with("Slime_"):
+			relive += 1
+		elif str(child.name).begins_with("MineRock_"):
+			var key := str(child.name)
+			if not rock_positions.has(key) or (child as Node2D).position.distance_to(rock_positions[key]) > 0.5:
+				shifted.append(key)
+	var coins1 := int(gs.coins)
+	_assert_eq(relive, 0, "A floor's killed slimes do not respawn on re-entry")
+	_assert_eq(coins1, coins0 + 2, "Re-entering the mine pays no extra slime coins")
+	_assert_eq(shifted.size(), 0, "Skipping a dead slime does not reshuffle the floor's rocks (%s)" % str(shifted))
+	reentry.queue_free()
+	await process_frame
+
+	# 2. Combat guards: a dead slime pays once, and a modal/dialogue stops the
+	# damage, not just the legs.
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	gs.enter_mine_floor(2)
+	var arena := mine_scene.instantiate()
+	root.add_child(arena)
+	await process_frame
+	await physics_frame
+	for child in arena.get_node("YSortRoot").get_children():
+		if str(child.name).begins_with("Slime_"):
+			child.queue_free()
+	await process_frame
+	var stub := _SlimeStubPlayer.new()
+	stub.add_to_group("player")
+	arena.get_node("YSortRoot").add_child(stub)
+	var test_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+	arena.get_node("YSortRoot").add_child(test_slime)
+	await physics_frame
+	test_slime.set("hp", 9999)
+	test_slime.set("max_hp", 9999)
+	stub.global_position = Vector2(200, 140)
+	test_slime.global_position = Vector2(212, 140)
+	test_slime.set("_attack_cooldown", 0.0)
+	gs.set_modal_open("verify_slime_mine_modal", true)
+	var modal_base := stub.hits
+	for _i in range(90):
+		await physics_frame
+	var modal_hits := stub.hits - modal_base
+	gs.set_modal_open("verify_slime_mine_modal", false)
+	_assert_eq(modal_hits, 0, "An open modal stops slime damage, not only its movement")
+
+	dm.set("is_active", true)
+	var dm_base := stub.hits
+	for _i in range(60):
+		await physics_frame
+	var dm_hits := stub.hits - dm_base
+	dm.set("is_active", false)
+	_assert_eq(dm_hits, 0, "An active dialogue stops slime damage")
+	_assert_true(float(test_slime.get("_attack_cooldown")) >= 0.49, "A frozen slime keeps a recovery timer")
+
+	var coins_before_kill := int(gs.coins)
+	test_slime.set("hp", 1)
+	test_slime.call("take_damage", 9999)
+	if is_instance_valid(test_slime):
+		test_slime.call("take_damage", 9999)
+	await process_frame
+	_assert_eq(int(gs.coins) - coins_before_kill, 2, "A slime killed twice pays its loot once")
+	arena.queue_free()
+	await process_frame
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	_reset_ui_state()
+
+
+func _test_audio_settings_guards() -> void:
+	var settings_path := "user://verify_test_audio_guards.json"
+	var abs_settings := ProjectSettings.globalize_path(settings_path)
+	var bgm_idx := AudioServer.get_bus_index("BGM")
+	var master_idx := 0
+	var prev_bgm := float(am.bgm_volume)
+	var prev_sfx := float(am.sfx_volume)
+	var prev_muted := bool(am.muted)
+
+	# 1) Truncated settings file: keep live values, never reset/crash, and stay
+	#    able to overwrite the corrupt bytes afterwards.
+	am.set_bgm_volume(0.42, false)
+	am.set_sfx_volume(0.43, false)
+	am.set_muted(false, false)
+	var f := FileAccess.open(settings_path, FileAccess.WRITE)
+	f.store_string("{\"bgm_volume\": 0.4, \"sfx_vol")
+	f.close()
+	_assert_true(not bool(am.load_settings(settings_path)), "truncated audio settings report failure")
+	_assert_true(is_equal_approx(float(am.bgm_volume), 0.42) and is_equal_approx(float(am.sfx_volume), 0.43),
+		"truncated audio settings keep the live volumes")
+	_assert_true(bool(am.save_settings(settings_path)), "audio settings recover over a corrupt file")
+
+	# 2) Partial file: present keys win, absent keys keep their values.
+	am.set_muted(true, false)
+	f = FileAccess.open(settings_path, FileAccess.WRITE)
+	f.store_string("{\"bgm_volume\": 0.25}")
+	f.close()
+	_assert_true(bool(am.load_settings(settings_path)), "partial audio settings still load")
+	_assert_eq(int(round(float(am.bgm_volume) * 100.0)), 25, "partial audio settings apply the present key")
+	_assert_true(is_equal_approx(float(am.sfx_volume), 0.43) and bool(am.muted),
+		"partial audio settings keep the missing keys")
+
+	# 3) 0% volume is a per-bus mute, global mute is Master-only, and raising a
+	#    silenced slider restores its level (works with nothing playing).
+	am.set_muted(false, false)
+	am.set_bgm_volume(0.0, false)
+	_assert_true(AudioServer.is_bus_mute(bgm_idx), "BGM volume 0 mutes the BGM bus")
+	_assert_true(not AudioServer.is_bus_mute(master_idx), "volume 0 is not the global mute")
+	am.set_muted(true, false)
+	_assert_true(AudioServer.is_bus_mute(master_idx), "global mute mutes Master")
+	am.set_muted(false, false)
+	_assert_true(AudioServer.is_bus_mute(bgm_idx) and not AudioServer.is_bus_mute(master_idx),
+		"unmuting globally keeps the silent BGM slider silenced")
+	am.set_bgm_volume(0.5, false)
+	_assert_true(not AudioServer.is_bus_mute(bgm_idx) and absf(AudioServer.get_bus_volume_db(bgm_idx) + 6.02) < 0.2,
+		"raising a 0% BGM slider unmutes and restores its level")
+
+	# 4) Re-applying the same scene (every map load does) never rewinds the BGM.
+	gs.set_season("spring", false)
+	gs.set_weather("sunny", false)
+	am.stop_all()
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	var bgm_a := am.get_node("BGMPlayerA") as AudioStreamPlayer
+	var bgm_b := am.get_node("BGMPlayerB") as AudioStreamPlayer
+	var meadow: AudioStreamPlayer = bgm_a if bgm_a.playing else bgm_b
+	var pos_before := meadow.get_playback_position()
+	for i in range(10):
+		am.set_scene_audio("stream_valley")
+		await create_timer(0.05).timeout
+	_assert_true(meadow.playing and meadow.get_playback_position() > pos_before,
+		"re-applying the same scene never restarts the BGM (%.2f -> %.2f)" % [pos_before, meadow.get_playback_position()])
+
+	# 5) Moving indoors stops the outdoor bed instead of leaving it playing.
+	var water := am.get_node("AmbientWater") as AudioStreamPlayer
+	am.set_scene_audio("mine")
+	await create_timer(0.9).timeout
+	_assert_true(not water.playing, "the outdoor water bed stops in the mine")
+	_assert_eq(am.get_current_bgm_id(), "cottage", "the mine switches BGM")
+
+	# 6) A full SFX pool steals its oldest voice for the new sound, keeping the
+	#    remaining voices alive instead of dropping everything.
+	var pool: Array = am.get("_sfx_pool")
+	for pl in pool:
+		(pl as AudioStreamPlayer).stop()
+	for i in range(pool.size()):
+		am.play_sfx("thunder_rumble", 1.0, 1.0)
+		await create_timer(0.02).timeout
+	am.play_sfx("ui_click", 1.0, 1.0)
+	await process_frame
+	var click_idx := -1
+	var rumble_left := 0
+	for i in range(pool.size()):
+		var pl := pool[i] as AudioStreamPlayer
+		if pl.playing and pl.stream != null and pl.stream.resource_path.ends_with("sfx_ui_click.wav"):
+			click_idx = i
+		elif pl.playing and pl.stream != null and pl.stream.resource_path.ends_with("sfx_thunder_rumble.wav"):
+			rumble_left += 1
+	_assert_eq(click_idx, 0, "an exhausted SFX pool steals the oldest voice for the new sound")
+	_assert_eq(rumble_left, pool.size() - 1, "an exhausted SFX pool keeps every other voice playing")
+
+	for pl in pool:
+		(pl as AudioStreamPlayer).stop()
+	am.stop_all()
+	am.set_bgm_volume(prev_bgm, false)
+	am.set_sfx_volume(prev_sfx, false)
+	am.set_muted(prev_muted, false)
+	DirAccess.remove_absolute(abs_settings)
+	DirAccess.remove_absolute(abs_settings + ".tmp")
 	_reset_ui_state()
 
 

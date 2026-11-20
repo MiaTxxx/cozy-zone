@@ -128,8 +128,19 @@ func _get_tool_rest_transform() -> Dictionary:
 			return {"pos": Vector2(6.5, -6.0), "rot": -0.25, "flip": false, "z": 1, "scale": 0.45}
 
 
+func _action_burst_running() -> bool:
+	return action_burst_sprite != null and action_burst_sprite.visible
+
+
 func _refresh_held_tool() -> void:
 	if held_tool_sprite == null:
+		return
+	# play_tool_action() hides the held tool while the burst frames replace the
+	# body. Without this guard the next _sync_held_tool_pose() re-shows it (and
+	# a hotbar switch during the action calls this again) so the tool floats
+	# over the whole action animation.
+	if _action_burst_running():
+		held_tool_sprite.visible = false
 		return
 	if is_boating or is_skiing or is_sitting or is_lying_in_bed:
 		held_tool_sprite.visible = false

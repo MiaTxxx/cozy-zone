@@ -1181,12 +1181,19 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 8, 26.0, 20.0, 20.0, 0.45, Color.WHITE, 7.0)
 				var ore_amt := 2 if reward_item == "rock" else amt
 				_notify_server_gathered(reward_item, ore_amt, eff_id)
-				GameState.add_item(reward_item, ore_amt)
+				# Online the server owns the loot and answers with an absolute
+				# inventory delta. Banking it here first put stone in the backpack
+				# for a rock the server refused (a peer broke the vein first) or never
+				# heard about (no welcome yet), and the count vanished again on the
+				# next delta; only single player is the authority for its own payout.
+				if not NetworkManager.is_client():
+					GameState.add_item(reward_item, ore_amt)
 				GameState.add_skill_xp("mining", 8)
 				GameState.advance_quests("mine", 1)
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -10), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 50.0)
-				GameState.toast_requested.emit("采掘矿脉：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), ore_amt])
+				if not NetworkManager.is_client():
+					GameState.toast_requested.emit("采掘矿脉：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), ore_amt])
 				is_busy = false
 				_refresh_state()
 				_finish_one_shot()
@@ -1210,18 +1217,26 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 8, 26.0, 20.0, 20.0, 0.46, Color.WHITE, 7.0)
 				var rock_amt := maxi(2, amt)
 				_notify_server_gathered("rock", rock_amt, eff_id)
-				GameState.add_item("rock", rock_amt)
+				# Same rule as the vein: online the server grants the stone (and it
+				# never grants the iron/coin bonus of a rich variant), so banking them
+				# here paid a reward the server could refuse or overwrite.
+				var solo_loot := not NetworkManager.is_client()
+				if solo_loot:
+					GameState.add_item("rock", rock_amt)
 				GameState.add_skill_xp("mining", 8)
 				GameState.advance_quests("mine", 1)
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture("rock"), global_position + Vector2(0, -8), player_node)
 				if variant == "iron_boulder" or variant == "iron_rubble":
-					GameState.add_item("iron_ore", 1)
+					if solo_loot:
+						GameState.add_item("iron_ore", 1)
 					ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture("iron_ore"), global_position + Vector2(6, -10), player_node)
-					GameState.toast_requested.emit("砸碎含铁巨石：石材 (+%d) · 黑铁矿 (+1)" % rock_amt)
+					if solo_loot:
+						GameState.toast_requested.emit("砸碎含铁巨石：石材 (+%d) · 黑铁矿 (+1)" % rock_amt)
 				elif variant == "stone_ruin_pillar":
-					GameState.add_coins(4)
-					GameState.toast_requested.emit("清理古石柱：石材 (+%d) · 金币 (+4)" % rock_amt)
-				else:
+					if solo_loot:
+						GameState.add_coins(4)
+						GameState.toast_requested.emit("清理古石柱：石材 (+%d) · 金币 (+4)" % rock_amt)
+				elif solo_loot:
 					GameState.toast_requested.emit("砸碎乱石：石材 (+%d)" % rock_amt)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
 				is_busy = false
