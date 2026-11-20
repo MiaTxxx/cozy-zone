@@ -80,6 +80,28 @@
 
 ---
 
+## 多人联机
+
+单人世界可以随时变成一间小型服务器：进度保存在服务端，**名字唯一**，断线重连不会改名。
+
+| 入口 | 说明 |
+|---|---|
+| 标题界面 →「多人共游」 | 填名字/外观后连接；默认指向公网大厅 `8.139.5.28:7777`，可在弹窗里改 IP/端口/口令 |
+| 世界内 `Enter` | 打开聊天输入框（限流 0.5 秒/条，上限 120 字） |
+
+- **存档在主键 `player_uid` 上**（`user://player_identity.json` 里的 16 字节 hex），不是名字：
+  改名、换发型都沿用同一份 `players/<uid>.json`。删除该文件等于换新角色，请随客户端一起备份。
+- **重名自动加后缀**（`小明 #2`、`#3`），永不拒绝登录；离线玩家的名字也会继续占位，防冒充。
+- **服务端权威**：金币/背包/农田/设备/宝箱/采集冷却/矿层由服务端结算并落盘
+  （`<save-dir>/world.json` + `<save-dir>/players/<uid>.json`）。
+- 自建服务器与免密/口令启动参数、运维与信任边界见 **[deploy/README_SERVER.md](deploy/README_SERVER.md)**。
+
+```bash
+# 自建专用服务器（Linux 服务器上跑导出的 pck）
+godot --headless -- --dedicated-server --port=7777 --max-players=16 --password=你的口令 \
+  --save-dir=/var/lib/cozyzone
+```
+
 ## 运行与开发
 
 ### 环境要求
@@ -98,6 +120,13 @@ godot --headless --path . --script res://tools/verify_game.gd
 ```
 
 通过时输出 `ALL VERIFICATION CHECKS PASSED!` 且退出码为 `0`。
+
+联机回归（本机起 1 个专用服务器 + 多个无头客户端，约 2 分钟）：
+```bash
+godot --headless --path . --script res://tools/verify_multiplayer.gd
+```
+覆盖重名/重登/并发/握手重放/伪造奖励/伪造节点/满员拒绝/经验单调/换皮/快照灌水，
+通过时输出 `ALL MULTIPLAYER VERIFICATION CHECKS PASSED!`。
 
 ### 导出与安装包（Windows）
 

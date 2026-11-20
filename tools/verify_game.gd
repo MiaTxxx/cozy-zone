@@ -50,6 +50,7 @@ func _run_verification() -> void:
 	await _test_farm_plot_seeding_visuals()
 	await _test_fishing_pauses()
 	_test_security_limits_match_docs()
+	_test_project_bootable()
 	_test_valid_node_table()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
 		if FileAccess.file_exists(temp_path):
@@ -2565,6 +2566,24 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 
 	yard.queue_free()
 	await process_frame
+
+
+func _test_project_bootable() -> void:
+	# The shipped project must boot on a clean checkout: every autoload must
+	# point at a file that exists, and scratch dirs (.mcp/) are gitignored so a
+	# reference to them breaks everyone else's checkout.
+	var cfg := FileAccess.get_file_as_string("res://project.godot")
+	_assert_true(not cfg.is_empty(), "project.godot readable")
+	_assert_true(not cfg.contains(".mcp/"), "project.godot does not reference the MCP scratch dir")
+	for line in cfg.split("\n"):
+		var t := line.strip_edges()
+		if not t.contains("=\"*res://"):
+			continue
+		var parts := t.split("\"")
+		if parts.size() < 2:
+			continue
+		var path := str(parts[1]).trim_prefix("*")
+		_assert_true(ResourceLoader.exists(path), "autoload script exists: %s" % path)
 
 
 func _test_valid_node_table() -> void:

@@ -145,6 +145,17 @@ func _run() -> void:
 	_project_dir = ProjectSettings.globalize_path("res://")
 	_reset_dirs()
 
+	# A leftover server from an interrupted run would silently answer the
+	# clients below while writing to another save dir, which looks like missing
+	# player records rather than a port clash.
+	var probe := PacketPeerUDP.new()
+	var bind_err := probe.bind(SERVER_PORT, "127.0.0.1")
+	probe.close()
+	if bind_err != OK:
+		push_error("port %d is already in use; stop the other server before running this suite" % SERVER_PORT)
+		quit(1)
+		return
+
 	print("[VerifyMP] starting dedicated server on udp/%d" % SERVER_PORT)
 	_spawn_server()
 	await _wait(5.0)

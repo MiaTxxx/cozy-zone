@@ -25,7 +25,6 @@ SaveManager="*res://scripts/autoload/save_manager.gd"
 SceneManager="*res://scripts/autoload/scene_manager.gd"
 DialogueManager="*res://scripts/autoload/dialogue_manager.gd"
 NetworkManager="*res://scripts/autoload/network_manager.gd"
-McpBridge="*res://.mcp/godot-runtime/bridge/mcp_bridge.gd"
 
 [display]
 
