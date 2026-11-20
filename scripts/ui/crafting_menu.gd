@@ -3,6 +3,9 @@ extends CanvasLayer
 # Every craft rebuilds the rows in place, so the second click of a double click
 # lands on the fresh button and pays for a second item the player never asked
 # for. One gesture must cost exactly one recipe.
+# The lock is keyed to the recipe under the cursor: every row keeps its recipe
+# for the whole session, so a fast click on another recipe used to be swallowed
+# (no materials spent, no toast, nothing happened).
 const CRAFT_LOCK_MSEC := 300
 
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
@@ -10,6 +13,7 @@ const CRAFT_LOCK_MSEC := 300
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var status_label: Label = $Root/Panel/Margin/VBox/StatusLabel
 
+var _last_craft_id := ""
 var _last_craft_msec := -CRAFT_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked menu must never resume
 # the world behind another overlay.
@@ -49,6 +53,7 @@ func open_shop() -> void:
 	else:
 		_paused_world = true
 		get_tree().paused = true
+	_last_craft_id = ""
 	_last_craft_msec = Time.get_ticks_msec() - CRAFT_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -133,11 +138,13 @@ func _refresh() -> void:
 		btn.pressed.connect(_on_craft.bind(recipe_id))
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row))
-	status_label.text = "制作出的熔炉/酿造桶/腌制罐/洒水器会进入背包，选中后点“放置设备”摆到庭院里。"
+	status_label.text = "制作出的设备与礼盒会进入背包；设备选中后点“放置设备”摆到庭院里。"
 
 
 func _on_craft(recipe_id: String) -> void:
-	if Time.get_ticks_msec() - _last_craft_msec < CRAFT_LOCK_MSEC:
+	if recipe_id == _last_craft_id and Time.get_ticks_msec() - _last_craft_msec < CRAFT_LOCK_MSEC:
+		# Second click of the same gesture on the same recipe: the row was
+		# rebuilt under the cursor and must not charge a second set of材料.
 		return
 	var acted := false
 	if NetworkManager.is_client():
@@ -147,6 +154,7 @@ func _on_craft(recipe_id: String) -> void:
 	else:
 		acted = GameState.craft_item(recipe_id)
 	if acted:
+		_last_craft_id = recipe_id
 		_last_craft_msec = Time.get_ticks_msec()
 	_refresh()
 

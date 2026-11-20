@@ -859,9 +859,11 @@ static func get_story(story_id: String) -> Dictionary:
 				"choices": []
 			}
 		"facility_well", "facility_trough":
+			# well_water used to be granted on every interact but has no use, no sale
+			# price and no recipe: the bag collected an endless dead stack. Keep the
+			# flavour text; the item definition stays for old saves.
 			return {
 				"pages": [{"speaker": "narrator", "portrait": "", "text": "舀起一桶清冽甘甜的泉水，水珠在阳光下晶莹透亮。"}],
-				"give_item": {"id": "well_water", "amount": 1},
 				"choices": []
 			}
 		"facility_campfire":
@@ -2120,39 +2122,51 @@ static func _build_city_grocer_hub() -> Dictionary:
 
 static func _build_city_courier_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_city_courier", false))
-	var choices: Array = [
-		{
-			"text": "交付「手作木艺礼盒×1」（立得 35 金币 + 好感 +2）",
-			"consume_items": [{"id": "town_crate_gift", "amount": 1}],
-			"add_coins": 35,
-			"affection_delta": 2,
-			"set_flags": {"completed_courier_order": true},
-			"next_id": "npc_city_courier_delivered"
-		},
-		{
-			"text": "交付「小麦×1 + 鲜鱼×1」城乡鲜食单（立得 35 金币 + 好感 +2）",
-			"consume_items": [{"id": "wheat", "amount": 1}, {"id": "fish", "amount": 1}],
-			"add_coins": 35,
-			"affection_delta": 2,
-			"set_flags": {"completed_courier_order": true},
-			"next_id": "npc_city_courier_delivered"
-		},
-		{
-			"text": "交付「胡萝卜×1 + 鲜牛奶×1」田园营养单（立得 35 金币 + 好感 +2）",
-			"consume_items": [{"id": "carrot", "amount": 1}, {"id": "milk", "amount": 1}],
-			"add_coins": 35,
-			"affection_delta": 2,
-			"set_flags": {"completed_courier_order": true},
-			"next_id": "npc_city_courier_delivered"
-		},
-		{"text": "等凑齐货品再来交单", "next_id": ""}
-	]
+	# One paid delivery per day: every order paid 35 coins with no cap while the
+	# cheapest ingredients cost ~12, so standing here was the fastest money faucet
+	# in the game (3 wood per crate is renewable without limit).
+	var order_day := "%d_%s_%d" % [GameState.current_year, GameState.current_season, GameState.current_day]
+	var delivered_today := str(GameState.get_flag("courier_order_day", "")) == order_day
+	var choices: Array = []
+	if delivered_today:
+		choices.append({"text": "今天的订单都已经送完了，明天再来吧", "next_id": ""})
+	else:
+		choices = [
+			{
+				"text": "交付「手作木艺礼盒×1」（立得 35 金币 + 好感 +2）",
+				"consume_items": [{"id": "town_crate_gift", "amount": 1}],
+				"add_coins": 35,
+				"affection_delta": 2,
+				"set_flags": {"completed_courier_order": true, "courier_order_day": order_day},
+				"next_id": "npc_city_courier_delivered"
+			},
+			{
+				"text": "交付「小麦×1 + 鲜鱼×1」城乡鲜食单（立得 35 金币 + 好感 +2）",
+				"consume_items": [{"id": "wheat", "amount": 1}, {"id": "fish", "amount": 1}],
+				"add_coins": 35,
+				"affection_delta": 2,
+				"set_flags": {"completed_courier_order": true, "courier_order_day": order_day},
+				"next_id": "npc_city_courier_delivered"
+			},
+			{
+				"text": "交付「胡萝卜×1 + 鲜牛奶×1」田园营养单（立得 35 金币 + 好感 +2）",
+				"consume_items": [{"id": "carrot", "amount": 1}, {"id": "milk", "amount": 1}],
+				"add_coins": 35,
+				"affection_delta": 2,
+				"set_flags": {"completed_courier_order": true, "courier_order_day": order_day},
+				"next_id": "npc_city_courier_delivered"
+			},
+			{"text": "等凑齐货品再来交单", "next_id": ""}
+		]
+	var page_text := "嘀嘀——晴空速递员阿速随时待命！城里居民正求购山谷手作木艺礼盒与新鲜农牧特产，交一单立结 35 金币！"
+	if delivered_today:
+		page_text = "今天的货单都送完啦，明天还会有新的订单。送件人也要记得吃口热饭哦！"
 	return {
 		"pages": [
 			{
 				"speaker": "city_courier",
 				"portrait": "city_courier",
-				"text": "嘀嘀——晴空速递员阿速随时待命！城里居民正求购山谷手作木艺礼盒与新鲜农牧特产，交一单立结 35 金币！"
+				"text": page_text
 			}
 		],
 		"set_flags": {"met_city_courier": true},

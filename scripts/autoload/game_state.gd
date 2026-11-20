@@ -52,6 +52,9 @@ const NPC_DISPLAY_NAMES := {
 	"lumberjack": "樵夫阿木", "angler": "钓客柳叔", "station_master": "站长",
 	"painter": "画家", "florist": "花匠", "grandma": "梅婶", "companion": "伙伴",
 	"farmer": "农场姑娘阿禾",
+	# 晴空小镇与滑雪场的三位可赠礼 NPC：缺了这三项时 get_npc_name() 会把英文
+	# actor_id 直接写进送礼弹条（「把喜欢的山野花送给city_grocer」）。
+	"city_grocer": "杂货店长小城", "city_courier": "快递员阿速", "yeti": "雪怪白团",
 }
 const NPC_LOVED_GIFTS := {
 	"blacksmith": ["iron_ore", "gold_ore", "crystal_gem"],
@@ -79,12 +82,12 @@ const ARTISAN_CROPS: Array[String] = [
 	"kale", "parsnip", "potato", "radish", "wheat",
 ]
 const CRAFT_RECIPES := [
-	{"id": "furnace", "name": "熔炉", "cost": {"rock": 20, "wood": 5}, "desc": "把铁矿石/金矿石熔炼成金属锭"},
+	{"id": "furnace", "name": "熔炉", "cost": {"rock": 20, "wood": 5}, "desc": "把黑铁矿/金矿石熔炼成铁锭、金锭"},
 	{"id": "keg", "name": "酿造桶", "cost": {"wood": 30, "iron_ore": 5}, "desc": "把作物酿成高价葡萄酒（3天）"},
 	{"id": "preserves_jar", "name": "腌制罐", "cost": {"wood": 20, "rock": 10}, "desc": "把作物腌成果酱（2天）"},
 	{"id": "sprinkler", "name": "洒水器", "cost": {"iron_ore": 2, "crystal_gem": 1}, "desc": "每天清晨自动浇灌附近苗床"},
 	{"id": "scarecrow", "name": "稻草人", "cost": {"wood": 10, "wildflower": 3}, "desc": "守护田园的可爱装饰"},
-	{"id": "town_crate_gift", "name": "手作木艺礼盒", "cost": {"wood": 3}, "desc": "送给城乡快递的订单，换 35 金币"},
+	{"id": "town_crate_gift", "name": "手作木艺礼盒", "cost": {"wood": 3}, "desc": "城乡快递的订单：交给快递站换 35 金币（出货箱只给 20）"},
 ]
 const MACHINE_DEFS := {
 	"furnace": {"name": "熔炉", "sprite": "res://assets/sprites/props/machines/furnace.png", "kind": "processor"},
@@ -1170,7 +1173,20 @@ func eat_best_food() -> Dictionary:
 	if energy >= max_energy - 0.5:
 		toast_requested.emit("体力已经满了，食物留到明天再吃吧")
 		return {}
-	for item_id in ["mushroom_stew", "fried_egg", "honey_pastry", "city_coffee", "apple_berry", "mushroom_red", "mushroom_blue"]:
+	# The fast-eat order is derived from ENERGY_FOOD_RESTORE, not a second
+	# hand-written list: a hand-written one silently dropped 花草茶, so a bag
+	# holding only tea answered "没有可以吃的东西" while the backpack could eat it.
+	var foods: Array[String] = []
+	for raw_id in ENERGY_FOOD_RESTORE.keys():
+		foods.append(str(raw_id))
+	foods.sort_custom(func(a: String, b: String) -> bool:
+		var ea := float(ENERGY_FOOD_RESTORE[a])
+		var eb := float(ENERGY_FOOD_RESTORE[b])
+		if not is_equal_approx(ea, eb):
+			return ea > eb
+		return a < b
+	)
+	for item_id in foods:
 		if get_item_count(item_id) <= 0:
 			continue
 		consume_item(item_id, 1)
@@ -1882,7 +1898,10 @@ func start_machine(uid: String) -> Dictionary:
 				output_id = "gold_bar"
 				days = 2
 			else:
-				return {"ok": false, "message": "熔炉需要 铁矿石×5 + 木材×1（或金矿石×5）"}
+				# Same wording as the idle hint: two hand-written copies of the
+				# recipe drifted apart (the refusal still said 铁矿石 while the
+				# item is 黑铁矿) and only one of them mentioned gold.
+				return {"ok": false, "message": machine_prompt(uid)}
 		"keg", "preserves_jar":
 			input_id = _first_artisan_crop()
 			if input_id.is_empty():
@@ -1936,7 +1955,11 @@ func machine_prompt(uid: String) -> String:
 		return "收取%s ×%d" % [str(ITEM_NAMES.get(output_id, output_id)), maxi(1, int(record.get("output_count", 0)))]
 	match machine_id:
 		"furnace":
-			return "熔炉：放入铁矿石×5 + 木材×1"
+			return "熔炉：%s×5 或 %s×5，另需%s×1" % [
+				str(ITEM_NAMES.get("iron_ore", "黑铁矿")),
+				str(ITEM_NAMES.get("gold_ore", "金矿石")),
+				str(ITEM_NAMES.get("wood", "木材")),
+			]
 		"keg":
 			return "酿造桶：放入任意作物酿酒"
 		"preserves_jar":

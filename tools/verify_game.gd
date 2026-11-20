@@ -49,6 +49,7 @@ func _run_verification() -> void:
 	_test_save_persistence_guards()
 	await _test_hud_guards()
 	await _test_hud_surface_guards()
+	await _test_ui_layout_guards()
 	await _test_slime_guards()
 	await _test_vfx_lifecycle()
 	await _test_dedicated_server_guards()
@@ -58,6 +59,7 @@ func _run_verification() -> void:
 	_test_input_map_gamepad_coverage()
 	_test_content_invariants()
 	_test_story_data_guards()
+	_test_economy_faucet_guards()
 	_test_inventory_guards()
 	_test_ski_reward_cap()
 	await _test_backpack_hotbar_guards()
@@ -66,6 +68,7 @@ func _run_verification() -> void:
 	await _test_farm_plot_guards()
 	await _test_quest_schema_fallbacks()
 	_test_economy_quest_guards()
+	_test_recipe_data_guards()
 	await _test_mine_floor_reentry()
 	await _test_mine_floor_guards()
 	await _test_spawn_clearance()
@@ -74,11 +77,13 @@ func _run_verification() -> void:
 	await _test_gather_node_guards()
 	await _test_gatherable_facility_and_fishing_guards()
 	await _test_npc_actor_guards()
+	await _test_npc_schedule_targets()
 	await _test_boat_guards()
 	await _test_day_summary_guards()
 	await _test_day_ui_guards()
 	await _test_overlay_invariants()
 	await _test_shop_modal_ownership()
+	await _test_shop_flow_guards()
 	await _test_pause_menu_guards()
 	await _test_elevator_modal_ownership()
 	await _test_pause_menu_modal_guard()
@@ -105,6 +110,7 @@ func _run_verification() -> void:
 	await _test_stardew_hud_title_walk_and_map_polish()
 	await _test_farm_plot_seeding_visuals()
 	await _test_fishing_pauses()
+	await _test_fishing_minigame_guards()
 	_test_security_limits_match_docs()
 	_test_network_snapshot_guards()
 	_test_project_bootable()
@@ -3321,6 +3327,728 @@ func _test_remote_and_slime_guards() -> void:
 
 	nm.set("mode", prev_mode)
 	nm.set("client_welcome_received", prev_welcome)
+	_reset_ui_state()
+
+
+func _test_economy_faucet_guards() -> void:
+	# The courier hub paid 35 coins per delivery with no cap while the cheapest
+	# order cost ~12, and the well handed out an item with no use every interact.
+	_reset_ui_state()
+	gs.reset_new_game("水龙头守卫", "boy", "spring", "sunny")
+	var sd := load("res://scripts/utils/story_data.gd")
+	var hub: Dictionary = sd.get_story("npc_city_courier_hub")
+	var paying := 0
+	for raw_choice in (hub.get("choices", []) as Array):
+		if int((raw_choice as Dictionary).get("add_coins", 0)) > 0:
+			paying += 1
+	_assert_eq(paying, 3, "A fresh day offers the three paid courier orders")
+	var today_key := "%d_%s_%d" % [gs.current_year, gs.current_season, gs.current_day]
+	gs.set_flag("courier_order_day", today_key)
+	hub = sd.get_story("npc_city_courier_hub")
+	var paid_again := 0
+	for raw_choice in (hub.get("choices", []) as Array):
+		if int((raw_choice as Dictionary).get("add_coins", 0)) > 0:
+			paid_again += 1
+	_assert_eq(paid_again, 0, "A second delivery on the same day pays nothing")
+	_assert_eq((hub.get("choices", []) as Array).size(), 1, "The courier only offers today's 'done' line after delivery")
+	gs.advance_day(1, false)
+	hub = sd.get_story("npc_city_courier_hub")
+	var next_day_pay := 0
+	for raw_choice in (hub.get("choices", []) as Array):
+		if int((raw_choice as Dictionary).get("add_coins", 0)) > 0:
+			next_day_pay += 1
+	_assert_eq(next_day_pay, 3, "The courier pays again the next day")
+	var well: Dictionary = sd.get_story("facility_well")
+	_assert_true(not well.has("give_item"), "The well no longer grants a dead item on every interact")
+	var trough: Dictionary = sd.get_story("facility_trough")
+	_assert_true(not trough.has("give_item"), "The trough no longer grants a dead item on every interact")
+	_reset_ui_state()
+
+
+func _test_recipe_data_guards() -> void:
+	_reset_ui_state()
+	# --- walker: every id in every economy table is a real, named item --------
+	var table_ids: Array[String] = []
+	for raw in gs.CRAFT_RECIPES:
+		var craft: Dictionary = raw
+		table_ids.append(str(craft.get("id", "")))
+		for cid in (craft.get("cost", {}) as Dictionary).keys():
+			table_ids.append(str(cid))
+	for raw in gs.COOK_RECIPES:
+		var cook: Dictionary = raw
+		table_ids.append(str(cook.get("id", "")))
+		for cid in (cook.get("cost", {}) as Dictionary).keys():
+			table_ids.append(str(cid))
+	for raw_id in gs.SEED_PRICES.keys():
+		table_ids.append(str(raw_id))
+	for raw_id in gs.ENERGY_FOOD_RESTORE.keys():
+		table_ids.append(str(raw_id))
+	for raw_id in gs.KEEPSAKE_SHORT_NAMES.keys():
+		table_ids.append(str(raw_id))
+	for machine_id in gs.MACHINE_ITEMS:
+		table_ids.append(str(machine_id))
+	for ore_id in gs.TOOL_UPGRADE_ORES:
+		table_ids.append(str(ore_id))
+	for crop_id in gs.FARM_CROPS.keys():
+		table_ids.append(str(crop_id))
+		table_ids.append(str(gs.FARM_CROPS[crop_id].get("seed_item", "")))
+		table_ids.append(str(gs.FARM_CROPS[crop_id].get("produce_item", "")))
+	var unknown_ids: Array[String] = []
+	for item_id in table_ids:
+		if item_id.is_empty() or not gs.ITEM_NAMES.has(item_id):
+			unknown_ids.append(item_id)
+	_assert_true(unknown_ids.is_empty(), "Every economy table id exists in ITEM_NAMES: %s" % str(unknown_ids))
+
+	var broken_icons: Array[String] = []
+	for item_id in gs.ITEM_NAMES.keys():
+		if not gs.ITEM_ICONS.has(item_id):
+			broken_icons.append("%s(no icon)" % str(item_id))
+			continue
+		if not ResourceLoader.exists(str(gs.ITEM_ICONS[item_id])):
+			broken_icons.append("%s(%s)" % [str(item_id), str(gs.ITEM_ICONS[item_id])])
+	_assert_true(broken_icons.is_empty(), "ITEM_ICONS maps every item to a file that exists: %s" % str(broken_icons))
+
+	# --- crops: buyable seed, sellable produce, real season, sane regrow -----
+	var crop_errors: Array[String] = []
+	for crop_id in gs.FARM_CROPS.keys():
+		var crop: Dictionary = gs.FARM_CROPS[crop_id]
+		var seed_id := str(crop.get("seed_item", ""))
+		var produce := str(crop.get("produce_item", ""))
+		if not gs.SEED_PRICES.has(seed_id):
+			crop_errors.append("%s seed %s not purchasable" % [crop_id, seed_id])
+		if not gs.ITEM_SELL_PRICES.has(produce):
+			crop_errors.append("%s produce %s unsellable" % [crop_id, produce])
+		if not (str(crop.get("season", "")) in gs.SEASONS):
+			crop_errors.append("%s has impossible season %s" % [crop_id, str(crop.get("season", ""))])
+		var regrow := int(crop.get("regrow", 0))
+		if regrow < 0 or regrow >= gs.FARM_MAX_STAGE:
+			crop_errors.append("%s regrow %d outside 0..%d" % [crop_id, regrow, gs.FARM_MAX_STAGE - 1])
+		if int(gs.ITEM_SELL_PRICES.get(produce, 0)) <= int(gs.SEED_PRICES.get(seed_id, 0)):
+			crop_errors.append("%s cannot repay its seed" % crop_id)
+		if not (crop_id in gs.ARTISAN_CROPS):
+			crop_errors.append("%s missing from ARTISAN_CROPS" % crop_id)
+		if not (crop_id in gs.FARM_PLOT_ORDER or crop_id in gs.MARKET_CROP_ORDER):
+			crop_errors.append("%s is in no plot order list" % crop_id)
+	_assert_true(crop_errors.is_empty(), "Crop table is coherent: %s" % str(crop_errors))
+
+	# --- cooked food: table energy is what eating restores, and [X] sees it --
+	for raw in gs.COOK_RECIPES:
+		var cook: Dictionary = raw
+		var recipe_id := str(cook.get("id", ""))
+		_assert_eq(int(gs.ENERGY_FOOD_RESTORE.get(recipe_id, -1)), int(cook.get("energy", 0)), "%s food energy matches its recipe" % recipe_id)
+	var unfed: Array[String] = []
+	for food_id in gs.ENERGY_FOOD_RESTORE.keys():
+		gs.reset_new_game("快吃守卫", "boy", "spring")
+		gs.add_item(str(food_id), 1)
+		gs.energy = 1.0
+		var eaten: Dictionary = gs.eat_best_food()
+		if str(eaten.get("item", "")) != str(food_id):
+			unfed.append(str(food_id))
+	_assert_true(unfed.is_empty(), "[X] fast-eat consumes every food the backpack calls edible: %s" % str(unfed))
+
+	# --- machines: every batch pays more than it eats ------------------------
+	var priciest_crop := 0
+	for crop_id in gs.FARM_CROPS.keys():
+		priciest_crop = maxi(priciest_crop, int(gs.ITEM_SELL_PRICES.get(str(gs.FARM_CROPS[crop_id].get("produce_item", "")), 0)))
+	_assert_true(int(gs.ITEM_SELL_PRICES["iron_bar"]) > 5 * int(gs.ITEM_SELL_PRICES["iron_ore"]) + int(gs.ITEM_SELL_PRICES["wood"]), "Smelting black iron adds value over its ore")
+	_assert_true(int(gs.ITEM_SELL_PRICES["gold_bar"]) > 5 * int(gs.ITEM_SELL_PRICES["gold_ore"]) + int(gs.ITEM_SELL_PRICES["wood"]), "Smelting gold ore adds value over its ore")
+	_assert_true(int(gs.ITEM_SELL_PRICES["wine"]) > priciest_crop, "Keg output beats the priciest crop it accepts")
+	_assert_true(int(gs.ITEM_SELL_PRICES["jelly"]) > priciest_crop, "Jar output beats the priciest crop it accepts")
+
+	# --- tools: tier/ore/count/coin arrays stay in step through all upgrades --
+	_assert_eq(gs.TOOL_UPGRADE_ORES.size(), gs.TOOL_TIER_NAMES.size() - 1, "One upgrade step per tier past the first")
+	_assert_eq(gs.TOOL_UPGRADE_ORE_COUNT.size(), gs.TOOL_TIER_NAMES.size() - 1, "Ore counts cover every upgrade step")
+	_assert_eq(gs.TOOL_UPGRADE_COINS.size(), gs.TOOL_TIER_NAMES.size() - 1, "Coin costs cover every upgrade step")
+	gs.reset_new_game("工具守卫", "boy", "spring")
+	gs.coins = 50000
+	for step in range(gs.TOOL_TIER_NAMES.size() - 1):
+		var info: Dictionary = gs.get_tool_upgrade_info("axe")
+		_assert_true(not bool(info.get("maxed", false)), "Axe upgrade %d is offered below the last tier" % step)
+		gs.add_item(str(info.get("ore_id", "")), int(info.get("ore_count", 0)))
+		gs.upgrade_tool("axe")
+		_assert_eq(gs.get_tool_level("axe"), step + 1, "Axe reaches tier %d" % (step + 1))
+	_assert_true(bool(gs.get_tool_upgrade_info("axe").get("maxed", false)), "Axe reports maxed at the last tier name")
+
+	# --- shop vs sell: buying must never mint coins ---------------------------
+	for seed_id in gs.SEED_PRICES.keys():
+		gs.reset_new_game("套利守卫", "boy", "spring")
+		gs.coins = 1000
+		gs.ship_all_sellable()
+		gs.process_shipping()
+		gs.sell_surplus_produce()
+		var wallet := int(gs.coins)
+		_assert_true(gs.buy_seed(str(seed_id), int(gs.SEED_PRICES[seed_id])), "Seed %s is purchasable" % str(seed_id))
+		gs.ship_all_sellable()
+		gs.process_shipping()
+		gs.sell_surplus_produce()
+		_assert_eq(int(gs.coins), wallet - int(gs.SEED_PRICES[seed_id]), "Buying %s then selling everything returns no profit" % str(seed_id))
+
+	# --- labels the player reads ---------------------------------------------
+	gs.reset_new_game("标签守卫", "boy", "spring")
+	var furnace_uid: String = gs.place_machine("furnace", "cottage_yard", Vector2.ZERO)
+	var furnace_hint: String = gs.machine_prompt(furnace_uid)
+	_assert_true(furnace_hint.find(str(gs.ITEM_NAMES["iron_ore"])) >= 0, "Furnace hint uses the inventory's ore name")
+	_assert_true(furnace_hint.find(str(gs.ITEM_NAMES["gold_ore"])) >= 0, "Furnace hint mentions the gold-ore batch it accepts")
+	_assert_eq(str(gs.start_machine(furnace_uid).get("message", "")), furnace_hint, "Furnace refusal repeats the hint instead of a second recipe text")
+	var crate_desc := str(gs.get_craft_recipe("town_crate_gift").get("desc", ""))
+	_assert_true(crate_desc.find(str(gs.ITEM_SELL_PRICES["town_crate_gift"])) >= 0, "Crate gift description states its shipping payout")
+	_assert_true(crate_desc.find("35") >= 0, "Crate gift description states the courier payout")
+	gs.reset_new_game("配方验收", "boy", "spring")
+	_reset_ui_state()
+
+
+func _test_shop_flow_guards() -> void:
+	# Round 78: every shopping overlay must charge exactly what it prints, stop
+	# a double click on one row, and still trade when the player clicks a second,
+	# different row at once. The 300 ms gesture lock used to be panel-wide, so
+	# the second click of a fast two-row purchase was swallowed with no charge,
+	# no toast and no visible change.
+	var nm_flow := root.get_node("NetworkManager")
+	nm_flow.call("disconnect_from_server")
+	_reset_ui_state()
+
+	# --- seed shop: printed price is the charged price ---
+	gs.reset_new_game("种子商店守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 100
+	var seed_shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate()
+	root.add_child(seed_shop)
+	await process_frame
+	seed_shop.call("open_shop")
+	var seed_grid: GridContainer = seed_shop.get_node("Root/Panel/Margin/VBox/Scroll/Grid")
+	var seed_stock: Array = gs.get_seed_shop_stock()
+	_assert_eq(seed_grid.get_child_count(), seed_stock.size(), "Seed shop renders one row per stock entry")
+	var first_seed := str((seed_stock[0] as Dictionary)["seed_id"])
+	var first_price := int((seed_stock[0] as Dictionary)["price"])
+	_assert_true((seed_grid.get_child(0) as Button).text.contains("%d金币" % first_price),
+		"The seed row prints the price it charges")
+	var seed_wallet := int(gs.coins)
+	seed_shop.call("_on_buy", first_seed, first_price)
+	await process_frame
+	_assert_eq(seed_wallet - int(gs.coins), first_price, "Buying a seed charges the printed price")
+	_assert_eq(gs.get_item_count(first_seed), 1, "Buying a seed grants exactly one packet")
+
+	# Exact funds are enough; an empty wallet disables every row.
+	var dearest: Dictionary = seed_stock[seed_stock.size() - 1]
+	gs.coins = int(dearest["price"])
+	seed_shop.call("_refresh")
+	await process_frame
+	seed_shop.call("_on_buy", str(dearest["seed_id"]), int(dearest["price"]))
+	await process_frame
+	_assert_eq(int(gs.coins), 0, "A purchase with exact funds is allowed and lands on 0 coins")
+	var seed_rows_enabled := 0
+	for i in range(seed_grid.get_child_count()):
+		if not (seed_grid.get_child(i) as Button).disabled:
+			seed_rows_enabled += 1
+	_assert_eq(seed_rows_enabled, 0, "An empty wallet disables every seed row")
+
+	# Two different rows in one gesture window both buy; one row twice buys once.
+	gs.coins = 200
+	seed_shop.call("_refresh")
+	await process_frame
+	seed_shop.call("_on_buy", str((seed_stock[0] as Dictionary)["seed_id"]), int((seed_stock[0] as Dictionary)["price"]))
+	seed_shop.call("_on_buy", str((seed_stock[1] as Dictionary)["seed_id"]), int((seed_stock[1] as Dictionary)["price"]))
+	await process_frame
+	_assert_eq(gs.get_item_count(str((seed_stock[1] as Dictionary)["seed_id"])), 1,
+		"A fast click on a second seed row still buys")
+	var seed_paid := int(gs.coins)
+	seed_shop.call("_on_buy", str((seed_stock[1] as Dictionary)["seed_id"]), int((seed_stock[1] as Dictionary)["price"]))
+	await process_frame
+	_assert_eq(gs.get_item_count(str((seed_stock[1] as Dictionary)["seed_id"])), 1,
+		"A double click on one seed row buys exactly one packet")
+	_assert_eq(int(gs.coins), seed_paid, "A double click on one seed row charges once")
+	seed_shop.call("_close")
+	await process_frame
+
+	# --- tool shop: the upgraded tier's label is the amount charged ---
+	gs.reset_new_game("铁匠铺守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 1000
+	gs.add_item("rock", 5)
+	gs.unlock_tool("pickaxe")
+	var tool_shop := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(tool_shop)
+	await process_frame
+	tool_shop.call("open_shop")
+	var upgrade_info: Dictionary = gs.get_tool_upgrade_info("pickaxe")
+	_assert_true(bool(upgrade_info.get("ok", false)), "An owned pickaxe is upgradable with 5 stone")
+	var tool_wallet := int(gs.coins)
+	var rock_before: int = gs.get_item_count("rock")
+	tool_shop.call("_on_upgrade", "pickaxe")
+	await process_frame
+	_assert_eq(gs.get_tool_level("pickaxe"), 1, "The upgrade reaches the labelled tier (铜制)")
+	_assert_eq(tool_wallet - int(gs.coins), int(upgrade_info["coin_cost"]), "The upgrade charges the labelled coins")
+	_assert_eq(rock_before - gs.get_item_count("rock"), int(upgrade_info["ore_count"]),
+		"The upgrade consumes the labelled ore")
+	tool_shop.call("_close")
+	await process_frame
+
+	# Two different tools trade at once; the slot that turned into 升级 under a
+	# double click must not upgrade the tool that was just bought.
+	gs.reset_new_game("铁匠铺守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 1000
+	gs.add_item("rock", 5)
+	var tool_shop2 := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(tool_shop2)
+	await process_frame
+	tool_shop2.call("open_shop")
+	var buy_wallet := int(gs.coins)
+	tool_shop2.call("_on_buy", "axe")
+	tool_shop2.call("_on_upgrade", "axe")
+	tool_shop2.call("_on_buy", "sword")
+	await process_frame
+	_assert_true(gs.has_tool("axe") and gs.has_tool("sword"), "A fast click buys two different tools")
+	_assert_eq(buy_wallet - int(gs.coins), gs.get_tool_price("axe") + gs.get_tool_price("sword"),
+		"Two tool purchases charge once each")
+	_assert_eq(gs.get_tool_level("axe"), 0, "The second press of a double click does not upgrade the tool just bought")
+	_assert_eq(gs.get_item_count("rock"), 5, "The refused upgrade keeps the ore")
+	tool_shop2.call("_close")
+	await process_frame
+
+	# --- community center: announced reward == paid, counts == consumed ---
+	gs.reset_new_game("社区中心守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 0
+	gs.bundles_completed.clear()
+	var bundle_def: Dictionary = gs.get_bundle_def("mining")
+	var bundle_requires: Dictionary = bundle_def.get("requires", {})
+	for raw_id in bundle_requires.keys():
+		gs.add_item(str(raw_id), int(bundle_requires[raw_id]))
+	var center := (load("res://scenes/ui/community_center.tscn") as PackedScene).instantiate()
+	root.add_child(center)
+	await process_frame
+	center.call("open_shop")
+	var center_rows: VBoxContainer = center.get_node("Root/Panel/Margin/VBox/Scroll/Rows")
+	_assert_eq(center_rows.get_child_count(), gs.BUNDLE_DEFS.size(), "Community center renders one row per bundle")
+	center.call("_on_submit", "mining")
+	await process_frame
+	_assert_eq(int(gs.coins), int(bundle_def["coins"]), "The bundle pays exactly the announced coins")
+	_assert_eq(gs.get_item_count(str(bundle_def["item"])), int(bundle_def["amount"]),
+		"The bundle pays exactly the announced item")
+	var bundle_leftovers := 0
+	for raw_id in bundle_requires.keys():
+		bundle_leftovers += gs.get_item_count(str(raw_id))
+	_assert_eq(bundle_leftovers, 0, "The bundle consumes exactly the stored counts")
+	var bundle_paid := int(gs.coins)
+	center.call("_on_submit", "mining")
+	await process_frame
+	_assert_eq(int(gs.coins), bundle_paid, "Submitting the same bundle again pays nothing")
+	center.call("_close")
+	await process_frame
+
+	# --- crafting menu: cost text == consumed, one gesture one craft ---
+	gs.reset_new_game("工坊守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("rock", 40)
+	gs.add_item("wood", 40)
+	gs.add_item("iron_ore", 10)
+	var craft_menu := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(craft_menu)
+	await process_frame
+	craft_menu.call("open_shop")
+	var furnace_cost: Dictionary = gs.get_craft_recipe("furnace")["cost"]
+	var keg_cost: Dictionary = gs.get_craft_recipe("keg")["cost"]
+	var craft_rock: int = gs.get_item_count("rock")
+	var craft_wood: int = gs.get_item_count("wood")
+	craft_menu.call("_on_craft", "furnace")
+	craft_menu.call("_on_craft", "keg")
+	await process_frame
+	_assert_eq(gs.get_item_count("furnace"), 1, "A fast click crafts the first recipe")
+	_assert_eq(gs.get_item_count("keg"), 1, "A fast click on a second recipe still crafts")
+	_assert_eq(craft_rock - gs.get_item_count("rock"),
+		int(furnace_cost.get("rock", 0)) + int(keg_cost.get("rock", 0)),
+		"Two crafts consume each recipe's printed stone once")
+	_assert_eq(craft_wood - gs.get_item_count("wood"),
+		int(furnace_cost.get("wood", 0)) + int(keg_cost.get("wood", 0)),
+		"Two crafts consume each recipe's printed wood once")
+	craft_menu.call("_on_craft", "keg")
+	await process_frame
+	_assert_eq(gs.get_item_count("keg"), 1, "A double click on one recipe crafts exactly one item")
+	craft_menu.call("_close")
+	await process_frame
+
+	# --- cooking pot: energy label == what eating restores, one gesture one dish
+	gs.reset_new_game("灶台守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("egg", 1)
+	gs.add_item("milk", 1)
+	gs.add_item("wheat", 1)
+	gs.add_item("wildflower", 2)
+	var pot := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot)
+	await process_frame
+	pot.call("open_shop")
+	for raw in gs.COOK_RECIPES:
+		var recipe: Dictionary = raw
+		_assert_eq(int(recipe["energy"]), int(gs.ENERGY_FOOD_RESTORE.get(str(recipe["id"]), -1)),
+			"The cooking row's energy matches the restore of %s" % str(recipe["id"]))
+	pot.call("_on_cook", "fried_egg")
+	pot.call("_on_cook", "floral_tea")
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "A fast click cooks the first dish")
+	_assert_eq(gs.get_item_count("floral_tea"), 1, "A fast click on a second dish still cooks")
+	_assert_eq(gs.get_item_count("egg"), 0, "Cooking consumes exactly the printed ingredients")
+	pot.call("_on_cook", "floral_tea")
+	await process_frame
+	_assert_eq(gs.get_item_count("floral_tea"), 1, "A double click on one dish cooks exactly one")
+	pot.call("_close")
+	await process_frame
+
+	# --- quest board: goal-only server records, one accept per gesture ---
+	gs.reset_new_game("委托板守卫", "boy", "spring", "sunny")
+	gs.active_quests.clear()
+	gs.available_quests.clear()
+	for i in range(12):
+		gs.active_quests.append({"id": "flow_hist_%d" % i, "type": "harvest", "title": "旧委托%d" % i,
+			"target": 2, "goal": 2, "progress": 2, "status": "completed", "reward_coins": 40, "reward": 40})
+	# A server-issued record carries goal/reward only: no target, no desc.
+	gs.active_quests.append({"id": "flow_srv", "type": "mine", "title": "矿脉样本",
+		"goal": 3, "progress": 1, "status": "active", "reward": 120})
+	gs.available_quests.append({"id": "flow_avail", "type": "fish", "title": "柳叔的订单",
+		"goal": 2, "progress": 0, "status": "available", "reward": 85,
+		"reward_item": "fish", "reward_amount": 1})
+	var board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(board)
+	await process_frame
+	board.call("open_board", "board")
+	var goal_line := str(board.call("_quest_line", gs.active_quests[12]))
+	_assert_true(goal_line.contains("1/3"), "A goal-only server quest shows its real progress")
+	_assert_true(goal_line.contains("120金币"), "A goal-only server quest shows its coin reward")
+	var board_active: int = gs.active_quests.size()
+	board.call("_on_accept", "flow_avail")
+	await process_frame
+	_assert_eq(gs.active_quests.size(), board_active + 1, "Accepting a quest adds exactly one row")
+	_assert_eq(gs.available_quests.size(), 0, "The accepted quest leaves the available list")
+	_assert_eq(str(gs.active_quests[0].get("status", "")), "active", "Fresh work sits in front of the history")
+	board.set("_last_accept_msec", -100000)
+	board.call("_on_accept", "flow_avail")
+	await process_frame
+	_assert_eq(gs.active_quests.size(), board_active + 1, "Accepting a vanished quest id adds nothing")
+	board.call("_close")
+	await process_frame
+
+	# --- multiplayer client: the server charges, the panel never does ---
+	gs.reset_new_game("联机商店守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 300
+	nm_flow.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	_reset_ui_state()
+	var mp_shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate()
+	root.add_child(mp_shop)
+	await process_frame
+	mp_shop.call("open_shop")
+	_assert_true(gs.has_open_modal(), "An MP shop claims a modal key instead of pausing")
+	var mp_entry: Dictionary = gs.get_seed_shop_stock()[0]
+	mp_shop.call("_on_buy", str(mp_entry["seed_id"]), int(mp_entry["price"]))
+	await process_frame
+	_assert_eq(int(gs.coins), 300, "An MP client does not charge for a seed locally")
+	_assert_eq(gs.get_item_count(str(mp_entry["seed_id"])), 0, "An MP client does not grant the seed locally")
+	mp_shop.call("_close")
+	await process_frame
+	nm_flow.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_ui_layout_guards() -> void:
+	# Overlay panels are fixed rects in the 1280x720 canvas (canvas_items +
+	# expand stretch), so any content whose minimum size is bigger is clamped to
+	# that minimum and spills out of the 9-patch -- the bottom-anchored dialogue
+	# box then pushes its last rows off-screen. Worst real pages: the wardrobe
+	# facility offers seven choices (need 369px), the longest toast is the
+	# 39-char community-centre completion message, and a full inventory has 59
+	# item slots.
+	var canvas := Vector2(1280.0, 720.0)
+	_reset_ui_state()
+	# Headless boots a 64x64 window: anchored panels then lay out against that
+	# tiny rect and every "inside the canvas" check fails. Measure at the real
+	# logical canvas instead.
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	var dialogue := (load("res://scenes/ui/dialogue_box.tscn") as PackedScene).instantiate()
+	root.add_child(dialogue)
+	await process_frame
+	var dialogue_choices: Array[String] = [
+		"蘑菇圆发", "清爽短发", "蓬松绒发", "利刺短发", "田园卷发", "温柔长发", "保持现在的样子",
+	]
+	dialogue.display_page("苏晴", "res://assets/sprites/characters/girl_portrait.png",
+		"想换一个发型吗？挑一个你喜欢的吧。", dialogue_choices, "companion")
+	dialogue._finish_typing()
+	await process_frame
+	await process_frame
+	var dlg_panel: Control = dialogue.get_node("RootControl/BottomMargin/Panel")
+	var dlg_margin: Control = dialogue.get_node("RootControl/BottomMargin/Panel/Margin")
+	var dlg_need: float = dlg_margin.get_combined_minimum_size().y
+	_assert_true(dlg_need <= dlg_panel.size.y + 0.5,
+		"Dialogue 7-choice content fits the panel (need=%d panel=%d)" % [int(dlg_need), int(dlg_panel.size.y)])
+	_assert_true(dlg_margin.get_global_rect().is_equal_approx(dlg_panel.get_global_rect()),
+		"Dialogue content box stays inside its 9-patch panel")
+	_assert_true(dlg_panel.get_global_rect().end.y <= canvas.y + 0.5,
+		"Dialogue panel stays inside the canvas")
+	dialogue.queue_free()
+	await process_frame
+
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud)
+	await process_frame
+	var toast_pill: Control = hud.get_node("Root/ToastPill")
+	var toast_label: Label = hud.get_node("Root/ToastPill/ToastLabel")
+	toast_label.text = "社区中心全部收集包完成！奖励 2000 金币 + 精锻工匠徽章，小镇焕然一新！"
+	await process_frame
+	_assert_true(toast_label.get_line_count() <= 2,
+		"HUD toast wraps to at most two lines (lines=%d)" % toast_label.get_line_count())
+	_assert_true(toast_label.get_line_count() * toast_label.get_line_height() <= toast_label.size.y + 0.5,
+		"HUD toast text fits inside its pill")
+	_assert_true(toast_pill.get_global_rect().position.x >= 360.0,
+		"HUD toast pill clears the multiplayer chat box")
+	_assert_true(toast_pill.get_global_rect().end.y <= canvas.y - 132.0 + 0.5,
+		"HUD toast pill clears the multiplayer sleep-vote bar")
+	hud.queue_free()
+	await process_frame
+
+	var bag := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bag)
+	await process_frame
+	bag.open_modal()
+	await process_frame
+	await process_frame
+	var outfit_bar: Control = bag.get_node("Root/CenterPanel/Margin/VBox/OutfitBoard/OutfitBar")
+	var outfit_board: Control = bag.get_node("Root/CenterPanel/Margin/VBox/OutfitBoard")
+	var grid_scroll: Control = bag.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll")
+	var bar_need: float = outfit_bar.get_combined_minimum_size().x
+	_assert_true(bar_need <= outfit_bar.size.x + 0.5,
+		"Backpack outfit row fits its board (need=%d avail=%d)" % [int(bar_need), int(outfit_bar.size.x)])
+	_assert_true(outfit_bar.get_global_rect().position.x >= outfit_board.get_global_rect().position.x - 0.5,
+		"Backpack outfit row does not start left of its board")
+	_assert_true(outfit_bar.get_global_rect().end.x <= outfit_board.get_global_rect().end.x + 0.5,
+		"Backpack outfit row does not end right of its board")
+	_assert_true(grid_scroll.size.y >= 72.0 * 2.0 + 10.0 - 0.5,
+		"Backpack item grid shows two full slot rows (h=%d)" % int(grid_scroll.size.y))
+	bag.close_modal()
+	bag.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+	# Every fixed panel must sit inside the canvas it is anchored in.
+	var overlays: Array = [
+		["res://scenes/ui/title_screen.tscn", "CreationModal/Panel"],
+		["res://scenes/ui/title_screen.tscn", "SettingsModal/Panel"],
+		["res://scenes/ui/title_screen.tscn", "MultiplayerModal/Panel"],
+		["res://scenes/ui/pause_menu.tscn", "Root/CenterPanel"],
+		["res://scenes/ui/backpack_modal.tscn", "Root/CenterPanel"],
+		["res://scenes/ui/day_summary.tscn", "Root/Panel"],
+		["res://scenes/ui/seed_shop.tscn", "Root/Panel"],
+		["res://scenes/ui/tool_shop.tscn", "Root/Panel"],
+		["res://scenes/ui/quest_board.tscn", "Root/Panel"],
+		["res://scenes/ui/community_center.tscn", "Root/Panel"],
+		["res://scenes/ui/cooking_pot.tscn", "Root/Panel"],
+		["res://scenes/ui/crafting_menu.tscn", "Root/Panel"],
+		["res://scenes/ui/mine_elevator_ui.tscn", "Root/Panel"],
+		["res://scenes/ui/fishing_minigame.tscn", "Root/Panel"],
+	]
+	var bounds := Rect2(Vector2.ZERO, canvas).grow(0.5)
+	for entry in overlays:
+		var inst := (load(str(entry[0])) as PackedScene).instantiate()
+		root.add_child(inst)
+		await process_frame
+		var panel := inst.get_node_or_null(str(entry[1])) as Control
+		_assert_true(panel != null, "%s has %s" % [str(entry[0]), str(entry[1])])
+		if panel != null:
+			_assert_true(bounds.encloses(panel.get_global_rect()),
+				"%s panel fits the 1280x720 canvas (rect=%s)" % [str(entry[0]), str(panel.get_global_rect())])
+		inst.free()
+		await process_frame
+
+
+func _test_npc_schedule_targets() -> void:
+	_reset_ui_state()
+	# Every walking NPC must aim at a spot the player can also occupy: inside the
+	# map, clear of layer-1 props, unique per scene, reachable from its post and
+	# close enough to talk to. Round 72 patched two authored spots by hand; this
+	# sweeps the whole day for every map so a new stroll offset or NPC cannot
+	# reintroduce a target inside a stall, a tree or a wall.
+	if bool(dm.get("is_active")):
+		dm.force_close()
+	var saved_auto_cycle := bool(gs.get("auto_day_cycle"))
+	gs.set("auto_day_cycle", false)
+	gs.reset_new_game("排期检查", "boy", "spring")
+	gs.set_weather("sunny")
+	var probe_shape := RectangleShape2D.new()
+	probe_shape.size = Vector2(10, 6)
+	var npc_maps := [
+		"cottage_yard", "station_path", "stream_valley", "tiny_city",
+		"tiny_ski", "whispering_woods", "windmill_market",
+	]
+	for map_id in npc_maps:
+		var packed := load("res://scenes/world/%s.tscn" % map_id) as PackedScene
+		_assert_true(packed != null, "NPC map loads: " + map_id)
+		if packed == null:
+			continue
+		var world := packed.instantiate() as Node2D
+		root.add_child(world)
+		await process_frame
+		await physics_frame
+		await physics_frame
+		if bool(dm.get("is_active")):
+			dm.force_close()
+		var player := world.get_node_or_null("YSortRoot/Player") as Node2D
+		if player != null:
+			player.global_position = Vector2(-4000, -4000)
+		var walkers: Array = []
+		var stack: Array = [world]
+		while not stack.is_empty():
+			var node: Node = stack.pop_back()
+			for child in node.get_children():
+				stack.append(child)
+			if node is Node2D and node.has_method("get_schedule_target"):
+				walkers.append(node)
+		_assert_true(not walkers.is_empty(), "%s mounts at least one scheduled NPC" % map_id)
+		var map_w := float(world.get("map_width_tiles")) * 16.0
+		var map_h := float(world.get("map_height_tiles")) * 16.0
+		var space: PhysicsDirectSpaceState2D = walkers[0].get_world_2d().direct_space_state
+		var spots: Dictionary = {}
+		for season in ["spring", "summer", "autumn", "winter"]:
+			gs.set_season(season, false)
+			for minutes in range(360, 1561, 30):
+				gs.set_clock(minutes)
+				var ring: Array = []
+				for walker in walkers:
+					var target: Vector2 = walker.call("get_schedule_target")
+					_assert_true(
+						target.x >= 8.0 and target.y >= 8.0 and target.x <= map_w - 8.0 and target.y <= map_h - 8.0,
+						"%s/%s stays inside the map at %s (target=%s)" % [map_id, walker.name, gs.get_clock_text(), str(target)]
+					)
+					var params := PhysicsShapeQueryParameters2D.new()
+					params.shape = probe_shape
+					params.transform = Transform2D(0.0, target)
+					params.collision_mask = 1
+					params.collide_with_areas = false
+					params.collide_with_bodies = true
+					_assert_true(
+						space.intersect_shape(params, 1).is_empty(),
+						"%s/%s stands clear of props at %s (target=%s)" % [map_id, walker.name, gs.get_clock_text(), str(target)]
+					)
+					for other in ring:
+						_assert_true(
+							target.distance_to(other[1] as Vector2) >= 6.0,
+							"%s/%s and %s do not share a spot at %s" % [map_id, walker.name, other[0], gs.get_clock_text()]
+						)
+					ring.append([walker.name, target])
+					if not spots.has(walker.name):
+						spots[walker.name] = []
+					var seen: Array = spots[walker.name]
+					var known := false
+					for old in seen:
+						if (old as Vector2).distance_to(target) < 0.6:
+							known = true
+					if not known:
+						seen.append(target)
+		for walker in walkers:
+			for spot in spots.get(walker.name, []):
+				var reachable := false
+				for k in range(16):
+					var ang := TAU * float(k) / 16.0
+					var stand: Vector2 = (spot as Vector2) + Vector2(cos(ang), sin(ang)) * 13.0
+					if stand.x < 8.0 or stand.y < 8.0 or stand.x > map_w - 8.0 or stand.y > map_h - 8.0:
+						continue
+					var stand_params := PhysicsShapeQueryParameters2D.new()
+					stand_params.shape = probe_shape
+					stand_params.transform = Transform2D(0.0, stand)
+					stand_params.collision_mask = 1
+					stand_params.collide_with_areas = false
+					stand_params.collide_with_bodies = true
+					if not space.intersect_shape(stand_params, 1).is_empty():
+						continue
+					var ray := PhysicsRayQueryParameters2D.create(stand, spot as Vector2, 1)
+					if space.intersect_ray(ray).is_empty():
+						reachable = true
+						break
+				_assert_true(reachable, "%s/%s spot %s is reachable on foot" % [map_id, walker.name, str(spot)])
+		for walker in walkers:
+			var list: Array = spots.get(walker.name, [])
+			if list.size() < 2:
+				continue
+			var far_clock := 600
+			var far_spot: Vector2 = list[0]
+			var far_gap := 0.0
+			for minutes in range(360, 1561, 30):
+				gs.set_clock(minutes)
+				if bool(dm.get("is_active")):
+					dm.force_close()
+				var spot: Vector2 = walker.call("get_schedule_target")
+				var gap: float = (list[0] as Vector2).distance_to(spot)
+				if gap > far_gap:
+					far_gap = gap
+					far_spot = spot
+					far_clock = minutes
+			gs.set_clock(far_clock)
+			if bool(dm.get("is_active")):
+				dm.force_close()
+			walker.position = list[0]
+			walker.velocity = Vector2.ZERO
+			var reached := false
+			for _frame in range(160):
+				await physics_frame
+				if walker.position.distance_to(far_spot) <= 2.5:
+					reached = true
+					break
+			_assert_true(
+				reached,
+				"%s/%s walks from %s to %s (stuck at %s, %.2f px short)" % [
+					map_id, walker.name, str(list[0]), str(far_spot), str(walker.position),
+					walker.position.distance_to(far_spot),
+				]
+			)
+		gs.set_clock(600)
+		world.queue_free()
+		await process_frame
+		await physics_frame
+	# The farm girl is the first NPC the player stands next to; she shows hearts in
+	# the prompt and the journal, so the gift key must reach her instead of
+	# answering "附近没有可以互赠礼物的人".
+	gs.reset_new_game("礼物检查", "boy", "spring")
+	gs.set_weather("sunny")
+	gs.add_item("wildflower", 1)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await physics_frame
+	if bool(dm.get("is_active")):
+		dm.force_close()
+	var farmer := yard.get_node("YSortRoot/FarmerNPC")
+	var yard_player := yard.get_node("YSortRoot/Player") as Node2D
+	_assert_true(farmer.is_in_group("giftable_npcs"), "The farm girl is a gift target")
+	_assert_true(farmer.has_method("receive_gift"), "The farm girl can receive gifts")
+	if yard_player != null:
+		yard_player.global_position = (farmer as Node2D).global_position + Vector2(14, 0)
+	var toasts: Array = []
+	var catcher := func(text: String) -> void: toasts.append(text)
+	gs.toast_requested.connect(catcher)
+	await physics_frame
+	if yard_player != null:
+		yard_player.call("_try_gift_nearby")
+	await process_frame
+	gs.toast_requested.disconnect(catcher)
+	var gift_text := str(toasts[0]) if not toasts.is_empty() else ""
+	_assert_true(not toasts.is_empty(), "Gifting the farm girl answers with a toast")
+	_assert_true("阿禾" in gift_text, "Gift toast names the farm girl (got: %s)" % gift_text)
+	_assert_true(not "farmer" in gift_text, "Gift toast does not leak the raw npc id (got: %s)" % gift_text)
+	var marker := farmer.get_node("MarkerLabel") as Label
+	_assert_eq(marker.text, "♥", "A farm gift shows the heart marker")
+	for _frame in range(110):
+		await physics_frame
+	_assert_eq(marker.text, "!", "The heart marker restores to the quest bang")
+	yard.queue_free()
+	await process_frame
+	gs.set("auto_day_cycle", saved_auto_cycle)
 	_reset_ui_state()
 
 
@@ -7010,6 +7738,120 @@ func _test_valid_node_table() -> void:
 			_assert_true(nid in all_ids, "%s: node id '%s' is in the table" % [str(scene_id), nid])
 		scenes_ok += 1
 	_assert_true(scenes_ok >= 9, "node table covers every scene with gatherables (%d)" % scenes_ok)
+
+
+func _test_fishing_minigame_guards() -> void:
+	# A cast is a timed modal: the play band must sit on its track, the overlap
+	# box must follow the sprite, non-finite difficulty must not poison the HUD,
+	# a settled overlay must never restart, and Esc must end a cast the pause
+	# menu refuses to touch (it returned early on a foreign modal).
+	_reset_ui_state()
+	var packed := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
+	_assert_true(packed != null, "fishing minigame scene loads")
+	if packed == null:
+		return
+	var saved_skill: int = int(gs.skills.get("fishing", 0))
+	var saved_luck: float = float(gs.daily_luck)
+	gs.skills["fishing"] = 0
+	gs.daily_luck = 0.0
+
+	var mini := packed.instantiate()
+	root.add_child(mini)
+	await process_frame
+	mini.set_process(false)
+	var emissions: Array = []
+	mini.connect("finished", func(success: bool, _fid: String, perfect: bool) -> void:
+		emissions.append([success, perfect])
+	)
+	mini.call("start", "fish", "鲜鱼", 0.5)
+	_assert_true(bool(gs.has_open_modal()), "A cast owns a modal key")
+	var track: Control = mini.get_node("Root/Panel/TrackBg")
+	var bar: Control = mini.get_node("Root/Panel/Bar")
+	var fish: Control = mini.get_node("Root/Panel/Fish")
+	var track_h: float = float(mini.get("TRACK_H"))
+	var bar_h: float = float(mini.get("_bar_h"))
+	_assert_true(absf(track_h - track.size.y) < 0.5, "Fishing track height matches its node")
+	mini.set("_bar_y", 0.0)
+	mini.call("_apply_layout")
+	_assert_true(absf(bar.position.y - track.position.y) < 0.5, "Fishing rod starts at the track top, not above it")
+	mini.set("_bar_y", track_h - bar_h)
+	mini.call("_apply_layout")
+	_assert_true(absf((bar.position.y + bar.size.y) - (track.position.y + track.size.y)) < 0.5,
+		"Fishing rod reaches the track bottom")
+	var fish_h: float = float(mini.get("_fish_h"))
+	_assert_true(absf(fish_h - fish.size.y) < 0.5, "Fishing overlap box follows the fish sprite height")
+	mini.set("_fish_y", track_h - fish_h)
+	mini.call("_apply_layout")
+	_assert_true(fish.position.y + fish.size.y <= track.position.y + track.size.y + 0.5,
+		"The fish is never drawn past the track bottom")
+
+	# NaN slips through clampf(): one bad difficulty used to poison the rod, the
+	# fish, progress and the "%d%%" label for the whole 16 s while every frame
+	# spammed Control::set_size.
+	var nan_mini := packed.instantiate()
+	root.add_child(nan_mini)
+	await process_frame
+	nan_mini.set_process(false)
+	nan_mini.call("start", "fish", "鲜鱼", NAN)
+	nan_mini.call("_process", 0.016)
+	_assert_true(is_finite(float(nan_mini.get("difficulty"))), "A NaN difficulty is sanitised")
+	_assert_true(is_finite(float(nan_mini.get("_progress"))), "A NaN difficulty does not poison progress")
+	_assert_true(str(nan_mini.get_node("Root/Panel/TimeLabel").text).length() <= 5,
+		"A NaN difficulty does not print a garbage percentage")
+	nan_mini.call("force_resolve", false)
+	await process_frame
+	await process_frame
+
+	# One cast per overlay: a second start reset the live cast, and a start after
+	# force_resolve revived a node already queued for deletion (its waiter never
+	# saw `finished`, and the modal was re-armed with nobody to clear it).
+	mini.call("_process", 0.016)
+	var progress_before: float = float(mini.get("_progress"))
+	mini.call("start", "starfish", "海星", 0.9)
+	_assert_eq(str(mini.get("fish_id")), "fish", "A second start cannot hijack the running cast")
+	_assert_true(absf(float(mini.get("_progress")) - progress_before) < 0.0001, "A second start does not reset progress")
+	# A timed challenge must not run while the window is in the background.
+	mini.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	mini.call("_process", 0.05)
+	_assert_true(absf(float(mini.get("_progress")) - progress_before) < 0.0001, "An unfocused window freezes the cast")
+	mini.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+
+	# Esc: the pause menu bails on a foreign modal, so the cast has to settle
+	# itself instead of swallowing the key for the rest of the challenge.
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await process_frame
+	await process_frame
+	_assert_eq(emissions.size(), 1, "Esc settles the cast exactly once")
+	_assert_true(emissions.size() == 1 and not bool(emissions[0][0]), "Esc counts as a lost fish")
+	_assert_true(not bool(gs.has_open_modal()), "Esc releases the cast modal")
+	await process_frame
+	_assert_true(not is_instance_valid(mini), "Esc frees the overlay")
+	var esc_up := InputEventKey.new()
+	esc_up.keycode = KEY_ESCAPE
+	esc_up.physical_keycode = KEY_ESCAPE
+	esc_up.pressed = false
+	Input.parse_input_event(esc_up)
+	await process_frame
+
+	var resolved := packed.instantiate()
+	root.add_child(resolved)
+	await process_frame
+	resolved.set_process(false)
+	resolved.call("start", "fish", "鲜鱼", 0.5)
+	resolved.call("force_resolve", true)
+	resolved.call("start", "starfish", "海星", 0.9)
+	_assert_true(not bool(resolved.get("active")), "A settled minigame cannot start a new cast")
+	_assert_true(not bool(gs.has_open_modal()), "A settled minigame does not re-arm its modal")
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(resolved), "The settled minigame frees itself")
+	gs.skills["fishing"] = saved_skill
+	gs.daily_luck = saved_luck
+	_reset_ui_state()
 
 
 func _test_fishing_pauses() -> void:

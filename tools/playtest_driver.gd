@@ -84,6 +84,8 @@ func _find_node_exact(node: Node, wanted: String) -> Node:
 
 
 func _find_node_named(node: Node, wanted: String) -> Node:
+	if node == null or node.is_queued_for_deletion():
+		return null
 	if str(node.name).begins_with(wanted):
 		return node
 	for child in node.get_children():
@@ -274,7 +276,9 @@ func _run() -> void:
 		await create_timer(1.1).timeout
 		await _shot("16_fishing_reeling")
 		_key(KEY_F, false)
-		mini.call("force_resolve", true)
+		# The minigame can legitimately win during the 1.1 s hold and free itself.
+		if is_instance_valid(mini) and not mini.is_queued_for_deletion():
+			mini.call("force_resolve", true)
 		await create_timer(0.45).timeout
 	await _shot("17_fishing_caught")
 	_log("after_fish")

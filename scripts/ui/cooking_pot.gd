@@ -3,6 +3,9 @@ extends CanvasLayer
 # Cooking rebuilds the rows in place, so the second click of a double click
 # lands on the fresh button and cooks (and eats up ingredients for) a second
 # dish the player never asked for. One gesture must cost exactly one recipe.
+# The lock is keyed to the dish under the cursor: every row keeps its recipe for
+# the whole session, so a fast click on another dish used to be swallowed (no
+# ingredients consumed, no toast, nothing happened).
 const COOK_LOCK_MSEC := 300
 
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
@@ -10,6 +13,7 @@ const COOK_LOCK_MSEC := 300
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var status_label: Label = $Root/Panel/Margin/VBox/StatusLabel
 
+var _last_cook_id := ""
 var _last_cook_msec := -COOK_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked pot must never resume
 # the world behind another overlay.
@@ -49,6 +53,7 @@ func open_shop() -> void:
 	else:
 		_paused_world = true
 		get_tree().paused = true
+	_last_cook_id = ""
 	_last_cook_msec = Time.get_ticks_msec() - COOK_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -119,7 +124,9 @@ func _refresh() -> void:
 
 
 func _on_cook(recipe_id: String) -> void:
-	if Time.get_ticks_msec() - _last_cook_msec < COOK_LOCK_MSEC:
+	if recipe_id == _last_cook_id and Time.get_ticks_msec() - _last_cook_msec < COOK_LOCK_MSEC:
+		# Second click of the same gesture on the same dish: the row was rebuilt
+		# under the cursor and must not eat a second set of ingredients.
 		return
 	var acted := false
 	if NetworkManager.is_client():
@@ -129,6 +136,7 @@ func _on_cook(recipe_id: String) -> void:
 	else:
 		acted = GameState.cook_recipe(recipe_id)
 	if acted:
+		_last_cook_id = recipe_id
 		_last_cook_msec = Time.get_ticks_msec()
 	_refresh()
 

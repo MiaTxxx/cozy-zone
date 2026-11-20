@@ -16,6 +16,11 @@ var _water_timer: float = 0.0
 
 
 func _ready() -> void:
+	# Her hearts show in the journal and in the interaction prompt, and every other
+	# hearts NPC answers the gift key. Without the group (and receive_gift) pressing
+	# G next to the farm girl, the only NPC standing in the starting yard, answered
+	# "附近没有可以互赠礼物的人" and her friendship could never grow from gifts.
+	add_to_group("giftable_npcs")
 	sprite.sprite_frames = _build_sprite_frames()
 	sprite.play("idle")
 	sprite.animation_finished.connect(_on_animation_finished)
@@ -78,6 +83,11 @@ func _on_dialogue_finished(_story_id: String) -> void:
 func _refresh_marker() -> void:
 	if marker_label == null:
 		return
+	# Reset the pulse left by receive_gift: the label is shared between the "!"
+	# hint and the temporary "♥" thank-you, so the restore has to own both the
+	# glyph and its colour or the yard keeps a pink heart over a plain farmer.
+	marker_label.text = "!"
+	marker_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3, 1.0))
 	var needs_seeds := not bool(GameState.get_flag("got_farm_seeds", false))
 	var needs_harvest := (
 		GameState.is_farm_bundle_ready()
@@ -89,6 +99,22 @@ func _refresh_marker() -> void:
 func interact(_player_node: Node2D) -> void:
 	velocity = Vector2.ZERO
 	DialogueManager.start_story("npc_farmer_hub")
+
+
+func get_npc_id() -> String:
+	return "farmer"
+
+
+func receive_gift() -> Dictionary:
+	var result := GameState.give_gift("farmer", GameState.get_npc_name("farmer"))
+	if bool(result.get("ok", false)) and marker_label != null:
+		marker_label.text = "♥"
+		marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+		marker_label.visible = true
+		var tw := create_tween()
+		tw.tween_interval(1.5)
+		tw.tween_callback(_refresh_marker)
+	return result
 
 
 func get_interaction_prompt() -> String:

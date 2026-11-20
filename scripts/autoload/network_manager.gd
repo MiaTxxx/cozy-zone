@@ -2154,7 +2154,9 @@ func req_machine_interact(uid: String) -> void:
 				next_output = "gold_bar"
 				days = 2
 			else:
-				_send_player_delta(sender_id, {}, "熔炉需要 铁矿石×5 + 木材×1（或金矿石×5）")
+				# Same hint the client shows: a second hand-written copy said
+				# 铁矿石 (the item is 黑铁矿) and hid the gold batch.
+				_send_player_delta(sender_id, {}, GameState.machine_prompt(uid))
 				return
 		"keg", "preserves_jar":
 			for cid in GameState.ARTISAN_CROPS:

@@ -2,11 +2,16 @@ extends CanvasLayer
 
 signal finished(success: bool, fish_id: String, perfect: bool)
 
-const TRACK_TOP := 62.0
+# TrackBg spans y 92..372 in the panel; the play band must start exactly there.
+# It used to start at 62, so the rod and the fish were drawn 30 px above the
+# track (over the "目标" caption) and the bottom strip of the track was dead.
 const TRACK_H := 280.0
 const BAR_H := 62.0
-const FISH_H := 28.0
 var _bar_h := BAR_H
+# Overlap and the movement clamp must use the sprite as it is drawn: the scene's
+# fish is 32 px tall, so a hardcoded 28 let it hang 4 px past the track bottom and
+# made the visible bottom strip of the fish count as a miss.
+var _fish_h := 28.0
 
 @onready var title_label: Label = $Root/Panel/VBox/TitleLabel
 @onready var fish_label: Label = $Root/Panel/VBox/FishLabel
@@ -19,6 +24,14 @@ var _bar_h := BAR_H
 @onready var time_label: Label = $Root/Panel/TimeLabel
 
 var active := false
+# Once a cast has been settled the overlay is queued for deletion. Restarting it
+# in that window left a live overlay that would never emit `finished` (the spot's
+# await hung) and re-armed a modal nobody would clear.
+var _resolved := false
+# Alt-tabbing mid-cast kept the simulation running (and, when Windows never
+# delivers the key-up, the rod stuck down), so the fish escaped while the player
+# was in another window.
+var _focused := true
 # Modal keys are node names, so two overlapping minigames used to alias: freeing
 # the earlier one cleared the later one's modal and unblocked hotkeys mid-cast.
 var _modal_key := ""
@@ -37,6 +50,8 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	visible = false
+	if fish.size.y > 0.0:
+		_fish_h = fish.size.y
 	# A timed challenge must not keep ticking while the player has the game
 	# paused, or opening the pause menu silently costs the fish.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -44,11 +59,21 @@ func _ready() -> void:
 
 
 func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
+	# One cast per overlay: a second start while fishing (or after the cast was
+	# already settled) used to reset a live cast and leave its waiter hanging.
+	if active or _resolved:
+		return
 	fish_id = p_fish_id
 	fish_name = p_fish_name
-	difficulty = clampf(p_difficulty, 0.1, 1.0)
+	# clampf() lets NaN through (every comparison is false), and one NaN here
+	# poisoned the bar, the fish, _progress and the "%d%%" label for the whole
+	# cast while every frame spammed Control::set_size errors.
+	var raw_diff := p_difficulty if is_finite(p_difficulty) else 0.5
 	var fishing_lv := GameState.get_skill_level("fishing")
-	difficulty = clampf(difficulty - 0.02 * float(fishing_lv) - GameState.daily_luck * 0.8, 0.1, 1.0)
+	var tuned := raw_diff - 0.02 * float(fishing_lv) - GameState.daily_luck * 0.8
+	if not is_finite(tuned):
+		tuned = raw_diff
+	difficulty = clampf(tuned, 0.1, 1.0)
 	_bar_h = BAR_H + float(fishing_lv) * 1.8
 	active = true
 	visible = true
@@ -59,7 +84,7 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	GameState.set_modal_open(_modal_key, true)
 	_bar_y = (TRACK_H - _bar_h) * 0.5
 	_bar_vel = 0.0
-	_fish_y = _rng.randf_range(0.15, 0.75) * (TRACK_H - FISH_H)
+	_fish_y = _rng.randf_range(0.15, 0.75) * (TRACK_H - _fish_h)
 	_fish_target = _fish_y
 	_fish_timer = 0.0
 	_progress = 0.45
@@ -73,6 +98,10 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 
 func _process(delta: float) -> void:
 	if not active:
+		return
+	# Freeze the timed challenge while the window is unfocused: the world keeps
+	# running, so the fish used to escape during an alt-tab / a system dialog.
+	if not _focused:
 		return
 	_elapsed += delta
 	var holding := Input.is_key_pressed(KEY_F) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("ui_accept")
@@ -91,11 +120,11 @@ func _process(delta: float) -> void:
 	_fish_timer -= delta
 	if _fish_timer <= 0.0:
 		_fish_timer = _rng.randf_range(0.42, 1.0) * (1.05 - difficulty * 0.22)
-		var jump := (0.55 + difficulty * 0.75) * (TRACK_H - FISH_H) * 0.35
-		_fish_target = clampf(_fish_target + _rng.randf_range(-jump, jump), 0.0, TRACK_H - FISH_H)
+		var jump := (0.55 + difficulty * 0.75) * (TRACK_H - _fish_h) * 0.35
+		_fish_target = clampf(_fish_target + _rng.randf_range(-jump, jump), 0.0, TRACK_H - _fish_h)
 	_fish_y = move_toward(_fish_y, _fish_target, (34.0 + difficulty * 92.0) * delta)
 
-	var overlap := absf((_bar_y + _bar_h * 0.5) - (_fish_y + FISH_H * 0.5)) < (_bar_h + FISH_H) * 0.5
+	var overlap := absf((_bar_y + _bar_h * 0.5) - (_fish_y + _fish_h * 0.5)) < (_bar_h + _fish_h) * 0.5
 	if overlap:
 		_progress += delta * (0.36 + (1.0 - difficulty) * 0.16)
 	else:
@@ -119,12 +148,33 @@ func _process(delta: float) -> void:
 func _apply_layout() -> void:
 	if bar == null:
 		return
-	bar.position = Vector2(track_bg.position.x, TRACK_TOP + _bar_y)
+	# Origin comes from the track node (same as the x axis below): a constant
+	# that drifted from the scene shifted the whole play band off the track.
+	bar.position = Vector2(track_bg.position.x, track_bg.position.y + _bar_y)
 	bar.size = Vector2(track_bg.size.x, _bar_h)
-	fish.position = Vector2(track_bg.position.x + (track_bg.size.x - 32.0) * 0.5, TRACK_TOP + _fish_y)
+	fish.position = Vector2(track_bg.position.x + (track_bg.size.x - fish.size.x) * 0.5, track_bg.position.y + _fish_y)
 	var fill_h := TRACK_H * _progress
 	progress_fill.position = Vector2(0, TRACK_H - fill_h)
 	progress_fill.size = Vector2(progress_bg.size.x, fill_h)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Esc / gamepad B / Start while a cast: the pause menu refuses to open on a
+	# foreign modal, so before this the key did nothing at all and the player was
+	# locked into the remaining cast with no way out. Cancel through the normal
+	# failure path (spot settles, short cooldown, "鱼儿挣脱了…" toast).
+	if not active:
+		return
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_finish(false, false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
 
 
 func force_resolve(success: bool) -> void:
@@ -140,6 +190,7 @@ func _finish(success: bool, perfect: bool) -> void:
 	if not active:
 		return
 	active = false
+	_resolved = true
 	visible = false
 	GameState.set_modal_open(_modal_key, false)
 	if success:

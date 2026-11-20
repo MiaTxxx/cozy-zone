@@ -5,8 +5,12 @@ const TOOL_IDS: Array[String] = ["axe", "pickaxe", "water", "rod", "shovel", "sw
 # Every purchase/upgrade rebuilds the rows in place, so the second click of a
 # double click lands on the fresh button in that slot and pays for the next
 # tier (or for the upgrade of the tool just bought). One gesture, one trade.
+# The lock is keyed to the tool, not to the whole panel: a row keeps its tool
+# for the whole session (only 购买 flips to 升级), so a fast click on another
+# tool is a different trade and used to be swallowed silently.
 const ACTION_LOCK_MSEC := 300
 
+var _last_action_id := ""
 var _last_action_msec := -ACTION_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked shop must never resume
 # the world behind another overlay.
@@ -53,6 +57,7 @@ func open_shop() -> void:
 	else:
 		_paused_world = true
 		get_tree().paused = true
+	_last_action_id = ""
 	_last_action_msec = Time.get_ticks_msec() - ACTION_LOCK_MSEC
 	# Static hint lives here: _refresh() runs after every buy/craft/upgrade and
 	# used to overwrite the result line it had just written.
@@ -89,6 +94,20 @@ func _exit_tree() -> void:
 func _refresh_if_open() -> void:
 	if visible:
 		_refresh()
+
+
+# One gesture, one trade. The rows are rebuilt in place under the cursor, so a
+# second press inside the lock window must only be dropped when it lands on the
+# row that was just traded — a different tool is a separate purchase.
+func _same_gesture(action_id: String) -> bool:
+	if action_id != _last_action_id:
+		return false
+	return Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC
+
+
+func _mark_gesture(action_id: String) -> void:
+	_last_action_id = action_id
+	_last_action_msec = Time.get_ticks_msec()
 
 
 func _effect_text(tool_id: String) -> String:
@@ -174,13 +193,13 @@ func _refresh() -> void:
 
 
 func _on_craft() -> void:
-	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+	if _same_gesture("craft"):
 		return
 	if GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2:
 		status_label.text = "材料不足：需要木材2 + 黑铁矿2。"
 		return
 	if NetworkManager.is_client():
-		_last_action_msec = Time.get_ticks_msec()
+		_mark_gesture("craft")
 		NetworkManager.send_player_action("craft_artisan_toolset", {})
 		status_label.text = "锻造请求已发送…"
 		_refresh()
@@ -189,24 +208,24 @@ func _on_craft() -> void:
 	GameState.consume_item("iron_ore", 2)
 	GameState.add_item("artisan_toolset", 1)
 	GameState.set_flag("crafted_artisan_toolset", true)
-	_last_action_msec = Time.get_ticks_msec()
+	_mark_gesture("craft")
 	AudioManager.play_sfx("affection_up", 1.02, 1.08)
 	status_label.text = "锻造成功：精锻工匠徽章 ×1"
 	_refresh()
 
 
 func _on_buy(tool_id: String) -> void:
-	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+	if _same_gesture(tool_id):
 		return
 	var tool_name := GameState.get_tool_display_name(tool_id)
 	if NetworkManager.is_client():
-		_last_action_msec = Time.get_ticks_msec()
+		_mark_gesture(tool_id)
 		NetworkManager.send_player_action("buy_tool", {"tool_id": tool_id})
 		status_label.text = "已向铁匠请求购入 %s" % tool_name
 		_refresh()
 		return
 	if GameState.buy_tool(tool_id):
-		_last_action_msec = Time.get_ticks_msec()
+		_mark_gesture(tool_id)
 		AudioManager.play_sfx("affection_up", 1.02, 1.08)
 		status_label.text = "购入 %s，已放进工具带" % tool_name
 	else:
@@ -215,10 +234,10 @@ func _on_buy(tool_id: String) -> void:
 
 
 func _on_upgrade(tool_id: String) -> void:
-	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+	if _same_gesture(tool_id):
 		return
 	if NetworkManager.is_client():
-		_last_action_msec = Time.get_ticks_msec()
+		_mark_gesture(tool_id)
 		NetworkManager.send_player_action("upgrade_tool", {"tool_id": tool_id})
 		status_label.text = "已向铁匠请求升级工具"
 		_refresh()
@@ -229,7 +248,7 @@ func _on_upgrade(tool_id: String) -> void:
 	var result := GameState.upgrade_tool(tool_id)
 	var upgraded := GameState.get_tool_level(tool_id) > before_level
 	if upgraded:
-		_last_action_msec = Time.get_ticks_msec()
+		_mark_gesture(tool_id)
 	status_label.text = "升级结果：%s" % ("成功" if upgraded else str(result.get("reason", "")))
 	_refresh()
 

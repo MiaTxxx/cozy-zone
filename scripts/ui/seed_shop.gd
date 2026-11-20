@@ -3,6 +3,9 @@ extends CanvasLayer
 # Buying rebuilds the buttons in place, so the second click of a double click
 # lands on the freshly built button in the same slot and charges a second stack
 # the player never asked for. One gesture must cost exactly one seed.
+# The lock is keyed to the seed under the cursor: every row keeps its crop for
+# the whole session, so a fast click on a *different* seed is a different
+# purchase and used to be swallowed (no charge, no toast, nothing happened).
 const BUY_LOCK_MSEC := 300
 
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
@@ -10,6 +13,7 @@ const BUY_LOCK_MSEC := 300
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
 @onready var hint_label: Label = $Root/Panel/Margin/VBox/HintLabel
 
+var _last_buy_seed := ""
 var _last_buy_msec := -BUY_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked shop must never resume
 # the world behind another overlay.
@@ -48,6 +52,7 @@ func open_shop() -> void:
 	else:
 		_paused_world = true
 		get_tree().paused = true
+	_last_buy_seed = ""
 	_last_buy_msec = Time.get_ticks_msec() - BUY_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -118,10 +123,12 @@ func _refresh() -> void:
 
 func _on_buy(seed_id: String, price: int) -> void:
 	var now := Time.get_ticks_msec()
-	if now - _last_buy_msec < BUY_LOCK_MSEC:
-		# Second click of the same gesture: the grid was rebuilt underneath the
-		# cursor, so this press must not become a second purchase.
+	if seed_id == _last_buy_seed and now - _last_buy_msec < BUY_LOCK_MSEC:
+		# Second click of the same gesture on the same seed: the grid was
+		# rebuilt underneath the cursor, so this press must not become a second
+		# purchase of the packet the player just bought.
 		return
+	_last_buy_seed = seed_id
 	_last_buy_msec = now
 	if NetworkManager.is_client():
 		NetworkManager.send_player_action("buy_seed", {"seed_id": seed_id})
