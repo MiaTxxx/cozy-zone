@@ -171,9 +171,40 @@ func _on_day_started(_report: Dictionary) -> void:
 	# Farm plots belong to the server in multiplayer: watering them locally marks
 	# the bed wet without telling the server, and that local flag then suppresses
 	# the client's own water action for the whole day, so the crop never grows.
-	if str(record.get("machine_id", "")) == "sprinkler" and not NetworkManager.is_client():
-		_water_nearby_plots()
+	if str(record.get("machine_id", "")) == "sprinkler":
+		if NetworkManager.is_client():
+			# The server has no farm-plot geometry (it never loads the world scenes),
+			# so the client that sees the beds asks it to water the same dry ones.
+			# Without this a co-op sprinkler never watered anything: the client
+			# deliberately skips local watering and the server has no machine node.
+			_water_nearby_plots_via_server()
+		else:
+			_water_nearby_plots()
 	_sync()
+
+
+func _water_nearby_plots_via_server() -> void:
+	for raw_plot in get_tree().get_nodes_in_group("farm_plots"):
+		if not (raw_plot is Node2D):
+			continue
+		var plot := raw_plot as Node2D
+		if global_position.distance_to(plot.global_position) > 56.0:
+			continue
+		if not plot.has_method("water_by_sprinkler"):
+			continue
+		# Read the bed, never water it here: water_by_sprinkler() flips the local
+		# `watered` flag, so a request the server refuses (or a lost RPC) would
+		# leave this client with a bed that only *looks* wet -- its own water
+		# press is then refused for the rest of the day and the crop stalls.
+		var plot_id := str(plot.get("plot_id"))
+		var local_plot := GameState.get_farm_plot(plot_id)
+		if local_plot.is_empty():
+			continue
+		# Only ask for a dry, still-growing bed; the server's farm action would
+		# otherwise harvest a matured plot instead of watering it.
+		if bool(local_plot.get("watered", false)) or int(local_plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE:
+			continue
+		NetworkManager.send_farm_action(plot_id, "")
 
 
 func _water_nearby_plots() -> int:

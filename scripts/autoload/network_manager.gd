@@ -183,6 +183,9 @@ var mine_floors: Dictionary = {}          # floor_num -> {seed, broken_rocks: {}
 var _rejected_peers: Dictionary = {}      # peer_id -> true
 var _alive_peers: Dictionary = {}         # peer_id -> true (transport-connected)
 var _mine_rng := RandomNumberGenerator.new()
+# uid -> msec of the last successful collect, so a double tap cannot start a
+# batch right after collecting (the machine node has the same 350 ms guard).
+var _machine_collect_msec: Dictionary = {}
 var _server_cli_config: Dictionary = {}
 
 
@@ -438,6 +441,7 @@ func start_dedicated_server(port: int = DEFAULT_PORT, max_players: int = DEFAULT
 	sleep_ready_peers.clear()
 	_sleep_vote_guard_until_msec = 0
 	mine_floors.clear()
+	_machine_collect_msec.clear()
 	_rejected_peers.clear()
 	_alive_peers.clear()
 	mode_changed.emit(mode)
@@ -2132,8 +2136,19 @@ func send_machine_interact(uid: String) -> void:
 func req_machine_interact(uid: String) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
-	var sender_id := multiplayer.get_remote_sender_id()
+	_apply_machine_interact(multiplayer.get_remote_sender_id(), uid)
+
+
+func _apply_machine_interact(sender_id: int, uid: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
 	if not peers_by_id.has(sender_id):
+		return
+	# A double tap that lands after the first collect used to fall through to
+	# "start a batch" and bill the player 5 ore they never asked to spend. The
+	# single-player node has the same 350 ms guard; the server had none.
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - int(_machine_collect_msec.get(uid, -10000)) < 350:
 		return
 	var m := GameState.get_machine(uid)
 	if m.is_empty():
@@ -2150,6 +2165,7 @@ func req_machine_interact(uid: String) -> void:
 		m["output"] = ""
 		m["output_count"] = 0
 		m["input"] = ""
+		_machine_collect_msec[uid] = now_ms
 		for pid in peers_by_id.keys():
 			sync_machine_updated.rpc_id(int(pid), uid, m.duplicate(true))
 		_send_player_delta(sender_id, {

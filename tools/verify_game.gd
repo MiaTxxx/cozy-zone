@@ -122,6 +122,10 @@ func _run_verification() -> void:
 	await _test_companion_hooks_guards()
 	await _test_fishing_payout_guards()
 	await _test_gather_payout_guards()
+	await _test_machine_node_guards()
+	await _test_machine_server_interact_guards()
+	await _test_story_effect_guards()
+	await _test_farm_plot_mp_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -8166,6 +8170,279 @@ func _test_gather_payout_guards() -> void:
 	await process_frame
 	nm_g.set("mode", 0)
 	nm_g.call("disconnect_from_server")
+	_reset_ui_state()
+
+
+func _test_machine_node_guards() -> void:
+	_reset_ui_state()
+	# A co-op client must never mark a bed wet itself: it can only ask the server.
+	# A refused or lost request used to leave the bed "watered" locally, which then
+	# refused the client's own water press for the whole day and stalled the crop.
+	gs.reset_new_game("洒水联机", "girl", "spring", "sunny")
+	gs.add_item("carrot_seed", 2)
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Co-op sprinkler bed is planted")
+	var mi_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(mi_yard)
+	await process_frame
+	var mi_plot := mi_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	var mi_pos := mi_plot.global_position + Vector2(12, 0)
+	var mi_uid: String = gs.place_machine("sprinkler", "cottage_yard", mi_pos)
+	var mi_node := (load("res://scenes/entities/machine_node.tscn") as PackedScene).instantiate()
+	mi_node.set("uid", mi_uid)
+	mi_node.position = mi_pos
+	mi_yard.get_node("YSortRoot").add_child(mi_node)
+	await process_frame
+	var nm_spr := root.get_node("NetworkManager")
+	nm_spr.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	nm_spr.set("client_welcome_received", true)
+	_assert_true(not bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), "Bed starts dry")
+	gs.day_started.emit({"items": [], "total": 0, "count": 0})
+	await process_frame
+	await process_frame
+	_assert_true(
+		not bool(gs.get_farm_plot("yard_plot_carrot").get("watered", false)),
+		"MP client sprinkler leaves the bed dry until the server answers"
+	)
+	_assert_true(gs.water_crop("yard_plot_carrot"), "An unsynced co-op bed can still be watered by hand")
+
+	# A matured bed must not be asked for either: the server's farm action would
+	# harvest it instead of watering it.
+	var mi_mature: Dictionary = gs.get_farm_plot("yard_plot_carrot")
+	mi_mature["stage"] = gs.FARM_MAX_STAGE
+	mi_mature["watered"] = false
+	gs.farm_plots["yard_plot_carrot"] = mi_mature
+	gs.day_started.emit({"items": [], "total": 0, "count": 0})
+	await process_frame
+	await process_frame
+	_assert_true(
+		not bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)),
+		"A client sprinkler does not water a matured bed"
+	)
+	_assert_eq(gs.get_farm_plot("yard_plot_carrot").get("stage"), gs.FARM_MAX_STAGE, "Matured co-op bed is left alone")
+
+	# Single player still waters from the sprinkler node itself.
+	nm_spr.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	nm_spr.set("client_welcome_received", false)
+	gs.farm_plots["yard_plot_carrot"] = {"crop": "carrot", "stage": 1, "growth": 0.0, "watered": false}
+	gs.day_started.emit({"items": [], "total": 0, "count": 0})
+	await process_frame
+	await process_frame
+	_assert_true(gs.get_farm_plot("yard_plot_carrot").get("watered", false), "Single-player sprinkler still waters")
+	nm_spr.set("mode", 0)
+	nm_spr.set("client_welcome_received", false)
+	mi_node.queue_free()
+	mi_yard.queue_free()
+	await process_frame
+
+
+func _test_machine_server_interact_guards() -> void:
+	# A second machine request that lands right after a collect used to fall
+	# through to "start a batch" and bill 5 ore the player never asked to spend.
+	# The server now has the same 350 ms guard as the node.
+	_reset_ui_state()
+	var nm_ms := root.get_node("NetworkManager")
+	var saved_mode := int(nm_ms.get("mode"))
+	var saved_peers: Dictionary = (nm_ms.get("peers_by_id") as Dictionary).duplicate(true)
+	gs.reset_new_game("机器双击", "boy", "spring", "sunny")
+	gs.placed_machines.clear()
+	gs.machine_counter = 0
+	var ms_uid: String = gs.place_machine("furnace", "cottage_yard", Vector2(220, 120))
+	gs.placed_machines[0]["working"] = false
+	gs.placed_machines[0]["output"] = "iron_bar"
+	gs.placed_machines[0]["output_count"] = 1
+	var ms_rec := {
+		"player_uid": "ffffffffffffffffffffffffffffffff",
+		"player_name": "机器测试",
+		"inventory": {"iron_ore": 10, "wood": 2, "iron_bar": 0},
+		"npc_friendship": {},
+		"npc_gifts_today": {},
+		"active_quests": [],
+		"coins": 100,
+	}
+	nm_ms.set("mode", 2) # NetworkManager.NetMode.DEDICATED_SERVER
+	nm_ms.set("peers_by_id", {7: ms_rec})
+	(nm_ms.get("_alive_peers") as Dictionary).clear()
+	nm_ms.call("_apply_machine_interact", 7, ms_uid)
+	nm_ms.call("_apply_machine_interact", 7, ms_uid)
+	_assert_eq(int((ms_rec["inventory"] as Dictionary).get("iron_bar", 0)), 1, "A double tap collects exactly one bar")
+	_assert_eq(int((ms_rec["inventory"] as Dictionary).get("iron_ore", 0)), 10, "A double tap does not start a batch with the player's ore")
+	_assert_true(not bool(gs.placed_machines[0].get("working", false)), "A double tap leaves the machine idle")
+	(nm_ms.get("_machine_collect_msec") as Dictionary).clear()
+	nm_ms.call("_apply_machine_interact", 7, ms_uid)
+	_assert_eq(int((ms_rec["inventory"] as Dictionary).get("iron_ore", 0)), 5, "A later request starts the batch and spends 5 ore")
+	_assert_eq(int((ms_rec["inventory"] as Dictionary).get("wood", 0)), 1, "A later request spends 1 wood")
+	_assert_true(bool(gs.placed_machines[0].get("working", false)), "A later request starts processing")
+	nm_ms.set("mode", saved_mode)
+	nm_ms.set("peers_by_id", saved_peers)
+	gs.placed_machines.clear()
+	gs.machine_counter = 0
+	_reset_ui_state()
+
+
+func _test_story_effect_guards() -> void:
+	# One pick / one exit pays exactly once: a chained page's first row must not
+	# be paid by the pick that reached it, aborting a choice page pays nothing,
+	# and a flag-guarded replay cannot farm the node gift again.
+	if bool(dm.is_active):
+		dm.force_close()
+	dm._waiting_for_unpause = false
+	paused = false
+	gs.clear_open_modals()
+	var reset := func() -> void:
+		paused = false
+		gs.clear_open_modals()
+		gs.reset_new_game("效果审查", "boy", "spring")
+		gs.coins = 5000
+		for key in gs.ITEM_NAMES.keys():
+			gs.inventory[str(key)] = 50
+	var reach_choices := func() -> bool:
+		var guard := 0
+		while bool(dm.is_active) and guard < 64:
+			guard += 1
+			dm._box.call("_finish_typing")
+			if not (dm._page_choices as Array).is_empty():
+				return true
+			dm._on_box_advance_requested()
+		return false
+
+	reset.call()
+	var badge0 := int(gs.get_item_count("artisan_toolset"))
+	var wood0 := int(gs.get_item_count("wood"))
+	var ore0 := int(gs.get_item_count("iron_ore"))
+	dm.start_story("npc_blacksmith_hub")
+	_assert_true(reach_choices.call() as bool, "blacksmith hub reaches its choice page")
+	dm._on_box_choice_selected(0)
+	_assert_eq(str(dm._current_story_id), "facility_anvil", "the hub pick loads the anvil page")
+	_assert_eq(int(gs.get_item_count("artisan_toolset")), badge0, "the pick that reaches the anvil crafts nothing")
+	_assert_eq(int(gs.get_item_count("wood")), wood0, "the reaching pick spends no wood")
+	_assert_true(reach_choices.call() as bool, "the anvil page shows its crafts")
+	dm._on_box_choice_selected(0)
+	_assert_eq(int(gs.get_item_count("artisan_toolset")), badge0 + 1, "the anvil pick crafts exactly one badge")
+	_assert_eq(int(gs.get_item_count("wood")), wood0 - 2, "the anvil pick spends exactly 2 wood")
+	_assert_eq(int(gs.get_item_count("iron_ore")), ore0 - 2, "the anvil pick spends exactly 2 ore")
+	dm._on_box_choice_selected(0)
+	_assert_eq(int(gs.get_item_count("artisan_toolset")), badge0 + 1, "a selection on the terminal page is refused")
+	dm.force_close()
+
+	reset.call()
+	var aborted: Array = []
+	var aborted_cb := func(sid: String) -> void:
+		aborted.append(sid)
+	dm.dialogue_finished.connect(aborted_cb)
+	dm.start_story("npc_blacksmith_hub")
+	_assert_true(reach_choices.call() as bool, "the hub shows its choices before the abort")
+	var aff_before := int(gs.affection)
+	dm.force_close()
+	dm.dialogue_finished.disconnect(aborted_cb)
+	_assert_eq(aborted.size(), 1, "aborting a choice page emits dialogue_finished once")
+	_assert_eq(int(gs.affection), aff_before, "aborting a choice page pays no affection")
+	_assert_eq(bool(gs.get_flag("met_blacksmith", false)), false, "aborting a choice page sets no node flag")
+	_assert_true(not dm.is_active and not dm._box.visible, "aborting a choice page releases the manager and the box")
+
+	reset.call()
+	var finished: Array = []
+	var finished_cb := func(sid: String) -> void:
+		finished.append(sid)
+	dm.dialogue_finished.connect(finished_cb)
+	var fish0 := int(gs.get_item_count("fish"))
+	for i in range(2):
+		dm.start_story("npc_angler_hub")
+		while bool(dm.is_active):
+			dm._box.call("_finish_typing")
+			if (dm._page_choices as Array).is_empty():
+				dm._on_box_advance_requested()
+			else:
+				dm.force_close()
+	dm.dialogue_finished.disconnect(finished_cb)
+	_assert_eq(finished.size(), 2, "each angler visit emits dialogue_finished once")
+	_assert_eq(int(gs.get_item_count("fish")), fish0 + 1, "the flag-guarded见面礼 pays once across replays")
+
+	dm.start_story("intro_arrival")
+	dm.force_close()
+	paused = true
+	dm.start_story("intro_arrival")
+	_assert_true(bool(dm.is_active), "a story requested while paused becomes active")
+	_assert_true(not dm._box.visible, "a paused story keeps the box hidden behind the modal")
+	_assert_true(bool(dm._waiting_for_unpause), "a paused story queues for the unpause")
+	dm.force_close()
+	_assert_true(not dm._waiting_for_unpause, "closing the queued story clears the unpause wait")
+	paused = false
+	_reset_ui_state()
+
+
+func _test_farm_plot_mp_guards() -> void:
+	var saved_plots: Dictionary = gs.farm_plots.duplicate(true)
+	var saved_inv: Dictionary = gs.inventory.duplicate(true)
+	var saved_energy: float = gs.energy
+	var nm: Node = root.get_node("NetworkManager")
+	var saved_mode: int = nm.mode
+	var saved_welcome: bool = nm.client_welcome_received
+	var pid := "yard_plot_carrot"
+	var plot_scene := load("res://scenes/entities/farm_plot.tscn") as PackedScene
+
+	# A regrow crop must come back as the same crop at stage MAX-regrow, dry, and
+	# a double tap must still harvest only once.
+	var kale_plot := plot_scene.instantiate() as Node2D
+	kale_plot.plot_id = pid
+	kale_plot.crop_id = "kale"
+	root.add_child(kale_plot)
+	gs.farm_plots.clear()
+	gs.inventory.clear()
+	gs.inventory["kale"] = 0
+	gs.inventory["kale_seed"] = 0
+	gs.energy = 50.0
+	gs.farm_plots[pid] = {"crop": "kale", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	await process_frame
+	kale_plot.call("interact", null)
+	kale_plot.call("interact", null)
+	var regrow: Dictionary = gs.farm_plots.get(pid, {})
+	_assert_eq(gs.get_item_count("kale"), 1, "Regrow double harvest yields one crop")
+	_assert_eq(str(regrow.get("crop", "")), "kale", "Regrow bed keeps its crop")
+	_assert_eq(int(regrow.get("stage", -1)), gs.FARM_MAX_STAGE - 2, "Regrow bed resets to stage 3")
+	_assert_true(not bool(regrow.get("watered", true)), "Regrow bed must be watered again")
+	_assert_eq(str(kale_plot.call("get_interaction_prompt")), "给羽衣甘蓝浇水", "Regrow prompt asks for water")
+	root.remove_child(kale_plot)
+	kale_plot.free()
+
+	# The sprinkler must never re-water a wet or matured bed, and never water an empty one.
+	var sprinkle_plot := plot_scene.instantiate() as Node2D
+	sprinkle_plot.plot_id = pid
+	root.add_child(sprinkle_plot)
+	gs.farm_plots.clear()
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": 2, "growth": 0.0, "watered": false}
+	await process_frame
+	_assert_true(bool(sprinkle_plot.call("water_by_sprinkler")), "Sprinkler waters a dry growing bed")
+	_assert_true(not bool(sprinkle_plot.call("water_by_sprinkler")), "Sprinkler ignores a watered bed")
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	await process_frame
+	_assert_true(not bool(sprinkle_plot.call("water_by_sprinkler")), "Sprinkler never waters a matured bed")
+	root.remove_child(sprinkle_plot)
+	sprinkle_plot.free()
+
+	# A client must not fire a second harvest before the server echoes the empty bed.
+	var mp_plot := plot_scene.instantiate() as Node2D
+	mp_plot.plot_id = pid
+	mp_plot.crop_id = "carrot"
+	root.add_child(mp_plot)
+	gs.farm_plots.clear()
+	gs.inventory.clear()
+	gs.energy = 50.0
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	await process_frame
+	nm.mode = 1
+	nm.client_welcome_received = false
+	var first_mp: Dictionary = mp_plot.call("_execute_farm_action", null)
+	var second_mp: Dictionary = mp_plot.call("_execute_farm_action", null)
+	_assert_true(bool(first_mp.get("acted", false)) and str(first_mp.get("tool", "")) == "harvest", "MP client sends a harvest")
+	_assert_true(not bool(second_mp.get("acted", false)), "MP client blocks the second harvest tap")
+	nm.mode = saved_mode
+	nm.client_welcome_received = saved_welcome
+	root.remove_child(mp_plot)
+	mp_plot.free()
+
+	gs.farm_plots = saved_plots
+	gs.inventory = saved_inv
+	gs.energy = saved_energy
 	_reset_ui_state()
 
 
