@@ -44,6 +44,7 @@ const SKILL_NAMES := {
 const SKILL_XP_THRESHOLDS: Array[int] = [0, 100, 380, 770, 1300, 2150, 3300, 4800, 6900, 10000, 15000]
 const SKILL_MAX_LEVEL := 10
 const HOTBAR_SIZE := 4
+const MAX_TRACKED_MINE_FLOORS := 64
 const FRIENDSHIP_PER_HEART := 250
 const FRIENDSHIP_MAX_HEARTS := 10
 const NPC_DISPLAY_NAMES := {
@@ -365,7 +366,8 @@ const ITEM_SELL_PRICES := {
 	"apple_berry": 6,
 	"seashell": 8,
 	"starfish": 10,
-	"well_water": 2,
+	# well_water is deliberately absent: the well/trough hands out a bucket on
+	# every interact, and selling it made a flavour item an unbounded coin faucet.
 	"fried_egg": 16,
 	"mushroom_stew": 24,
 	"town_crate_gift": 20,
@@ -481,6 +483,10 @@ var max_health: float = MAX_HEALTH
 var health: float = MAX_HEALTH
 var mine_floor: int = 1
 var mine_deepest: int = 1
+# floor(int) -> Vector2 of the day's already-revealed ladder. Broken mine rocks
+# persist for the whole day via gather_cooldowns, so without this a floor that
+# was cleared once could never reveal its ladder again today.
+var mine_ladders: Dictionary = {}
 var daily_luck: float = 0.0
 var festival_claims: Dictionary = {}
 var inventory_order: Array[String] = []
@@ -597,6 +603,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	player_hair_style = "curlyhair"
 	unlocked_codex = []
 	gather_cooldowns = {}
+	mine_ladders.clear()
 	opened_chests = []
 	best_ski_time = 0.0
 	clock_minutes = CLOCK_START_MINUTES
@@ -1207,6 +1214,19 @@ func enter_mine_floor(floor_num: int) -> void:
 	state_changed.emit()
 
 
+func record_mine_ladder(floor_num: int, pos: Vector2) -> void:
+	if floor_num < 1:
+		return
+	mine_ladders[floor_num] = Vector2(
+		clampf(pos.x, -100000.0, 100000.0),
+		clampf(pos.y, -100000.0, 100000.0)
+	)
+	while mine_ladders.size() > MAX_TRACKED_MINE_FLOORS:
+		var floors: Array = mine_ladders.keys()
+		floors.sort()
+		mine_ladders.erase(floors[0])
+
+
 func eat_item(item_id: String) -> float:
 	if not ENERGY_FOOD_RESTORE.has(item_id) or get_item_count(item_id) <= 0:
 		return 0.0
@@ -1405,6 +1425,7 @@ func _begin_new_day(report: Dictionary) -> void:
 	energy = max_energy
 	health = max_health
 	gather_cooldowns.clear()
+	mine_ladders.clear()
 	npc_gifts_today.clear()
 	animals_cared_today.clear()
 	daily_luck = _roll_daily_luck()

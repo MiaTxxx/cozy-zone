@@ -49,6 +49,9 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	_bar_h = BAR_H + float(fishing_lv) * 1.8
 	active = true
 	visible = true
+	# Own a modal key while casting: otherwise hotkeys (1-8, X, C, G, B) keep
+	# working during the minigame and scenes can be paused behind it.
+	GameState.set_modal_open(name, true)
 	_bar_y = (TRACK_H - _bar_h) * 0.5
 	_bar_vel = 0.0
 	_fish_y = _rng.randf_range(0.15, 0.75) * (TRACK_H - FISH_H)
@@ -124,11 +127,16 @@ func force_resolve(success: bool) -> void:
 		_finish(success, success)
 
 
+func _exit_tree() -> void:
+	GameState.set_modal_open(name, false)
+
+
 func _finish(success: bool, perfect: bool) -> void:
 	if not active:
 		return
 	active = false
 	visible = false
+	GameState.set_modal_open(name, false)
 	if success:
 		AudioManager.play_sfx("affection_up", 1.02, 1.1)
 	else:

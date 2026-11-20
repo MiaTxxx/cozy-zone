@@ -763,9 +763,13 @@ func _peer_scene_id(peer_id: int) -> String:
 	return "mine" if zkey.begins_with("mine:") else zkey
 
 
-# Same formula as scripts/world/mine_level.gd's floor builder.
+# Same formulas as scripts/world/mine_level.gd's floor builder.
 func _mine_rock_total(floor_num: int) -> int:
 	return 8 + mini(8, int(maxi(1, floor_num) / 3))
+
+
+func _mine_slime_total(floor_num: int) -> int:
+	return 1 + mini(3, int(maxi(1, floor_num) / 8))
 
 
 # False when the id cannot exist in the scene the sender is currently in.
@@ -1740,6 +1744,10 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if not peers_by_id.has(sender_id) or node_id.is_empty():
 		return
 	# Atomic cooldown guard prevents duplicate resource farming by two players on the same frame
+	if node_id.begins_with("mine_"):
+		# Mine rocks settle through req_mine_break_rock (broken_rocks bookkeeping);
+		# allowing them here gave a 5 s cooldown instead of the floor's own record.
+		return
 	if not _node_id_allowed(sender_id, node_id, "gather"):
 		print("[Server] Unknown gather id '%s' from scene '%s' (peer %d)" % [node_id, _peer_scene_id(sender_id), sender_id])
 		return
@@ -1867,7 +1875,7 @@ func req_open_chest(chest_id: String, reward_item: String, reward_amount: int, r
 	var rec: Dictionary = peers_by_id[sender_id]
 	var delta: Dictionary = {}
 	var parts: Array[String] = []
-	if not reward_item.is_empty() and reward_amount > 0 and GameState.DEFAULT_INVENTORY.has(reward_item):
+	if not reward_item.is_empty() and reward_amount > 0 and GameState.DEFAULT_INVENTORY.has(reward_item) and _gather_item_allowed(sender_id, chest_id, reward_item):
 		var amt := clampi(reward_amount, 1, MAX_CHEST_ITEM_AMOUNT)
 		_rec_add_item(rec, reward_item, amt)
 		delta["inventory_items"] = {reward_item: _rec_get_item(rec, reward_item)}
@@ -2310,6 +2318,14 @@ func req_mine_slime_kill(floor_num: int, slime_idx: int, drop_item: String, drop
 	if not peers_by_id.has(sender_id):
 		return
 	var fl := maxi(1, floor_num)
+	# Same rule as rocks: only the sender's own floor, and only real slime slots.
+	var my_zone := str(peer_zones.get(sender_id, ""))
+	if not my_zone.begins_with("mine:"):
+		return
+	if int(my_zone.split(":")[1]) != clampi(fl, 1, MAX_MINE_FLOOR_NUM):
+		return
+	if slime_idx < 0 or slime_idx >= _mine_slime_total(fl):
+		return
 	var fstate := _get_or_create_mine_floor(fl)
 	var dead: Dictionary = fstate["dead_slimes"]
 	var skey := str(slime_idx)
@@ -2324,7 +2340,7 @@ func req_mine_slime_kill(floor_num: int, slime_idx: int, drop_item: String, drop
 		return
 	dead[skey] = true
 	var rec: Dictionary = peers_by_id[sender_id]
-	var reward_id := drop_item if GameState.DEFAULT_INVENTORY.has(drop_item) else "iron_ore"
+	var reward_id := drop_item if drop_item in MINE_GATHER_ITEMS else "rock"
 	var amt := clampi(drop_amount, 1, MAX_MINE_AMOUNT)
 	_rec_add_item(rec, reward_id, amt)
 	_rec_add_coins(rec, 2)
@@ -2536,7 +2552,9 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			# friendship, flags, fish/animal loot). Money and items are bounded:
 			# the upload is client-authored, so it may only nudge a value, never
 			# rewrite the wallet or the bag, and a clipped value is echoed back.
-			if not _allow_grant(sender_id, "snapshot"):
+			# A dialogue-end snapshot is at most one every few seconds; 12 per window
+			# multiplied the per-call coin/item caps into a mint.
+			if not _allow_grant(sender_id, "snapshot", 3):
 				return
 			var correction: Dictionary = {}
 			if payload.has("coins") and typeof(payload["coins"]) in [TYPE_INT, TYPE_FLOAT]:

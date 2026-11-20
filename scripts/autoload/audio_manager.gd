@@ -545,17 +545,33 @@ func set_muted(is_muted: bool, persist: bool = true, path: String = SETTINGS_PAT
 
 func save_settings(path: String = SETTINGS_PATH) -> bool:
 	_ensure_initialized()
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		push_warning("AudioManager: failed to open settings path '%s' for writing" % path)
-		return false
 	var payload := {
 		"bgm_volume": bgm_volume,
 		"sfx_volume": sfx_volume,
 		"muted": muted,
 	}
+	# The sliders persist on every value change, so an in-place write killed
+	# mid-store would leave truncated JSON and silently reset the user's volume
+	# and mute state on the next launch. Write a temp file and rename it into
+	# place, the same way SaveManager saves (rename_absolute is atomic).
+	var abs_path := ProjectSettings.globalize_path(path)
+	var tmp_path := abs_path + ".tmp"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if file == null:
+		push_warning("AudioManager: failed to open settings path '%s' for writing" % tmp_path)
+		return false
 	file.store_string(JSON.stringify(payload, "\t"))
+	file.flush()
 	file.close()
+	var rename_err := DirAccess.rename_absolute(tmp_path, abs_path)
+	if rename_err != OK:
+		# Windows cannot rename over an existing file.
+		if FileAccess.file_exists(abs_path):
+			DirAccess.remove_absolute(abs_path)
+			rename_err = DirAccess.rename_absolute(tmp_path, abs_path)
+	if rename_err != OK:
+		push_warning("AudioManager: failed to rename settings file into place: %s" % abs_path)
+		return false
 	return true
 
 
@@ -571,8 +587,14 @@ func load_settings(path: String = SETTINGS_PATH) -> bool:
 	var text := file.get_as_text()
 	file.close()
 
-	var parsed: Variant = JSON.parse_string(text)
+	# JSON.parse_string() logs a bare engine error on a truncated file; parse()
+	# returns the code instead so the failure names the file and the caller keeps
+	# its current values (the corrupt bytes stay on disk for inspection).
+	var json := JSON.new()
+	var parse_err := json.parse(text)
+	var parsed: Variant = json.data if parse_err == OK else null
 	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("AudioManager: settings file '%s' is not valid JSON (err=%d); keeping current volumes" % [path, parse_err])
 		_apply_bus_volumes()
 		return false
 

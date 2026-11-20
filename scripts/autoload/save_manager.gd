@@ -54,6 +54,7 @@ func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
 		"player_hair_style": GameState.player_hair_style,
 		"unlocked_codex": GameState.unlocked_codex.duplicate(),
 		"gather_cooldowns": GameState.gather_cooldowns.duplicate(true),
+		"mine_ladders": _serialize_mine_ladders(),
 		"opened_chests": GameState.opened_chests.duplicate(),
 		"best_ski_time": GameState.best_ski_time,
 		"clock_minutes": GameState.clock_minutes,
@@ -139,6 +140,60 @@ func _safe_float(value: Variant) -> float:
 			return 1.0 if bool(value) else 0.0
 		_:
 			return 0.0
+
+
+# JSON has no Vector2: store the dropped-ladder positions as {floor: {x, y}} so
+# both the save file and the RPC world sync stay plain-dictionary shaped.
+func _serialize_mine_ladders() -> Dictionary:
+	var out: Dictionary = {}
+	for raw_key in GameState.mine_ladders.keys():
+		var floor_num := _safe_int(raw_key)
+		var pos_val: Variant = GameState.mine_ladders[raw_key]
+		if floor_num < 1 or typeof(pos_val) != TYPE_VECTOR2:
+			continue
+		var pos := pos_val as Vector2
+		if not pos.is_finite():
+			continue
+		out[str(floor_num)] = {
+			"x": clampf(pos.x, -100000.0, 100000.0),
+			"y": clampf(pos.y, -100000.0, 100000.0),
+		}
+	return out
+
+
+func _parse_mine_ladders(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var src := raw as Dictionary
+	var keys: Array[String] = []
+	for raw_key in src.keys():
+		keys.append(str(raw_key))
+	keys.sort()
+	for key in keys:
+		if out.size() >= GameState.MAX_TRACKED_MINE_FLOORS:
+			break
+		var floor_num := _safe_int(key)
+		if floor_num < 1:
+			continue
+		var pos_val: Variant = src[key]
+		var pos := Vector2.ZERO
+		var ok := false
+		if typeof(pos_val) == TYPE_VECTOR2:
+			pos = pos_val
+			ok = true
+		elif typeof(pos_val) == TYPE_DICTIONARY:
+			var pd := pos_val as Dictionary
+			if pd.has("x") and pd.has("y"):
+				pos = Vector2(_safe_float(pd["x"]), _safe_float(pd["y"]))
+				ok = true
+		if not ok or not pos.is_finite():
+			continue
+		out[floor_num] = Vector2(
+			clampf(pos.x, -100000.0, 100000.0),
+			clampf(pos.y, -100000.0, 100000.0)
+		)
+	return out
 
 
 func _migrate_save_data(data: Dictionary) -> Dictionary:
@@ -367,6 +422,7 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 			if val > 0.0:
 				cooldowns[str(cd_key)] = val
 	GameState.gather_cooldowns = cooldowns
+	GameState.mine_ladders = _parse_mine_ladders(data.get("mine_ladders", {}))
 
 	var chests: Array[String] = []
 	if data.has("opened_chests") and typeof(data["opened_chests"]) == TYPE_ARRAY:
@@ -530,6 +586,7 @@ func serialize_world_state() -> Dictionary:
 		"placed_machines": GameState.placed_machines.duplicate(true),
 		"machine_counter": GameState.machine_counter,
 		"gather_cooldowns": GameState.gather_cooldowns.duplicate(true),
+		"mine_ladders": _serialize_mine_ladders(),
 		"picked_flower_ids": GameState.picked_flower_ids.duplicate(),
 		"opened_chests": GameState.opened_chests.duplicate(),
 		"bundles_completed": GameState.bundles_completed.duplicate(),
@@ -599,6 +656,7 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 			if val > 0.0:
 				cooldowns[str(cd_k)] = val
 	GameState.gather_cooldowns = cooldowns
+	GameState.mine_ladders = _parse_mine_ladders(data.get("mine_ladders", {}))
 
 	var flowers: Array[String] = []
 	if data.has("picked_flower_ids") and typeof(data["picked_flower_ids"]) == TYPE_ARRAY:

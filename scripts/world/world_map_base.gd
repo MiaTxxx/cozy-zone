@@ -424,7 +424,16 @@ func _try_heart_event() -> void:
 	var event_id := GameState.try_heart_events(scene_id)
 	if event_id.is_empty():
 		return
+	# try_heart_events records the event at trigger time; if the player aborts with
+	# Esc the choice never pays out, so drop the record and let it be offered again.
+	DialogueManager.dialogue_finished.connect(_on_heart_story_finished.bind(event_id), CONNECT_ONE_SHOT)
 	DialogueManager.start_story(event_id)
+
+
+func _on_heart_story_finished(_story_id: String, event_id: String) -> void:
+	if bool(GameState.get_flag(event_id + "_seen", false)):
+		return
+	GameState.heart_events_seen.erase(event_id)
 
 
 func _spawn_placed_machines() -> void:

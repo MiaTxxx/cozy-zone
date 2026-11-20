@@ -80,6 +80,14 @@ func _generate_floor() -> void:
 		ysort.add_child(slime)
 		slime.owner = null
 
+	# Single-player floors regenerate rocks whose 9999s gather cooldown keeps them
+	# broken all day, so a ladder dropped earlier today must be restored instead
+	# of re-rolled. Multiplayer keeps using the server's mine_floor_synced state.
+	if not NetworkManager.is_multiplayer():
+		var saved_ladder: Variant = GameState.mine_ladders.get(_floor_num, null)
+		if typeof(saved_ladder) == TYPE_VECTOR2:
+			_spawn_ladder(saved_ladder, false)
+
 	GameState.toast_requested.emit("矿洞第 %d 层：敲碎岩石寻找向下的木梯" % _floor_num)
 	AudioManager.play_sfx("dialogue_open", 0.92, 1.0, -4.0)
 
@@ -295,9 +303,12 @@ func _safe_ladder_pos(pos: Vector2) -> Vector2:
 
 func _spawn_ladder(pos: Vector2, announce: bool = true) -> void:
 	_ladder_spawned = true
+	var ladder_pos := _safe_ladder_pos(pos)
+	if not NetworkManager.is_multiplayer():
+		GameState.record_mine_ladder(_floor_num, ladder_pos)
 	var ladder := LADDER_SCENE.instantiate()
 	ladder.name = "MineLadder"
-	ladder.position = _safe_ladder_pos(pos)
+	ladder.position = ladder_pos
 	get_node("YSortRoot").add_child(ladder)
 	if not announce:
 		return

@@ -81,6 +81,10 @@ var _current_root_id: String = ""
 var _current_story_id: String = ""
 var _current_node: Dictionary = {}
 var _page_index: int = 0
+# The choices the box is actually showing. money/inventory can change while the
+# box is open (multiplayer snapshots, machines), so selection must index this
+# snapshot instead of re-filtering the node.
+var _page_choices: Array = []
 var _waiting_for_unpause: bool = false
 
 
@@ -153,6 +157,7 @@ func _load_node(story_id: String) -> void:
 	_current_story_id = story_id
 	_current_node = StoryData.get_story(story_id)
 	_page_index = 0
+	_page_choices.clear()
 	if story_id == "bench_sunset_moment" or story_id == "bench_four_seasons_promise":
 		bench_moment_triggered.emit()
 	if get_tree().paused:
@@ -244,11 +249,11 @@ func _show_current_page() -> void:
 	var formatted_text := GameState.format_story_text(str(page.get("text", "")))
 	var is_last_page := (_page_index == pages.size() - 1)
 	var choices := _get_filtered_choices()
+	_page_choices = choices if (is_last_page and choices.size() > 0) else []
 
 	var formatted_choices: Array[String] = []
-	if is_last_page and choices.size() > 0:
-		for ch in choices:
-			formatted_choices.append(GameState.format_story_text(str(ch.get("text", ""))))
+	for ch in _page_choices:
+		formatted_choices.append(GameState.format_story_text(str(ch.get("text", ""))))
 
 	_box.display_page(speaker_label, portrait_path, formatted_text, formatted_choices, voice_kind)
 
@@ -260,8 +265,8 @@ func _on_box_advance_requested() -> void:
 		_show_current_page()
 		return
 
-	var choices := _get_filtered_choices()
-	if choices.size() > 0:
+	# Only advance when the box is not showing choices we already rendered.
+	if not _page_choices.is_empty():
 		return
 
 	_apply_node_effects(_current_node)
@@ -269,12 +274,17 @@ func _on_box_advance_requested() -> void:
 
 
 func _on_box_choice_selected(index: int) -> void:
-	var choices := _get_filtered_choices()
-	if index < 0 or index >= choices.size():
+	if index < 0 or index >= _page_choices.size():
+		return
+	var choice: Dictionary = _page_choices[index]
+	if not _is_choice_affordable(choice):
+		# Costs changed after the buttons were drawn. Re-render the page so the
+		# player sees the choice disappear instead of running the wrong branch.
+		_show_current_page()
 		return
 
 	_apply_node_effects(_current_node)
-	var choice: Dictionary = choices[index]
+	_page_choices.clear()
 	apply_choice_effects(choice)
 	var next_id := str(choice.get("next_id", ""))
 	if not next_id.is_empty():
@@ -395,6 +405,7 @@ func _close_dialogue() -> void:
 		_box.hide_box()
 	is_active = false
 	_waiting_for_unpause = false
+	_page_choices.clear()
 	var finished_id := _current_root_id
 	_current_root_id = ""
 	_current_story_id = ""
@@ -405,8 +416,15 @@ func _close_dialogue() -> void:
 func force_close() -> void:
 	if _box != null and is_instance_valid(_box):
 		_box.hide_box()
+	var was_active := is_active
 	is_active = false
 	_waiting_for_unpause = false
+	_page_choices.clear()
+	var finished_id := _current_root_id
 	_current_root_id = ""
 	_current_story_id = ""
 	_current_node = {}
+	if was_active:
+		# Aborting is still "the dialogue is over": the HUD bottom bar, NPC
+		# markers and the player's interact cooldown all listen for this.
+		dialogue_finished.emit(finished_id)
