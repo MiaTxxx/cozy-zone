@@ -155,6 +155,19 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("G"):
+		# Forged-reward probe: claim a high-value gather the server never verified.
+		var forged := 0
+		for i in range(1, 31):
+			_nm.rpc_id(1, "req_gather_complete", "forged_node_%d" % i, "tree", "", "crystal_gem", 20, 5.0)
+			await _wait(0.05)
+			forged += 1
+		await _wait(1.5)
+		_report["forged_gathers"] = forged
+		_report["inventory_crystal_gem"] = int((_gs.get("inventory") as Dictionary).get("crystal_gem", 0))
+		_write_report()
+		return
+
 	if _role.begins_with("M"):
 		# Mine-zone probe: hop to a floor and report who was visible there.
 		# Names are accumulated (joined signal + polling) so a peer that leaves

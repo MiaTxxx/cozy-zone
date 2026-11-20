@@ -18,6 +18,16 @@ const MAX_CHAT_LEN := 120
 const CHAT_COOLDOWN_SEC := 0.5
 # '#' is reserved as the duplicate-name suffix separator, so it is stripped from
 # player input before the uniqueness pass.
+# Client-reported rewards are bounded rather than trusted: the headless server
+# never loads the world scenes, so it cannot know what a node id legitimately
+# yields. These caps plus a per-peer grant rate keep a modified client from
+# minting items (or coins) in bulk.
+const GRANT_WINDOW_SEC := 10.0
+const MAX_GRANTS_PER_WINDOW := 12
+const MAX_GATHER_AMOUNT := 5
+const MAX_MINE_AMOUNT := 3
+const MAX_CHEST_ITEM_AMOUNT := 5
+const MAX_CHEST_COINS := 300
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
@@ -77,6 +87,7 @@ var pending_lobby_notice: String = ""
 var peers_by_id: Dictionary = {}          # peer_id -> PlayerRecord Dictionary
 var peer_by_uid: Dictionary = {}          # player_uid -> peer_id
 var name_owner: Dictionary = {}           # display_name.to_lower() -> player_uid
+var _grant_times: Dictionary = {}         # peer_id -> Array[int] msec of recent grants
 var peer_zones: Dictionary = {}           # peer_id -> zone_key
 var peer_live_state: Dictionary = {}      # peer_id -> {pos, dir_idx, anim_idx, state_bits}
 var peer_last_chat_ms: Dictionary = {}    # peer_id -> int msec
@@ -454,6 +465,7 @@ func stop_dedicated_server() -> void:
 	mine_floors.clear()
 	_rejected_peers.clear()
 	name_owner.clear()
+	_grant_times.clear()
 	_alive_peers.clear()
 	mode = NetMode.SINGLEPLAYER
 	Engine.max_fps = 0
@@ -537,6 +549,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_alive_peers.erase(peer_id)
 	_rejected_peers.erase(peer_id)
 	peer_last_chat_ms.erase(peer_id)
+	_grant_times.erase(peer_id)
 	var was_registered := peers_by_id.has(peer_id)
 	if was_registered:
 		var rec: Dictionary = peers_by_id[peer_id]
@@ -607,6 +620,24 @@ func _schedule_disconnect_peer(peer_id: int) -> void:
 			var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 			if enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 				enet.disconnect_peer(peer_id, true)
+
+
+# Sliding-window limit for reward RPCs (gather / chest / rock / slime).
+func _allow_grant(peer_id: int, what: String) -> bool:
+	var now := Time.get_ticks_msec()
+	var window_ms := int(GRANT_WINDOW_SEC * 1000.0)
+	var stamps: Array = _grant_times.get(peer_id, [])
+	var kept: Array = []
+	for raw in stamps:
+		if now - int(raw) < window_ms:
+			kept.append(int(raw))
+	if kept.size() >= MAX_GRANTS_PER_WINDOW:
+		_grant_times[peer_id] = kept
+		print("[Server] Reward rate limit hit by peer %d (%s)" % [peer_id, what])
+		return false
+	kept.append(now)
+	_grant_times[peer_id] = kept
+	return true
 
 
 @rpc("any_peer", "reliable")
@@ -1468,10 +1499,13 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if GameState.get_gather_cooldown(node_id) > 0.0:
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这处资源刚被同伴采集了")
 		return
+	if not _allow_grant(sender_id, "gather"):
+		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
 	var cd := maxf(5.0, cooldown_sec)
 	GameState.set_gather_cooldown(node_id, cd)
 	var rec: Dictionary = peers_by_id[sender_id]
-	var amt := clampi(reward_amount, 1, 20)
+	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)
 	var item_id := reward_item if GameState.DEFAULT_INVENTORY.has(reward_item) else "wood"
 	_rec_add_item(rec, item_id, amt)
 	var skill_id := "mining" if kind == "rock" else ("farming" if kind == "dig_spot" else "foraging")
@@ -1551,17 +1585,20 @@ func req_open_chest(chest_id: String, reward_item: String, reward_amount: int, r
 	if GameState.is_chest_opened(chest_id):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这个宝箱已经被同伴开启过了")
 		return
+	if not _allow_grant(sender_id, "chest"):
+		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
 	GameState.mark_chest_opened(chest_id)
 	var rec: Dictionary = peers_by_id[sender_id]
 	var delta: Dictionary = {}
 	var parts: Array[String] = []
 	if not reward_item.is_empty() and reward_amount > 0 and GameState.DEFAULT_INVENTORY.has(reward_item):
-		var amt := clampi(reward_amount, 1, 20)
+		var amt := clampi(reward_amount, 1, MAX_CHEST_ITEM_AMOUNT)
 		_rec_add_item(rec, reward_item, amt)
 		delta["inventory_items"] = {reward_item: _rec_get_item(rec, reward_item)}
 		parts.append("%s×%d" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), amt])
 	if reward_coins > 0:
-		var c := clampi(reward_coins, 1, 500)
+		var c := clampi(reward_coins, 1, MAX_CHEST_COINS)
 		_rec_add_coins(rec, c)
 		delta["coins"] = int(rec["coins"])
 		parts.append("%d金币" % c)
@@ -1925,10 +1962,13 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 	if broken.has(rock_id):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这块岩石刚被同伴敲碎了")
 		return
+	if not _allow_grant(sender_id, "rock"):
+		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
 	broken[rock_id] = true
 	var rec: Dictionary = peers_by_id[sender_id]
 	var reward_id := ore_id if GameState.DEFAULT_INVENTORY.has(ore_id) else "rock"
-	var amt := clampi(ore_amount, 1, 5)
+	var amt := clampi(ore_amount, 1, MAX_MINE_AMOUNT)
 	_rec_add_item(rec, reward_id, amt)
 	_rec_add_skill_xp(rec, "mining", 2)
 	if reward_id == "rock":
@@ -1980,10 +2020,13 @@ func req_mine_slime_kill(floor_num: int, slime_idx: int, drop_item: String, drop
 	if dead.has(skey):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这只史莱姆已经被同伴击败了")
 		return
+	if not _allow_grant(sender_id, "slime"):
+		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
 	dead[skey] = true
 	var rec: Dictionary = peers_by_id[sender_id]
 	var reward_id := drop_item if GameState.DEFAULT_INVENTORY.has(drop_item) else "iron_ore"
-	var amt := clampi(drop_amount, 1, 5)
+	var amt := clampi(drop_amount, 1, MAX_MINE_AMOUNT)
 	_rec_add_item(rec, reward_id, amt)
 	_rec_add_coins(rec, 2)
 	_rec_add_skill_xp(rec, "combat", 5)
