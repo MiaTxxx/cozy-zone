@@ -288,6 +288,32 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H9":
+		# Full machine loop over the network: place -> process -> day -> collect.
+		var give := {"furnace": 1, "iron_ore": 5, "wood": 1}
+		_nm.send_player_action("sync_personal_snapshot", {"inventory": give})
+		await _wait(1.0)
+		_nm.send_place_machine("furnace", "cottage_yard", Vector2(300, 300))
+		await _wait(1.2)
+		var uid := ""
+		for raw in _gs.placed_machines:
+			var m: Dictionary = raw
+			if str(m.get("machine_id", "")) == "furnace":
+				uid = str(m.get("uid", ""))
+		_report["machine_uid"] = uid
+		if not uid.is_empty():
+			_nm.send_machine_interact(uid)
+			await _wait(1.2)
+			_report["ore_after_start"] = int(_gs.get_item_count("iron_ore"))
+			_report["wood_after_start"] = int(_gs.get_item_count("wood"))
+			_nm.request_sleep_ready(true)
+			await _wait(4.5)
+			_nm.send_machine_interact(uid)
+			await _wait(1.2)
+			_report["bar_after_collect"] = int(_gs.get_item_count("iron_bar"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

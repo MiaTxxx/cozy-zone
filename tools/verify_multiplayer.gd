@@ -468,6 +468,16 @@ func _run() -> void:
 	_assert_eq(int(h8.get("carrot_count", -1)), 0, "a mine rock cannot yield carrots")
 	_assert_true(int(h8.get("rock_count", 0)) >= 8, "four real rocks still pay stone (rock=%d)" % int(h8.get("rock_count", 0)))
 
+	# --- machine loop: place, process, day roll, collect -------------------
+	print("[VerifyMP] testing the machine loop")
+	_spawn_client("H9", "beefbbbb00000000000000000000000b", "4".repeat(64), SERVER_PASSWORD, false, "工匠", true)
+	var h9 := await _read_report("H9")
+	_assert_true(bool(h9.get("connected", false)), "machine client connected")
+	_assert_true(not str(h9.get("machine_uid", "")).is_empty(), "the placed machine was synced back")
+	_assert_eq(int(h9.get("ore_after_start", -1)), 0, "starting the furnace consumed 5 iron ore")
+	_assert_eq(int(h9.get("wood_after_start", -1)), 0, "starting the furnace consumed 1 wood")
+	_assert_eq(int(h9.get("bar_after_collect", -1)), 1, "the finished bar can be collected after the day roll")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.
