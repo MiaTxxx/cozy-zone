@@ -13,6 +13,12 @@ extends CanvasLayer
 # lands on the button that moved up into that slot and silently accepts the next
 # quest too. A short lock keeps one gesture to exactly one quest.
 const ACCEPT_LOCK_MSEC := 300
+# A co-op accept is local-first: the panel moves the commission and uploads one
+# personal snapshot. The server accepts three of those per 10 s and every ended
+# dialogue spends one, so an accept can be dropped outright; the next personal
+# delta then rewrites active_quests from the pre-accept record. This is how long
+# we keep the taken commission around to put it back when that happens.
+const ACCEPT_REPLY_MSEC := 5000
 # One keyboard/gamepad tap of the journal list.
 const SCROLL_STEP := 56
 
@@ -27,6 +33,9 @@ var _last_accept_msec := -ACCEPT_LOCK_MSEC
 # press of a gamepad session did nothing at all.
 var _accept_buttons: Array[Button] = []
 var _focus_slot := 0
+# Commissions taken on a co-op client whose upload has not been echoed yet:
+# quest id -> {"quest": Dictionary (pre-accept copy), "msec": int}.
+var _pending_accepts: Dictionary = {}
 # Only we may undo the pause we set: closing a stacked board must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -161,6 +170,7 @@ func _journal_order() -> Array:
 func _refresh() -> void:
 	if available_rows == null:
 		return
+	_reconcile_pending_accepts()
 	var is_board := _mode == "board"
 	title_label.text = "风车集市 · 委托板" if is_board else "任务日志 · 委托与进度"
 	active_header.text = "进行中的委托" if is_board else "委托进度与历史"
@@ -254,9 +264,51 @@ func _restore_focus() -> void:
 		target.grab_focus()
 
 
+func _find_quest(quests: Array, quest_id: String) -> Dictionary:
+	for raw in quests:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("id", "")) == quest_id:
+			return raw as Dictionary
+	return {}
+
+
+func _reconcile_pending_accepts() -> void:
+	# A local-first accept that the server never stored is undone by the next
+	# personal delta: active_quests is rewritten without the commission and, since
+	# this panel already removed it, available_quests no longer has it either. The
+	# commission then vanishes from the board and the journal for the whole day.
+	# Within the reply window, put it back so the player can simply take it again.
+	if _pending_accepts.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for raw_id in _pending_accepts.keys():
+		var qid := str(raw_id)
+		var rec: Dictionary = _pending_accepts[raw_id]
+		if now - int(rec.get("msec", 0)) > ACCEPT_REPLY_MSEC:
+			# The server has had time to echo the accept; trust whatever it says.
+			_pending_accepts.erase(raw_id)
+			continue
+		if not _find_quest(GameState.active_quests, qid).is_empty():
+			continue
+		if not _find_quest(GameState.available_quests, qid).is_empty():
+			# Already offered again (another client path restored it); nothing to do.
+			_pending_accepts.erase(raw_id)
+			continue
+		var restored: Dictionary = (rec.get("quest", {}) as Dictionary).duplicate(true)
+		restored["status"] = "available"
+		restored["progress"] = 0
+		GameState.available_quests.append(restored)
+		_pending_accepts.erase(raw_id)
+		# The undone gesture must not eat the next press of the recovered row.
+		_last_accept_msec = Time.get_ticks_msec() - ACCEPT_LOCK_MSEC
+		GameState.toast_requested.emit("网络不稳定，委托「%s」没能交给服务器，已放回委托板" % str(restored.get("title", "")))
+
+
 func _on_accept(quest_id: String) -> void:
 	if Time.get_ticks_msec() - _last_accept_msec < ACCEPT_LOCK_MSEC:
 		return
+	# accept_quest() mutates the offered record in place, so keep the pre-accept
+	# copy for _reconcile_pending_accepts() before handing it over.
+	var queued := _find_quest(GameState.available_quests, quest_id).duplicate(true)
 	if GameState.accept_quest(quest_id):
 		_last_accept_msec = Time.get_ticks_msec()
 		# accept_quest emits state_changed, which rebuilds the rows already;
@@ -264,6 +316,8 @@ func _on_accept(quest_id: String) -> void:
 		# Online the server must learn about the acceptance, or the board keeps
 		# re-offering it and the server-side copy never advances.
 		if NetworkManager.is_client():
+			if not queued.is_empty():
+				_pending_accepts[quest_id] = {"quest": queued, "msec": Time.get_ticks_msec()}
 			NetworkManager.push_local_personal_snapshot()
 		return
 	_refresh()

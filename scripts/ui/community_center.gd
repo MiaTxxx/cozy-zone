@@ -4,6 +4,12 @@ extends CanvasLayer
 # click lands on the fresh button and fires a second submission (a duplicate
 # RPC online, a refused submit locally). One gesture must be one submission.
 const SUBMIT_LOCK_MSEC := 300
+# Online the server owns the bag and the completed list, so the row keeps
+# looking ready for a whole round trip: the button stays live, and a second
+# press past the gesture lock sent a second req_submit_bundle whose answer came
+# back as "这个收集包已经完成了" about the player's own submit. Hold the bundle
+# from press to verdict, like the online chest does.
+const SUBMIT_REPLY_MSEC := 2500
 # Focus key for the header's close button; every other key is a bundle id.
 const FOCUS_CLOSE := "#close"
 
@@ -15,6 +21,10 @@ const FOCUS_CLOSE := "#close"
 
 var _last_submit_id := ""
 var _last_submit_msec := -SUBMIT_LOCK_MSEC
+# bundle_id -> msec the request went to the server. Cleared by the verdict (the
+# bundle moves) or when the reply window lapses, so a refused submit re-arms the
+# row instead of wedging it as 提交中 forever.
+var _submit_sent_msec: Dictionary = {}
 # Every row is authored FOCUS_NONE, so a keyboard/gamepad player could open the
 # center and then had nothing that would take focus or fire: bundles were
 # submit-only with a mouse. Keep the actionable buttons focusable, remember
@@ -61,6 +71,7 @@ func open_shop() -> void:
 		get_tree().paused = true
 	_last_submit_id = ""
 	_last_submit_msec = Time.get_ticks_msec() - SUBMIT_LOCK_MSEC
+	_submit_sent_msec.clear()
 	_refresh()
 	_focus_action("")
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
@@ -107,6 +118,7 @@ func _refresh() -> void:
 		var def: Dictionary = raw
 		var bundle_id := str(def.get("id", ""))
 		var completed := GameState.is_bundle_completed(bundle_id)
+		var pending := _is_submit_pending(bundle_id)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 3)
 		box.custom_minimum_size = Vector2(0, 82)
@@ -146,8 +158,8 @@ func _refresh() -> void:
 		row.add_child(reward)
 		var submit := Button.new()
 		submit.custom_minimum_size = Vector2(108, 32)
-		submit.text = "已完成" if completed else "提交收集包"
-		submit.disabled = completed or not GameState.is_bundle_ready(bundle_id)
+		submit.text = "已完成" if completed else ("提交中…" if pending else "提交收集包")
+		submit.disabled = completed or pending or not GameState.is_bundle_ready(bundle_id)
 		submit.focus_mode = Control.FOCUS_NONE if submit.disabled else Control.FOCUS_ALL
 		submit.pressed.connect(_on_submit.bind(bundle_id))
 		_submit_buttons[bundle_id] = submit
@@ -199,6 +211,10 @@ func _focus_action(preferred: String) -> void:
 
 
 func _on_submit(bundle_id: String) -> void:
+	if _is_submit_pending(bundle_id):
+		# The server still owns this bundle: a second press must not become a
+		# second request (the row keeps looking ready until the answer lands).
+		return
 	# Rows never move, so only the same row can be hit twice by one gesture;
 	# a quick click on a different bundle must still go through.
 	if bundle_id == _last_submit_id and Time.get_ticks_msec() - _last_submit_msec < SUBMIT_LOCK_MSEC:
@@ -208,12 +224,38 @@ func _on_submit(bundle_id: String) -> void:
 		acted = GameState.is_bundle_ready(bundle_id)
 		if acted:
 			NetworkManager.send_submit_bundle(bundle_id)
+			_submit_sent_msec[bundle_id] = Time.get_ticks_msec()
+			_schedule_submit_recheck()
 	else:
 		acted = GameState.submit_bundle(bundle_id)
 	if acted:
 		_last_submit_id = bundle_id
 		_last_submit_msec = Time.get_ticks_msec()
 	_refresh()
+
+
+# True while the server still owes an answer for this bundle. The hold ends the
+# moment the verdict moves the bundle (completed, or its ingredients gone from
+# the bag) and, for a refusal that moves nothing locally, when the window lapses.
+func _is_submit_pending(bundle_id: String) -> bool:
+	if not _submit_sent_msec.has(bundle_id):
+		return false
+	if GameState.is_bundle_completed(bundle_id) or not GameState.is_bundle_ready(bundle_id):
+		_submit_sent_msec.erase(bundle_id)
+		return false
+	if Time.get_ticks_msec() - int(_submit_sent_msec[bundle_id]) >= SUBMIT_REPLY_MSEC:
+		_submit_sent_msec.erase(bundle_id)
+		return false
+	return true
+
+
+# A refusal changes nothing local, so no signal would repaint the row when the
+# hold lapses: re-render once, off the clock.
+func _schedule_submit_recheck() -> void:
+	if _tree == null:
+		return
+	var timer := _tree.create_timer(SUBMIT_REPLY_MSEC / 1000.0, true, false, true)
+	timer.timeout.connect(_refresh)
 
 
 func _unhandled_input(event: InputEvent) -> void:

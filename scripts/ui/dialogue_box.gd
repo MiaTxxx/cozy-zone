@@ -176,6 +176,7 @@ func _populate_choices() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 27 if dense else 32)
 		btn.add_theme_font_size_override("font_size", 15 if dense else 17)
+		btn.set_meta("choice_index", i)
 		btn.pressed.connect(_on_choice_pressed.bind(i))
 		choices_box.add_child(btn)
 		if i == 0:
@@ -223,6 +224,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		if _handle_advance():
 			get_viewport().set_input_as_handled()
+			return
+		# Mouse, Space, Enter and gamepad A reach the focused row through the
+		# Button itself, but the interact key (E) is bound to no action a Button
+		# answers. So after E skipped the typewriter, the freshly highlighted
+		# first row did nothing when the player pressed E again — the same key
+		# that advanced every page up to that point suddenly went dead. Forward
+		# it to the focused row instead of swallowing it.
+		var focused := _focused_choice_index()
+		if focused >= 0:
+			_on_choice_pressed(focused)
+			get_viewport().set_input_as_handled()
+
+
+func _focused_choice_index() -> int:
+	# -1 when focus is anywhere but our rows (a HUD button, the chat line, or
+	# nothing at all), so pressing E there keeps its old no-op behaviour.
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or not (focus is Button) or not choices_box.is_ancestor_of(focus):
+		return -1
+	return int((focus as Button).get_meta("choice_index", -1))
 
 
 func _handle_advance() -> bool:

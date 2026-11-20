@@ -148,6 +148,9 @@ func _run_verification() -> void:
 	await _test_daily_reset_guards()
 	await _test_exit_cleanup_guards()
 	await _test_save_record_edges_guards()
+	await _test_dialogue_ui_guards()
+	await _test_quest_board_mp_guards()
+	await _test_community_mp_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9979,6 +9982,303 @@ func _test_save_record_edges_guards() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(entry)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(players_dir))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+
+
+func _test_dialogue_ui_guards() -> void:
+	# The interaction key (E) advanced every page of a story, then went dead the
+	# moment a choice page appeared: only Space/Enter/A reached the focused row,
+	# so a keyboard player pressing E again saw the highlighted first option do
+	# nothing and thought the conversation had frozen.
+	_reset_ui_state()
+	var saved_view: Vector2 = root.get_visible_rect().size
+	root.size = Vector2i(1280, 720)
+	var key := func(code: int, pressed: bool) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.physical_keycode = code
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+	var joy := func(button_index: int, pressed: bool) -> void:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button_index
+		ev.pressed = pressed
+		ev.device = 0
+		Input.parse_input_event(ev)
+	var fill_bag := func() -> void:
+		gs.inventory.clear()
+		for item_id in gs.ITEM_NAMES.keys():
+			gs.inventory[str(item_id)] = 99
+
+	dm.force_close()
+	await process_frame
+	gs.reset_new_game("对话键位", "boy", "spring", "sunny")
+	gs.clock_minutes = 21 * 60
+	fill_bag.call()
+	dm.start_story("companion_yard_greet")
+	await process_frame
+	await process_frame
+	var box: CanvasLayer = dm._box
+	_assert_true(box._is_typing, "a story page starts typing")
+	key.call(KEY_E, true)
+	await process_frame
+	await process_frame
+	key.call(KEY_E, false)
+	await process_frame
+	await process_frame
+	_assert_true(not box._is_typing, "the interact key skips the typewriter")
+	_assert_eq(dm._current_story_id, "companion_yard_greet", "skipping the text never picks a choice")
+	await process_frame
+	_assert_eq(box.choices_box.get_child_count(), 11, "the eleven companion offers build eleven rows")
+	var first_row: Button = root.gui_get_focus_owner() as Button
+	_assert_true(first_row != null and box.choices_box.is_ancestor_of(first_row), "the first offer is focused")
+	key.call(KEY_E, true)
+	await process_frame
+	await process_frame
+	key.call(KEY_E, false)
+	await process_frame
+	await process_frame
+	_assert_eq(dm._current_story_id, "companion_yard_flower_thanks", "the interact key confirms the focused offer")
+	dm.force_close()
+	await process_frame
+
+	# Long list + gamepad: the D-pad has to walk past the fold (the scroll follows
+	# the cursor) and A confirms the row the player actually navigated to.
+	gs.reset_new_game("对话长列表", "boy", "spring", "sunny")
+	gs.clock_minutes = 21 * 60
+	fill_bag.call()
+	dm.start_story("companion_yard_greet")
+	await process_frame
+	await process_frame
+	joy.call(JOY_BUTTON_A, true)
+	await process_frame
+	await process_frame
+	joy.call(JOY_BUTTON_A, false)
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = box._choices_scroll
+	_assert_true(scroll != null and scroll.follow_focus, "the choice list follows the focus cursor")
+	for _i in range(14):
+		joy.call(JOY_BUTTON_DPAD_DOWN, true)
+		await process_frame
+		joy.call(JOY_BUTTON_DPAD_DOWN, false)
+		await process_frame
+	var last_row: Button = root.gui_get_focus_owner() as Button
+	_assert_true(last_row != null and last_row.text.begins_with("▸ 聊聊那个"), "the D-pad reaches the last offer")
+	_assert_true(scroll.scroll_vertical > 0, "navigating past the fold scrolls the list")
+	_assert_true(scroll.get_global_rect().end.y <= box.panel.get_global_rect().end.y + 0.5, "the scrolled list stays inside the panel")
+	joy.call(JOY_BUTTON_A, true)
+	await process_frame
+	await process_frame
+	joy.call(JOY_BUTTON_A, false)
+	await process_frame
+	await process_frame
+	_assert_eq(dm._current_story_id, "story_midnight_goodnight", "A confirms the row the player navigated to")
+	dm.force_close()
+	await process_frame
+
+	# A portrait path that resolves to no usable texture must collapse the
+	# portrait column, not paint an empty recessed frame.
+	box.display_page("旁白", "res://assets/sprites/characters/girl_portrait.png", "有立绘", [] as Array[String])
+	await process_frame
+	_assert_true(box.portrait_frame.visible and box.portrait_rect.texture != null, "a real portrait fills the frame")
+	box.display_page("旁白", "res://assets/sprites/characters/__missing__.png", "无立绘", [] as Array[String])
+	await process_frame
+	_assert_true(not box.portrait_frame.visible and box.portrait_rect.texture == null, "a missing portrait hides the empty frame")
+
+	# Eleven rows stay inside the 380px panel and clear of the window edge at
+	# both shipped logical heights.
+	var eleven: Array[String] = []
+	for i in range(11):
+		eleven.append("选项%d" % (i + 1))
+	for h in [720, 800]:
+		root.size = Vector2i(1280, h)
+		box.display_page("旁白", "", "请选择。", eleven)
+		box._finish_typing()
+		await process_frame
+		await process_frame
+		var panel_rect: Rect2 = box.panel.get_global_rect()
+		_assert_true(scroll.get_global_rect().end.y <= panel_rect.end.y + 0.5,
+			"the offer list stays inside the panel at 1280x%d" % h)
+		_assert_true(panel_rect.end.y <= float(h) - 20.0 + 0.5,
+			"the dialogue panel keeps clear of the window edge at 1280x%d" % h)
+
+	# Esc still leaves the conversation mid-typewriter.
+	dm.start_story("intro_arrival")
+	await process_frame
+	_assert_true(box._is_typing, "a fresh story is typing again")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	box.call("_input", esc)
+	_assert_true(not dm.is_active and not box.visible, "Esc during typing closes the conversation")
+	root.size = Vector2i(saved_view)
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_quest_board_mp_guards() -> void:
+	# A co-op accept is local-first: GameState.accept_quest moves the commission
+	# and push_local_personal_snapshot() uploads it. The server allows three of
+	# those per 10 s and every ended dialogue spends one, so the upload can be
+	# dropped outright. The next personal delta then rewrites active_quests from
+	# the pre-accept record; the board had already removed the commission from
+	# available_quests, so it vanished from both lists for the rest of the day.
+	_reset_ui_state()
+	var nm: Node = root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	var saved_mode: int = int(nm.mode)
+	var saved_welcome: bool = bool(nm.client_welcome_received)
+	gs.reset_new_game("委托板联机", "boy", "spring", "sunny")
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	gs.available_quests.append({
+		"id": "verify_net_accept", "type": "harvest", "title": "联机委托",
+		"desc": "交付 2 份作物", "target": 2, "goal": 2, "progress": 0,
+		"status": "available", "reward_coins": 40, "reward": 40,
+	})
+	# CLIENT mode without a welcome: the upload is a transport no-op, the same
+	# client-side state the server's snapshot budget leaves behind.
+	nm.mode = 1
+	nm.client_welcome_received = false
+	var toasts: Array[String] = []
+	var spy := func(text: String) -> void: toasts.append(text)
+	gs.toast_requested.connect(spy)
+
+	var board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(board)
+	await process_frame
+	board.call("open_board", "board")
+	await process_frame
+	await process_frame
+	var count_rows := func() -> int:
+		var n := 0
+		for card in board.get_node("Root/Panel/Margin/VBox/AvailableTitle/AvailableRows").get_children():
+			for inner in card.get_children():
+				if inner is HBoxContainer:
+					for leaf in inner.get_children():
+						if leaf is Button:
+							n += 1
+		return n
+	_assert_eq(count_rows.call(), 1, "The board offers the commission")
+	board.call("_on_accept", "verify_net_accept")
+	await process_frame
+	_assert_eq(gs.active_quests.size(), 1, "A co-op accept moves the commission into the journal")
+	_assert_true(gs.available_quests.is_empty(), "The accepted commission leaves the board")
+
+	# The server never stored the upload: its next personal delta is the
+	# pre-accept record, so active_quests comes back without the commission.
+	nm.call("rpc_sync_player_delta", {"active_quests": [], "coins": int(gs.coins)})
+	await process_frame
+	await process_frame
+	var back := false
+	for raw in gs.available_quests:
+		if str((raw as Dictionary).get("id", "")) == "verify_net_accept":
+			back = true
+	_assert_true(back, "A dropped co-op accept puts the commission back on the board")
+	_assert_eq(count_rows.call(), 1, "The restored commission is offered again")
+	_assert_true(not toasts.is_empty() and str(toasts[-1]).contains("委托板"),
+		"The player is told the commission came back")
+	# The recovered row must be actionable, not eaten by the undone gesture's lock.
+	await create_timer(0.35).timeout
+	board.call("_on_accept", "verify_net_accept")
+	await process_frame
+	_assert_eq(gs.active_quests.size(), 1, "The restored commission can be accepted again")
+
+	board.call("_close")
+	await process_frame
+	gs.toast_requested.disconnect(spy)
+	nm.mode = saved_mode
+	nm.client_welcome_received = saved_welcome
+	_reset_ui_state()
+
+
+func _test_community_mp_guards() -> void:
+	# Online the server owns the bag and the completed list, so a submitted row
+	# kept looking ready for the whole round trip: the button stayed live, and a
+	# second press past the 300 ms gesture lock sent a second req_submit_bundle
+	# whose answer came back as "这个收集包已经完成了" about the player's own
+	# submit, right after the first one succeeded.
+	var nm_cc: Node = root.get_node("NetworkManager")
+	var prev_mode := int(nm_cc.get("mode"))
+	_reset_ui_state()
+	gs.reset_new_game("联机收集包守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.bundles_completed.clear()
+	var mining_def: Dictionary = gs.get_bundle_def("mining")
+	var mining_req: Dictionary = mining_def.get("requires", {})
+	for raw_id in mining_req.keys():
+		gs.add_item(str(raw_id), int(mining_req[raw_id]))
+	nm_cc.set("mode", 1) # NetworkManager.NetMode.CLIENT: no welcome yet, so the RPC is a no-op
+	var center := (load("res://scenes/ui/community_center.tscn") as PackedScene).instantiate()
+	root.add_child(center)
+	await process_frame
+	center.call("open_shop")
+	await process_frame
+
+	var items_before: Dictionary = gs.inventory.duplicate()
+	center.call("_on_submit", "mining")
+	await process_frame
+	var sent_raw: Variant = center.get("_submit_sent_msec")
+	_assert_true(typeof(sent_raw) == TYPE_DICTIONARY and (sent_raw as Dictionary).has("mining"),
+		"An online submit is held until the server answers it")
+	var btn: Button = (center.get("_submit_buttons") as Dictionary).get("mining") as Button
+	_assert_true(btn != null and btn.disabled and "提交中" in btn.text,
+		"The submitted row stops offering a second submit before the verdict")
+	_assert_eq(gs.inventory, items_before, "The client does not consume the bundle itself")
+
+	var armed_msec := int(center.get("_last_submit_msec"))
+	await create_timer(0.35).timeout
+	center.call("_on_submit", "mining")
+	await process_frame
+	_assert_eq(int(center.get("_last_submit_msec")), armed_msec,
+		"A second press after the gesture lock is not a second submit")
+
+	# Server verdict: sync_bundle_completed writes the bundle, then emits state_changed.
+	gs.bundles_completed.append("mining")
+	gs.state_changed.emit()
+	await process_frame
+	btn = (center.get("_submit_buttons") as Dictionary).get("mining") as Button
+	_assert_true(btn != null and btn.disabled and "已完成" in btn.text,
+		"The server's completion sync turns the row into 已完成")
+	var after_raw: Variant = center.get("_submit_sent_msec")
+	_assert_true(typeof(after_raw) == TYPE_DICTIONARY and not (after_raw as Dictionary).has("mining"),
+		"The verdict releases the hold")
+	var focus_owner := root.gui_get_focus_owner()
+	_assert_true(focus_owner != null and center.is_ancestor_of(focus_owner),
+		"Focus stays inside the panel after the synced rebuild")
+
+	# A refusal moves nothing locally: the lapsed reply window must re-arm the row.
+	gs.bundles_completed.clear()
+	gs.state_changed.emit()
+	await process_frame
+	center.set("_last_submit_id", "")
+	center.call("_on_submit", "mining")
+	await process_frame
+	var pending_raw: Variant = center.get("_submit_sent_msec")
+	if typeof(pending_raw) == TYPE_DICTIONARY and (pending_raw as Dictionary).has("mining"):
+		(pending_raw as Dictionary)["mining"] = Time.get_ticks_msec() - 3000
+	center.call("_refresh")
+	await process_frame
+	btn = (center.get("_submit_buttons") as Dictionary).get("mining") as Button
+	_assert_true(btn != null and not btn.disabled and "提交收集包" in btn.text,
+		"A refused submit re-arms the row once the reply window lapses")
+
+	# Single player still submits synchronously, exactly once.
+	nm_cc.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	gs.bundles_completed.clear()
+	center.set("_last_submit_id", "")
+	center.call("_refresh")
+	var coins_before := int(gs.coins)
+	center.call("_on_submit", "mining")
+	await process_frame
+	_assert_true(gs.is_bundle_completed("mining"), "Single player still completes the bundle at once")
+	_assert_eq(int(gs.coins), coins_before + int(mining_def.get("coins", 0)),
+		"Single player pays the announced coins once")
+	center.call("_close")
+	await process_frame
+	nm_cc.set("mode", prev_mode)
+	_reset_ui_state()
 
 
 func _test_pause_menu_guards() -> void:
