@@ -487,6 +487,17 @@ func _run() -> void:
 	_assert_true(seen_cd <= 120.0, "the broadcast cooldown is clamped (seen %.1f)" % seen_cd)
 	_assert_true(float(h10.get("local_cooldown", 1.0e9)) <= 120.0, "the local cooldown is clamped")
 
+	# --- the client's gather cooldown has to tick --------------------------
+	print("[VerifyMP] testing client cooldown ticking")
+	_spawn_client("H11", "beefdddd00000000000000000000000d", "6".repeat(64), SERVER_PASSWORD, true, "计时者", true)
+	var h11 := await _read_report("H11")
+	_assert_true(bool(h11.get("connected", false)), "cooldown-tick client connected")
+	var cd0 := float(h11.get("cd_t0", 0.0))
+	var cd1 := float(h11.get("cd_t1", -1.0))
+	_assert_true(cd0 > 0.0, "the gather started a cooldown (%.1f)" % cd0)
+	_assert_true(bool(h11.get("scene_loaded", false)), "the world scene drives the client tick")
+	_assert_true(cd1 <= cd0 - 2.0, "the client cooldown ticks down (%.1f -> %.1f)" % [cd0, cd1])
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

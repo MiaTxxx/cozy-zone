@@ -175,9 +175,15 @@ func _process(delta: float) -> void:
 	_snow_frost = lerpf(_snow_frost, _target_snow_frost, clampf(delta * 2.0, 0.0, 1.0))
 	_sync_season_shader()
 	_update_world_lights(GameState.clock_minutes)
-	if not NetworkManager.is_multiplayer() and not DialogueManager.is_active and not SceneManager.is_transitioning:
-		GameState.tick_clock(delta)
-		GameState.tick_gatherables(delta)
+	if not DialogueManager.is_active and not SceneManager.is_transitioning:
+		# The clock is server-driven in multiplayer, but gather cooldowns are a
+		# local UI timer: without ticking them here an MP client keeps a node
+		# "harvested" for the whole session. (The dedicated server ticks its own
+		# copy in dedicated_server.gd.)
+		if not NetworkManager.is_multiplayer() or NetworkManager.is_client():
+			GameState.tick_gatherables(delta)
+		if not NetworkManager.is_multiplayer():
+			GameState.tick_clock(delta)
 
 
 func _setup_seasonal_world() -> void:

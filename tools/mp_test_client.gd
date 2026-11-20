@@ -330,6 +330,29 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H11":
+		# The client must tick its own gather cooldowns, or a node stays
+		# "harvested" for the whole session (the server would allow it again).
+		# The world scene drives that tick, so load it first.
+		change_scene_to_file("res://scenes/world/cottage_yard.tscn")
+		await _wait(1.5)
+		_nm.send_gather_complete("yard_tree_2", "tree", "tree_01", "wood", 1, 45.0)
+		await _wait(1.2)
+		var cd0: float = float(_gs.get_gather_cooldown("yard_tree_2"))
+		var anim0: float = float(current_scene.get("_anim_time")) if current_scene != null else -1.0
+		await _wait(3.0)
+		var cd1: float = float(_gs.get_gather_cooldown("yard_tree_2"))
+		var anim1: float = float(current_scene.get("_anim_time")) if current_scene != null else -1.0
+		_report["cd_t0"] = cd0
+		_report["cd_t1"] = cd1
+		_report["scene_loaded"] = current_scene != null
+		_report["anim_delta"] = anim1 - anim0
+		_report["is_client"] = bool(_nm.is_client())
+		_report["is_mp"] = bool(_nm.is_multiplayer())
+		_report["transitioning"] = bool(_gs.get_node("/root/SceneManager").is_transitioning)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
