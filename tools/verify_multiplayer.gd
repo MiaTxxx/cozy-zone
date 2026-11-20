@@ -326,6 +326,28 @@ func _run() -> void:
 	var n11 := await _read_report("N11")
 	_assert_eq(str(n11.get("server_name", "")), "甲", "Name abandoned by a replay is free again")
 
+	# --- client-reported rewards are bounded -------------------------------
+	# A modified client may claim any gather reward and may upload a made-up
+	# personal snapshot; the server must clip both.
+	print("[VerifyMP] testing forged rewards")
+	_spawn_client("G1", "beef11110000000000000000000000001", "3".repeat(64), SERVER_PASSWORD, false, "作弊者", true)
+	var g1 := await _read_report("G1")
+	_assert_true(bool(g1.get("connected", false)), "forged-gather client connected")
+	await _wait(1.5)  # let the disconnect save land before reading the record
+	var rec_g1 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef11110000000000000000000000001.json"))
+	var forged_gems := int((rec_g1.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	_assert_true(forged_gems <= 60, "forged gathers stay bounded (gems=%d)" % forged_gems)
+
+	_spawn_client("F1", "beef22220000000000000000000000002", "4".repeat(64), SERVER_PASSWORD, false, "伪造者", true)
+	var f1 := await _read_report("F1")
+	_assert_true(bool(f1.get("connected", false)), "forged-snapshot client connected")
+	await _wait(1.5)
+	var rec_f1 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef22220000000000000000000000002.json"))
+	var snap_coins := int(rec_f1.get("coins", 0))
+	var snap_gems := int((rec_f1.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	_assert_true(snap_coins <= 1000, "a snapshot cannot mint coins (coins=%d)" % snap_coins)
+	_assert_true(snap_gems <= 8, "a snapshot cannot mint items (gems=%d)" % snap_gems)
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.
