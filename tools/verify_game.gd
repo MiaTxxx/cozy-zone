@@ -45,6 +45,7 @@ func _run_verification() -> void:
 	await _test_backpack_hotbar_guards()
 	await _test_machine_guards()
 	await _test_lobby_guards()
+	await _test_dialogue_exits()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_tool_ownership()
@@ -161,6 +162,54 @@ func _test_story_loop_and_affection() -> void:
 	_assert_eq(gs.get_item_count("wildflower"), 0, "Wildflower consumed on gift")
 	_assert_true(bool(gs.get_flag("gave_flower", false)), "gave_flower flag set")
 	_assert_eq(gs.affection, prev_aff + 3, "Affection +3 on flower gift")
+
+
+func _test_dialogue_exits() -> void:
+	# A. One dialogue = one dialogue_finished, however many exits run.
+	var dlg_fin: Array = []
+	var dlg_on_fin := func(id: String) -> void: dlg_fin.append(id)
+	dm.dialogue_finished.connect(dlg_on_fin)
+	dm.force_close()
+	dm.start_story("intro_arrival")
+	dm.force_close()
+	var dlg_after_abort := dlg_fin.size()
+	dm.call("_close_dialogue")
+	dm.force_close()
+	dm.dialogue_finished.disconnect(dlg_on_fin)
+	_assert_eq(dlg_after_abort, 1, "aborting a dialogue emits dialogue_finished once")
+	_assert_eq(dlg_fin.size(), 1, "closing an already-finished dialogue emits nothing (no empty story id)")
+	_assert_eq(str(dlg_fin[0]), "intro_arrival", "abort reports the aborted story id")
+
+	# B. A monologue requested while a modal pauses the tree must wait for unpause.
+	paused = true
+	dm.show_monologue("暂停时的独白")
+	var dlg_hidden: bool = not dm._box.visible
+	paused = false
+	await process_frame
+	await process_frame
+	var dlg_shown: bool = dm._box.visible
+	dm.force_close()
+	_assert_true(dlg_hidden, "monologue requested while paused stays hidden behind the modal")
+	_assert_true(dlg_shown, "queued monologue appears once the tree unpauses")
+	_assert_true(not dm.is_active, "queued monologue closes cleanly")
+
+	# C. Esc on a page that owns choices ends the dialogue exactly once.
+	var dlg_esc := [0]
+	var dlg_on_esc := func(_id: String) -> void: dlg_esc[0] += 1
+	dm.dialogue_finished.connect(dlg_on_esc)
+	dm.start_story("companion_station_first")
+	dm._box.call("_finish_typing")
+	dm.call("_on_box_advance_requested")
+	dm._box.call("_finish_typing")
+	_assert_eq(dm._page_choices.size(), 2, "choice page exposes both choices")
+	var dlg_cancel := InputEventAction.new()
+	dlg_cancel.action = "ui_cancel"
+	dlg_cancel.pressed = true
+	dm._box.call("_input", dlg_cancel)
+	dm.call("_close_dialogue")
+	dm.dialogue_finished.disconnect(dlg_on_esc)
+	_assert_eq(dlg_esc[0], 1, "Esc on a choice page emits dialogue_finished exactly once")
+	_assert_true(not dm.is_active, "Esc clears DialogueManager.is_active")
 
 
 func _test_save_and_load_roundtrip() -> void:

@@ -150,7 +150,7 @@ func show_monologue(text: String, speaker_name: String = "路牌") -> void:
 	is_active = true
 	AudioManager.play_sfx("dialogue_open")
 	dialogue_started.emit("monologue")
-	_show_current_page()
+	_present_current_page()
 
 
 func _load_node(story_id: String) -> void:
@@ -160,8 +160,13 @@ func _load_node(story_id: String) -> void:
 	_page_choices.clear()
 	if story_id == "bench_sunset_moment" or story_id == "bench_four_seasons_promise":
 		bench_moment_triggered.emit()
+	_present_current_page()
+
+
+# A modal (day summary, pause menu) may own the screen: keep the box hidden and
+# show the queued page once the tree unpauses instead of drawing over the modal.
+func _present_current_page() -> void:
 	if get_tree().paused:
-		# A modal (day summary) owns the screen; queue the page for after it closes.
 		_waiting_for_unpause = true
 		if _box != null and is_instance_valid(_box):
 			_box.hide_box()
@@ -400,9 +405,16 @@ func _apply_node_effects(node: Dictionary) -> void:
 
 func apply_choice_effects(choice: Dictionary) -> void:
 	_apply_effects_dict(choice)
-func _close_dialogue() -> void:
+
+
+# Every exit (last page, choice pick, Esc, forced close) funnels through here so
+# `dialogue_finished` fires exactly once per started dialogue and the box state
+# is cleared even when two exits race in the same frame.
+func _end_dialogue() -> void:
 	if _box != null and is_instance_valid(_box):
 		_box.hide_box()
+	if not is_active:
+		return
 	is_active = false
 	_waiting_for_unpause = false
 	_page_choices.clear()
@@ -410,21 +422,14 @@ func _close_dialogue() -> void:
 	_current_root_id = ""
 	_current_story_id = ""
 	_current_node = {}
+	# Aborting is still "the dialogue is over": the HUD bottom bar, NPC markers
+	# and the player's interact cooldown all listen for this.
 	dialogue_finished.emit(finished_id)
 
 
+func _close_dialogue() -> void:
+	_end_dialogue()
+
+
 func force_close() -> void:
-	if _box != null and is_instance_valid(_box):
-		_box.hide_box()
-	var was_active := is_active
-	is_active = false
-	_waiting_for_unpause = false
-	_page_choices.clear()
-	var finished_id := _current_root_id
-	_current_root_id = ""
-	_current_story_id = ""
-	_current_node = {}
-	if was_active:
-		# Aborting is still "the dialogue is over": the HUD bottom bar, NPC
-		# markers and the player's interact cooldown all listen for this.
-		dialogue_finished.emit(finished_id)
+	_end_dialogue()
