@@ -1,15 +1,28 @@
 extends CanvasLayer
 
+# Submitting rebuilds the row list in place, so the second click of a double
+# click lands on the fresh button and fires a second submission (a duplicate
+# RPC online, a refused submit locally). One gesture must be one submission.
+const SUBMIT_LOCK_MSEC := 300
+
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var summary_label: Label = $Root/Panel/Margin/VBox/Header/SummaryLabel
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
 @onready var hint_label: Label = $Root/Panel/Margin/VBox/HintLabel
 
+var _last_submit_id := ""
+var _last_submit_msec := -SUBMIT_LOCK_MSEC
+# Only we may undo the pause we set: closing a stacked center must never resume
+# the world behind another overlay.
+var _paused_world := false
+var _tree: SceneTree = null
+
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	GameState.state_changed.connect(func() -> void:
 		if visible:
@@ -18,11 +31,23 @@ func _ready() -> void:
 
 
 func open_shop() -> void:
+	if visible:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay (shop, board, fishing, chat) already owns the screen.
+		# Stacking here used to leave the world paused behind the second center
+		# once the first one closed. Callers instantiate us per trigger, so a
+		# refused center frees itself instead of lingering invisible.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 	else:
+		_paused_world = true
 		get_tree().paused = true
+	_last_submit_id = ""
+	_last_submit_msec = Time.get_ticks_msec() - SUBMIT_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -33,7 +58,8 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif _paused_world:
+		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
@@ -42,6 +68,12 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap, world teardown): never leave the
+		# clock frozen behind a center that no longer exists.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _refresh() -> void:
 	if rows == null:
@@ -106,10 +138,20 @@ func _refresh() -> void:
 
 
 func _on_submit(bundle_id: String) -> void:
+	# Rows never move, so only the same row can be hit twice by one gesture;
+	# a quick click on a different bundle must still go through.
+	if bundle_id == _last_submit_id and Time.get_ticks_msec() - _last_submit_msec < SUBMIT_LOCK_MSEC:
+		return
+	var acted := false
 	if NetworkManager.is_client():
-		NetworkManager.send_submit_bundle(bundle_id)
+		acted = GameState.is_bundle_ready(bundle_id)
+		if acted:
+			NetworkManager.send_submit_bundle(bundle_id)
 	else:
-		GameState.submit_bundle(bundle_id)
+		acted = GameState.submit_bundle(bundle_id)
+	if acted:
+		_last_submit_id = bundle_id
+		_last_submit_msec = Time.get_ticks_msec()
 	_refresh()
 
 

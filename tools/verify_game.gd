@@ -44,6 +44,7 @@ func _run_verification() -> void:
 	_test_ski_reward_cap()
 	await _test_backpack_hotbar_guards()
 	await _test_machine_guards()
+	await _test_lobby_guards()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_tool_ownership()
@@ -310,6 +311,69 @@ func _test_content_invariants() -> void:
 		recipe_ids.append(str((raw_recipe as Dictionary).get("id", "")))
 	_assert_true("town_crate_gift" in recipe_ids, "CRAFT_RECIPES contains town_crate_gift")
 	_assert_true(not gs.ITEM_SELL_PRICES.has("well_water"), "ITEM_SELL_PRICES has no well_water entry")
+
+
+func _test_lobby_guards() -> void:
+	var lobby_ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(lobby_ts)
+	await process_frame
+	var nm_mp := root.get_node("NetworkManager")
+	# This test seeds mp_client.cfg; keep the player's real file byte-identical.
+	var cfg_backup_path := "user://mp_client.cfg"
+	var cfg_backup_existed := FileAccess.file_exists(cfg_backup_path)
+	var cfg_backup := FileAccess.get_file_as_string(cfg_backup_path) if cfg_backup_existed else ""
+	nm_mp.call("disconnect_from_server")
+	nm_mp.set("pending_lobby_notice", "")
+	lobby_ts.call("open_multiplayer_modal")
+	(lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/AddrRow/HostInput") as LineEdit).text = "127.0.0.1"
+	(lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/AddrRow/PortInput") as LineEdit).text = "65530"
+	(lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/NameRow/MPNameInput") as LineEdit).text = "小#明"
+	lobby_ts.call("_on_mp_connect_pressed")
+	await process_frame
+	var lobby_status := (lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/StatusLabel") as Label).text
+	_assert_eq(int(nm_mp.get("mode")), 0, "Lobby refuses a name containing '#' before opening a connection")
+	_assert_true("#" in lobby_status, "Lobby explains the '#' refusal in the status line (got: %s)" % lobby_status)
+
+	(lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/NameRow/MPNameInput") as LineEdit).text = "阿哲"
+	var cfg_path := "user://mp_client.cfg"
+	# A known-good address on disk: a failed attempt to 127.0.0.1:65530 must not
+	# replace it (a typo'd host used to poison the next launch's prefill).
+	nm_mp.call("save_client_connect_prefs", "10.9.8.7", 1234, "goodpass")
+	var cfg_before := FileAccess.get_file_as_string(cfg_path) if FileAccess.file_exists(cfg_path) else "<missing>"
+	_assert_true("10.9.8.7" in cfg_before, "The known-good connect prefs were written")
+	lobby_ts.call("_on_mp_connect_pressed")
+	await process_frame
+	var peer_first: int = nm_mp.multiplayer.multiplayer_peer.get_instance_id() if nm_mp.multiplayer.multiplayer_peer != null else 0
+	lobby_ts.call("_on_mp_connect_pressed")
+	await process_frame
+	var peer_second: int = nm_mp.multiplayer.multiplayer_peer.get_instance_id() if nm_mp.multiplayer.multiplayer_peer != null else 0
+	_assert_true(peer_first != 0, "Lobby opened one ENet peer for the first connect press")
+	_assert_eq(peer_second, peer_first, "A second connect press while dialling does not replace the ENet peer")
+	_assert_true((lobby_ts.get_node("MultiplayerModal/Panel/Margin/VBox/ActionRow/MPConnectButton") as Button).disabled, "Connect button stays disabled while an attempt is in flight")
+
+	nm_mp.call("_on_connection_failed")
+	await process_frame
+	var cfg_after := FileAccess.get_file_as_string(cfg_path) if FileAccess.file_exists(cfg_path) else "<missing>"
+	_assert_eq(cfg_after, cfg_before, "A failed connect attempt does not overwrite mp_client.cfg")
+	lobby_ts.call("_close_multiplayer_modal")
+	lobby_ts.call("open_creation_modal")
+	await process_frame
+	nm_mp.set("pending_lobby_notice", "")
+	nm_mp.connection_failed.emit("连接服务器超时或地址不可达")
+	await process_frame
+	_assert_true(not (lobby_ts.get_node("MultiplayerModal") as Control).visible, "A late connect failure does not stack the lobby over the creation modal")
+	_assert_true(not str(nm_mp.get("pending_lobby_notice")).is_empty(), "A late connect failure is kept as the next lobby notice")
+	nm_mp.set("pending_lobby_notice", "")
+	nm_mp.call("disconnect_from_server")
+	lobby_ts.queue_free()
+	await process_frame
+	if cfg_backup_existed:
+		var restore := FileAccess.open(cfg_backup_path, FileAccess.WRITE)
+		if restore != null:
+			restore.store_string(cfg_backup)
+			restore.close()
+	elif FileAccess.file_exists(cfg_backup_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg_backup_path))
 
 
 func _test_remote_player_poses() -> void:
@@ -2265,6 +2329,55 @@ func _test_calendar_snow_and_ecology() -> void:
 	cc_ui.call("_close")
 	await process_frame
 	_assert_true(not paused, "Closing community center unpauses the world")
+
+	# Community center: a double click submits the bundle once, and pays once.
+	_assert_true(not gs.is_bundle_completed("forage"), "Forage bundle starts uncompleted")
+	var forage_req: Dictionary = gs.get_bundle_def("forage").get("requires", {})
+	for raw_req_id in forage_req.keys():
+		gs.add_item(str(raw_req_id), int(forage_req[raw_req_id]))
+	var submit_toasts: Array[String] = []
+	var submit_spy := func(text: String) -> void: submit_toasts.append(text)
+	gs.toast_requested.connect(submit_spy)
+	var cc_submit: Node = cc_scene.instantiate()
+	root.add_child(cc_submit)
+	cc_submit.call("open_shop")
+	var forage_box: Node = cc_submit.get_node("Root/Panel/Margin/VBox/Scroll/Rows").get_child(3).get_child(0)
+	var forage_row: Node = forage_box.get_child(forage_box.get_child_count() - 1)
+	var submit_btn := forage_row.get_child(forage_row.get_child_count() - 1) as Button
+	var coins_before_submit: int = gs.coins
+	var wild_before_submit: int = gs.get_item_count("wildflower")
+	submit_btn.pressed.emit()
+	submit_btn.pressed.emit()
+	gs.toast_requested.disconnect(submit_spy)
+	await process_frame
+	_assert_eq(gs.coins, coins_before_submit + 350, "Forage bundle pays 350 gold once per gesture")
+	_assert_eq(submit_toasts.size(), 1, "A double click on submit submits the bundle once")
+	_assert_eq(gs.get_item_count("wildflower"), wild_before_submit - 5, "Submitting consumes the required items once")
+	cc_submit.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the community center restores the clock")
+
+	var cc_open: Node = cc_scene.instantiate()
+	root.add_child(cc_open)
+	cc_open.call("open_shop")
+	_assert_true(paused, "Community center pauses the world")
+	var cc_stack: Node = cc_scene.instantiate()
+	root.add_child(cc_stack)
+	cc_stack.call("open_shop")
+	await process_frame
+	_assert_true(not is_instance_valid(cc_stack), "A second community center refuses to stack")
+	_assert_true(paused, "The refused center leaves the clock paused under the first one")
+	_assert_true(bool(cc_open.visible), "The first community center stays on screen")
+	cc_open.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the first center still restores the clock")
+
+	var cc_teardown: Node = cc_scene.instantiate()
+	root.add_child(cc_teardown)
+	cc_teardown.call("open_shop")
+	_assert_true(paused, "Community center pauses the world before teardown")
+	cc_teardown.free()
+	_assert_true(not paused, "Freeing the community center without closing restores the clock")
 	var station_cc := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
 	_assert_true(station_cc.get_node_or_null("YSortRoot/CommunityCenterChest") != null, "station_path has CommunityCenterChest")
 	station_cc.free()
@@ -2559,6 +2672,47 @@ func _test_calendar_snow_and_ecology() -> void:
 	seed_shop.call("_close")
 	await process_frame
 	_assert_true(not paused, "Closing seed shop unpauses the world")
+
+	# One double-click on a shop slot must buy exactly one pack.
+	gs.coins = 100
+	var dbl_shop := seed_shop_scene.instantiate()
+	root.add_child(dbl_shop)
+	await process_frame
+	dbl_shop.call("open_shop")
+	await process_frame
+	var dbl_grid: GridContainer = dbl_shop.get_node("Root/Panel/Margin/VBox/Scroll/Grid")
+	var dbl_stock: Array = gs.get_seed_shop_stock()
+	var dbl_sid := str(dbl_stock[0]["seed_id"])
+	var dbl_price := int(dbl_stock[0]["price"])
+	var dbl_owned: int = gs.get_item_count(dbl_sid)
+	var dbl_coins: int = gs.coins
+	(dbl_grid.get_child(0) as Button).emit_signal("pressed")
+	(dbl_grid.get_child(0) as Button).emit_signal("pressed")
+	_assert_eq(gs.get_item_count(dbl_sid) - dbl_owned, 1, "A double-click on a seed slot buys exactly one pack")
+	_assert_eq(dbl_coins - gs.coins, dbl_price, "A double-click on a seed slot charges exactly one price")
+	_assert_eq(dbl_grid.get_child_count(), dbl_stock.size(), "A seed purchase leaves no stale buttons in the grid")
+	dbl_shop.call("_close")
+	await process_frame
+
+	gs.set_modal_open("shop_probe_modal", true)
+	var stacked_shop := seed_shop_scene.instantiate()
+	root.add_child(stacked_shop)
+	await process_frame
+	stacked_shop.call("open_shop")
+	_assert_true(not stacked_shop.visible, "Seed shop refuses to open on top of another modal")
+	_assert_true(not paused, "A refused seed shop leaves the world unpaused")
+	gs.set_modal_open("shop_probe_modal", false)
+	await process_frame
+
+	var teardown_shop := seed_shop_scene.instantiate()
+	root.add_child(teardown_shop)
+	await process_frame
+	teardown_shop.call("open_shop")
+	_assert_true(paused, "Seed shop pauses the world before teardown")
+	teardown_shop.queue_free()
+	await process_frame
+	await process_frame
+	_assert_true(not paused, "Freeing an open seed shop restores the clock")
 	var fishing_scene := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
 	_assert_true(fishing_scene != null, "Fishing minigame scene loads")
 	var fishing_ui := fishing_scene.instantiate()
@@ -2577,6 +2731,76 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(tool_shop.get_node_or_null("Root/Panel/Margin/VBox/Rows") != null, "Tool shop has upgrade rows")
 	_assert_true(tool_shop.get_node_or_null("Root/Panel/Margin/VBox/CraftButton") != null, "Tool shop has artisan crafting button")
 	tool_shop.free()
+	# The blacksmith rebuilds every row after a trade, so a double click must not
+	# pay for the next tier (or for the upgrade of the tool just bought).
+	gs.reset_new_game("铁匠双击", "boy", "spring", "sunny")
+	for tid in ["axe", "pickaxe", "rod", "shovel", "sword"]:
+		gs.unlock_tool(tid)
+	gs.coins = 1000
+	gs.add_item("rock", 5)
+	gs.add_item("iron_ore", 5)
+	var ts_dbl := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(ts_dbl)
+	await process_frame
+	ts_dbl.call("open_shop")
+	var ts_dbl_rows: Node = ts_dbl.get_node("Root/Panel/Margin/VBox/Rows")
+	_assert_eq(ts_dbl_rows.get_child_count(), 6, "Tool shop renders exactly one row per tool")
+	var ts_axe_btn := ts_dbl_rows.find_children("*", "Button", true, false)[0] as Button
+	ts_axe_btn.emit_signal("pressed")
+	ts_axe_btn.emit_signal("pressed")
+	_assert_eq(gs.get_tool_level("axe"), 1, "A double click on 升级 upgrades exactly one tier")
+	_assert_eq(int(gs.coins), 800, "A double click on 升级 charges one tier (200 gold)")
+	_assert_eq(gs.get_item_count("rock"), 0, "A double click on 升级 consumes one tier of stone (5)")
+	_assert_eq(gs.get_item_count("iron_ore"), 5, "A double click on 升级 never touches the next tier's ore")
+	_assert_eq(ts_dbl_rows.get_child_count(), 6, "A purchase does not stack duplicate shop rows")
+	ts_dbl.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the blacksmith unpauses the world")
+
+	gs.reset_new_game("工匠双击", "boy", "spring", "sunny")
+	gs.add_item("wood", 4)
+	gs.add_item("iron_ore", 4)
+	var ts_craft_shop := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(ts_craft_shop)
+	await process_frame
+	ts_craft_shop.call("open_shop")
+	var ts_craft := ts_craft_shop.get_node("Root/Panel/Margin/VBox/CraftButton") as Button
+	_assert_true(not ts_craft.disabled, "Artisan craft is enabled with 4 wood + 4 iron")
+	ts_craft.emit_signal("pressed")
+	ts_craft.emit_signal("pressed")
+	_assert_eq(gs.get_item_count("wood"), 2, "A double click on 锻造 consumes wood once")
+	_assert_eq(gs.get_item_count("iron_ore"), 2, "A double click on 锻造 consumes iron once")
+	_assert_eq(gs.get_item_count("artisan_toolset"), 1, "A double click on 锻造 forges one badge")
+	var ts_status := ts_craft_shop.get_node("Root/Panel/Margin/VBox/StatusLabel") as Label
+	_assert_eq(ts_status.text, "锻造成功：精锻工匠徽章 ×1", "The result line reports the craft once")
+	ts_craft_shop.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the craftsman unpauses the world")
+
+	# Freed open (world teardown) must hand the clock back, and a second overlay
+	# must never be stacked on top of a paused world.
+	var ts_exit := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(ts_exit)
+	await process_frame
+	ts_exit.call("open_shop")
+	_assert_true(paused, "Opening the blacksmith pauses the world")
+	ts_exit.free()
+	await process_frame
+	_assert_true(not paused, "A blacksmith freed while open restores the clock")
+	paused = true
+	gs.set_modal_open("toolshop_probe_modal", true)
+	var ts_stack := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(ts_stack)
+	await process_frame
+	ts_stack.call("open_shop")
+	_assert_true(not bool(ts_stack.visible), "The blacksmith refuses to stack on another modal")
+	await process_frame
+	_assert_true(paused, "A refused blacksmith overlay keeps the other overlay's pause")
+	paused = false
+	gs.set_modal_open("toolshop_probe_modal", false)
+	if is_instance_valid(ts_stack):
+		ts_stack.free()
+	await process_frame
 	gs.reset_new_game("商店场景", "girl", "spring", "sunny")
 	var market_scene := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
 	_assert_true(market_scene.get_node_or_null("YSortRoot/MarketSeedShop") != null, "windmill_market has MarketSeedShop")

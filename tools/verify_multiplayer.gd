@@ -517,6 +517,22 @@ func _run() -> void:
 	var world_ski := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
 	var best := float(world_ski.get("best_ski_time", -1.0))
 	_assert_true(best > 0.0 and best <= 3600.0, "the client's ski record reached the server (%.2f)" % best)
+	# Server-issued daily quests must be payable on the client: a template-key
+	# mismatch used to make every co-op quest "1 unit for 40 coins".
+	var q_summary: Array = h12.get("available_quest_summary", [])
+	_assert_true(q_summary.size() == 3, "the day roll delivered three server quests (got %d)" % q_summary.size())
+	var q_payable := true
+	var q_server_authored := true
+	for entry in q_summary:
+		var row: Array = entry
+		if row.size() < 5 or int(row[1]) < 1 or int(row[2]) <= 0 or str(row[3]).is_empty():
+			q_payable = false
+		# Local quests are "quest_<y>_<s>_<d>_<type>"; the server's are "q_<day>_<rand>",
+		# so this proves the delivered list came from the server, not a local rebuild.
+		if not str(row[0]).begins_with("q_"):
+			q_server_authored = false
+	_assert_true(q_server_authored, "the day roll delivered server-authored quests:%s" % str(q_summary))
+	_assert_true(q_payable, "every server quest carries target/reward_coins/reward_item:%s" % str(q_summary))
 
 	# --- festival gift is settled by the server, once per festival ----------
 	print("[VerifyMP] testing the festival claim")

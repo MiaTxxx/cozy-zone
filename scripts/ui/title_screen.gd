@@ -29,6 +29,15 @@ var _mp_hair_style: String = "curlyhair"
 # Snapshot of the lobby form when it opened: the diff target for update_profile.
 var _mp_baseline: Dictionary = {}
 var _mp_requested_name: String = ""
+# The values of the attempt currently in flight. They are only written to
+# user://mp_client.cfg once the server accepts, so a typo'd host/port (or a wrong
+# password) cannot replace the address that used to work.
+var _mp_last_host: String = ""
+var _mp_last_port: int = 0
+var _mp_last_password: String = ""
+# A welcome must move the player exactly once; a duplicate rpc_welcome would
+# otherwise re-run the transition bookkeeping.
+var _mp_welcome_handled: bool = false
 var _preview_dir_idx: int = 0
 var _syncing_audio_ui: bool = false
 var _logo_time: float = 0.0
@@ -656,13 +665,19 @@ func open_multiplayer_modal() -> void:
 		"outfit": _mp_outfit_style,
 		"hair": _mp_hair_style,
 	}
+	# An attempt can still be in flight when the modal opens: never present a
+	# ready form while ENet is still dialling, or the form starts a second
+	# handshake on top of the first one.
+	var attempt_in_flight: bool = NetworkManager.is_client() and not NetworkManager.client_welcome_received
 	var lobby_notice := NetworkManager.pending_lobby_notice
 	if not lobby_notice.is_empty():
 		mp_status_label.text = lobby_notice
 		NetworkManager.pending_lobby_notice = ""
+	elif attempt_in_flight:
+		mp_status_label.text = "正在连接 %s:%d …" % [NetworkManager.client_host, NetworkManager.client_port]
 	else:
 		mp_status_label.text = "连接后会读取上次的地图与背包；名字重复会自动加 #2 后缀。"
-	mp_connect_btn.disabled = false
+	mp_connect_btn.disabled = attempt_in_flight
 	multiplayer_modal.visible = true
 	main_menu_layer.visible = false
 
@@ -688,23 +703,41 @@ func _on_mp_reveal_pressed() -> void:
 
 func _on_mp_connect_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
+	# Guard the handler itself, not just the button: a second entry while the
+	# first attempt is dialling would close that peer and open ENet a second
+	# time, so two handshakes race and the earlier welcome lands on a dead peer.
+	if NetworkManager.is_client() and not NetworkManager.client_welcome_received:
+		mp_connect_btn.disabled = true
+		mp_status_label.text = "正在连接 %s:%d …" % [NetworkManager.client_host, NetworkManager.client_port]
+		return
 	var host := mp_host_input.text.strip_edges()
 	if host.is_empty():
 		mp_status_label.text = "请填写服务器 IP 或域名"
+		mp_host_input.grab_focus()
 		return
 	var port := int(mp_port_input.text.strip_edges())
 	if port <= 0 or port > 65535:
 		mp_status_label.text = "端口必须是 1-65535 之间的数字"
+		mp_port_input.grab_focus()
 		return
 	var clean_name := mp_name_input.text.strip_edges()
 	if clean_name.is_empty():
 		clean_name = GameState.DEFAULT_BOY_NAME if _mp_gender == "boy" else GameState.DEFAULT_GIRL_NAME
+	# Send exactly what the field shows: the server trims anyway, but the lobby
+	# should never claim a name it did not ask for.
+	mp_name_input.text = clean_name
 	var password := mp_password_input.text
-	NetworkManager.save_client_connect_prefs(host, port, password)
 	var ident := NetworkManager.get_or_create_identity()
 	var legacy := bool(ident.get("legacy", false))
 	var known_name := str(ident.get("display_name", "")).strip_edges()
 	var name_edited := _mp_name_was_edited(clean_name)
+	# '#' separates duplicate suffixes server-side, so a typed one is dropped
+	# there and the player silently comes back with a different name.
+	var name_pushed: bool = name_edited or (not legacy and known_name.is_empty())
+	if name_pushed and clean_name.contains("#"):
+		mp_status_label.text = "名字不能包含 #（服务器用它区分重名）"
+		mp_name_input.grab_focus()
+		return
 	var profile := {
 		"player_gender": _mp_gender,
 		"player_outfit_style": _mp_outfit_style,
@@ -713,21 +746,34 @@ func _on_mp_connect_pressed() -> void:
 	}
 	# Push the name only when it can actually move: a cached name is left alone as
 	# long as the box wasn't edited, and a pre-upgrade identity is never guessed at.
-	if name_edited or (not legacy and known_name.is_empty()):
+	if name_pushed:
 		profile["player_name"] = clean_name
 	_mp_requested_name = clean_name
+	_mp_welcome_handled = false
+	_mp_last_host = host
+	_mp_last_port = port
+	_mp_last_password = password
 	mp_connect_btn.disabled = true
 	mp_status_label.text = "正在连接 %s:%d …" % [host, port]
 	var err := NetworkManager.connect_to_server(host, port, password, profile)
 	if err != OK:
+		# ENet reports both an unresolvable host and a refused socket as one
+		# code, so name the address instead of leaving a bare error number.
 		mp_connect_btn.disabled = false
-		mp_status_label.text = "无法发起连接（错误码 %d）" % err
+		mp_status_label.text = "无法连接 %s:%d（错误码 %d）" % [host, port, err]
 
 
 func _on_mp_connected(welcome: Dictionary) -> void:
+	if _mp_welcome_handled:
+		return
+	_mp_welcome_handled = true
 	mp_connect_btn.disabled = false
 	mp_status_label.text = "连接成功，正在载入世界…"
 	multiplayer_modal.visible = false
+	# Only an accepted address is remembered: a typo'd host/port or a wrong
+	# password must not replace the settings that last worked.
+	if not _mp_last_host.is_empty():
+		NetworkManager.save_client_connect_prefs(_mp_last_host, _mp_last_port, _mp_last_password)
 	# The server may have suffixed the requested name; remember what it decided
 	# so the next login reuses it instead of overwriting it with a default.
 	var server_name := str(GameState.player_name)
@@ -763,8 +809,12 @@ func _mp_sent_name() -> String:
 
 func _on_mp_connection_failed(reason: String) -> void:
 	mp_connect_btn.disabled = false
-	if mp_status_label != null:
-		mp_status_label.text = reason if not reason.is_empty() else "连接失败，请检查地址与口令"
-	if not multiplayer_modal.visible and main_menu_layer.visible == false:
-		multiplayer_modal.visible = true
-		main_menu_layer.visible = false
+	var msg := reason if not reason.is_empty() else "连接失败，请检查地址与口令"
+	if multiplayer_modal.visible:
+		mp_status_label.text = msg
+		return
+	# The lobby is not on screen: the player is in the creation modal or already
+	# on their way into the world. Forcing it open stacked the lobby on top of
+	# whichever modal was showing and hid the reason behind it; keep the reason
+	# for the next time the lobby opens instead.
+	NetworkManager.pending_lobby_notice = msg

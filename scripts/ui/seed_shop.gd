@@ -1,14 +1,26 @@
 extends CanvasLayer
 
+# Buying rebuilds the buttons in place, so the second click of a double click
+# lands on the freshly built button in the same slot and charges a second stack
+# the player never asked for. One gesture must cost exactly one seed.
+const BUY_LOCK_MSEC := 300
+
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var grid: GridContainer = $Root/Panel/Margin/VBox/Scroll/Grid
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
 @onready var hint_label: Label = $Root/Panel/Margin/VBox/HintLabel
 
+var _last_buy_msec := -BUY_LOCK_MSEC
+# Only we may undo the pause we set: closing a stacked shop must never resume
+# the world behind another overlay.
+var _paused_world := false
+var _tree: SceneTree = null
+
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
 	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
@@ -16,11 +28,22 @@ func _ready() -> void:
 
 
 func open_shop() -> void:
+	if visible:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay (shop, board, fishing, chat) already owns the screen.
+		# Stacking here used to leave the world paused behind the second menu
+		# once the first one closed. Callers instantiate us per trigger, so a
+		# refused shop frees itself instead of lingering invisible.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 	else:
+		_paused_world = true
 		get_tree().paused = true
+	_last_buy_msec = Time.get_ticks_msec() - BUY_LOCK_MSEC
 	_refresh()
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
@@ -31,7 +54,8 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif _paused_world:
+		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
@@ -40,6 +64,12 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap, world teardown): never leave the
+		# clock frozen behind a shop that no longer exists.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _refresh_if_open() -> void:
 	if visible:
@@ -51,6 +81,10 @@ func _refresh() -> void:
 		return
 	coin_label.text = "金币 %d" % GameState.coins
 	for child in grid.get_children():
+		# The button that opened this refresh is still emitting "pressed" inside
+		# this subtree: free() is refused/mid-signal there ("Object is locked"),
+		# leaving duplicated rows. Detach now, delete at frame end.
+		grid.remove_child(child)
 		child.queue_free()
 	var stock: Array = GameState.get_seed_shop_stock()
 	for raw in stock:
@@ -76,11 +110,19 @@ func _refresh() -> void:
 
 
 func _on_buy(seed_id: String, price: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_buy_msec < BUY_LOCK_MSEC:
+		# Second click of the same gesture: the grid was rebuilt underneath the
+		# cursor, so this press must not become a second purchase.
+		return
+	_last_buy_msec = now
 	if NetworkManager.is_client():
 		NetworkManager.send_player_action("buy_seed", {"seed_id": seed_id})
+		_refresh()
 	else:
+		# buy_seed emits coins_changed/inventory_changed and the shop refreshes
+		# from those signals; a third rebuild here only churns the grid.
 		GameState.buy_seed(seed_id, price)
-	_refresh()
 
 
 func _unhandled_input(event: InputEvent) -> void:

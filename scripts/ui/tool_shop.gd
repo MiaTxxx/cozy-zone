@@ -2,6 +2,17 @@ extends CanvasLayer
 
 const TOOL_IDS: Array[String] = ["axe", "pickaxe", "water", "rod", "shovel", "sword"]
 
+# Every purchase/upgrade rebuilds the rows in place, so the second click of a
+# double click lands on the fresh button in that slot and pays for the next
+# tier (or for the upgrade of the tool just bought). One gesture, one trade.
+const ACTION_LOCK_MSEC := 300
+
+var _last_action_msec := -ACTION_LOCK_MSEC
+# Only we may undo the pause we set: closing a stacked shop must never resume
+# the world behind another overlay.
+var _paused_world := false
+var _tree: SceneTree = null
+
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Rows
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
@@ -12,6 +23,7 @@ const TOOL_IDS: Array[String] = ["axe", "pickaxe", "water", "rod", "shovel", "sw
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	craft_btn.pressed.connect(_on_craft)
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
@@ -21,11 +33,22 @@ func _ready() -> void:
 
 
 func open_shop() -> void:
+	if visible:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		# Another overlay (pause menu, fishing, chat, shop) already owns the
+		# screen. Stacking here used to leave the world paused behind the second
+		# menu once the first one closed. Callers instantiate us per trigger, so
+		# a refused shop frees itself instead of lingering invisible.
+		queue_free()
+		return
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 	else:
+		_paused_world = true
 		get_tree().paused = true
+	_last_action_msec = Time.get_ticks_msec() - ACTION_LOCK_MSEC
 	# Static hint lives here: _refresh() runs after every buy/craft/upgrade and
 	# used to overwrite the result line it had just written.
 	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
@@ -39,7 +62,8 @@ func _close() -> void:
 	visible = false
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
-	else:
+	elif _paused_world:
+		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
 	queue_free()
@@ -48,6 +72,12 @@ func _close() -> void:
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, false)
+	if _paused_world:
+		# Freed without _close (scene swap, world teardown): never leave the
+		# clock frozen behind a shop that no longer exists.
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 func _refresh_if_open() -> void:
 	if visible:
@@ -78,6 +108,11 @@ func _refresh() -> void:
 		return
 	coin_label.text = "金币 %d" % GameState.coins
 	for child in rows.get_children():
+		# GameState emits coins_changed/inventory_changed in the middle of the
+		# pressed signal, so this rebuild can run two or three times in one
+		# frame. queue_free alone left every copy stacked in the VBox until the
+		# frame ended (12 rows for 6 tools); detach now, delete at frame end.
+		rows.remove_child(child)
 		child.queue_free()
 	for tool_id in TOOL_IDS:
 		var owned := GameState.has_tool(tool_id)
@@ -132,10 +167,13 @@ func _refresh() -> void:
 
 
 func _on_craft() -> void:
+	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+		return
 	if GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2:
 		status_label.text = "材料不足：需要木材2 + 黑铁矿2。"
 		return
 	if NetworkManager.is_client():
+		_last_action_msec = Time.get_ticks_msec()
 		NetworkManager.send_player_action("craft_artisan_toolset", {})
 		status_label.text = "锻造请求已发送…"
 		_refresh()
@@ -144,19 +182,24 @@ func _on_craft() -> void:
 	GameState.consume_item("iron_ore", 2)
 	GameState.add_item("artisan_toolset", 1)
 	GameState.set_flag("crafted_artisan_toolset", true)
+	_last_action_msec = Time.get_ticks_msec()
 	AudioManager.play_sfx("affection_up", 1.02, 1.08)
 	status_label.text = "锻造成功：精锻工匠徽章 ×1"
 	_refresh()
 
 
 func _on_buy(tool_id: String) -> void:
+	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+		return
 	var tool_name := GameState.get_tool_display_name(tool_id)
 	if NetworkManager.is_client():
+		_last_action_msec = Time.get_ticks_msec()
 		NetworkManager.send_player_action("buy_tool", {"tool_id": tool_id})
 		status_label.text = "已向铁匠请求购入 %s" % tool_name
 		_refresh()
 		return
 	if GameState.buy_tool(tool_id):
+		_last_action_msec = Time.get_ticks_msec()
 		AudioManager.play_sfx("affection_up", 1.02, 1.08)
 		status_label.text = "购入 %s，已放进工具带" % tool_name
 	else:
@@ -165,7 +208,10 @@ func _on_buy(tool_id: String) -> void:
 
 
 func _on_upgrade(tool_id: String) -> void:
+	if Time.get_ticks_msec() - _last_action_msec < ACTION_LOCK_MSEC:
+		return
 	if NetworkManager.is_client():
+		_last_action_msec = Time.get_ticks_msec()
 		NetworkManager.send_player_action("upgrade_tool", {"tool_id": tool_id})
 		status_label.text = "已向铁匠请求升级工具"
 		_refresh()
@@ -175,6 +221,8 @@ func _on_upgrade(tool_id: String) -> void:
 	var before_level := GameState.get_tool_level(tool_id)
 	var result := GameState.upgrade_tool(tool_id)
 	var upgraded := GameState.get_tool_level(tool_id) > before_level
+	if upgraded:
+		_last_action_msec = Time.get_ticks_msec()
 	status_label.text = "升级结果：%s" % ("成功" if upgraded else str(result.get("reason", "")))
 	_refresh()
 

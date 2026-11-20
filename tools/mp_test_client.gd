@@ -101,6 +101,19 @@ func _write_report() -> void:
 		_report["scene_id"] = str(_gs.get("current_scene_id"))
 		_report["energy"] = float(_gs.get("energy"))
 		_report["total_shipped_gold"] = int(_gs.get("total_shipped_gold"))
+		# Server-issued daily quests must carry the keys the client settles with.
+		var quest_summary: Array = []
+		for raw_q in (_gs.get("available_quests") as Array):
+			if typeof(raw_q) == TYPE_DICTIONARY:
+				var q: Dictionary = raw_q
+				quest_summary.append([
+					str(q.get("id", "")),
+					int(q.get("target", -1)),
+					int(q.get("reward_coins", -1)),
+					str(q.get("reward_item", "")),
+					str(q.get("status", "")),
+				])
+		_report["available_quest_summary"] = quest_summary
 	if _nm != null:
 		_report["sleep_ready_count"] = int(_nm.get("sleep_ready_count"))
 		_report["total_online"] = int(_nm.get("online_player_count"))
