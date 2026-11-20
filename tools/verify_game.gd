@@ -40,6 +40,7 @@ func _run_verification() -> void:
 	_test_mine_ladder_save_and_new_day()
 	_test_input_map_gamepad_coverage()
 	_test_content_invariants()
+	_test_inventory_guards()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_tool_ownership()
@@ -330,6 +331,23 @@ func _test_remote_player_poses() -> void:
 	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 0}, true)
 	_assert_true(spr.scale.is_equal_approx(base) and spr.offset.y == -24.0, "Remote pose returns to standing")
 	rp.free()
+
+
+func _test_inventory_guards() -> void:
+	# A negative consume amount used to pass `current < amount` and create items
+	# (3 - (-5) = 8); story nodes and RPC payloads are all allowed to carry 0.
+	gs.reset_new_game("背包守卫", "girl", "spring")
+	gs.add_item("wood", 3)
+	_assert_true(gs.consume_item("wood", -5), "Consuming a negative amount reports success (no-op)")
+	_assert_eq(gs.get_item_count("wood"), 3, "Negative consume does not create items")
+	_assert_true(gs.consume_item("wood", 0), "Consuming zero is a no-op success")
+	_assert_eq(gs.get_item_count("wood"), 3, "Zero consume keeps the count")
+	_assert_true(gs.consume_item("wood", 2), "Consuming an affordable amount succeeds")
+	_assert_eq(gs.get_item_count("wood"), 1, "Affordable consume subtracts exactly")
+	_assert_true(not gs.consume_item("wood", 5), "Consuming more than held fails")
+	_assert_eq(gs.get_item_count("wood"), 1, "Failed consume leaves the count untouched")
+	gs.add_item("wood", -99)
+	_assert_eq(gs.get_item_count("wood"), 0, "Negative add clamps at zero instead of going negative")
 
 
 func _test_ui_instantiation() -> void:
@@ -742,9 +760,32 @@ func _test_seven_maps_and_weather_system() -> void:
 								has_reverse = true
 								break
 					_assert_true(has_reverse, "%s <-> %s portal link is bidirectional" % [sid, t_scene])
+					# Landing inside the destination's own portal rect would re-trigger
+					# the transition forever (scene ping-pong). Keep 12px player radius.
+					var landing := dst.get_node_or_null("Spawns/" + t_spawn) as Node2D
+					if landing != null and dst_portals != null:
+						var inside_any := false
+						for rev_p in dst_portals.get_children():
+							var rev_node := rev_p as Node2D
+							if rev_node == null:
+								continue
+							var psize: Vector2 = rev_node.get("portal_size") if rev_node.get("portal_size") != null else Vector2(16, 48)
+							if absf(landing.position.x - rev_node.position.x) <= psize.x * 0.5 + 12.0 \
+									and absf(landing.position.y - rev_node.position.y) <= psize.y * 0.5 + 12.0:
+								inside_any = true
+								break
+						_assert_true(not inside_any, "%s portal %s lands outside every %s portal rect" % [sid, portal.name, t_scene])
 	_assert_eq(total_portals, 28, "Overworld network keeps 28 bidirectional portals")
 	_assert_true(map_nodes.has("whispering_woods") and map_nodes["whispering_woods"].get_node_or_null("Portals/ToMine") != null, "whispering_woods has ToMine portal")
 	_assert_true(map_nodes["whispering_woods"].get_node_or_null("Spawns/FromMine") != null, "whispering_woods has FromMine spawn")
+	var woods_inst_probe: Node = map_nodes["whispering_woods"]
+	var from_mine_probe := woods_inst_probe.get_node_or_null("Spawns/FromMine") as Node2D
+	var to_mine_probe := woods_inst_probe.get_node_or_null("Portals/ToMine") as Node2D
+	if from_mine_probe != null and to_mine_probe != null:
+		var to_mine_size: Vector2 = to_mine_probe.get("portal_size") if to_mine_probe.get("portal_size") != null else Vector2(16, 48)
+		var away_x := absf(from_mine_probe.position.x - to_mine_probe.position.x) > to_mine_size.x * 0.5 + 12.0
+		var away_y := absf(from_mine_probe.position.y - to_mine_probe.position.y) > to_mine_size.y * 0.5 + 12.0
+		_assert_true(away_x or away_y, "Exiting the mine lands outside the woods ToMine portal")
 
 	var mine_inst := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
 	root.add_child(mine_inst)

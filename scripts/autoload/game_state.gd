@@ -688,6 +688,10 @@ func add_item(item_id: String, amount: int = 1) -> void:
 	inventory_changed.emit(item_id, updated)
 	state_changed.emit()
 func consume_item(item_id: String, amount: int = 1) -> bool:
+	# amount -5 used to pass the `current < amount` test and *create* five items
+	# (current - (-5)); consuming nothing is the only sane reading of <= 0.
+	if amount <= 0:
+		return true
 	var current := int(inventory.get(item_id, 0))
 	if current < amount:
 		return false
