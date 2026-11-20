@@ -1328,6 +1328,122 @@ func save_mp_player(save_dir: String, record: Dictionary) -> bool:
 	return _atomic_write_json(path, record)
 
 
+# A parsed players/<uid>.json is untrusted: it can be hand-edited, restored from
+# a backup under another name, or written by a build that shaped one field
+# differently. Server consumers read it with plain typed assignments and casts
+# (`var inv: Dictionary = rec.get("inventory", {})`, `int(rec["coins"])`), so a
+# single array-valued "inventory" or dictionary-valued "coins" makes a GDScript
+# runtime error abort that player's whole action handler — harvest, chest, shop,
+# skill xp all silently do nothing while every other peer keeps working. Coerce
+# the known fields once, here, where every record passes through. Keys this
+# build does not know are kept untouched so a newer build's data survives.
+func _normalize_player_record(record: Dictionary) -> Dictionary:
+	var out := record.duplicate(true)
+	for key in [
+		"player_uid", "auth_token", "player_name", "player_gender",
+		"player_outfit_style", "player_hair_style", "current_scene_id", "active_tool",
+	]:
+		if out.has(key):
+			out[key] = _safe_text(out[key])
+	for key in ["version", "coins", "mine_floor", "affection", "total_shipped_gold", "times_passed_out"]:
+		if out.has(key):
+			out[key] = _safe_int(out[key])
+	for key in ["energy", "max_energy", "health", "max_health"]:
+		if out.has(key):
+			out[key] = _safe_float(out[key])
+	if out.has("use_saved_pos"):
+		out["use_saved_pos"] = _safe_bool(out["use_saved_pos"])
+	if out.has("player_pos"):
+		# A junk position is dropped rather than moved to the origin: the caller
+		# then spawns at the scene's default spawn, exactly like a legacy record.
+		var clean_pos: Dictionary = {}
+		var pos_val: Variant = out["player_pos"]
+		if typeof(pos_val) == TYPE_DICTIONARY:
+			var pd := pos_val as Dictionary
+			if _is_finite_coord(pd.get("x", null)) and _is_finite_coord(pd.get("y", null)):
+				clean_pos = {
+					"x": clampf(_safe_float(pd["x"]), -100000.0, 100000.0),
+					"y": clampf(_safe_float(pd["y"]), -100000.0, 100000.0),
+				}
+		out["player_pos"] = clean_pos
+	for key in ["inventory", "shipping_bin", "tool_levels", "skills", "npc_friendship"]:
+		if out.has(key):
+			out[key] = _coerce_int_map(out[key])
+	for key in ["npc_gifts_today", "animals_cared_today", "festival_claims"]:
+		if out.has(key):
+			out[key] = _coerce_bool_map(out[key])
+	for key in ["personal_story_flags", "story_flags"]:
+		if out.has(key):
+			out[key] = (out[key] as Dictionary).duplicate(true) if typeof(out[key]) == TYPE_DICTIONARY else {}
+	for key in ["inventory_order", "owned_tools", "unlocked_codex", "heart_events_seen"]:
+		if out.has(key):
+			out[key] = _coerce_text_list(out[key])
+	if out.has("hotbar_ids"):
+		# Positional: an empty slot is meaningful, so this must not reuse the
+		# de-duplicating text-list coercion (["", "carrot"] would collapse to
+		# ["carrot"] and move the carrot into slot 0). Pad/truncate to the HUD size.
+		var slots: Array[String] = []
+		if typeof(out["hotbar_ids"]) == TYPE_ARRAY:
+			for entry in (out["hotbar_ids"] as Array):
+				slots.append(str(entry) if typeof(entry) == TYPE_STRING else "")
+		slots.resize(GameState.HOTBAR_SIZE)
+		out["hotbar_ids"] = slots
+	for key in ["active_quests", "available_quests"]:
+		if out.has(key):
+			out[key] = _coerce_dict_list(out[key])
+	return out
+
+
+func _coerce_int_map(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var src := raw as Dictionary
+	for raw_key in src.keys():
+		var key := _safe_text(raw_key)
+		if key.is_empty():
+			continue
+		out[key] = _safe_int(src[raw_key])
+	return out
+
+
+func _coerce_bool_map(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var src := raw as Dictionary
+	for raw_key in src.keys():
+		var key := _safe_text(raw_key)
+		if key.is_empty():
+			continue
+		out[key] = _safe_bool(src[raw_key])
+	return out
+
+
+func _coerce_text_list(raw: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for entry in (raw as Array):
+		# str(null) is "<null>" and str({}) is "{ ... }": neither is a real id.
+		if typeof(entry) != TYPE_STRING:
+			continue
+		var text := str(entry)
+		if not text.is_empty() and not (text in out):
+			out.append(text)
+	return out
+
+
+func _coerce_dict_list(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for entry in (raw as Array):
+		if typeof(entry) == TYPE_DICTIONARY:
+			out.append((entry as Dictionary).duplicate(true))
+	return out
+
+
 func load_mp_player(save_dir: String, player_uid: String) -> Dictionary:
 	var safe_uid := _sanitize_uid(player_uid)
 	if safe_uid.is_empty():
@@ -1348,7 +1464,7 @@ func load_mp_player(save_dir: String, player_uid: String) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		_quarantine_corrupt(path)
 		return {}
-	var record := _normalize_json_ints(parsed) as Dictionary
+	var record := _normalize_player_record(_normalize_json_ints(parsed) as Dictionary)
 	if _safe_text(record.get("player_uid", "")).is_empty() or _safe_text(record.get("auth_token", "")).is_empty():
 		# "{}" parses fine but carries no identity. Returning {} would make rpc_hello
 		# mint a default record and save over the file; quarantine first so the bytes

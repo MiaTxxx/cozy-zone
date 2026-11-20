@@ -2360,6 +2360,11 @@ func advance_day(days: int = 1, show_notice: bool = true) -> void:
 		current_day += 1
 		if current_day > DAYS_PER_SEASON:
 			current_day = 1
+			# The pause menu's 四季自动流转 lock freezes the season, not the
+			# calendar: the date loops 28 -> 1 inside the locked season instead
+			# of flipping it and withering the beds the player locked it for.
+			if not auto_season_cycle:
+				continue
 			var idx := SEASONS.find(current_season)
 			var next_idx := (idx + 1) % SEASONS.size() if idx >= 0 else 0
 			var prev_season := current_season

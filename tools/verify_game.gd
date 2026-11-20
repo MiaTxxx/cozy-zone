@@ -145,6 +145,9 @@ func _run_verification() -> void:
 	await _test_mine_ladder_floor_guards()
 	await _test_portal_elevator_guards()
 	await _test_creation_overwrite_guards()
+	await _test_daily_reset_guards()
+	await _test_exit_cleanup_guards()
+	await _test_save_record_edges_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9735,6 +9738,247 @@ func _test_creation_overwrite_guards() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(real_save))
 	_reset_ui_state()
 	await process_frame
+
+
+func _test_daily_reset_guards() -> void:
+	# A-1: the pause menu's season lock must actually freeze the season when the
+	# calendar rolls past day 28. The date still loops and the farm day still runs.
+	gs.reset_new_game("锁季", "girl", "spring", "sunny")
+	gs.set_auto_season_cycle(false)
+	gs.add_item("radish_seed", 1)
+	_assert_true(gs.plant_crop("market_plot_radish", "radish"), "Locked-season radish is planted")
+	_assert_true(gs.water_crop("market_plot_radish"), "Locked-season radish is watered")
+	gs.current_day = 28
+	gs.sleep_to_next_day()
+	_assert_eq(gs.current_season, "spring", "Locked season does not flip on day-28 sleep")
+	_assert_eq(gs.current_day, 1, "Locked calendar wraps day 28 to 1")
+	_assert_true(gs.farm_plots.has("market_plot_radish"), "Locked season does not wither the in-season market crop")
+	_assert_eq(int(gs.get_farm_plot("market_plot_radish").get("stage", -1)), 1, "Locked-season sleep still runs the farm day")
+
+	# A-2: with the cycle on, the same sleep still enters summer and withers the
+	# spring market crop (the fix must not soften the normal seasonal rule).
+	gs.reset_new_game("换季", "girl", "spring", "sunny")
+	_assert_true(gs.auto_season_cycle, "reset_new_game re-enables the season cycle")
+	gs.add_item("radish_seed", 1)
+	_assert_true(gs.plant_crop("market_plot_radish", "radish"), "Unlocked radish is planted")
+	_assert_true(gs.water_crop("market_plot_radish"), "Unlocked radish is watered")
+	gs.current_day = 28
+	gs.sleep_to_next_day()
+	_assert_eq(gs.current_season, "summer", "Unlocked day-28 sleep enters summer")
+	_assert_true(not gs.farm_plots.has("market_plot_radish"), "Unlocked wrap withers the spring market crop")
+
+	# A-3: a normal sleep restores, grows, forecasts and re-rolls the board.
+	gs.reset_new_game("日常", "girl", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Daily carrot is planted")
+	_assert_true(gs.water_crop("yard_plot_carrot"), "Daily carrot is watered")
+	gs.energy = 17.0
+	gs.health = 23.0
+	gs.tomorrow_weather = "rainy"
+	gs.sleep_to_next_day()
+	_assert_true(is_equal_approx(gs.energy, gs.max_energy) and is_equal_approx(gs.health, gs.max_health),
+		"Sleep restores energy and health")
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 1, "Sleep advances watered crops")
+	_assert_eq(gs.current_weather, "rainy", "Sleep applies yesterday's forecast")
+	var day_tag := "_%d_%d_%d_" % [gs.current_year, gs.SEASONS.find(gs.current_season), gs.current_day]
+	_assert_true(not gs.available_quests.is_empty()
+		and str((gs.available_quests[0] as Dictionary).get("id", "")).find(day_tag) >= 0,
+		"Sleep regenerates the daily board for the new date")
+
+	# A-4: 2:00 AM pass-out settles shipping, charges 10% and reports both.
+	gs.reset_new_game("过夜", "girl", "spring", "sunny")
+	gs.coins = 200
+	gs.add_item("carrot", 2)
+	_assert_eq(gs.ship_item("carrot", 2), 2, "Shipping accepts 2 carrots")
+	var pending: int = gs.get_shipping_pending_value()
+	gs.set_clock(25 * 60 + 50)
+	gs.tick_clock(gs.REAL_SECONDS_PER_CLOCK_TICK)
+	var rep: Dictionary = gs.last_shipping_report
+	_assert_eq(gs.current_day, 2, "2:00 AM passes out into the next day")
+	_assert_eq(gs.times_passed_out, 1, "Pass-out increments the counter")
+	_assert_true(bool(rep.get("pass_out", false)) and not bool(rep.get("slept", true)),
+		"Pass-out report is flagged as a pass-out, not a sleep")
+	_assert_eq(int(rep.get("gold_lost", -1)), 20, "Pass-out report charges 10% of the wallet")
+	_assert_eq(int(rep.get("total", -1)), pending, "Pass-out report settles the shipping bin")
+	_assert_eq(gs.coins, 200 - 20 + pending, "Pass-out wallet = wallet - loss + shipping")
+	_assert_eq(gs.shipping_bin.size(), 0, "Pass-out clears the shipping bin")
+	gs.reset_new_game("回收", "girl", "spring", "sunny")
+	_reset_ui_state()
+
+
+func _test_exit_cleanup_guards() -> void:
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	var world := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var overlays := [
+		["res://scenes/ui/seed_shop.tscn", "open_shop"],
+		["res://scenes/ui/tool_shop.tscn", "open_shop"],
+		["res://scenes/ui/cooking_pot.tscn", "open_shop"],
+		["res://scenes/ui/crafting_menu.tscn", "open_shop"],
+		["res://scenes/ui/community_center.tscn", "open_shop"],
+		["res://scenes/ui/mine_elevator_ui.tscn", "open_shop"],
+		["res://scenes/ui/fishing_minigame.tscn", "start"],
+		["res://scenes/ui/day_summary.tscn", "show_report"],
+		["res://scenes/ui/quest_board.tscn", "open_board"],
+		["res://scenes/ui/backpack_modal.tscn", "open_modal"],
+	]
+	for raw in overlays:
+		nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+		var node := (load(str(raw[0])) as PackedScene).instantiate()
+		world.add_child(node)
+		await process_frame
+		if str(raw[1]) == "start":
+			node.call("start", "fish", "鲜鱼", 0.5)
+		elif str(raw[1]) == "show_report":
+			node.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0},
+				gs.get_date_text(), gs.get_weekday_name())
+		else:
+			node.call(str(raw[1]))
+		_assert_true(gs.has_open_modal(), "%s owns a modal before the drop" % str(raw[0]))
+		world.call("_on_mp_disconnected", "断线测试")
+		await process_frame
+		await process_frame
+		_assert_true(not gs.has_open_modal(), "%s: no modal key survives the drop" % str(raw[0]))
+		_assert_true(not paused, "%s: tree pause released on the drop" % str(raw[0]))
+		_assert_true(not is_instance_valid(node) or not node.visible, "%s: overlay closed on the drop" % str(raw[0]))
+		_reset_ui_state()
+	nm.set("mode", 1)
+	var pause: Node = null
+	for c in world.get_children():
+		if c.has_method("toggle_menu"):
+			pause = c
+			break
+	_assert_true(pause != null, "The world builds a pause menu")
+	if pause != null:
+		pause.call("open_menu")
+		_assert_true(gs.has_open_modal(), "MP pause menu owns a modal")
+		world.call("_on_mp_disconnected", "断线测试")
+		await process_frame
+		_assert_true(not gs.has_open_modal() and not bool(pause.get("visible")),
+			"A drop closes the open pause menu and clears its modal")
+		_assert_true(not paused, "A drop leaves the tree unpaused")
+	world.free()
+	nm.call("disconnect_from_server")
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_save_record_edges_guards() -> void:
+	# A players/<uid>.json is untrusted: a hand-edited or backup-restored file can
+	# carry any type. The server reads the record back with plain typed reads
+	# (`var inv: Dictionary = rec.get("inventory", {})`), so one array-valued
+	# "inventory" used to raise a runtime error inside the harvest/chest/shop
+	# handler and silently swallow that player's action.
+	var dir := "user://verify_r95_mp"
+	var uid := "r95verify00000000000000000000001"
+	var tok := "0123456789abcdef0123456789abcdef"
+	var players_dir := dir.path_join("players")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(players_dir))
+	var rec_path := players_dir.path_join("%s.json" % uid)
+	var writer := FileAccess.open(rec_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify({
+		"version": 6, "player_uid": uid, "auth_token": tok, "player_name": 77,
+		"player_gender": {"oops": 1}, "player_outfit_style": ["sunnyside"],
+		"current_scene_id": {"scene": "mine"}, "player_pos": ["240", "190"],
+		"use_saved_pos": "yes", "coins": {"gold": 5}, "mine_floor": {"floor": 3},
+		"inventory": ["wood", "stone"], "inventory_order": {"a": 1},
+		"hotbar_ids": {"0": "wood"}, "owned_tools": {"axe": true},
+		"active_tool": ["axe"], "tool_levels": [1, 2, 3], "energy": "1e400",
+		"max_energy": 1e400, "skills": [], "npc_friendship": ["a"],
+		"affection": "lots", "npc_gifts_today": [], "animals_cared_today": ["x"],
+		"active_quests": {"q1": {}}, "unlocked_codex": {"k": 1},
+		"shipping_bin": [], "total_shipped_gold": "5", "times_passed_out": {},
+		"heart_events_seen": {"a": 1}, "personal_story_flags": ["intro_seen"],
+		"future_field": {"v": 2},
+	}))
+	writer.close()
+	var rec: Dictionary = sm.load_mp_player(dir, uid)
+	_assert_true(not rec.is_empty(), "R95: a wrong-typed record still loads (identity intact)")
+	_assert_eq(typeof(rec.get("player_name")), TYPE_STRING, "R95: player_name is a String after load")
+	_assert_eq(typeof(rec.get("coins")), TYPE_INT, "R95: coins is an int after load")
+	_assert_eq(typeof(rec.get("energy")), TYPE_FLOAT, "R95: energy is a float after load")
+	_assert_eq(typeof(rec.get("use_saved_pos")), TYPE_BOOL, "R95: use_saved_pos is a bool after load")
+	for key in ["inventory", "skills", "tool_levels", "personal_story_flags"]:
+		_assert_eq(typeof(rec.get(key)), TYPE_DICTIONARY, "R95: %s is a Dictionary after load" % key)
+	for key in ["unlocked_codex", "hotbar_ids", "owned_tools", "inventory_order", "heart_events_seen"]:
+		_assert_eq(typeof(rec.get(key)), TYPE_ARRAY, "R95: %s is an Array after load" % key)
+	_assert_eq(typeof(rec.get("player_pos")), TYPE_DICTIONARY, "R95: a junk player_pos becomes a Dictionary")
+	_assert_true((rec.get("player_pos") as Dictionary).is_empty(), "R95: a junk position is not moved to the origin")
+	_assert_eq(int((rec.get("future_field") as Dictionary).get("v", 0)), 2, "R95: unknown record keys survive the load")
+	var inv_read: Dictionary = rec.get("inventory", {})
+	var skills_read: Dictionary = rec.get("skills", {})
+	_assert_true(inv_read.is_empty() and skills_read.is_empty(),
+		"R95: the server's typed reads of a loaded record do not abort")
+	# Values stored as strings must still be usable by the action handlers.
+	writer = FileAccess.open(rec_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify({
+		"version": 6, "player_uid": uid, "auth_token": tok, "player_name": "探查",
+		"inventory": {"wood": 7, "stone": "3"}, "skills": {"farming": "12"}, "coins": "40",
+	}))
+	writer.close()
+	rec = sm.load_mp_player(dir, uid)
+	_assert_eq(int((rec.get("inventory") as Dictionary).get("stone", -1)), 3,
+		"R95: a string inventory count loads as 3")
+	_assert_eq(int((rec.get("skills") as Dictionary).get("farming", -1)), 12,
+		"R95: a string skill xp loads as 12")
+	_assert_eq(rec.get("coins"), 40, "R95: a string coin count loads as 40")
+	# A self-written record must load back unchanged.
+	var live: Dictionary = sm.serialize_local_player_record(uid, tok, Vector2(240.0, 190.0))
+	writer = FileAccess.open(rec_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify(live, "\t"))
+	writer.close()
+	_assert_eq(JSON.stringify(sm.load_mp_player(dir, uid)), JSON.stringify(live),
+		"R95: a self-written record survives load unchanged")
+	# Empty hotbar slots are positional: de-duplicating them moved a later item
+	# into slot 0 (["", "carrot"] -> ["carrot"]).
+	writer = FileAccess.open(rec_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify({
+		"version": 6, "player_uid": uid, "auth_token": tok, "player_name": "槽位",
+		"hotbar_ids": ["", "carrot", "", "wood"],
+	}))
+	writer.close()
+	rec = sm.load_mp_player(dir, uid)
+	_assert_eq(JSON.stringify(rec.get("hotbar_ids")), JSON.stringify(["", "carrot", "", "wood"]),
+		"R95: empty hotbar slots keep their position through the load")
+	# Identity-less junk is quarantined instead of reaching rpc_hello.
+	var junk_uid := "r95verify00000000000000000000002"
+	writer = FileAccess.open(players_dir.path_join("%s.json" % junk_uid), FileAccess.WRITE)
+	writer.store_string("{\"player_uid\": {}, \"auth_token\": []}")
+	writer.close()
+	_assert_true(sm.load_mp_player(dir, junk_uid).is_empty(), "R95: a record without identity loads as {}")
+	_assert_true(sm.load_mp_player(dir.path_join("missing"), uid).is_empty(), "R95: an absent players dir loads as {}")
+	# World: wrong-typed fields load, an unknown version is refused untouched.
+	var world_path := dir.path_join("world.json")
+	writer = FileAccess.open(world_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify({
+		"version": 6, "current_year": "many", "current_season": {"s": "winter"}, "current_day": [3],
+		"farm_plots": {"p1": "junk"}, "placed_machines": ["machine", {"uid": 5, "machine_id": ["furnace"]}],
+		"mine_ladders": {"1": "nope"}, "opened_chests": {"c": 1}, "best_ski_time": "1e400",
+	}))
+	writer.close()
+	_assert_true(bool(sm.load_mp_world(dir)), "R95: a wrong-typed world.json still loads")
+	_assert_true(is_finite(float(gs.best_ski_time)), "R95: a junk ski record stays finite")
+	var season_before := str(gs.current_season)
+	writer = FileAccess.open(world_path, FileAccess.WRITE)
+	writer.store_string(JSON.stringify({"version": 99, "current_year": 9, "current_season": "winter", "current_day": 2}))
+	writer.close()
+	_assert_true(not bool(sm.load_mp_world(dir)), "R95: an unknown world version is rejected")
+	_assert_eq(str(gs.current_season), season_before, "R95: a rejected world file touches no state")
+	gs.reset_new_game("验证", "boy", "spring")
+	# Cleanup: the quarantine rename leaves <file>.corrupt-<ts> behind.
+	for entry in DirAccess.get_files_at(players_dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(players_dir.path_join(entry)))
+	for entry in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(entry)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(players_dir))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
 
 
 func _test_pause_menu_guards() -> void:
