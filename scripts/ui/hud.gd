@@ -772,8 +772,12 @@ func _close_mp_chat_input() -> void:
 
 func _on_mp_chat_submitted(new_text: String) -> void:
 	var trimmed := new_text.strip_edges()
-	if not trimmed.is_empty():
-		NetworkManager.send_chat_message(trimmed)
+	if not trimmed.is_empty() and not NetworkManager.send_chat_message(trimmed):
+		# Rate-limited (or offline): keep the box open with the text so nothing
+		# the player typed is silently thrown away.
+		GameState.toast_requested.emit("发送失败，稍后再试")
+		_mp_chat_input.text = trimmed
+		return
 	_close_mp_chat_input()
 
 
