@@ -16,6 +16,11 @@ var _rng := RandomNumberGenerator.new()
 var _used_tiles: Dictionary = {}
 var _rocks_total: int = 0
 var _rocks_cleared: int = 0
+# Rock ids already counted in _rocks_cleared. Without it one rock could be
+# counted twice (the breaker counts its own break, then the server's echo of
+# that same break arrives) and a floor sync could inflate the "已清理 n/m" line
+# with ids that do not exist on this floor.
+var _cleared_rock_ids: Dictionary = {}
 var _ladder_spawned: bool = false
 var _floor_num: int = 1
 
@@ -42,6 +47,7 @@ func _generate_floor() -> void:
 	_rng.seed = hash("mine_%d_%d_%d" % [_floor_num, GameState.current_year, GameState.current_day])
 	_rocks_cleared = 0
 	_rocks_total = 0
+	_cleared_rock_ids.clear()
 	_ladder_spawned = false
 	_used_tiles.clear()
 	var ground := get_node("GroundLayer") as TileMapLayer
@@ -87,7 +93,7 @@ func _generate_floor() -> void:
 		# restored ladder, and reset the "已清理 n/m" counter to zero.
 		if not NetworkManager.is_multiplayer() and GameState.get_gather_cooldown(rock_id) > 0.0:
 			_rocks_total += 1
-			_rocks_cleared += 1
+			_mark_rock_cleared(rock_id)
 			continue
 		var is_ore := i < 2 + int(_floor_num / 8)
 		_spawn_rock(pos, is_ore, i)
@@ -217,8 +223,19 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 		rock.set("reward_amount", 1 if ore_tier < 2 else 1)
 	else:
 		var boulder_variants := ["boulder_med", "rubble_stone", "iron_boulder"]
+		if NetworkManager.is_multiplayer():
+			# The server settles one mine rock as a single item (rock x2). The extra
+			# iron_ore an iron boulder pays out locally would never be granted, so a
+			# client that mined it saw the ore in the backpack and lost it on the next
+			# full inventory delta. Keep that sprite for single player only.
+			boulder_variants = ["boulder_med", "rubble_stone"]
 		rock.set("kind", "boulder")
-		rock.set("variant", boulder_variants[_rng.randi_range(0, boulder_variants.size() - 1)])
+		# Derived from the rock id, NOT drawn from _rng: a rock skipped because it
+		# was broken earlier today must not shift the placement stream, or every
+		# later rock and slime reshuffles on re-entry (measured floor 1: breaking
+		# rock 5 moved rocks 6, 7 and the slime).
+		var variant_idx := absi(hash("mine_%d_rock_%d_variant" % [_floor_num, idx])) % boulder_variants.size()
+		rock.set("variant", boulder_variants[variant_idx])
 		rock.set("reward_item", "rock")
 		rock.set("reward_amount", 2)
 	rock.connect("gathered", _on_rock_gathered.bind(rock_id))
@@ -227,7 +244,7 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 
 
 func _on_rock_gathered(kind_arg: String, variant_arg: String, pos: Vector2, rock_id: String = "") -> void:
-	_rocks_cleared += 1
+	_mark_rock_cleared(rock_id)
 	GameState.toast_requested.emit("矿洞第 %d 层：已清理 %d/%d 块岩石" % [_floor_num, _rocks_cleared, _rocks_total])
 	if NetworkManager.is_client():
 		var remaining_mp := _rocks_total - _rocks_cleared
@@ -250,7 +267,43 @@ func _on_rock_gathered(kind_arg: String, variant_arg: String, pos: Vector2, rock
 		return
 	var remaining := _rocks_total - _rocks_cleared
 	if _rocks_cleared >= 4 and (_rng.randf() < 0.30 or remaining <= 2):
-		_spawn_ladder(pos)
+		_spawn_ladder(pos, true, rock_id)
+
+
+func _mark_rock_cleared(rock_id: String) -> void:
+	if rock_id.is_empty() or _cleared_rock_ids.has(rock_id):
+		return
+	_cleared_rock_ids[rock_id] = true
+	_rocks_cleared = mini(_rocks_total, _cleared_rock_ids.size())
+
+
+func _is_floor_rock_id(rock_id: String) -> bool:
+	var prefix := "mine_%d_rock_" % _floor_num
+	if not rock_id.begins_with(prefix):
+		return false
+	var idx_txt := rock_id.substr(prefix.length())
+	if not idx_txt.is_valid_int():
+		return false
+	var idx := int(idx_txt)
+	return idx >= 0 and idx < maxi(_rocks_total, 1)
+
+
+func _ladder_tile_blocked(pos: Vector2, ignore_rock_id: String) -> bool:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return false
+	for child in ysort.get_children():
+		if not (child is Node2D) or child.is_queued_for_deletion():
+			continue
+		var nm := str(child.name)
+		if not (nm.begins_with("MineRock_") or nm.begins_with("Slime_")):
+			continue
+		if (child as Node2D).position.distance_to(pos) >= 6.0:
+			continue
+		if not ignore_rock_id.is_empty() and str(child.get("node_id")) == ignore_rock_id:
+			continue
+		return true
+	return false
 
 
 func _find_mine_rock(ysort: Node, rock_id: String) -> Node:
@@ -280,12 +333,16 @@ func _on_mp_mine_floor_synced(floor_num: int, floor_state: Dictionary) -> void:
 	var broken: Dictionary = broken_raw if typeof(broken_raw) == TYPE_DICTIONARY else {}
 	for raw_id in broken.keys():
 		var broken_id := str(raw_id)
-		if not broken_id.is_empty():
-			GameState.set_gather_cooldown(broken_id, 9999.0)
+		# Only ids that exist on this floor may count or be remembered: a floor
+		# record left over from another day/floor (or a hand-edited one) used to
+		# push "已清理 n/m" up to n=m while every rock was still standing.
+		if not _is_floor_rock_id(broken_id):
+			continue
+		GameState.set_gather_cooldown(broken_id, 9999.0)
 		var rock := _find_mine_rock(ysort, broken_id)
 		if rock != null:
 			rock.queue_free()
-	_rocks_cleared = mini(_rocks_total, broken.size())
+		_mark_rock_cleared(broken_id)
 	var dead_raw: Variant = floor_state.get("dead_slimes", {})
 	var dead: Dictionary = dead_raw if typeof(dead_raw) == TYPE_DICTIONARY else {}
 	for raw_idx in dead.keys():
@@ -314,10 +371,14 @@ func _on_mp_mine_rock_broken(floor_num: int, rock_id: String, ladder_pos: Vector
 	if ysort != null:
 		var rock := _find_mine_rock(ysort, rock_id)
 		if rock != null:
+			# Count only a rock this client still had: the echo of the local
+			# player's own break arrives after that rock is already gone, and a
+			# duplicate message finds nothing, so one rock is never counted twice.
 			rock.queue_free()
+			_mark_rock_cleared(rock_id)
 	if _ladder_spawned or ladder_pos == Vector2.ZERO:
 		return
-	_spawn_ladder(ladder_pos)
+	_spawn_ladder(ladder_pos, true, rock_id)
 
 
 func _on_mp_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
@@ -385,13 +446,20 @@ func _nearest_ladder_spot(target: Vector2) -> Vector2:
 	return best
 
 
-func _spawn_ladder(pos: Vector2, announce: bool = true) -> void:
+func _spawn_ladder(pos: Vector2, announce: bool = true, source_rock_id: String = "") -> void:
 	# Single guard for every caller (rock break, MP floor sync, MP rock sync, the
 	# single-player restore): one floor can only ever hold one ladder node.
 	if _ladder_spawned:
 		return
 	_ladder_spawned = true
 	var ladder_pos := _safe_ladder_pos(pos)
+	# A ladder restored from the save or rebuilt from a floor sync can name a tile
+	# that now holds an intact rock (a floor record from an older layout, another
+	# day, or a stale MP floor state): the ladder then sits invisible inside that
+	# rock and the only way down looks gone. A rock that just broke keeps its own
+	# tile, so pass its id and it is never relocated away from the drop.
+	if _ladder_tile_blocked(ladder_pos, source_rock_id):
+		ladder_pos = _nearest_ladder_spot(ladder_pos)
 	if not NetworkManager.is_multiplayer():
 		GameState.record_mine_ladder(_floor_num, ladder_pos)
 	var ladder := LADDER_SCENE.instantiate()

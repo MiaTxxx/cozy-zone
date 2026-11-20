@@ -611,6 +611,11 @@ func _on_mp_disconnected(reason: String) -> void:
 	# The title screen replaces this HUD, so without the pause the toast dies with
 	# it and the player is dropped back with no explanation at all.
 	NetworkManager.pending_lobby_notice = msg
+	# Freeze the player for the exit window: touching a portal here starts a scene
+	# change, and return_to_title() bails on an in-flight transition, leaving the
+	# player in a serverless map with nothing but the toast.
+	if _player != null and is_instance_valid(_player):
+		_player.set("pause_open", true)
 	if DisplayServer.get_name() != "headless":
 		await get_tree().create_timer(1.4).timeout
 		if is_inside_tree():

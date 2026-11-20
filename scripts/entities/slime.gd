@@ -122,6 +122,12 @@ func _die() -> void:
 	if NetworkManager.is_client():
 		if slime_idx >= 0:
 			NetworkManager.send_mine_slime_kill(GameState.mine_floor, slime_idx, "rock", 1)
+			# The server adds the kill XP to the record, but dialogue-end snapshots
+			# treat the client's skills as authoritative (the merge only caps how
+			# fast it may grow), so without the local award MP kills showed no XP
+			# and the saved value was rewritten to the lower one. Rocks already
+			# pay their mining XP locally before notifying the server.
+			GameState.add_skill_xp("combat", 5)
 		var parent_mp := get_parent()
 		if parent_mp != null:
 			ToolVfxHelper.spawn_arc_debris(parent_mp, TEX_STONE_CHIP, global_position + Vector2(0, -6), 9, 24.0, 16.0, 16.0, 0.5, Color(0.7, 1.0, 0.7, 1.0), 6.0)

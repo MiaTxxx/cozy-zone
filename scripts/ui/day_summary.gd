@@ -16,6 +16,13 @@ signal closed
 var _paused_world := false
 var _tree: SceneTree = null
 
+# The panel is a fixed 420 px tall, so the item list gets ~166 px (≈18 px a line)
+# and the forecast line already takes one. A one-key "ship everything" can put
+# 30+ kinds in the bin; rows past this budget were simply clipped, and the only
+# way to see them was a mouse wheel over the RichTextLabel — unreachable with a
+# gamepad. Fold the tail into one summed row instead of hiding it.
+const MAX_ITEM_ROWS := 7
+
 
 func _ready() -> void:
 	visible = false
@@ -34,27 +41,49 @@ func show_report(report: Dictionary, date_text: String, weekday: String) -> void
 	title_label.text = "新的一天"
 	date_label.text = "%s · %s" % [date_text, weekday]
 	var items: Array = report.get("items", [])
-	var lines: Array[String] = []
+	var rows: Array[Dictionary] = []
 	for raw_line in items:
-		if typeof(raw_line) != TYPE_DICTIONARY:
-			continue
-		var line: Dictionary = raw_line
+		if typeof(raw_line) == TYPE_DICTIONARY:
+			rows.append(raw_line as Dictionary)
+	var shown := rows.size()
+	var folded := 0
+	if rows.size() > MAX_ITEM_ROWS:
+		# Leave one line for the folded summary so the list never needs scrolling.
+		shown = MAX_ITEM_ROWS - 1
+		folded = rows.size() - shown
+	var lines: Array[String] = []
+	for i in range(shown):
+		var line: Dictionary = rows[i]
 		lines.append("· %s ×%d   %d 金币" % [
 			str(line.get("name", "物产")),
 			int(line.get("count", 0)),
 			int(line.get("total", 0)),
 		])
+	if folded > 0:
+		var rest_count := 0
+		var rest_gold := 0
+		for i in range(shown, rows.size()):
+			rest_count += int(rows[i].get("count", 0))
+			rest_gold += int(rows[i].get("total", 0))
+		lines.append("……以及其他 %d 种物产 ×%d   %d 金币" % [folded, rest_count, rest_gold])
 	if lines.is_empty():
 		lines.append("今天没有放入出货箱的物产。")
 	var forecast := "今日：%s　明日：%s　%s" % [GameState.get_weather_name(), GameState.get_tomorrow_weather_name(), GameState.get_luck_badge()]
 	items_label.text = "[color=#6b4a2b]%s[/color]\n[color=#3f2a1c]%s[/color]" % [forecast, "\n".join(lines)]
 	var total := int(report.get("total", 0))
 	total_label.text = "出货 %d 件 · 收入 %d 金币" % [int(report.get("count", 0)), total]
-	energy_label.text = "体力已完全恢复 · %d / %d    进度已自动保存" % [int(GameState.energy), int(GameState.max_energy)]
-	var lost := int(report.get("gold_lost", 0))
+	var cur_energy := int(round(GameState.energy))
+	var cap_energy := int(round(GameState.max_energy))
+	# Do not claim a full restore the numbers do not show: a networked day start
+	# can hand back less than the local maximum.
+	if cur_energy >= cap_energy:
+		energy_label.text = "体力已完全恢复 · %d / %d    进度已自动保存" % [cur_energy, cap_energy]
+	else:
+		energy_label.text = "体力 %d / %d    进度已自动保存" % [cur_energy, cap_energy]
+	var lost := maxi(0, int(report.get("gold_lost", 0)))
 	if bool(report.get("pass_out", false)):
 		pass_out_label.visible = true
-		pass_out_label.text = "你在深夜累倒了…… 损失 %d 金币" % lost
+		pass_out_label.text = ("你在深夜累倒了…… 损失 %d 金币" % lost) if lost > 0 else "你在深夜累倒了…… 金币没有损失"
 	else:
 		pass_out_label.visible = false
 	continue_btn.grab_focus()

@@ -32,6 +32,10 @@ const MAX_MINE_SLIMES := 64
 const MAX_TRUSTED_SPEED := 260.0
 const MOVE_CHECK_SLACK := 1.8
 const MOVE_CHECK_MIN_DT := 0.2
+# A real client sends position at 15 Hz (player.gd NET_SYNC_INTERVAL). A modified
+# one can send thousands per second and the server relays every single packet to
+# every peer in the zone; these packets are snapshots, so the extras are dropped.
+const STATE_RELAY_MIN_MS := 20
 const IDENTITY_PATH := "user://player_identity.json"
 const CLIENT_CFG_PATH := "user://mp_client.cfg"
 const DEDICATED_SCENE_PATH := "res://scenes/net/dedicated_server.tscn"
@@ -732,15 +736,83 @@ func _allow_grant(peer_id: int, what: String, limit: int = MAX_GRANTS_PER_WINDOW
 	return true
 
 
+# Player records are client-authored on the way in and disk-authored on restart,
+# so a numeric slot can hold any JSON type. int()/float()/bool() are Variant
+# *constructors*: int({}) raises "Nonexistent 'int' constructor", which aborts
+# the whole RPC handler mid-way and silently drops everything after the bad
+# field (the rest of the snapshot, the day settlement for every later peer).
+func _safe_int(value: Variant, fallback: int = 0) -> int:
+	match typeof(value):
+		TYPE_INT:
+			return int(value)
+		TYPE_FLOAT:
+			var f := float(value)
+			if not is_finite(f):
+				return fallback
+			# int(1e30) logs "Cannot represent ... as a 64-bit signed integer".
+			return int(clampf(f, -9000000000000000000.0, 9000000000000000000.0))
+		TYPE_STRING:
+			var s := str(value).strip_edges()
+			if not s.is_valid_int():
+				return fallback
+			return int(clampf(s.to_float(), -9000000000000000000.0, 9000000000000000000.0))
+		TYPE_BOOL:
+			return 1 if bool(value) else 0
+		_:
+			return fallback
+
+
+func _safe_float(value: Variant, fallback: float = 0.0) -> float:
+	match typeof(value):
+		TYPE_INT:
+			return float(value)
+		TYPE_FLOAT:
+			var f := float(value)
+			return f if is_finite(f) else fallback
+		TYPE_STRING:
+			var s := str(value).strip_edges()
+			return s.to_float() if s.is_valid_float() else fallback
+		TYPE_BOOL:
+			return 1.0 if bool(value) else 0.0
+		_:
+			return fallback
+
+
+func _safe_bool(value: Variant, fallback: bool = false) -> bool:
+	match typeof(value):
+		TYPE_BOOL:
+			return bool(value)
+		TYPE_INT:
+			return int(value) != 0
+		TYPE_FLOAT:
+			return float(value) != 0.0
+		TYPE_STRING:
+			return not str(value).strip_edges().is_empty()
+		_:
+			return fallback
+
+
 # Quest lists are client-authored; keep a bounded list of well-shaped entries.
 # Client-authored "today" maps (gifts/animal care) are replaced wholesale, so
 # they need a key cap and a forced bool value.
+func _safe_text(value: Variant, max_len: int = 64) -> String:
+	# str() on a deeply nested container logs "Maximum array recursion reached";
+	# names/tokens only ever need scalar text, so containers collapse to empty.
+	match typeof(value):
+		TYPE_STRING, TYPE_STRING_NAME:
+			return str(value).strip_edges().substr(0, max_len)
+		TYPE_INT, TYPE_FLOAT, TYPE_BOOL:
+			return str(value).substr(0, max_len)
+		_:
+			return ""
+
+
 func _sanitize_bool_map(raw: Dictionary, max_keys: int) -> Dictionary:
 	var out: Dictionary = {}
 	for k in raw.keys():
 		if out.size() >= max_keys:
 			break
-		out[str(k).substr(0, 64)] = bool(raw[k])
+		out[str(k).substr(0, 64)] = _safe_bool(raw[k])
 	return out
 
 
@@ -922,15 +994,15 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		record["player_name"] = _sanitize_display_name(str(record.get("player_name", "")))
 		SaveManager.save_mp_player(server_save_dir, record)
 	else:
-		var stored_token := str(record.get("auth_token", ""))
+		var stored_token := _safe_text(record.get("auth_token", ""), 128)
 		if not stored_token.is_empty() and stored_token != clean_token:
 			rpc_reject.rpc_id(sender_id, "身份令牌校验失败，无法使用此存档")
 			_schedule_disconnect_peer(sender_id)
 			return
 		# Allow updating display name/appearance from login form if provided explicitly
-		if profile.has("update_profile") and bool(profile["update_profile"]):
-			var stored_display_name := str(record.get("player_name", "")).strip_edges()
-			var req_name := str(profile.get("player_name", "")).strip_edges()
+		if profile.has("update_profile") and _safe_bool(profile["update_profile"]):
+			var stored_display_name := _safe_text(record.get("player_name", ""), MAX_DISPLAY_NAME_LEN)
+			var req_name := _safe_text(profile.get("player_name", ""), MAX_DISPLAY_NAME_LEN)
 			# Re-sending the name the record already has is a no-op: sanitizing it
 			# would turn a legitimate "小明#2" back into "小明2".
 			if not req_name.is_empty() and req_name != stored_display_name:
@@ -939,18 +1011,18 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 					record["player_name"] = sanitized_name
 					profile_changed = true
 			if profile.has("player_gender"):
-				var g := "girl" if str(profile["player_gender"]) == "girl" else "boy"
-				if g != str(record.get("player_gender", "")):
+				var g := "girl" if _safe_text(profile["player_gender"], 16) == "girl" else "boy"
+				if g != _safe_text(record.get("player_gender", ""), 16):
 					record["player_gender"] = g
 					profile_changed = true
 			if profile.has("player_outfit_style"):
-				var o := "sunnyside" if str(profile["player_outfit_style"]) == "sunnyside" else "classic"
-				if o != str(record.get("player_outfit_style", "")):
+				var o := "sunnyside" if _safe_text(profile["player_outfit_style"], 16) == "sunnyside" else "classic"
+				if o != _safe_text(record.get("player_outfit_style", ""), 16):
 					record["player_outfit_style"] = o
 					profile_changed = true
 			if profile.has("player_hair_style"):
-				var h := str(profile["player_hair_style"])
-				if h in GameState.SUNNYSIDE_HAIRS and h != str(record.get("player_hair_style", "")):
+				var h := _safe_text(profile["player_hair_style"], 16)
+				if h in GameState.SUNNYSIDE_HAIRS and h != _safe_text(record.get("player_hair_style", ""), 16):
 					record["player_hair_style"] = h
 					profile_changed = true
 
@@ -958,7 +1030,7 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	# "#3", ... and the adjusted name is persisted immediately so a crash still
 	# rebuilds a correct index from players/*.json. A stored name is final as-is
 	# (it may legitimately end in "#2"), so it is never re-sanitized here.
-	var stored_name := str(record.get("player_name", ""))
+	var stored_name := _safe_text(record.get("player_name", ""), MAX_DISPLAY_NAME_LEN)
 	var requested_name := stored_name.strip_edges()
 	var desired_name := requested_name if not requested_name.is_empty() else FALLBACK_DISPLAY_NAME
 	var alloc := _allocate_unique_name(desired_name, clean_uid)
@@ -982,15 +1054,22 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		# Same one-ladder-at-a-time rule as rpc_enter_zone: a record that claims a
 		# deeper floor than this world has reached (world reset, hand-edited save)
 		# is pulled back instead of spawning into a non-existent zone.
-		var rec_floor := clampi(int(record.get("mine_floor", 1)), 1, MAX_MINE_FLOOR_NUM)
+		var rec_floor := clampi(_safe_int(record.get("mine_floor", 1), 1), 1, MAX_MINE_FLOOR_NUM)
 		var allowed_floor := mini(rec_floor, GameState.mine_deepest + 1)
 		if allowed_floor != rec_floor:
 			record["mine_floor"] = allowed_floor
 			profile_changed = true
-	var init_zone := get_zone_key(init_scene, int(record.get("mine_floor", 1)))
+	var init_zone := get_zone_key(init_scene, _safe_int(record.get("mine_floor", 1), 1))
 	peer_zones[sender_id] = init_zone
-	var pd: Dictionary = record.get("player_pos", {"x": 240.0, "y": 190.0})
-	var init_pos := Vector2(float(pd.get("x", 240.0)), float(pd.get("y", 190.0)))
+	# A hand-edited record can hold a non-dictionary or non-finite player_pos;
+	# converting it used to abort rpc_hello, so the client waited for a welcome
+	# that never came (no reject either), and a NaN/1e9 spawn stranded it.
+	var pd_raw: Variant = record.get("player_pos", {})
+	var pd: Dictionary = pd_raw if typeof(pd_raw) == TYPE_DICTIONARY else {}
+	var init_pos := Vector2(
+		clampf(_safe_float(pd.get("x", 240.0), 240.0), -MAX_WORLD_POS, MAX_WORLD_POS),
+		clampf(_safe_float(pd.get("y", 190.0), 190.0), -MAX_WORLD_POS, MAX_WORLD_POS)
+	)
 	peer_live_state[sender_id] = {
 		"pos": init_pos,
 		"dir_idx": 0,
@@ -1010,7 +1089,7 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		"name_adjusted_from": requested_name if final_name != requested_name else "",
 	}
 	if init_scene == "mine":
-		var fl := int(record.get("mine_floor", 1))
+		var fl := _safe_int(record.get("mine_floor", 1), 1)
 		welcome["mine_floor_state"] = _get_or_create_mine_floor(fl)
 
 	rpc_welcome.rpc_id(sender_id, welcome)
@@ -1137,6 +1216,15 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 		return
 	if not SceneManager.SCENES.has(scene_id):
 		return
+	# spawn_pos becomes the teleport baseline every later state packet is checked
+	# against, so it is clamped like a placed machine: a client could otherwise
+	# plant itself at 1e9 (or NaN) and drag every peer in the zone there.
+	if not spawn_pos.is_finite():
+		spawn_pos = Vector2(240.0, 190.0)
+	spawn_pos = Vector2(
+		clampf(spawn_pos.x, -MAX_WORLD_POS, MAX_WORLD_POS),
+		clampf(spawn_pos.y, -MAX_WORLD_POS, MAX_WORLD_POS)
+	)
 	var old_zone := str(peer_zones.get(sender_id, ""))
 	var rec: Dictionary = peers_by_id[sender_id]
 	rec["current_scene_id"] = scene_id
@@ -1151,10 +1239,13 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 		if allowed != mine_fl:
 			print("[Server] Mine floor %d clamped to %d for peer %d" % [mine_fl, allowed, sender_id])
 			mine_fl = allowed
-			zone_key = get_zone_key("mine", mine_fl)
 		rec["mine_floor"] = mine_fl
 		if mine_fl > GameState.mine_deepest:
 			GameState.mine_deepest = mine_fl
+	# The zone key decides who receives this player's state, so the server derives
+	# it from the (validated) scene + floor instead of trusting the packet: a
+	# client-authored key put a surface player in "mine:7" for every miner there.
+	zone_key = get_zone_key(scene_id, mine_fl)
 	var live: Dictionary = peer_live_state.get(sender_id, {})
 	live["pos"] = spawn_pos
 	peer_live_state[sender_id] = live
@@ -1229,6 +1320,8 @@ func rpc_player_state(pos: Vector2, dir_idx: int, anim_idx: int, state_bits: int
 	# peer keeps animating where the server believes it stands.
 	var now_ms := Time.get_ticks_msec()
 	var prev_ms := int(_last_state_ms.get(sender_id, 0))
+	if prev_ms > 0 and now_ms - prev_ms < STATE_RELAY_MIN_MS:
+		return
 	_last_state_ms[sender_id] = now_ms
 	var prev_state: Dictionary = peer_live_state.get(sender_id, {})
 	if not prev_state.is_empty() and prev_ms > 0:
@@ -1345,17 +1438,29 @@ func rpc_peer_appearance(peer_id: int, gender: String, outfit: String, hair: Str
 func send_chat_message(raw_text: String) -> bool:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return false
-	var text := raw_text.strip_edges()
+	var text := _sanitize_chat_text(raw_text)
 	if text.is_empty():
 		return false
-	if text.length() > MAX_CHAT_LEN:
-		text = text.substr(0, MAX_CHAT_LEN)
 	var now_ms := Time.get_ticks_msec()
 	if now_ms - _last_client_chat_ms < int(CHAT_COOLDOWN_SEC * 1000.0):
 		return false
 	_last_client_chat_ms = now_ms
 	rpc_send_chat.rpc_id(1, text)
 	return true
+
+
+# Keeps one line on one line: the chat log is a RichTextLabel that prefixes
+# "name: ", so an embedded \n or \r from a modified client forges extra lines
+# (and the remaining C0 controls mangle the log's bbcode layout).
+func _sanitize_chat_text(raw_text: String) -> String:
+	var text := raw_text.replace("\n", " ").replace("\r", " ").replace("\t", " ")
+	if text.length() > MAX_CHAT_LEN:
+		text = text.substr(0, MAX_CHAT_LEN)
+	var kept := ""
+	for i in range(text.length()):
+		var code := text.unicode_at(i)
+		kept += " " if (code < 32 or code == 127) else text[i]
+	return kept.strip_edges()
 
 
 @rpc("any_peer", "reliable")
@@ -1369,11 +1474,9 @@ func rpc_send_chat(raw_text: String) -> void:
 	var prev_ms := int(peer_last_chat_ms.get(sender_id, 0))
 	if now_ms - prev_ms < int(CHAT_COOLDOWN_SEC * 1000.0):
 		return
-	var text := raw_text.strip_edges()
+	var text := _sanitize_chat_text(raw_text)
 	if text.is_empty():
 		return
-	if text.length() > MAX_CHAT_LEN:
-		text = text.substr(0, MAX_CHAT_LEN)
 	peer_last_chat_ms[sender_id] = now_ms
 	var sender_name := str(peers_by_id[sender_id].get("player_name", "旅人"))
 	var zkey := str(peer_zones.get(sender_id, ""))
@@ -1415,7 +1518,7 @@ func rpc_sync_clock(clock_minutes: int) -> void:
 
 func _rec_get_item(rec: Dictionary, item_id: String) -> int:
 	var inv: Dictionary = rec.get("inventory", {})
-	return maxi(0, int(inv.get(item_id, 0)))
+	return maxi(0, _safe_int(inv.get(item_id, 0)))
 
 
 func _sanitize_hotbar_ids(raw_slots: Array) -> Array:
@@ -1449,7 +1552,7 @@ func _rec_consume_item(rec: Dictionary, item_id: String, amount: int) -> bool:
 	if amount <= 0:
 		return true
 	var inv: Dictionary = rec.get("inventory", {})
-	var have := maxi(0, int(inv.get(item_id, 0)))
+	var have := maxi(0, _safe_int(inv.get(item_id, 0)))
 	if have < amount:
 		return false
 	inv[item_id] = have - amount
@@ -1460,13 +1563,13 @@ func _rec_consume_item(rec: Dictionary, item_id: String, amount: int) -> bool:
 func _rec_add_coins(rec: Dictionary, amount: int) -> void:
 	if amount <= 0:
 		return
-	rec["coins"] = maxi(0, int(rec.get("coins", 0)) + amount)
+	rec["coins"] = maxi(0, _safe_int(rec.get("coins", 0)) + amount)
 
 
 func _rec_spend_coins(rec: Dictionary, amount: int) -> bool:
 	if amount <= 0:
 		return true
-	var cur := int(rec.get("coins", 0))
+	var cur := _safe_int(rec.get("coins", 0))
 	if cur < amount:
 		return false
 	rec["coins"] = cur - amount
@@ -1476,7 +1579,7 @@ func _rec_spend_coins(rec: Dictionary, amount: int) -> bool:
 func _rec_spend_energy(rec: Dictionary, amount: float) -> bool:
 	if amount <= 0.0:
 		return true
-	var cur := float(rec.get("energy", GameState.MAX_ENERGY))
+	var cur := _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY)
 	if cur <= 0.0:
 		return false
 	rec["energy"] = maxf(0.0, cur - amount)
@@ -1485,7 +1588,7 @@ func _rec_spend_energy(rec: Dictionary, amount: float) -> bool:
 
 func _rec_get_skill_level(rec: Dictionary, skill_id: String) -> int:
 	var skills_d: Dictionary = rec.get("skills", {})
-	var xp := int(skills_d.get(skill_id, 0))
+	var xp := _safe_int(skills_d.get(skill_id, 0))
 	var lv := 0
 	for i in range(GameState.SKILL_XP_THRESHOLDS.size()):
 		if xp >= GameState.SKILL_XP_THRESHOLDS[i]:
@@ -1499,7 +1602,7 @@ func _rec_add_skill_xp(rec: Dictionary, skill_id: String, amount: int) -> void:
 	var skills_d: Dictionary = rec.get("skills", {})
 	if not skills_d.has(skill_id):
 		return
-	skills_d[skill_id] = maxi(0, int(skills_d.get(skill_id, 0))) + amount
+	skills_d[skill_id] = maxi(0, _safe_int(skills_d.get(skill_id, 0))) + amount
 	rec["skills"] = skills_d
 
 
@@ -1515,17 +1618,19 @@ func _rec_advance_quests(rec: Dictionary, qtype: String, amount: int = 1) -> voi
 			continue
 		if str(q.get("type", "")) != qtype:
 			continue
-		q["progress"] = mini(int(q.get("goal", 1)), int(q.get("progress", 0)) + amount)
-		if int(q["progress"]) >= int(q.get("goal", 1)):
+		var goal := maxi(1, _safe_int(q.get("goal", 1), 1))
+		q["goal"] = goal
+		q["progress"] = mini(goal, _safe_int(q.get("progress", 0)) + amount)
+		if int(q["progress"]) >= goal:
 			q["status"] = "ready"
 
 
 func _rec_full_delta(rec: Dictionary) -> Dictionary:
 	return {
-		"coins": int(rec.get("coins", 0)),
+		"coins": _safe_int(rec.get("coins", 0)),
 		"inventory": (rec.get("inventory", {}) as Dictionary).duplicate(true),
-		"energy": float(rec.get("energy", GameState.MAX_ENERGY)),
-		"health": float(rec.get("health", GameState.MAX_HEALTH)),
+		"energy": _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY),
+		"health": _safe_float(rec.get("health", GameState.MAX_HEALTH), GameState.MAX_HEALTH),
 		"skills": (rec.get("skills", {}) as Dictionary).duplicate(true),
 		"shipping_bin": (rec.get("shipping_bin", {}) as Dictionary).duplicate(true),
 		"active_quests": (rec.get("active_quests", []) as Array).duplicate(true),
@@ -2611,8 +2716,8 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				return
 			var correction: Dictionary = {}
 			if payload.has("coins") and typeof(payload["coins"]) in [TYPE_INT, TYPE_FLOAT]:
-				var cur_coins := int(rec.get("coins", 0))
-				var want_coins := maxi(0, int(payload["coins"]))
+				var cur_coins := _safe_int(rec.get("coins", 0))
+				var want_coins := maxi(0, _safe_int(payload["coins"], cur_coins))
 				var allowed_coins := mini(want_coins, cur_coins + MAX_SNAPSHOT_COIN_GAIN)
 				if allowed_coins != want_coins:
 					correction["coins"] = allowed_coins
@@ -2625,10 +2730,10 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				var new_inv: Dictionary = {}
 				var clipped: Dictionary = {}
 				for iid in GameState.DEFAULT_INVENTORY.keys():
-					var have := int(old_inv.get(iid, 0))
+					var have := _safe_int(old_inv.get(iid, 0))
 					var want := have
 					if sent.has(iid):
-						want = int(sent[iid])
+						want = _safe_int(sent[iid], have)
 						var allowed := clampi(want, 0, have + MAX_SNAPSHOT_ITEM_GAIN)
 						if allowed != want:
 							clipped[iid] = allowed
@@ -2638,14 +2743,16 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				if not clipped.is_empty():
 					correction["inventory_items"] = clipped
 			if payload.has("energy") and typeof(payload["energy"]) in [TYPE_INT, TYPE_FLOAT]:
-				var max_e := float(rec.get("max_energy", GameState.MAX_ENERGY))
-				var want_e := clampf(float(payload["energy"]), 0.0, max_e)
-				var have_e := clampf(float(rec.get("energy", max_e)), 0.0, max_e)
+				var max_e := maxf(0.0, _safe_float(rec.get("max_energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY))
+				var have_e := clampf(_safe_float(rec.get("energy", max_e), max_e), 0.0, max_e)
+				# NaN/Inf must not pass clampf() (NaN compares false both ways and
+				# used to land on the full +120 refill), so read through the guard.
+				var want_e := clampf(_safe_float(payload["energy"], have_e), 0.0, max_e)
 				rec["energy"] = want_e if want_e <= have_e else minf(want_e, have_e + MAX_SNAPSHOT_ENERGY_GAIN)
 			if payload.has("health") and typeof(payload["health"]) in [TYPE_INT, TYPE_FLOAT]:
-				var max_h := float(rec.get("max_health", GameState.MAX_HEALTH))
-				var want_h := clampf(float(payload["health"]), 0.0, max_h)
-				var have_h := clampf(float(rec.get("health", max_h)), 0.0, max_h)
+				var max_h := maxf(0.0, _safe_float(rec.get("max_health", GameState.MAX_HEALTH), GameState.MAX_HEALTH))
+				var have_h := clampf(_safe_float(rec.get("health", max_h), max_h), 0.0, max_h)
+				var want_h := clampf(_safe_float(payload["health"], have_h), 0.0, max_h)
 				rec["health"] = want_h if want_h <= have_h else minf(want_h, have_h + MAX_SNAPSHOT_HEALTH_GAIN)
 			if payload.has("hotbar_ids") and typeof(payload["hotbar_ids"]) == TYPE_ARRAY:
 				rec["hotbar_ids"] = _sanitize_hotbar_ids(payload["hotbar_ids"] as Array)
@@ -2678,8 +2785,8 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 					var sid := str(raw_skill)
 					if not old_skills.has(sid):
 						continue
-					var have := int(old_skills[sid])
-					var want := maxi(0, int((payload["skills"] as Dictionary)[raw_skill]))
+					var have := maxi(0, _safe_int(old_skills[sid]))
+					var want := maxi(0, _safe_int((payload["skills"] as Dictionary)[raw_skill], have))
 					var allowed := mini(want, have + MAX_SNAPSHOT_SKILL_XP)
 					new_skills[sid] = allowed
 					if allowed != want:
@@ -2694,8 +2801,8 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				var clipped_friends: Dictionary = {}
 				for raw_npc in (payload["npc_friendship"] as Dictionary).keys():
 					var nid := str(raw_npc)
-					var have_f := int(old_friends.get(nid, 0))
-					var want_f := maxi(0, int((payload["npc_friendship"] as Dictionary)[raw_npc]))
+					var have_f := maxi(0, _safe_int(old_friends.get(nid, 0)))
+					var want_f := maxi(0, _safe_int((payload["npc_friendship"] as Dictionary)[raw_npc], have_f))
 					var allowed_f := mini(want_f, have_f + MAX_SNAPSHOT_FRIENDSHIP_GAIN)
 					new_friends[nid] = allowed_f
 					if allowed_f != want_f:
@@ -2714,17 +2821,24 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			if payload.has("best_ski_time") and typeof(payload["best_ski_time"]) in [TYPE_INT, TYPE_FLOAT]:
 				# Shared world record: only ever improves, and only within a
 				# plausible course time (the ski run is 10-120 s).
-				var claim := clampf(float(payload["best_ski_time"]), 5.0, 3600.0)
-				if GameState.best_ski_time <= 0.0 or claim < GameState.best_ski_time:
-					GameState.best_ski_time = claim
+				# push_local_personal_snapshot() always sends this field, and a
+				# player who has never raced sends 0.0: clampf(0.0, 5.0, 3600.0)
+				# used to turn that into a permanent 5.00 s world record that no
+				# real run (< 5 s is impossible) could ever beat. NaN/Inf claims
+				# are dropped (they also passed clampf() untouched).
+				var claim := _safe_float(payload["best_ski_time"], 0.0)
+				if claim > 0.0:
+					claim = clampf(claim, 5.0, 3600.0)
+					if GameState.best_ski_time <= 0.0 or claim < GameState.best_ski_time:
+						GameState.best_ski_time = claim
 			if payload.has("affection") and typeof(payload["affection"]) in [TYPE_INT, TYPE_FLOAT]:
-				var cur_aff := int(rec.get("affection", 0))
-				var want_aff := maxi(0, int(payload["affection"]))
+				var cur_aff := maxi(0, _safe_int(rec.get("affection", 0)))
+				var want_aff := maxi(0, _safe_int(payload["affection"], cur_aff))
 				rec["affection"] = mini(want_aff, cur_aff + MAX_SNAPSHOT_AFFECTION_GAIN)
 			if payload.has("personal_story_flags") and typeof(payload["personal_story_flags"]) == TYPE_DICTIONARY:
 				var flags: Dictionary = {}
 				for raw_flag in (payload["personal_story_flags"] as Dictionary).keys():
-					flags[str(raw_flag)] = bool((payload["personal_story_flags"] as Dictionary)[raw_flag])
+					flags[str(raw_flag)] = _safe_bool((payload["personal_story_flags"] as Dictionary)[raw_flag])
 					if flags.size() >= MAX_SNAPSHOT_FLAGS:
 						break
 				rec["personal_story_flags"] = flags
@@ -2860,8 +2974,8 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 
 		var max_e: Variant = rec.get("max_energy", GameState.MAX_ENERGY)
 		var max_h: Variant = rec.get("max_health", GameState.MAX_HEALTH)
-		rec["energy"] = float(max_e) if typeof(max_e) in [TYPE_INT, TYPE_FLOAT] else GameState.MAX_ENERGY
-		rec["health"] = float(max_h) if typeof(max_h) in [TYPE_INT, TYPE_FLOAT] else GameState.MAX_HEALTH
+		rec["energy"] = _safe_float(max_e, GameState.MAX_ENERGY)
+		rec["health"] = _safe_float(max_h, GameState.MAX_HEALTH)
 		rec["npc_gifts_today"] = {}
 		rec["animals_cared_today"] = {}
 		_refresh_player_daily_quests(rec)
@@ -2875,12 +2989,12 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 		var rec: Dictionary = peers_by_id[pid]
 		var report: Dictionary = per_peer_reports[pid]
 		var personal_sync := {
-			"coins": int(rec["coins"]),
-			"total_shipped_gold": int(rec.get("total_shipped_gold", 0)),
-			"times_passed_out": int(rec.get("times_passed_out", 0)),
+			"coins": _safe_int(rec.get("coins", 0)),
+			"total_shipped_gold": _safe_int(rec.get("total_shipped_gold", 0)),
+			"times_passed_out": _safe_int(rec.get("times_passed_out", 0)),
 			"shipping_bin": {},
-			"energy": float(rec["energy"]),
-			"health": float(rec["health"]),
+			"energy": _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY),
+			"health": _safe_float(rec.get("health", GameState.MAX_HEALTH), GameState.MAX_HEALTH),
 			"npc_gifts_today": {},
 			"animals_cared_today": {},
 			"available_quests": rec.get("available_quests", []),
@@ -2939,8 +3053,8 @@ func _settle_player_shipping(rec: Dictionary, date_label: String) -> Dictionary:
 	report["count"] = count
 	rec["shipping_bin"] = {}
 	if total > 0:
-		rec["coins"] = int(rec.get("coins", 0)) + total
-		rec["total_shipped_gold"] = int(rec.get("total_shipped_gold", 0)) + total
+		rec["coins"] = maxi(0, _safe_int(rec.get("coins", 0)) + total)
+		rec["total_shipped_gold"] = maxi(0, _safe_int(rec.get("total_shipped_gold", 0)) + total)
 	return report
 
 

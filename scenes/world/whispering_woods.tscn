@@ -919,7 +919,7 @@ position = Vector2(536, 192)
 position = Vector2(296, 72)
 
 [node name="FromMine" type="Marker2D" parent="Spawns" unique_id=1810363866]
-position = Vector2(192, 83.2)
+position = Vector2(168, 88)
 
 [node name="Portals" type="Node2D" parent="." unique_id=1234859522]
 

@@ -11,7 +11,10 @@ func _ready() -> void:
 
 
 func set_clock(new_ratio: float, new_phase: String) -> void:
-	ratio = clampf(new_ratio, 0.0, 1.0)
+	# clampf() lets NaN straight through, and a NaN ratio reached _draw() as a
+	# non-finite needle tip: every frame then spammed "Vector2 cannot be
+	# normalized" and drew no hand at all. Treat a non-finite clock as 06:00.
+	ratio = clampf(new_ratio if is_finite(new_ratio) else 0.0, 0.0, 1.0)
 	phase = new_phase
 	queue_redraw()
 

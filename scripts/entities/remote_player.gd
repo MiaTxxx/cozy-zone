@@ -22,6 +22,12 @@ var _tool_tex_cache: Dictionary = {}
 var _swing_tween: Tween = null
 var _chat_tween: Tween = null
 var _chat_hide_timer: float = 0.0
+# One player sheet becomes dozens of AtlasTexture slices (48 on the full sheet).
+# A zone snapshot re-emits join for peers that are already on screen, and a
+# wardrobe confirm without changes still broadcasts, so the same look was rebuilt
+# repeatedly. The look space is small (gender x outfit x hair), so share the
+# built frames; AnimatedSprite2D never mutates sprite_frames.
+static var _frames_cache: Dictionary = {}
 
 @onready var boat_sprite: AnimatedSprite2D = $BoatSprite
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
@@ -72,6 +78,8 @@ func setup(p_peer_id: int, state: Dictionary, camera_zoom: float = 3.0) -> void:
 	outfit_style = str(state.get("player_outfit_style", "classic"))
 	hair_style = str(state.get("player_hair_style", "curlyhair"))
 	var init_pos: Vector2 = state.get("pos", Vector2(240.0, 190.0))
+	if not init_pos.is_finite():
+		init_pos = Vector2(240.0, 190.0)
 	global_position = init_pos
 	_start_pos = init_pos
 	_target_pos = init_pos
@@ -102,12 +110,24 @@ func apply_appearance(p_gender: String, p_outfit: String, p_hair: String) -> voi
 func _refresh_appearance() -> void:
 	if sprite == null:
 		return
-	sprite.sprite_frames = SpriteHelper.load_player_frames(gender, outfit_style, hair_style)
+	var key := "%s|%s|%s" % [gender, outfit_style, hair_style]
+	var frames := _frames_cache.get(key, null) as SpriteFrames
+	if frames == null:
+		frames = SpriteHelper.load_player_frames(gender, outfit_style, hair_style)
+		_frames_cache[key] = frames
+	if sprite.sprite_frames != frames:
+		sprite.sprite_frames = frames
 	_play_current_anim()
 
 
 func apply_network_state(state: Dictionary, snap: bool = false) -> void:
 	var next_pos: Vector2 = state.get("pos", _target_pos)
+	if not next_pos.is_finite():
+		# A physics glitch or hand-rolled client can serialize NaN/INF. The server
+		# teleport check compares with > and NaN fails that, so the value reached
+		# every observer; assigning it to global_position made the peer vanish and
+		# poisoned distance_to() for the rest of the session. Keep the last good pos.
+		next_pos = _target_pos
 	if snap or global_position.distance_to(next_pos) > 140.0:
 		global_position = next_pos
 		_start_pos = next_pos
@@ -186,7 +206,9 @@ func play_tool_swing(tool_id: String, facing: Vector2) -> void:
 func show_chat_bubble(text: String) -> void:
 	if chat_bubble == null:
 		return
-	var clipped := text.strip_edges()
+	# ChatBubble is a single-line Label; a raw newline from a pasted/hand-rolled
+	# client stacked the message into a tall column over the world.
+	var clipped := text.replace("\r", " ").replace("\n", " ").replace("\t", " ").strip_edges()
 	if clipped.length() > 36:
 		clipped = clipped.substr(0, 35) + "…"
 	chat_bubble.text = clipped

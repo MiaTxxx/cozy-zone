@@ -21,13 +21,26 @@ func _ready() -> void:
 
 
 func set_values(new_value: float, new_max: float) -> void:
-	value = clampf(new_value, 0.0, maxf(0.001, new_max))
-	max_value = maxf(0.001, new_max)
+	# clampf()/maxf() pass NaN straight through: one NaN made value/max_value NaN
+	# for good, so get_ratio() returned NaN, the bar drew no liquid at all (a
+	# dead-looking tube) and the low-bar pulse could never trigger. +INF still
+	# reads as "full", every other non-finite input falls back to empty / 1.0.
+	max_value = maxf(0.001, new_max) if is_finite(new_max) else 1.0
+	var safe_value := 0.0
+	if is_finite(new_value):
+		safe_value = new_value
+	elif is_inf(new_value) and new_value > 0.0:
+		safe_value = max_value
+	value = clampf(safe_value, 0.0, max_value)
 	queue_redraw()
 
 
 func get_ratio() -> float:
-	return clampf(value / maxf(0.001, max_value), 0.0, 1.0)
+	# Also covers fields poisoned by a direct assignment (set_values is not the
+	# only writer in a test or a debug tool).
+	var cap := max_value if is_finite(max_value) and max_value > 0.001 else 0.001
+	var cur := value if is_finite(value) else 0.0
+	return clampf(cur / cap, 0.0, 1.0)
 
 
 func _process(delta: float) -> void:

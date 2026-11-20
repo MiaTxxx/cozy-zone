@@ -16,6 +16,10 @@ var _last_accept_msec := -ACCEPT_LOCK_MSEC
 # Only we may undo the pause we set: closing a stacked board must never resume
 # the world behind another overlay.
 var _paused_world := false
+# What open_*() actually took: a server drop flips the client to single player
+# while the panel is open, and a close that asks the mode now then leaks the
+# modal key, blocking every overlay for the rest of the session.
+var _modal_open := false
 var _tree: SceneTree = null
 
 
@@ -47,6 +51,7 @@ func open_board(mode: String = "board") -> void:
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
+		_modal_open = true
 	else:
 		_paused_world = true
 		get_tree().paused = true
@@ -60,9 +65,10 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
-	elif _paused_world:
+	if _paused_world:
 		_paused_world = false
 		get_tree().paused = false
 	AudioManager.play_sfx("ui_cancel")
@@ -70,7 +76,8 @@ func _close() -> void:
 
 
 func _exit_tree() -> void:
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
 	if _paused_world:
 		# Freed without _close (scene swap): never leave the world frozen.

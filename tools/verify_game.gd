@@ -10,6 +10,15 @@ var dm: Node
 var am: Node
 
 
+class _SlimeStubPlayer extends Node2D:
+	var hits: int = 0
+	var amounts: Array[float] = []
+
+	func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> void:
+		hits += 1
+		amounts.append(float(amount))
+
+
 func _assert_true(cond: bool, msg: String) -> void:
 	if not cond:
 		_failures.append(msg)
@@ -37,6 +46,7 @@ func _run_verification() -> void:
 	_test_story_loop_and_affection()
 	_test_save_and_load_roundtrip()
 	_test_save_hardening()
+	_test_save_persistence_guards()
 	await _test_hud_guards()
 	await _test_hud_surface_guards()
 	await _test_slime_guards()
@@ -57,6 +67,8 @@ func _run_verification() -> void:
 	await _test_quest_schema_fallbacks()
 	_test_economy_quest_guards()
 	await _test_mine_floor_reentry()
+	await _test_mine_floor_guards()
+	await _test_spawn_clearance()
 	await _test_player_tool_guards()
 	await _test_player_body_guards()
 	await _test_gather_node_guards()
@@ -64,7 +76,9 @@ func _run_verification() -> void:
 	await _test_npc_actor_guards()
 	await _test_boat_guards()
 	await _test_day_summary_guards()
+	await _test_day_ui_guards()
 	await _test_overlay_invariants()
+	await _test_shop_modal_ownership()
 	await _test_pause_menu_guards()
 	await _test_elevator_modal_ownership()
 	await _test_pause_menu_modal_guard()
@@ -75,6 +89,7 @@ func _run_verification() -> void:
 	await _test_dialogue_exits()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
+	await _test_remote_and_slime_guards()
 	await _test_tool_ownership()
 	_test_audio_system()
 	await _test_audio_regressions()
@@ -91,6 +106,7 @@ func _run_verification() -> void:
 	await _test_farm_plot_seeding_visuals()
 	await _test_fishing_pauses()
 	_test_security_limits_match_docs()
+	_test_network_snapshot_guards()
 	_test_project_bootable()
 	_test_valid_node_table()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
@@ -906,6 +922,226 @@ func _test_gather_node_guards() -> void:
 	_assert_eq(int(bramble.get("hits_left")), int(bramble.get("max_hits")), "Regrown bramble restores its hit bar")
 	bramble.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_spawn_clearance() -> void:
+	# A spawn point or placed actor inside a solid prop strands the player: the
+	# mine exit used to land inside the crystal ore vein. Test the real player
+	# footprint (10x6 at +1y) against world-layer static bodies on every map.
+	var maps := [
+		"res://scenes/world/cottage_interior.tscn",
+		"res://scenes/world/cottage_yard.tscn",
+		"res://scenes/world/mine.tscn",
+		"res://scenes/world/mirror_lake.tscn",
+		"res://scenes/world/starlight_hill.tscn",
+		"res://scenes/world/station_path.tscn",
+		"res://scenes/world/stream_valley.tscn",
+		"res://scenes/world/tiny_city.tscn",
+		"res://scenes/world/tiny_ski.tscn",
+		"res://scenes/world/whispering_woods.tscn",
+		"res://scenes/world/windmill_market.tscn",
+	]
+	_reset_ui_state()
+	for path in maps:
+		var map := (load(path) as PackedScene).instantiate()
+		root.add_child(map)
+		await process_frame
+		await physics_frame
+		var space: PhysicsDirectSpaceState2D = map.get_world_2d().direct_space_state
+		var label := str(path).get_file().get_basename()
+		var spawns := map.get_node_or_null("Spawns")
+		if spawns != null:
+			for child in spawns.get_children():
+				var sp := child as Node2D
+				if sp == null:
+					continue
+				var blocked := _static_blocks_at(space, sp.global_position)
+				_assert_true(blocked.is_empty(), "%s spawn %s is clear of solid props (%s)" % [label, sp.name, str(blocked)])
+		var ysort := map.get_node_or_null("YSortRoot")
+		if ysort != null:
+			for child in ysort.get_children():
+				if not (child is CharacterBody2D) or str(child.name) == "Player":
+					continue
+				var blocked_actor := _static_blocks_at(space, (child as Node2D).global_position)
+				_assert_true(blocked_actor.is_empty(), "%s actor %s is clear of solid props (%s)" % [label, child.name, str(blocked_actor)])
+		map.queue_free()
+		await process_frame
+	await process_frame
+
+
+func _static_blocks_at(space: PhysicsDirectSpaceState2D, pos: Vector2) -> Array[String]:
+	var out: Array[String] = []
+	var q := PhysicsShapeQueryParameters2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(10.0, 6.0)
+	q.shape = shape
+	q.transform = Transform2D(0.0, pos + Vector2(0, 1))
+	q.collision_mask = 1
+	q.collide_with_areas = false
+	for h in space.intersect_shape(q, 8):
+		var collider := h["collider"] as Node
+		if collider == null or not (collider is StaticBody2D):
+			continue
+		var parent := collider.get_parent()
+		out.append((str(parent.name) if parent != null else str(collider.name)))
+	return out
+
+
+func _test_mine_floor_guards() -> void:
+	_reset_ui_state()
+	var mine_scene := load("res://scenes/world/mine.tscn") as PackedScene
+	var deepest_before := int(gs.mine_deepest)
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+
+	# Re-entering a floor must not reshuffle it: a rock broken earlier today is
+	# skipped during generation, and skipping it used to cost one RNG draw less,
+	# moving every later rock and slime.
+	gs.enter_mine_floor(1)
+	var first := mine_scene.instantiate()
+	root.add_child(first)
+	var first_pos := {}
+	for child in first.get_node("YSortRoot").get_children():
+		var nm := str(child.name)
+		if not (nm.begins_with("MineRock_") or nm.begins_with("Slime_")):
+			continue
+		var nid := str(child.get("node_id"))
+		if nid == "<null>":
+			nid = ""
+		first_pos[nid if not nid.is_empty() else nm] = (child as Node2D).position
+	_assert_true(first_pos.has("mine_1_rock_5"), "Floor 1 generates rock 5")
+	gs.set_gather_cooldown("mine_1_rock_5", 9999.0)
+	first.queue_free()
+	await process_frame
+
+	gs.enter_mine_floor(1)
+	var second := mine_scene.instantiate()
+	root.add_child(second)
+	var moved: Array[String] = []
+	for child in second.get_node("YSortRoot").get_children():
+		var nm := str(child.name)
+		if not (nm.begins_with("MineRock_") or nm.begins_with("Slime_")):
+			continue
+		var nid := str(child.get("node_id"))
+		if nid == "<null>":
+			nid = ""
+		var key := nid if not nid.is_empty() else nm
+		if not first_pos.has(key):
+			continue
+		if (child as Node2D).position.distance_to(first_pos[key]) > 0.5:
+			moved.append(key)
+	_assert_eq(moved.size(), 0, "A rock broken earlier today does not reshuffle the floor (%s)" % str(moved))
+	_assert_eq(int(second.get("_rocks_cleared")), 1, "The rock skipped on re-entry counts as cleared once")
+
+	# Floor-sync bookkeeping may only trust ids that exist on this floor, and a
+	# companion's break may only be counted once.
+	var forged := {"mine_1_rock_0": true, "mine_9_rock_0": true, "mine_1_rock_x": true, "": true}
+	second.call("_on_mp_mine_floor_synced", 1, {"broken_rocks": forged, "has_ladder": false})
+	_assert_eq(int(second.get("_rocks_cleared")), 2, "A floor sync counts only ids that exist on this floor")
+	_assert_eq(gs.get_gather_cooldown("mine_9_rock_0"), 0.0, "A foreign rock id from a floor sync arms no cooldown")
+	second.call("_on_mp_mine_rock_broken", 1, "mine_1_rock_2", Vector2.ZERO)
+	_assert_eq(int(second.get("_rocks_cleared")), 3, "A companion's break advances the cleared counter")
+	second.call("_on_mp_mine_rock_broken", 1, "mine_1_rock_2", Vector2.ZERO)
+	_assert_eq(int(second.get("_rocks_cleared")), 3, "A duplicate break message is counted once")
+	second.queue_free()
+	await process_frame
+
+	# A rock that just broke keeps its own tile; a ladder restored from the save
+	# (or from a stale floor sync) must never end up inside an intact rock.
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	gs.enter_mine_floor(1)
+	var probe := mine_scene.instantiate()
+	root.add_child(probe)
+	var rock_pos := Vector2.ZERO
+	for child in probe.get_node("YSortRoot").get_children():
+		if str(child.get("node_id")) == "mine_1_rock_2":
+			rock_pos = (child as Node2D).position
+	_assert_true(rock_pos != Vector2.ZERO, "Floor 1 generates rock 2")
+	probe.call("_spawn_ladder", rock_pos, false, "mine_1_rock_2")
+	var dropped := probe.get_node_or_null("YSortRoot/MineLadder") as Node2D
+	_assert_true(dropped != null, "A broken rock reveals a ladder")
+	if dropped != null:
+		_assert_true(dropped.position.distance_to(rock_pos) < 1.0, "The ladder dropped by a rock keeps that rock's tile")
+	probe.queue_free()
+	await process_frame
+
+	gs.mine_ladders.clear()
+	gs.record_mine_ladder(1, rock_pos)
+	var restored := mine_scene.instantiate()
+	root.add_child(restored)
+	var rl := restored.get_node_or_null("YSortRoot/MineLadder") as Node2D
+	_assert_true(rl != null, "A ladder recorded earlier today is restored on re-entry")
+	if rl != null:
+		var buried := false
+		for child in restored.get_node("YSortRoot").get_children():
+			var nm := str(child.name)
+			if not (nm.begins_with("MineRock_") or nm.begins_with("Slime_")):
+				continue
+			if (child as Node2D).position.distance_to(rl.position) < 6.0:
+				buried = true
+		_assert_true(not buried, "A restored ladder is never buried inside an intact rock")
+		var mw: int = restored.get("map_width_tiles")
+		var mh: int = restored.get("map_height_tiles")
+		var lo_x := 3.0 * 16.0 - 1.0
+		var hi_x := float(mw - 4) * 16.0 + 9.0
+		var lo_y := 3.0 * 16.0 - 1.0
+		var hi_y := float(mh - 4) * 16.0 + 9.0
+		_assert_true(
+			rl.position.x >= lo_x and rl.position.x <= hi_x and rl.position.y >= lo_y and rl.position.y <= hi_y,
+			"The restored ladder stays inside the mine's inner ring (%s)" % str(rl.position)
+		)
+	restored.queue_free()
+	await process_frame
+
+	# A late joiner must rebuild what the server already knows: the broken rock
+	# and its ladder both arrive through the floor sync, on the reported tile.
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	gs.enter_mine_floor(1)
+	var late := mine_scene.instantiate()
+	root.add_child(late)
+	var late_rock_pos := Vector2.ZERO
+	for child in late.get_node("YSortRoot").get_children():
+		if str(child.get("node_id")) == "mine_1_rock_3":
+			late_rock_pos = (child as Node2D).position
+	_assert_true(late_rock_pos != Vector2.ZERO, "Floor 1 generates rock 3")
+	late.call("_on_mp_mine_floor_synced", 1, {
+		"broken_rocks": {"mine_1_rock_3": true},
+		"has_ladder": true,
+		"ladder_pos": late_rock_pos,
+		"dead_slimes": {"0": true},
+	})
+	await process_frame
+	var late_ladder := late.get_node_or_null("YSortRoot/MineLadder") as Node2D
+	_assert_true(late_ladder != null, "A late joiner receives the floor's ladder from the sync")
+	if late_ladder != null:
+		_assert_true(late_ladder.position.distance_to(late_rock_pos) < 1.0, "The synced ladder stays on the tile the server reported")
+	_assert_true(late.get_node_or_null("YSortRoot/Slime_0") == null, "A late joiner drops slimes already killed on the floor")
+	_assert_eq(int(late.get("_rocks_cleared")), 1, "A late joiner counts the rocks the server already broke")
+	late.queue_free()
+	await process_frame
+
+	# The deepest floor still generates its own floor number for rock ids.
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	gs.enter_mine_floor(999)
+	var deep := mine_scene.instantiate()
+	root.add_child(deep)
+	_assert_eq(int(deep.get("_floor_num")), 999, "Floor 999 generates as floor 999")
+	var deep_id_rocks := 0
+	for child in deep.get_node("YSortRoot").get_children():
+		if str(child.get("node_id")) == "mine_999_rock_0":
+			deep_id_rocks += 1
+	_assert_eq(deep_id_rocks, 1, "Floor 999 rock ids use the deepest floor number")
+	deep.queue_free()
+	await process_frame
+
+	gs.mine_floor = 1
+	gs.mine_deepest = deepest_before
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
 	_reset_ui_state()
 
 
@@ -2283,6 +2519,811 @@ func _test_elevator_modal_ownership() -> void:
 	await process_frame
 
 
+func _test_shop_modal_ownership() -> void:
+	# Every shop/menu owns its modal key by what it took, not by the mode at
+	# close time: a server drop while the panel is open used to leak the key and
+	# lock the backpack, pause menu and every interaction.
+	var overlays := [
+		["res://scenes/ui/seed_shop.tscn", "open_shop"],
+		["res://scenes/ui/tool_shop.tscn", "open_shop"],
+		["res://scenes/ui/community_center.tscn", "open_shop"],
+		["res://scenes/ui/crafting_menu.tscn", "open_shop"],
+		["res://scenes/ui/cooking_pot.tscn", "open_shop"],
+		["res://scenes/ui/quest_board.tscn", "open_board"],
+	]
+	var nm_shop := root.get_node("NetworkManager")
+	nm_shop.call("disconnect_from_server")
+	for entry in overlays:
+		var packed := load(str(entry[0])) as PackedScene
+		_assert_true(packed != null, "%s loads" % str(entry[0]))
+		if packed == null:
+			continue
+		_reset_ui_state()
+		nm_shop.set("mode", 1) # NetworkManager.NetMode.CLIENT
+		var shop := packed.instantiate()
+		root.add_child(shop)
+		await process_frame
+		shop.call(str(entry[1]))
+		_assert_true(bool(gs.has_open_modal()), "%s registers a modal key in MP" % str(entry[0]))
+		nm_shop.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+		shop.call("_close")
+		await process_frame
+		_assert_true(not bool(gs.has_open_modal()), "%s close after an MP drop clears its key" % str(entry[0]))
+		# Freed while open must also hand the key back.
+		_reset_ui_state()
+		nm_shop.set("mode", 1)
+		var shop2 := packed.instantiate()
+		root.add_child(shop2)
+		await process_frame
+		shop2.call(str(entry[1]))
+		root.remove_child(shop2)
+		shop2.free()
+		_assert_true(not bool(gs.has_open_modal()), "%s freed while open clears its key" % str(entry[0]))
+	nm_shop.call("disconnect_from_server")
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_day_ui_guards() -> void:
+	_reset_ui_state()
+
+	# DayClockBar: a non-finite clock used to reach _draw and spam "Vector2
+	# cannot be normalized" every frame while drawing no hand at all.
+	var clock := DayClockBar.new()
+	root.add_child(clock)
+	clock.size = Vector2(120, 70)
+	clock.set_clock(NAN, "深夜")
+	_assert_true(is_finite(clock.ratio), "Clock bar turns a NaN ratio into a finite one")
+	clock.set_clock(9.0, "深夜")
+	_assert_eq(clock.ratio, 1.0, "Clock bar clamps a ratio above 1.0")
+	clock.set_clock(-1.0, "深夜")
+	_assert_eq(clock.ratio, 0.0, "Clock bar clamps a ratio below 0.0")
+	clock.set_clock(0.75, "夜晚")
+	_assert_true(is_equal_approx(clock.ratio, 0.75) and clock.phase == "夜晚", "Clock bar keeps a valid ratio and phase text")
+	clock.free()
+
+	# StatBar: NaN/INF/negative max must clamp, never poison the tube (a NaN
+	# ratio drew no liquid and disabled the low-value pulse).
+	var bar := StatBar.new()
+	bar.size = Vector2(28, 140)
+	bar.vertical = true
+	root.add_child(bar)
+	bar.set_values(NAN, 100.0)
+	_assert_true(is_finite(bar.get_ratio()) and bar.get_ratio() == 0.0, "Stat bar turns a NaN value into an empty finite bar")
+	bar.set_values(INF, 100.0)
+	_assert_eq(bar.get_ratio(), 1.0, "Stat bar reads +INF as full")
+	bar.set_values(-5.0, -20.0)
+	_assert_eq(bar.get_ratio(), 0.0, "Stat bar keeps a finite ratio for a negative maximum")
+	bar.set_values(NAN, NAN)
+	_assert_true(is_finite(bar.max_value) and is_finite(bar.get_ratio()), "Stat bar keeps both fields finite for NaN/NaN")
+	bar.set_values(50.0, 100.0)
+	_assert_true(is_equal_approx(bar.get_ratio(), 0.5), "Stat bar still reports the exact ratio for normal values")
+	bar.free()
+
+	# DialogueBox: a page change replaces the choice rows, it does not stack the
+	# previous page's rows (whose bound indices pointed into the new list).
+	var box := (load("res://scenes/ui/dialogue_box.tscn") as PackedScene).instantiate()
+	root.add_child(box)
+	await process_frame
+	var choices_box: VBoxContainer = box.get_node("RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox/ChoicesBox")
+	var picks: Array = []
+	box.choice_selected.connect(func(index: int) -> void: picks.append(index))
+	var first_choices: Array[String] = ["甲", "乙"]
+	var second_choices: Array[String] = ["新甲", "新乙", "新丙"]
+	box.call("display_page", "旁白", "", "第一页。", first_choices)
+	box.call("_finish_typing")
+	box.call("display_page", "旁白", "", "第二页。", second_choices)
+	box.call("_finish_typing")
+	_assert_eq(choices_box.get_child_count(), 3, "Dialogue replaces choice rows in place instead of stacking the old page's")
+	box.call("_on_choice_pressed", 9)
+	_assert_true(picks.is_empty(), "Dialogue drops a choice index the current page no longer has")
+	box.call("_on_choice_pressed", 2)
+	_assert_true(picks == [2], "Dialogue forwards a valid choice index")
+	box.call("hide_box")
+	await process_frame
+	box.free()
+
+	# DaySummary: a 12-kind shipment must stay fully on screen and the folded
+	# tail must still add up to the report it came from.
+	var dsum_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
+	var dsum := dsum_scene.instantiate()
+	root.add_child(dsum)
+	var items: Array = []
+	var rest_count := 0
+	var rest_gold := 0
+	for i in range(12):
+		items.append({"id": "probe_%d" % i, "name": "物产%d" % i, "count": i + 1, "price": 10, "total": (i + 1) * 10})
+		if i >= 6:
+			rest_count += i + 1
+			rest_gold += (i + 1) * 10
+	dsum.call("show_report", {"items": items, "total": 780, "count": 78, "slept": true, "pass_out": true, "gold_lost": 0}, gs.get_date_text(), gs.get_weekday_name())
+	await process_frame
+	var dsum_list: RichTextLabel = dsum.get_node("Root/Panel/Margin/VBox/ItemsLabel")
+	var dsum_pass: Label = dsum.get_node("Root/Panel/Margin/VBox/PassOutLabel")
+	var dsum_energy: Label = dsum.get_node("Root/Panel/Margin/VBox/EnergyLabel")
+	_assert_true(dsum_list.get_content_height() <= dsum_list.size.y + 1.0, "Day summary fits 12 shipped kinds without a hidden scroll")
+	_assert_true(dsum_list.text.contains("其他 6 种物产 ×%d" % rest_count), "Day summary folds the tail with its real piece count")
+	_assert_true(dsum_list.text.contains("%d 金币" % rest_gold), "Day summary folded row keeps the summed gold")
+	_assert_eq(dsum_pass.text, "你在深夜累倒了…… 金币没有损失", "Day summary does not print a 0-gold pass-out loss")
+	var keep_energy: float = gs.energy
+	gs.energy = gs.max_energy * 0.5
+	dsum.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0}, gs.get_date_text(), gs.get_weekday_name())
+	_assert_true(dsum_energy.text.begins_with("体力 "), "Day summary only claims a full restore the numbers show")
+	gs.energy = keep_energy
+	dsum.call("_close")
+	await process_frame
+	_assert_true(not paused, "Day summary releases the pause it took")
+
+	# Enter closes the report exactly once and never leaves the clock frozen.
+	_reset_ui_state()
+	var enter_sum := dsum_scene.instantiate()
+	root.add_child(enter_sum)
+	var closes := [0]
+	enter_sum.closed.connect(func() -> void: closes[0] += 1)
+	enter_sum.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0}, gs.get_date_text(), gs.get_weekday_name())
+	await process_frame
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	root.push_input(enter)
+	await process_frame
+	_assert_eq(closes[0], 1, "Day summary closes exactly once on Enter")
+	_assert_true(not paused, "Enter on the day summary unpauses the world")
+
+	# In multiplayer nothing is paused, so the modal key is the only thing
+	# stopping the world from reacting behind the report.
+	var nm_day := root.get_node("NetworkManager")
+	var prev_mode: int = int(nm_day.get("mode"))
+	nm_day.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var mp_sum := dsum_scene.instantiate()
+	root.add_child(mp_sum)
+	mp_sum.call("show_report", {"items": [], "total": 0, "count": 0, "slept": true, "pass_out": false, "gold_lost": 0}, gs.get_date_text(), gs.get_weekday_name())
+	_assert_true(gs.has_open_modal(), "MP day summary claims a modal key instead of pausing")
+	root.remove_child(mp_sum)
+	mp_sum.free()
+	_assert_true(not gs.has_open_modal(), "MP day summary frees its modal key when torn down without closing")
+	nm_day.set("mode", prev_mode)
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_network_snapshot_guards() -> void:
+	# The snapshot / day-settlement handlers consume client- and disk-authored
+	# JSON. One non-numeric value used to raise "Nonexistent 'int' constructor"
+	# and abort the rest of the packet (hotbar, tools, quests, flags) and the
+	# whole day-start broadcast.
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	var sm_ns := sm
+	var old_mode: int = nm.get("mode")
+	var old_dir: String = nm.get("server_save_dir")
+	var old_peers: Dictionary = (nm.get("peers_by_id") as Dictionary).duplicate(true)
+	var old_zones: Dictionary = (nm.get("peer_zones") as Dictionary).duplicate(true)
+	var old_votes: Dictionary = (nm.get("sleep_ready_peers") as Dictionary).duplicate(true)
+	var old_names: Dictionary = (nm.get("name_owner") as Dictionary).duplicate(true)
+	var old_live: Dictionary = (nm.get("peer_live_state") as Dictionary).duplicate(true)
+	var old_state_ms: Dictionary = (nm.get("_last_state_ms") as Dictionary).duplicate(true)
+	var world_before_ns: Dictionary = sm_ns.call("serialize_world_state") as Dictionary
+	var ns_dir := "user://verify_net_snapshot"
+	_ds_wipe(ProjectSettings.globalize_path(ns_dir))
+	nm.set("server_save_dir", ns_dir)
+	nm.set("mode", 2)
+	(nm.get("peer_zones") as Dictionary).clear()
+	(nm.get("sleep_ready_peers") as Dictionary).clear()
+	(nm.get("_alive_peers") as Dictionary).clear()
+
+	var ns_rec: Callable = func(uid: String, pname: String) -> Dictionary:
+		return {
+			"player_uid": uid, "auth_token": "0123456789abcdef0123456789abcdef",
+			"player_name": pname, "coins": 40,
+			"inventory": {"carrot": 5, "wood": 2},
+			"energy": 50.0, "health": 20.0, "max_energy": 100.0, "max_health": 100.0,
+			"skills": {"farming": 10}, "npc_friendship": {},
+			"owned_tools": ["seed", "water", "harvest"], "hotbar_ids": ["", "", "", ""],
+			"active_quests": [], "available_quests": [], "shipping_bin": {}, "active_tool": "seed",
+		}
+	var ns_peer: Dictionary = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_peer
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("req_player_action", "sync_personal_snapshot", {
+		"inventory": {"carrot": {"junk": 1}, "wood": [2]},
+		"skills": {"farming": {"junk": 1}},
+		"npc_friendship": {"companion": ["junk"]},
+		"personal_story_flags": {"intro_seen": {"junk": 1}},
+		"energy": 60.0,
+		"hotbar_ids": ["wood", "", "", ""],
+		"available_quests": [{"id": "canary", "type": "harvest", "target": 2, "progress": 0, "status": "available"}],
+	})
+	_assert_eq(int((ns_peer.get("inventory") as Dictionary).get("carrot", -1)), 5,
+		"A junk inventory value keeps the stored count instead of aborting the snapshot")
+	_assert_eq(float(ns_peer.get("energy", 0.0)), 60.0,
+		"A junk value earlier in the packet does not drop the energy update")
+	_assert_eq(str((ns_peer.get("hotbar_ids") as Array)[0]), "wood",
+		"A junk value earlier in the packet does not drop the hotbar")
+	_assert_eq((ns_peer.get("available_quests") as Array).size(), 1,
+		"A junk value earlier in the packet does not drop the quests")
+	_assert_true(is_finite(float((ns_peer.get("personal_story_flags") as Dictionary).get("intro_seen", 1.0))),
+		"A junk flag value is coerced instead of aborting the flags write")
+
+	var ns_nan: Dictionary = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_nan
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("req_player_action", "sync_personal_snapshot", {"energy": NAN, "health": INF})
+	_assert_true(is_finite(float(ns_nan.get("energy", NAN))) and float(ns_nan.get("energy", 0.0)) <= 100.0,
+		"NaN energy does not turn into the full snapshot refill")
+	_assert_eq(float(ns_nan.get("health", 0.0)), 20.0, "Inf health is ignored")
+
+	# Shared world record: a player who never raced pushes 0.0, which used to be
+	# clamped up into a permanent 5.00 s record no real run could beat.
+	gs.best_ski_time = 0.0
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("req_player_action", "sync_personal_snapshot", {"best_ski_time": 0.0})
+	_assert_eq(gs.best_ski_time, 0.0, "A never-raced 0.0 claim leaves the world record unset")
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("req_player_action", "sync_personal_snapshot", {"best_ski_time": NAN})
+	_assert_eq(gs.best_ski_time, 0.0, "A NaN ski claim is dropped")
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("req_player_action", "sync_personal_snapshot", {"best_ski_time": 42.0})
+	_assert_eq(gs.best_ski_time, 42.0, "A plausible ski claim still sets the world record")
+
+	# Every reward helper reads record numbers through the guard: a corrupt count
+	# no longer aborts the grant half-way.
+	var ns_bad: Dictionary = ns_rec.call("bbbbcccc0000ddddeeee00000000003", "坏档")
+	ns_bad["inventory"] = {"carrot": {"junk": 1}, "wood": 3}
+	ns_bad["coins"] = {"junk": 1}
+	ns_bad["skills"] = {"farming": {"junk": 1}}
+	_assert_eq(int(nm.call("_rec_get_item", ns_bad, "carrot")), 0, "_rec_get_item tolerates a junk count")
+	_assert_eq(int(nm.call("_rec_get_item", ns_bad, "wood")), 3, "_rec_get_item still reads good counts")
+	_assert_true(bool(nm.call("_rec_consume_item", ns_bad, "wood", 1)), "_rec_consume_item works next to a junk entry")
+	_assert_eq(int(nm.call("_rec_get_item", ns_bad, "wood")), 2, "The consume wrote the reduced count")
+	_assert_eq(int(nm.call("_rec_get_skill_level", ns_bad, "farming")), 0, "_rec_get_skill_level tolerates a junk xp")
+
+	# A corrupt record field must not abort the day settlement for later peers.
+	var day_before_ns := int(gs.current_day)
+	ns_bad["shipping_bin"] = {}
+	var ns_good: Dictionary = ns_rec.call("ccccdddd0000eeeeffff00000000002", "好档")
+	ns_good["shipping_bin"] = {"carrot": 1}
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[5] = ns_bad
+	(nm.get("peers_by_id") as Dictionary)[6] = ns_good
+	nm.call("server_trigger_new_day", false)
+	_assert_eq(gs.current_day, day_before_ns + 1, "The day advanced exactly once across a corrupt record")
+	_assert_eq((ns_good.get("shipping_bin") as Dictionary).size(), 0, "A healthy peer is still settled next to a corrupt record")
+	_assert_eq(int(ns_good.get("coins", -1)), 40 + int(gs.ITEM_SELL_PRICES.get("carrot", 8)),
+		"A healthy peer is still paid for the shipment")
+	_assert_true(is_finite(float(ns_good.get("energy", NAN))), "A healthy peer has finite energy after the roll")
+
+	# Zone entry: the key decides who receives the player's state, and the spawn
+	# becomes the teleport baseline, so both are server-owned.
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	nm.call("rpc_enter_zone", "cottage_yard", "mine:7", Vector2(1e9, -1e9), -1)
+	_assert_eq(str((nm.get("peer_zones") as Dictionary).get(0, "")), "cottage_yard",
+		"A forged zone key is replaced by the scene's own key")
+	var ns_pos: Dictionary = ((nm.get("peers_by_id") as Dictionary)[0] as Dictionary).get("player_pos", {})
+	_assert_true(absf(float(ns_pos.get("x", 0.0))) <= 100000.0 and absf(float(ns_pos.get("y", 0.0))) <= 100000.0,
+		"An out-of-world spawn position is clamped")
+	nm.call("rpc_enter_zone", "cottage_yard", "cottage_yard", Vector2(NAN, NAN), -1)
+	ns_pos = ((nm.get("peers_by_id") as Dictionary)[0] as Dictionary).get("player_pos", {})
+	_assert_true(is_finite(float(ns_pos.get("x", NAN))) and is_finite(float(ns_pos.get("y", NAN))),
+		"A non-finite spawn position falls back to a finite one")
+
+	# Chat is echoed into a RichTextLabel that prefixes "name: ": a newline or a
+	# control char would forge extra lines in every other player's log.
+	var ns_line := str(nm.call("_sanitize_chat_text", "  hello\n[color=red]x[/color]\tworld  "))
+	_assert_true(not ("\n" in ns_line) and not ("\t" in ns_line), "Chat text keeps to one line")
+	_assert_true(ns_line.begins_with("hello"), "Chat text is trimmed")
+	_assert_eq(str(nm.call("_sanitize_chat_text", "长".repeat(400))).length(), int(nm.get("MAX_CHAT_LEN")),
+		"Chat text is clamped to MAX_CHAT_LEN")
+	_assert_eq(str(nm.call("_sanitize_chat_text", "a" + String.chr(27) + "b")), "a b",
+		"Chat control characters become spaces")
+
+	# Appearance: unknown ids fall back to safe values instead of being stored.
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	nm.call("rpc_change_appearance", "xx", "yy", "zz")
+	var ns_app: Dictionary = (nm.get("peers_by_id") as Dictionary)[0]
+	_assert_eq(str(ns_app.get("player_gender", "")), "boy", "Unknown gender falls back to boy")
+	_assert_eq(str(ns_app.get("player_outfit_style", "")), "classic", "Unknown outfit falls back to classic")
+	_assert_eq(str(ns_app.get("player_hair_style", "")), "curlyhair", "Unknown hair keeps the stored style")
+
+	# Handshake: a hand-edited record (junk player_pos / mine_floor) used to abort
+	# rpc_hello, so the client waited for a welcome that never came.
+	var ns_uid := "eeeeffff0000aaaa1111222233334444"
+	var ns_file: Dictionary = ns_rec.call(ns_uid, "坏档案")
+	ns_file["current_scene_id"] = "cottage_yard"
+	ns_file["mine_floor"] = {}
+	ns_file["player_pos"] = "oops"
+	sm_ns.call("save_mp_player", ns_dir, ns_file)
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peer_zones") as Dictionary).clear()
+	(nm.get("peer_live_state") as Dictionary).clear()
+	nm.call("rpc_hello", 1, "", ns_uid, "0123456789abcdef0123456789abcdef",
+		{"update_profile": {"junk": 1}, "player_name": "阿哲"})
+	_assert_true((nm.get("peers_by_id") as Dictionary).has(0), "A hand-edited record still completes the handshake")
+	_assert_eq(str((nm.get("peer_zones") as Dictionary).get(0, "")), "cottage_yard",
+		"The handshake zone comes from the scene, not a junk floor")
+	var ns_spawn: Dictionary = (nm.get("peer_live_state") as Dictionary).get(0, {})
+	var ns_vec: Vector2 = ns_spawn.get("pos", Vector2(NAN, NAN))
+	_assert_true(ns_vec.is_finite() and absf(ns_vec.x) <= 100000.0,
+		"The handshake spawn position is finite and in-world")
+
+	# State packets are relayed snapshots: a burst from a modified client must not
+	# be forwarded to every peer in the zone.
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	(nm.get("peer_zones") as Dictionary)[0] = "cottage_yard"
+	(nm.get("peer_live_state") as Dictionary).clear()
+	(nm.get("peer_live_state") as Dictionary)[0] = {"pos": Vector2(100, 100), "dir_idx": 0, "anim_idx": 0, "state_bits": 0}
+	(nm.get("_last_state_ms") as Dictionary)[0] = Time.get_ticks_msec()
+	nm.call("rpc_player_state", Vector2(110, 100), 0, 0, 0)
+	_assert_eq(((nm.get("peer_live_state") as Dictionary)[0] as Dictionary).get("pos"), Vector2(100, 100),
+		"A state packet inside the relay floor is dropped")
+
+	# Sleep votes: repeat votes count once and one voter never ends a 2-player day.
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peers_by_id") as Dictionary)[0] = ns_rec.call("aaaabbbbccccddddeeeeffff00000001", "探针")
+	(nm.get("peers_by_id") as Dictionary)[1] = ns_rec.call("ddddeeee0000ffff00000000000004", "探针2")
+	(nm.get("sleep_ready_peers") as Dictionary).clear()
+	day_before_ns = int(gs.current_day)
+	nm.call("rpc_set_sleep_ready", true)
+	nm.call("rpc_set_sleep_ready", true)
+	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 1, "A double ready vote counts once")
+	_assert_eq(int(gs.current_day), day_before_ns, "One ready vote does not advance a 2-player day")
+	nm.call("rpc_set_sleep_ready", false)
+	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 0, "A not-ready vote withdraws the vote")
+
+	# restore
+	nm.set("mode", old_mode)
+	nm.set("server_save_dir", old_dir)
+	(nm.get("peers_by_id") as Dictionary).clear()
+	for k in old_peers.keys():
+		(nm.get("peers_by_id") as Dictionary)[k] = old_peers[k]
+	(nm.get("peer_zones") as Dictionary).clear()
+	for k in old_zones.keys():
+		(nm.get("peer_zones") as Dictionary)[k] = old_zones[k]
+	(nm.get("sleep_ready_peers") as Dictionary).clear()
+	for k in old_votes.keys():
+		(nm.get("sleep_ready_peers") as Dictionary)[k] = old_votes[k]
+	(nm.get("_grant_times") as Dictionary).clear()
+	(nm.get("name_owner") as Dictionary).clear()
+	for k in old_names.keys():
+		(nm.get("name_owner") as Dictionary)[k] = old_names[k]
+	(nm.get("peer_live_state") as Dictionary).clear()
+	for k in old_live.keys():
+		(nm.get("peer_live_state") as Dictionary)[k] = old_live[k]
+	(nm.get("_last_state_ms") as Dictionary).clear()
+	for k in old_state_ms.keys():
+		(nm.get("_last_state_ms") as Dictionary)[k] = old_state_ms[k]
+	sm_ns.call("apply_world_state", world_before_ns, false)
+	gs.best_ski_time = float(world_before_ns.get("best_ski_time", 0.0))
+	_ds_wipe(ProjectSettings.globalize_path(ns_dir))
+	_reset_ui_state()
+
+
+func _test_save_persistence_guards() -> void:
+	# Round 77: preview/load agreement, hostile save shapes, partial MP world
+	# snapshots, lossless 3-cycle round-trips and MP world write failure.
+	_reset_ui_state()
+	var scratch := "user://verify_r77_persist"
+	var abs_scratch := ProjectSettings.globalize_path(scratch)
+	_ds_wipe(abs_scratch)
+	DirAccess.make_dir_recursive_absolute(abs_scratch)
+
+	var odd_path := scratch + "/odd.json"
+	var f := FileAccess.open(odd_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({
+		"version": 6, "player_name": "预览", "player_gender": "boy",
+		"current_scene_id": "cottage_yard", "player_pos": {"x": 10.0, "y": 20.0},
+		"affection": -5, "story_flags": {}, "inventory": {}, "picked_flower_ids": [],
+		"year": -3, "day": 99, "season": "not_a_season", "weather": "not_a_weather",
+	}, "\t"))
+	f.close()
+	var preview: Dictionary = sm.get_save_preview(odd_path)
+	var loaded: Dictionary = sm.load_game(odd_path)
+	_assert_true(bool(loaded.get("ok", false)), "R77: odd save still loads")
+	_assert_eq(int(preview.get("year", 0)), gs.current_year, "R77: preview year matches loaded year")
+	_assert_eq(int(preview.get("day", 0)), gs.current_day, "R77: preview day matches loaded day")
+	_assert_eq(str(preview.get("season", "")), gs.current_season, "R77: preview season matches loaded season")
+	_assert_eq(str(preview.get("weather", "")), gs.current_weather, "R77: preview weather matches loaded weather")
+	_assert_eq(int(preview.get("affection", -1)), gs.affection, "R77: preview affection matches loaded affection")
+
+	# A container in a text field used to make str() log "Maximum array recursion
+	# reached" and turn the machine uid into 200 brackets of junk.
+	var deep: Array = []
+	for _i in range(200):
+		deep = [deep]
+	var machine: Dictionary = sm.call("_normalize_machine_record", {
+		"uid": deep, "machine_id": "preserves_jar", "x": INF, "y": "1e400", "days_left": 1e300,
+	})
+	_assert_true(str(machine.get("uid", "")).is_empty(), "R77: container machine uid is dropped")
+	_assert_eq(float(machine.get("x", -1.0)), 0.0, "R77: inf machine x becomes 0")
+	_assert_eq(int(machine.get("days_left", -1)), 9000000000000000000, "R77: huge machine days_left clamps")
+
+	var ladders: Dictionary = sm.call("_parse_mine_ladders", {
+		Vector2(9, 9): {"x": 1, "y": 2},
+		"2": {"x": INF, "y": 0},
+		"3": {"x": 5.0, "y": 6.0},
+		4: Vector2(7.5, 8.5),
+	})
+	_assert_eq(ladders.size(), 2, "R77: non-floor ladder keys and inf coordinates are dropped")
+	_assert_eq(ladders.get(4), Vector2(7.5, 8.5), "R77: int-keyed ladder floor survives parsing")
+	var migrated: Dictionary = sm.call("_migrate_save_data", {"version": INF, "season": "summer"})
+	_assert_eq(int(migrated.get("version", 0)), int(sm.SAVE_VERSION), "R77: inf version migrates safely")
+
+	gs.reset_new_game("记录", "boy", "spring")
+	sm.apply_player_record_to_local({
+		"player_name": "记录", "player_gender": "boy", "current_scene_id": "cottage_yard",
+		"player_pos": {"x": 1.0, "y": 2.0}, "inventory": {"wildflower": 1},
+		"unlocked_codex": [null, {"x": 1}, ["a"], "wildflower"],
+	}, false)
+	_assert_eq(gs.unlocked_codex.size(), 1, "R77: non-string codex entries are dropped")
+	_assert_true("wildflower" in gs.unlocked_codex, "R77: valid codex entry survives")
+
+	gs.reset_new_game("部分", "boy", "winter")
+	gs.current_day = 9
+	gs.current_weather = "thunderstorm"
+	gs.farm_plots = {"1_2": {"crop": "carrot", "stage": 1, "growth": 0.5, "watered": true}}
+	var machine_source: Array[Dictionary] = [{
+		"uid": "machine_1", "machine_id": "preserves_jar", "scene_id": "cottage_yard",
+		"x": 10.5, "y": 20.25, "working": true, "days_left": 2,
+		"output": "jam", "output_count": 1, "input": "berry",
+	}]
+	gs.placed_machines = machine_source.duplicate(true)
+	var chests: Array[String] = ["chest_b"]
+	gs.opened_chests = chests
+	var flowers: Array[String] = ["flower_2"]
+	gs.picked_flower_ids = flowers
+	gs.mine_ladders = {5: Vector2(1.0, 2.0)}
+	gs.festival_claims = {"spring_fair": true}
+	sm.apply_world_state({"current_year": 2, "current_season": "summer", "current_day": 3}, false)
+	_assert_eq(gs.current_day, 3, "R77: partial world applies its calendar")
+	_assert_eq(gs.current_weather, "thunderstorm", "R77: partial world keeps the weather it omits")
+	_assert_eq(gs.farm_plots.size(), 1, "R77: partial world keeps the plots it omits")
+	_assert_eq(gs.placed_machines.size(), 1, "R77: partial world keeps the machines it omits")
+	_assert_eq(gs.opened_chests.size(), 1, "R77: partial world keeps the chests it omits")
+	_assert_eq(gs.picked_flower_ids.size(), 1, "R77: partial world keeps the flowers it omits")
+	_assert_eq(gs.mine_ladders.size(), 1, "R77: partial world keeps the ladders it omits")
+	_assert_eq(gs.festival_claims.size(), 1, "R77: partial world keeps the festival claims it omits")
+
+	# 3-cycle persistence through real JSON: no key may change value or type.
+	gs.reset_new_game("往返", "girl", "autumn")
+	gs.current_year = 3
+	gs.current_day = 11
+	gs.current_weather = "rainy"
+	gs.tomorrow_weather = "light_snow"
+	gs.farm_plots = {"3_4": {"crop": "carrot", "stage": 2, "growth": 1.5, "watered": true}}
+	gs.mine_ladders = {2: Vector2(10.5, 20.25), 10: Vector2(-3.0, 4.0)}
+	gs.placed_machines = machine_source.duplicate(true)
+	gs.machine_counter = 1
+	var chests2: Array[String] = ["chest_a"]
+	gs.opened_chests = chests2
+	var flowers2: Array[String] = ["flower_1"]
+	gs.picked_flower_ids = flowers2
+	var world_prev: Dictionary = sm.serialize_world_state()
+	for cycle in range(3):
+		var world_parsed: Variant = JSON.parse_string(JSON.stringify(world_prev))
+		sm.apply_world_state(sm.call("_normalize_json_ints", world_parsed) as Dictionary, false)
+		var world_next: Dictionary = sm.serialize_world_state()
+		_assert_eq(JSON.stringify(world_next), JSON.stringify(world_prev),
+			"R77: world round-trip cycle %d is lossless" % cycle)
+		world_prev = world_next
+
+	gs.coins = 123
+	gs.inventory["wildflower"] = 4
+	var codex_seed: Array[String] = ["wildflower"]
+	gs.unlocked_codex = codex_seed
+	var hotbar: Array[String] = ["wildflower", "", "", ""]
+	gs.hotbar_ids = hotbar
+	gs.mine_floor = 4
+	gs.energy = 55.5
+	gs.health = 42.5
+	gs.active_tool = "water"
+	gs.owned_tools = gs.TOOL_ORDER.duplicate()
+	var record_prev: Dictionary = sm.serialize_local_player_record("uidr77", "tok", Vector2(12.5, 34.25))
+	for cycle in range(3):
+		var record_parsed: Variant = JSON.parse_string(JSON.stringify(record_prev))
+		sm.apply_player_record_to_local(sm.call("_normalize_json_ints", record_parsed) as Dictionary, false)
+		var record_next: Dictionary = sm.serialize_local_player_record("uidr77", "tok", Vector2(12.5, 34.25))
+		_assert_eq(JSON.stringify(record_next), JSON.stringify(record_prev),
+			"R77: player round-trip cycle %d is lossless" % cycle)
+		record_prev = record_next
+
+	# A failed world write must leave the previous world byte-identical, and a
+	# corrupt world must be quarantined rather than deleted.
+	var mp_dir := scratch + "/mp"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(mp_dir))
+	gs.reset_new_game("服务器", "boy", "summer")
+	_assert_true(sm.save_mp_world(mp_dir), "R77: MP world saves")
+	var good_bytes := FileAccess.get_file_as_bytes(mp_dir + "/world.json")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(mp_dir + "/world.json.tmp"))
+	_assert_true(not sm.save_mp_world(mp_dir), "R77: blocked MP world save reports failure")
+	_assert_true(good_bytes == FileAccess.get_file_as_bytes(mp_dir + "/world.json"),
+		"R77: failed MP world save keeps the previous bytes")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(mp_dir + "/world.json.tmp"))
+	var bad_world := FileAccess.open(mp_dir + "/world.json", FileAccess.WRITE)
+	bad_world.store_string("{ broken")
+	bad_world.close()
+	_assert_true(not sm.load_mp_world(mp_dir), "R77: corrupt MP world reports failure")
+	var quarantined := false
+	var world_dir := DirAccess.open(mp_dir)
+	world_dir.list_dir_begin()
+	var entry := world_dir.get_next()
+	while not entry.is_empty():
+		if entry.begins_with("world.json.corrupt-"):
+			quarantined = true
+		entry = world_dir.get_next()
+	world_dir.list_dir_end()
+	_assert_true(quarantined, "R77: corrupt MP world bytes are quarantined")
+	_assert_true(not FileAccess.file_exists(mp_dir + "/world.json"), "R77: corrupt MP world is moved aside")
+
+	# has_save/get_save_preview/delete_save must agree on non-save paths.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(scratch + "/adir"))
+	_assert_true(not sm.has_save(scratch + "/adir"), "R77: a directory is not a save")
+	_assert_true(not bool(sm.get_save_preview(scratch + "/adir").get("ok", true)), "R77: directory preview fails")
+	_assert_true(not sm.delete_save(scratch + "/adir"), "R77: delete_save refuses a directory")
+	var empty_file := FileAccess.open(scratch + "/empty.json", FileAccess.WRITE)
+	empty_file.close()
+	_assert_true(not sm.has_save(scratch + "/empty.json"), "R77: an empty file is not a save")
+	_assert_true(sm.delete_save(scratch + "/empty.json"), "R77: an empty save file can be deleted")
+	var corrupt_file := FileAccess.open(scratch + "/corrupt.json", FileAccess.WRITE)
+	corrupt_file.store_string("{ broken")
+	corrupt_file.close()
+	_assert_true(not sm.has_save(scratch + "/corrupt.json"), "R77: a corrupt file is not a save")
+	_assert_true(sm.delete_save(scratch + "/corrupt.json"), "R77: a corrupt save file can be deleted")
+
+	_ds_wipe(abs_scratch)
+	_reset_ui_state()
+
+
+func _test_remote_and_slime_guards() -> void:
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	var prev_mode := int(nm.get("mode"))
+	var prev_welcome := bool(nm.get("client_welcome_received"))
+
+	# --- RemotePlayer: frames cache, rename, zoom, interpolation, boat, tool,
+	# --- chat, teardown. ---
+	var rp := (load("res://scenes/entities/remote_player.tscn") as PackedScene).instantiate() as Node2D
+	root.add_child(rp)
+	await process_frame
+	var spr := rp.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	var label := rp.get_node_or_null("NameLabel") as Label
+	var chat := rp.get_node_or_null("ChatBubble") as Label
+	var boat := rp.get_node_or_null("BoatSprite") as AnimatedSprite2D
+	var tool := rp.get_node_or_null("HeldToolSprite") as Sprite2D
+	_assert_true(spr != null and label != null and chat != null and boat != null and tool != null,
+		"remote_player scene exposes sprite/label/chat/boat/tool nodes")
+	if spr != null and label != null and chat != null and boat != null and tool != null:
+		var state := {
+			"player_name": "阿哲",
+			"player_gender": "boy",
+			"player_outfit_style": "classic",
+			"player_hair_style": "curlyhair",
+			"pos": Vector2(100, 100),
+			"dir_idx": 0,
+			"anim_idx": 0,
+			"state_bits": 0,
+		}
+		rp.call("setup", 7, state, 3.0)
+		await process_frame
+		_assert_eq(label.text, "阿哲", "Remote label shows the setup name")
+		var frames_a: SpriteFrames = spr.sprite_frames
+		rp.call("setup", 7, state, 3.0)
+		await process_frame
+		_assert_true(spr.sprite_frames == frames_a, "Re-setup with an unchanged look reuses SpriteFrames")
+		var renamed := state.duplicate(true)
+		renamed["player_name"] = "阿哲#2"
+		rp.call("setup", 7, renamed, 3.0)
+		await process_frame
+		_assert_eq(label.text, "阿哲#2", "A server rename refreshes the remote name label")
+		rp.call("apply_appearance", "girl", "sunnyside", "longhair")
+		await process_frame
+		var frames_b: SpriteFrames = spr.sprite_frames
+		_assert_true(frames_b != frames_a, "A real appearance change swaps SpriteFrames")
+		rp.call("apply_appearance", "girl", "sunnyside", "longhair")
+		await process_frame
+		_assert_true(spr.sprite_frames == frames_b, "A repeated identical appearance broadcast reuses SpriteFrames")
+		rp.call("apply_appearance", "boy", "classic", "curlyhair")
+		await process_frame
+		_assert_true(spr.sprite_frames == frames_a, "Switching back reuses the original look's SpriteFrames")
+
+		rp.call("apply_zoom_scale", 2.0)
+		_assert_true(label.scale.is_equal_approx(Vector2(0.5, 0.5)) and chat.scale.is_equal_approx(Vector2(0.5, 0.5)),
+			"Overhead labels scale by 1/zoom")
+		rp.call("apply_zoom_scale", 3.0)
+
+		rp.call("apply_network_state", {"pos": Vector2(100, 100)}, true)
+		rp.call("apply_network_state", {"pos": Vector2(NAN, NAN)}, true)
+		_assert_true(rp.global_position.is_finite() and rp.global_position.distance_to(Vector2(100, 100)) < 0.01,
+			"A non-finite peer position is ignored")
+		rp.call("apply_network_state", {"pos": Vector2(180, 100)}, false)
+		await create_timer(0.03).timeout
+		var mid: Vector2 = rp.global_position
+		_assert_true(mid.x > 100.5 and mid.x < 179.5, "An 80 px state update glides")
+		await create_timer(0.15).timeout
+		_assert_true(rp.global_position.distance_to(Vector2(180, 100)) < 0.01, "The glide lands on the target")
+		rp.call("apply_network_state", {"pos": Vector2(500, 100)}, false)
+		_assert_true(rp.global_position.distance_to(Vector2(500, 100)) < 0.01, "A 320 px zone jump snaps")
+		rp.call("apply_network_state", {"pos": Vector2(500, 100), "state_bits": 1}, true)
+		await process_frame
+		_assert_true(boat.visible and boat.is_playing() and boat.sprite_frames != null and boat.sprite_frames.get_frame_count("row") == 4,
+			"Boating shows the 4-frame row animation")
+		rp.call("apply_network_state", {"pos": Vector2(500, 100), "state_bits": 0}, true)
+		await process_frame
+		_assert_true(not boat.visible and not boat.is_playing(), "Leaving the boat hides and stops it")
+
+		rp.call("play_tool_swing", "axe", Vector2.RIGHT)
+		await create_timer(0.05).timeout
+		rp.call("play_tool_swing", "pickaxe", Vector2.LEFT)
+		await create_timer(0.03).timeout
+		_assert_true(tool.visible and tool.texture != null and tool.texture.resource_path.ends_with("pickaxe.png"),
+			"A rapid tool switch shows the newest tool texture")
+		await create_timer(0.4).timeout
+		_assert_true(not tool.visible, "The held tool hides when the newest swing ends")
+
+		rp.call("show_chat_bubble", "x".repeat(80))
+		_assert_true(chat.text.length() <= 36, "A long chat line is clipped")
+		rp.call("show_chat_bubble", "第一行\n第二行\t尾")
+		_assert_true(not chat.text.contains("\n") and not chat.text.contains("\t"), "A chat bubble stays on one line")
+		rp.set("_chat_hide_timer", 0.01)
+		await create_timer(0.2).timeout
+		rp.call("show_chat_bubble", "再来一句")
+		await process_frame
+		_assert_true(chat.visible and chat.modulate.a > 0.9, "New chat cancels an in-flight fade")
+		rp.set("_chat_hide_timer", 0.01)
+		await create_timer(0.5).timeout
+		_assert_true(not chat.visible, "The chat bubble expires")
+
+		rp.call("play_tool_swing", "axe", Vector2.RIGHT)
+		rp.call("show_chat_bubble", "还在吗")
+		rp.queue_free()
+		await create_timer(0.4).timeout
+		_assert_true(not is_instance_valid(rp), "A remote player with pending tweens frees cleanly")
+
+	# --- Slime: cadence, flash, modal, wall chase, knockback, loot parity, tints. ---
+	gs.reset_new_game("副本守卫", "boy", "spring")
+	nm.set("mode", 0)
+	nm.set("client_welcome_received", false)
+	var world := Node2D.new()
+	root.add_child(world)
+	var stub := _SlimeStubPlayer.new()
+	stub.add_to_group("player")
+	world.add_child(stub)
+	stub.global_position = Vector2(100, 100)
+	var slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+	world.add_child(slime)
+	slime.global_position = Vector2(110, 100)
+	await physics_frame
+	slime.set("_attack_cooldown", 0.05)
+	var hits_before := stub.hits
+	await create_timer(1.5).timeout
+	_assert_eq(stub.hits - hits_before, 2, "A slime lands exactly two bites in 1.5 s at a 1.25 s cadence")
+	var all_eight := stub.amounts.size() == stub.hits
+	for a in stub.amounts:
+		if not is_equal_approx(float(a), 8.0):
+			all_eight = false
+	_assert_true(all_eight, "Every slime bite applies 8 damage exactly once")
+
+	slime.call("take_damage", 1, Vector2.ZERO)
+	await physics_frame
+	await process_frame
+	_assert_true(float(slime.get("_hit_flash")) > 0.0 and (slime.get_node("AnimatedSprite2D") as AnimatedSprite2D).modulate.r > 1.0,
+		"A hit flashes the slime sprite")
+	await create_timer(0.3).timeout
+	var tint: Color = slime.get("_tint")
+	_assert_true((slime.get_node("AnimatedSprite2D") as AnimatedSprite2D).modulate == tint,
+		"Hit flash restores the slime tint")
+
+	stub.global_position = Vector2(70, 100)
+	slime.set("_attack_cooldown", 0.1)
+	gs.set_modal_open("verify_remote_slime_modal", true)
+	var frozen_from: Vector2 = slime.global_position
+	await create_timer(0.25).timeout
+	_assert_true(slime.global_position.distance_to(frozen_from) < 1.0, "An open modal freezes slime movement")
+	_assert_true(float(slime.get("_attack_cooldown")) >= 0.49, "An open modal floors the slime attack timer")
+	gs.set_modal_open("verify_remote_slime_modal", false)
+	await physics_frame
+
+	var wall := StaticBody2D.new()
+	wall.collision_layer = 1
+	wall.collision_mask = 0
+	var wall_shape := CollisionShape2D.new()
+	var wall_rect := RectangleShape2D.new()
+	wall_rect.size = Vector2(8.0, 120.0)
+	wall_shape.shape = wall_rect
+	wall.add_child(wall_shape)
+	wall.global_position = Vector2(200, 100) # faces at x=196 / 204
+	world.add_child(wall)
+	stub.global_position = Vector2(260, 100)
+	slime.global_position = Vector2(170, 100)
+	slime.set("_attack_cooldown", 1.25)
+	var wall_hits := stub.hits
+	var max_x := slime.global_position.x
+	for _i in range(65):
+		await physics_frame
+		max_x = maxf(max_x, slime.global_position.x)
+	_assert_true(max_x >= 189.0 and max_x <= 190.7,
+		"A chasing slime presses against the wall face (max x=%.1f, face 196, radius 6)" % max_x)
+	_assert_true(slime.test_move(slime.global_transform, Vector2(10, 0)),
+		"A further step into the wall is blocked (test_move)")
+	_assert_eq(stub.hits, wall_hits, "A slime cannot bite through a wall")
+
+	slime.set_physics_process(false)
+	slime.global_position = Vector2(190.2, 100)
+	slime.set("hp", 9999)
+	for _i in range(5):
+		slime.call("take_damage", 1, Vector2(160.0, 100.0))
+		await physics_frame
+	_assert_true(slime.global_position.x >= 189.9 and slime.global_position.x < 196.0,
+		"Knockback cannot shove the slime through the wall (x=%.1f)" % slime.global_position.x)
+	world.queue_free()
+	await process_frame
+	await physics_frame
+
+	nm.set("mode", 1)
+	nm.set("client_welcome_received", false)
+	gs.reset_new_game("副本联机", "boy", "spring")
+	var rock_before: int = int(gs.get_item_count("rock"))
+	var coins_before := int(gs.coins)
+	var combat_before: int = int(gs.get_skill_xp("combat"))
+	var client_world := Node2D.new()
+	root.add_child(client_world)
+	var client_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+	client_slime.name = "Slime_0"
+	client_world.add_child(client_slime)
+	await process_frame
+	client_slime.set("hp", 1)
+	client_slime.call("take_damage", 5)
+	await process_frame
+	_assert_true(not is_instance_valid(client_slime), "The client removes the slime it killed")
+	_assert_eq(int(gs.get_item_count("rock")), rock_before, "The client pays no slime rock (the server does)")
+	_assert_eq(int(gs.coins), coins_before, "The client pays no slime coins (the server does)")
+	_assert_eq(int(gs.get_skill_xp("combat")), combat_before + 5,
+		"The client keeps the 5 combat XP (a snapshot would otherwise erase it)")
+	client_world.queue_free()
+	await process_frame
+
+	nm.set("mode", 0)
+	gs.reset_new_game("副本单机", "boy", "spring")
+	var sp_rock: int = int(gs.get_item_count("rock"))
+	var sp_coins := int(gs.coins)
+	var sp_xp: int = int(gs.get_skill_xp("combat"))
+	var sp_world := Node2D.new()
+	root.add_child(sp_world)
+	var sp_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+	sp_slime.name = "Slime_0"
+	sp_world.add_child(sp_slime)
+	await process_frame
+	sp_slime.set("hp", 1)
+	sp_slime.call("take_damage", 5)
+	sp_slime.call("take_damage", 5)
+	await process_frame
+	_assert_eq(int(gs.get_item_count("rock")), sp_rock + 1, "Single-player pays rock once")
+	_assert_eq(int(gs.coins), sp_coins + 2, "Single-player pays 2 coins once")
+	_assert_eq(int(gs.get_skill_xp("combat")), sp_xp + 5, "Single-player pays combat XP once")
+	sp_world.queue_free()
+	await process_frame
+
+	var tint_world := Node2D.new()
+	root.add_child(tint_world)
+	var tints := {}
+	for _i in range(4):
+		var tint_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+		tint_world.add_child(tint_slime)
+		await process_frame
+		tints[str((tint_slime.get_node("AnimatedSprite2D") as AnimatedSprite2D).modulate)] = true
+	_assert_true(tints.size() > 1, "Slime tints vary between instances")
+	tint_world.queue_free()
+	await process_frame
+
+	nm.set("mode", prev_mode)
+	nm.set("client_welcome_received", prev_welcome)
+	_reset_ui_state()
+
+
 func _test_pause_menu_guards() -> void:
 	# The pause menu must release exactly the pause/modal it took in open_menu().
 	# Another overlay can already own the pause, and a server drop flips the
@@ -2438,6 +3479,8 @@ func _test_pause_menu_modal_guard() -> void:
 	await process_frame
 	_assert_true(not bool(gs.has_open_modal()), "A disconnect clears the minigame modal key")
 	_assert_true(not is_instance_valid(mini), "A disconnect closes the overlay it was showing")
+	_assert_true(bool(world_ts.get_node("YSortRoot/Player").get("pause_open")),
+		"A disconnect freezes the player for the exit window")
 	world_ts.free()
 	_reset_ui_state()
 	await process_frame

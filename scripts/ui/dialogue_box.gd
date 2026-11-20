@@ -85,7 +85,13 @@ func _finish_typing() -> void:
 
 
 func _clear_choices() -> void:
+	# queue_free() alone keeps the old buttons as children until the frame ends,
+	# so re-populating choices in the same frame stacked the previous rows on top
+	# of the new ones. Those ghosts were still pressable and their bound index
+	# pointed into the *new* choice list, so a click could pick a different
+	# option than the one under the cursor. Detach before freeing.
 	for child in choices_box.get_children():
+		choices_box.remove_child(child)
 		child.queue_free()
 
 
@@ -104,10 +110,22 @@ func _populate_choices() -> void:
 		btn.pressed.connect(_on_choice_pressed.bind(i))
 		choices_box.add_child(btn)
 		if i == 0:
-			btn.call_deferred("grab_focus")
+			_grab_focus_if_current.call_deferred(btn)
+
+
+func _grab_focus_if_current(btn: Button) -> void:
+	# The list is cleared before the deferred call lands when the page advances in
+	# the same frame; grabbing focus on a detached button spams
+	# "Condition !is_inside_tree() is true".
+	if is_instance_valid(btn) and btn.is_inside_tree() and visible:
+		btn.grab_focus()
 
 
 func _on_choice_pressed(index: int) -> void:
+	# A button can outlive its page by one frame (focus press racing a page
+	# change); never forward an index the current page no longer has.
+	if index < 0 or index >= _pending_choices.size():
+		return
 	AudioManager.play_sfx("choice_select", 1.0, 1.0)
 	choice_selected.emit(index)
 
