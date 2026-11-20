@@ -443,6 +443,22 @@ func _run() -> void:
 	_assert_eq(h6_gems, 0, "a tree relabelled as ore yields no gems (gems=%d)" % h6_gems)
 	_assert_eq(h6_gold, 2, "an ore node relabelled as tree keeps its own loot (gold=%d)" % h6_gold)
 
+	# --- farm plot ids must exist in the sender's scene --------------------
+	print("[VerifyMP] testing farm plot ids")
+	_spawn_client("H7", "beef99990000000000000000000000009", "2".repeat(64), SERVER_PASSWORD, false, "乱种者", true)
+	var h7 := await _read_report("H7")
+	_assert_true(bool(h7.get("connected", false)), "plot-id client connected")
+	await _wait(1.5)
+	var bogus_toasts: Array = h7.get("toasts_after_bogus", [])
+	var real_toasts: Array = h7.get("toasts_after_real", [])
+	_assert_eq(bogus_toasts.size(), 0, "an invented plot id is refused silently")
+	var planted := false
+	for t in real_toasts:
+		if str(t).contains("播下"):
+			planted = true
+	_assert_true(planted, "a real plot accepts the plant (%s)" % str(real_toasts))
+	_assert_eq(int(h7.get("carrot_seed", -1)), 14, "exactly one seed was spent (15 -> 14)")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

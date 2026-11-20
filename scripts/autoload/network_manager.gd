@@ -67,6 +67,7 @@ const MAX_SNAPSHOT_TOOL_GRANTS := 1
 const MAX_SNAPSHOT_QUESTS := 10
 const MAX_SNAPSHOT_FLAGS := 400
 # Per-day boolean maps are client-authored too; cap them like the flag map.
+const MAX_FARM_PLOTS := 400
 const MAX_SNAPSHOT_GIFTS := 64
 const MAX_SNAPSHOT_ANIMALS := 64
 # Items a node kind may yield at runtime that are not visible in the scene
@@ -774,6 +775,17 @@ func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 	var entry: Dictionary = table[scene_id]
 	var ids: Variant = entry.get(category, [])
 	return typeof(ids) == TYPE_ARRAY and node_id in (ids as Array)
+
+
+# Plot ids are scene content like gather nodes: planting in an invented id would
+# let a client farm invisible plots (every non-market id counts as greenhouse).
+func _plot_id_allowed(peer_id: int, plot_id: String) -> bool:
+	var table := _valid_nodes()
+	var scene_id := _peer_scene_id(peer_id)
+	if not table.has(scene_id):
+		return false
+	var plots: Variant = (table[scene_id] as Dictionary).get("plots", [])
+	return typeof(plots) == TYPE_ARRAY and plot_id in (plots as Array)
 
 
 # The node's real kind comes from the table, never from the client: otherwise a
@@ -1579,6 +1591,9 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if not peers_by_id.has(sender_id) or plot_id.strip_edges().is_empty():
 		return
+	if not _plot_id_allowed(sender_id, plot_id):
+		print("[Server] Unknown plot id '%s' from scene '%s' (peer %d)" % [plot_id, _peer_scene_id(sender_id), sender_id])
+		return
 	var rec: Dictionary = peers_by_id[sender_id]
 	var existing: Variant = GameState.farm_plots.get(plot_id, null)
 
@@ -1595,6 +1610,9 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 		var seed_item := str(crop["seed_item"])
 		if not _rec_consume_item(rec, seed_item, 1):
 			_send_player_delta(sender_id, {}, "没有%s种子了，去找阿禾领取吧" % crop_name)
+			return
+		if GameState.farm_plots.size() >= MAX_FARM_PLOTS:
+			_send_player_delta(sender_id, {}, "农田记录已满")
 			return
 		var plot_dict := {"crop": crop_id, "stage": 0, "growth": 0.0, "watered": false}
 		GameState.farm_plots[plot_id] = plot_dict

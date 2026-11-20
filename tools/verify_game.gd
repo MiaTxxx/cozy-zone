@@ -2674,6 +2674,7 @@ func _test_security_limits_match_docs() -> void:
 		["采过的花 %d" % int(nm.get("MAX_PICKED_FLOWERS")), "flower capacity"],
 		["开过的宝箱 %d" % int(nm.get("MAX_OPENED_CHESTS")), "chest capacity"],
 		["摆放设备 %d" % int(nm.get("MAX_PLACED_MACHINES")), "machine capacity"],
+		["农田记录 %d" % int(nm.get("MAX_FARM_PLOTS")), "farm plot capacity"],
 		["各 %d" % int(nm.get("MAX_FLOOR_ENTRIES")), "floor entry capacity"],
 		["1..%d" % int(nm.get("MAX_MINE_FLOOR_NUM")), "mine floor clamp"],
 		["最多同时跟踪 %d 层" % int(nm.get("MAX_TRACKED_MINE_FLOORS")), "tracked floors"],

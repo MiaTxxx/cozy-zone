@@ -247,6 +247,23 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H7":
+		# Farm plot ids are scene content: an invented id must be refused while a
+		# real plot still accepts a plant. Evidence is the seed count (exactly one
+		# seed may be spent) plus the server-authored toast.
+		var toasts: Array[String] = []
+		_gs.toast_requested.connect(func(t: String) -> void: toasts.append(t))
+		_nm.send_farm_action("bogus_plot_x", "carrot")
+		await _wait(0.8)
+		_report["toasts_after_bogus"] = toasts.duplicate()
+		toasts.clear()
+		_nm.send_farm_action("yard_plot_cabbage", "carrot")
+		await _wait(1.0)
+		_report["toasts_after_real"] = toasts.duplicate()
+		_report["carrot_seed"] = int(_gs.get_item_count("carrot_seed"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

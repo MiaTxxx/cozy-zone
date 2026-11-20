@@ -19,7 +19,8 @@
 			"interior_bookshelf": "facility",
 			"interior_table": "facility",
 			"interior_wardrobe": "facility"
-		}
+		},
+		"plots": []
 	},
 	"cottage_yard": {
 		"chests": [],
@@ -75,7 +76,12 @@
 			"yard_spruce_1": "tree",
 			"yard_tree_1": "tree",
 			"yard_tree_2": "tree"
-		}
+		},
+		"plots": [
+			"yard_plot_cabbage",
+			"yard_plot_pumpkin",
+			"yard_plot_sunflower"
+		]
 	},
 	"mirror_lake": {
 		"chests": [
@@ -168,7 +174,8 @@
 			"mirror_lake_oak_1": "tree",
 			"mirror_lake_oak_2": "tree",
 			"mirror_lake_oak_3": "tree"
-		}
+		},
+		"plots": []
 	},
 	"starlight_hill": {
 		"chests": [],
@@ -248,7 +255,8 @@
 			"starlight_hill_cherry_3": "tree",
 			"starlight_hill_oak_1": "tree",
 			"starlight_hill_oak_2": "tree"
-		}
+		},
+		"plots": []
 	},
 	"station_path": {
 		"chests": [],
@@ -315,7 +323,8 @@
 			"station_spruce_2": "tree",
 			"station_tree_1": "tree",
 			"station_tree_2": "tree"
-		}
+		},
+		"plots": []
 	},
 	"stream_valley": {
 		"chests": [],
@@ -383,7 +392,8 @@
 			"valley_spruce_2": "tree",
 			"valley_tree_1": "tree",
 			"valley_tree_2": "tree"
-		}
+		},
+		"plots": []
 	},
 	"tiny_ski": {
 		"chests": [
@@ -405,7 +415,8 @@
 		"kinds_by_id": {
 			"ski_snowman": "facility",
 			"ski_summit_chest": "chest"
-		}
+		},
+		"plots": []
 	},
 	"whispering_woods": {
 		"chests": [
@@ -521,7 +532,8 @@
 			"woods_spruce_2": "tree",
 			"woods_tree_1": "tree",
 			"woods_tree_2": "tree"
-		}
+		},
+		"plots": []
 	},
 	"windmill_market": {
 		"chests": [],
@@ -592,6 +604,15 @@
 			"windmill_market_cherry_2": "tree",
 			"windmill_market_oak_1": "tree",
 			"windmill_market_oak_2": "tree"
-		}
+		},
+		"plots": [
+			"market_plot_beetroot",
+			"market_plot_cauliflower",
+			"market_plot_kale",
+			"market_plot_parsnip",
+			"market_plot_potato",
+			"market_plot_radish",
+			"market_plot_wheat"
+		]
 	}
 }
