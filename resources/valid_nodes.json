@@ -13,6 +13,12 @@
 			"facility": [
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"interior_bed": "facility",
+			"interior_bookshelf": "facility",
+			"interior_table": "facility",
+			"interior_wardrobe": "facility"
 		}
 	},
 	"cottage_yard": {
@@ -53,6 +59,22 @@
 			"tree": [
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"cottage_yard_cherry_1": "tree",
+			"cottage_yard_cherry_2": "tree",
+			"cottage_yard_oak_1": "tree",
+			"cottage_yard_oak_2": "tree",
+			"yard_boulder_1": "boulder",
+			"yard_boulder_2": "boulder",
+			"yard_boulder_3": "boulder",
+			"yard_bramble_1": "bramble",
+			"yard_bramble_2": "bramble",
+			"yard_mailbox": "facility",
+			"yard_sapling_1": "tree",
+			"yard_spruce_1": "tree",
+			"yard_tree_1": "tree",
+			"yard_tree_2": "tree"
 		}
 	},
 	"mirror_lake": {
@@ -119,6 +141,33 @@
 				"apple_berry",
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"lake_boulder_1": "boulder",
+			"lake_boulder_2": "boulder",
+			"lake_boulder_3": "boulder",
+			"lake_boulder_4": "boulder",
+			"lake_bramble_1": "bramble",
+			"lake_bramble_2": "bramble",
+			"lake_dig_1": "dig",
+			"lake_festival_stall": "facility",
+			"lake_fish_1": "fish_spot",
+			"lake_fish_2": "fish_spot",
+			"lake_fish_3": "fish_spot",
+			"lake_forest_oak_1": "tree",
+			"lake_islet_chest": "chest",
+			"lake_sapling_1": "tree",
+			"lake_seashell_1": "forage",
+			"lake_spruce_1": "tree",
+			"lake_spruce_2": "tree",
+			"lake_starfish_1": "forage",
+			"lake_tree_1": "tree",
+			"lake_tree_2": "tree",
+			"mirror_lake_cherry_1": "tree",
+			"mirror_lake_cherry_2": "tree",
+			"mirror_lake_oak_1": "tree",
+			"mirror_lake_oak_2": "tree",
+			"mirror_lake_oak_3": "tree"
 		}
 	},
 	"starlight_hill": {
@@ -175,6 +224,30 @@
 				"apple_berry",
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"hill_boulder_1": "boulder",
+			"hill_boulder_2": "boulder",
+			"hill_boulder_3": "boulder",
+			"hill_boulder_4": "boulder",
+			"hill_bramble_1": "bramble",
+			"hill_bramble_2": "bramble",
+			"hill_campfire": "facility",
+			"hill_dig_1": "dig",
+			"hill_festival_stall": "facility",
+			"hill_forest_oak_1": "tree",
+			"hill_ore_crystal": "ore",
+			"hill_ore_gold": "ore",
+			"hill_sapling_1": "tree",
+			"hill_spruce_1": "tree",
+			"hill_spruce_2": "tree",
+			"hill_tree_1": "tree",
+			"hill_tree_2": "tree",
+			"starlight_hill_cherry_1": "tree",
+			"starlight_hill_cherry_2": "tree",
+			"starlight_hill_cherry_3": "tree",
+			"starlight_hill_oak_1": "tree",
+			"starlight_hill_oak_2": "tree"
 		}
 	},
 	"station_path": {
@@ -222,6 +295,26 @@
 				"apple_berry",
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"station_boulder_1": "boulder",
+			"station_boulder_2": "boulder",
+			"station_boulder_3": "boulder",
+			"station_bramble_1": "bramble",
+			"station_bramble_2": "bramble",
+			"station_community_center": "facility",
+			"station_dig_1": "dig",
+			"station_festival_stall": "facility",
+			"station_path_cherry_1": "tree",
+			"station_path_cherry_2": "tree",
+			"station_path_oak_1": "tree",
+			"station_path_oak_2": "tree",
+			"station_path_oak_3": "tree",
+			"station_sapling_1": "tree",
+			"station_spruce_1": "tree",
+			"station_spruce_2": "tree",
+			"station_tree_1": "tree",
+			"station_tree_2": "tree"
 		}
 	},
 	"stream_valley": {
@@ -270,6 +363,26 @@
 				"apple_berry",
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"stream_valley_cherry_1": "tree",
+			"stream_valley_cherry_2": "tree",
+			"stream_valley_oak_1": "tree",
+			"stream_valley_oak_2": "tree",
+			"valley_berry_1": "forage",
+			"valley_boulder_1": "boulder",
+			"valley_boulder_2": "boulder",
+			"valley_boulder_3": "boulder",
+			"valley_boulder_4": "boulder",
+			"valley_bramble_1": "bramble",
+			"valley_bramble_2": "bramble",
+			"valley_fish_1": "fish_spot",
+			"valley_forest_oak_1": "tree",
+			"valley_sapling_1": "tree",
+			"valley_spruce_1": "tree",
+			"valley_spruce_2": "tree",
+			"valley_tree_1": "tree",
+			"valley_tree_2": "tree"
 		}
 	},
 	"tiny_ski": {
@@ -288,6 +401,10 @@
 			"facility": [
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"ski_snowman": "facility",
+			"ski_summit_chest": "chest"
 		}
 	},
 	"whispering_woods": {
@@ -365,6 +482,45 @@
 			"tree": [
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"whispering_woods_cherry_1": "tree",
+			"whispering_woods_cherry_2": "tree",
+			"whispering_woods_oak_1": "tree",
+			"whispering_woods_oak_2": "tree",
+			"whispering_woods_oak_3": "tree",
+			"whispering_woods_oak_4": "tree",
+			"whispering_woods_oak_5": "tree",
+			"whispering_woods_oak_6": "tree",
+			"whispering_woods_oak_7": "tree",
+			"whispering_woods_oak_8": "tree",
+			"whispering_woods_oak_9": "tree",
+			"woods_boulder_1": "boulder",
+			"woods_boulder_2": "boulder",
+			"woods_boulder_3": "boulder",
+			"woods_boulder_4": "boulder",
+			"woods_boulder_5": "boulder",
+			"woods_bramble_1": "bramble",
+			"woods_bramble_2": "bramble",
+			"woods_bramble_3": "bramble",
+			"woods_campfire": "facility",
+			"woods_forest_oak_1": "tree",
+			"woods_forest_oak_2": "tree",
+			"woods_mine_chest": "chest",
+			"woods_mush_b1": "forage",
+			"woods_mush_b2": "forage",
+			"woods_mush_r1": "forage",
+			"woods_mush_r2": "forage",
+			"woods_ore_crystal": "ore",
+			"woods_ore_gold": "ore",
+			"woods_ore_iron": "ore",
+			"woods_ore_stone": "ore",
+			"woods_sapling_1": "tree",
+			"woods_sapling_2": "tree",
+			"woods_spruce_1": "tree",
+			"woods_spruce_2": "tree",
+			"woods_tree_1": "tree",
+			"woods_tree_2": "tree"
 		}
 	},
 	"windmill_market": {
@@ -413,6 +569,29 @@
 				"apple_berry",
 				"wood"
 			]
+		},
+		"kinds_by_id": {
+			"market_anvil": "facility",
+			"market_boulder_1": "boulder",
+			"market_boulder_2": "boulder",
+			"market_boulder_3": "boulder",
+			"market_bramble_1": "bramble",
+			"market_bramble_2": "bramble",
+			"market_festival_stall": "facility",
+			"market_forest_oak_1": "tree",
+			"market_hero_statue": "facility",
+			"market_quest_board": "facility",
+			"market_sapling_1": "tree",
+			"market_seed_shop": "facility",
+			"market_spruce_1": "tree",
+			"market_tree_1": "tree",
+			"market_tree_2": "tree",
+			"market_water_trough": "facility",
+			"market_well": "facility",
+			"windmill_market_cherry_1": "tree",
+			"windmill_market_cherry_2": "tree",
+			"windmill_market_oak_1": "tree",
+			"windmill_market_oak_2": "tree"
 		}
 	}
 }

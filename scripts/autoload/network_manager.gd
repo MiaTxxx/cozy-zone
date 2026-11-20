@@ -771,20 +771,34 @@ func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 	return typeof(ids) == TYPE_ARRAY and node_id in (ids as Array)
 
 
-# False when the claimed reward item cannot come from that kind of node, e.g. a
-# crystal gem harvested from a tree. Unknown kinds/scenes pass: new content must
-# not need a server release to gather.
-func _gather_item_allowed(peer_id: int, kind: String, item: String) -> bool:
+# The node's real kind comes from the table, never from the client: otherwise a
+# caller could label a tree "ore" to make it drop a crystal gem.
+func _node_kind(peer_id: int, node_id: String) -> String:
+	var table := _valid_nodes()
+	var scene_id := _peer_scene_id(peer_id)
+	if not table.has(scene_id):
+		return ""
+	var by_id: Dictionary = (table[scene_id] as Dictionary).get("kinds_by_id", {})
+	return str(by_id.get(node_id, ""))
+
+
+# False when the reward item cannot come from that node, e.g. a crystal gem
+# harvested from a tree. Unknown scenes/kinds pass: new content must not need a
+# server release to gather.
+func _gather_item_allowed(peer_id: int, node_id: String, item: String) -> bool:
 	var scene_id := _peer_scene_id(peer_id)
 	if scene_id == "mine":
 		return item in MINE_GATHER_ITEMS
 	var table := _valid_nodes()
 	if not table.has(scene_id):
 		return true
-	var kinds: Dictionary = (table[scene_id] as Dictionary).get("kinds", {})
-	if not kinds.has(kind):
+	var kind := _node_kind(peer_id, node_id)
+	if kind.is_empty():
 		return true
-	var allowed: Array = (kinds[kind] as Array).duplicate()
+	var kinds: Dictionary = (table[scene_id] as Dictionary).get("kinds", {})
+	var allowed: Array = []
+	if kinds.has(kind):
+		allowed = (kinds[kind] as Array).duplicate()
 	for x in (KIND_EXTRA_ITEMS.get(kind, []) as Array):
 		if not (x in allowed):
 			allowed.append(str(x))
@@ -1689,8 +1703,8 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if not _node_id_allowed(sender_id, node_id, "gather"):
 		print("[Server] Unknown gather id '%s' from scene '%s' (peer %d)" % [node_id, _peer_scene_id(sender_id), sender_id])
 		return
-	if not _gather_item_allowed(sender_id, kind, reward_item):
-		print("[Server] Item '%s' cannot come from kind '%s' (peer %d)" % [reward_item, kind, sender_id])
+	if not _gather_item_allowed(sender_id, node_id, reward_item):
+		print("[Server] Item '%s' cannot come from node '%s' (peer %d)" % [reward_item, node_id, sender_id])
 		return
 	if GameState.get_gather_cooldown(node_id) > 0.0:
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这处资源刚被同伴采集了")
@@ -1704,8 +1718,11 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)
 	var item_id := reward_item if GameState.DEFAULT_INVENTORY.has(reward_item) else "wood"
 	_rec_add_item(rec, item_id, amt)
-	# The client sends the scene kind verbatim: tree / boulder / bramble / ore /
-	# dig / fish_spot. "rock" only arrives from the legacy mine path.
+	# Use the table's kind when the node is known: the client's label is only a
+	# hint (it drives nothing else here).
+	var real_kind := _node_kind(sender_id, node_id)
+	if not real_kind.is_empty():
+		kind = real_kind
 	var skill_id := "mining" if kind in ["ore", "rock"] else (
 		"farming" if kind in ["dig", "dig_spot"] else (
 			"fishing" if kind == "fish_spot" else (

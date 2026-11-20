@@ -26,6 +26,7 @@ def main() -> None:
         text = open(path, encoding="utf-8", errors="ignore").read()
         gather, flowers, chests, facilities = [], [], [], []
         kinds = {}  # kind -> reward_item set (export value, default "wood")
+        kinds_by_id = {}  # node id -> its real kind
         for block in blocks(text):
             name_m = re.search(r'^\[node name="([^"]+)"', block, re.M)
             if not name_m:
@@ -55,6 +56,7 @@ def main() -> None:
                 rm = re.search(r'^reward_item = "([^"]*)"', block, re.M)
                 kinds.setdefault(kind_name, set()).add(
                     rm.group(1) if rm and rm.group(1) else "wood")
+                kinds_by_id[ident] = kind_name
         if gather or flowers or chests or facilities:
             table[scene_id] = {
                 "gather": sorted(set(gather)),
@@ -62,6 +64,7 @@ def main() -> None:
                 "flowers": sorted(set(flowers)),
                 "facilities": sorted(set(facilities)),
                 "kinds": {k: sorted(v) for k, v in sorted(kinds.items())},
+                "kinds_by_id": dict(sorted(kinds_by_id.items())),
             }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:

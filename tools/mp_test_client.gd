@@ -235,6 +235,18 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H6":
+		# Relabelling a node must not change what it drops: a tree id claimed as
+		# "ore" still cannot produce a crystal gem, and a real ore id still pays.
+		_nm.send_gather_complete("cottage_yard_oak_2", "ore", "", "crystal_gem", 3, 30.0)
+		await _wait(0.8)
+		_nm.notify_zone_entered("whispering_woods", Vector2(120, 120), -1)
+		await _wait(0.4)
+		_nm.send_gather_complete("woods_ore_gold", "tree", "", "gold_ore", 2, 30.0)
+		await _wait(1.0)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

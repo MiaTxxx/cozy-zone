@@ -414,6 +414,18 @@ func _run() -> void:
 	_assert_true(rec_h5_raw.length() < 200000, "the record stays small (%d bytes)" % rec_h5_raw.length())
 	_assert_eq(int(h5_inv.get("wood", 0)), 6, "a real item still goes through")
 
+	# --- relabelling a node must not change its loot ----------------------
+	print("[VerifyMP] testing node relabelling")
+	_spawn_client("H6", "beef88880000000000000000000000008", "1".repeat(64), SERVER_PASSWORD, false, "换皮者", true)
+	var h6 := await _read_report("H6")
+	_assert_true(bool(h6.get("connected", false)), "relabel client connected")
+	await _wait(1.5)
+	var rec_h6 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef88880000000000000000000000008.json"))
+	var h6_gems := int((rec_h6.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
+	var h6_gold := int((rec_h6.get("inventory", {}) as Dictionary).get("gold_ore", 0))
+	_assert_eq(h6_gems, 0, "a tree relabelled as ore yields no gems (gems=%d)" % h6_gems)
+	_assert_eq(h6_gold, 2, "an ore node relabelled as tree keeps its own loot (gold=%d)" % h6_gold)
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

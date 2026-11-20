@@ -2635,6 +2635,10 @@ func _test_security_limits_match_docs() -> void:
 		["各 %d" % int(nm.get("MAX_FLOOR_ENTRIES")), "floor entry capacity"],
 		["1..%d" % int(nm.get("MAX_MINE_FLOOR_NUM")), "mine floor clamp"],
 		["最多同时跟踪 %d 层" % int(nm.get("MAX_TRACKED_MINE_FLOORS")), "tracked floors"],
+		["各最多 %d 个键" % int(nm.get("MAX_SNAPSHOT_GIFTS")), "gift map cap"],
+		["剧情标记最多 %d 个" % int(nm.get("MAX_SNAPSHOT_FLAGS")), "flag map cap"],
+		["任务列表最多保留 %d 条" % int(nm.get("MAX_SNAPSHOT_QUESTS")), "quest list cap"],
+		["每项技能 XP +%d" % int(nm.get("MAX_SNAPSHOT_SKILL_XP")), "skill xp cap"],
 	]
 	for pair in pairs:
 		_assert_true(doc.contains(str(pair[0])), "README documents the shipped %s limit (%s)" % [str(pair[1]), str(pair[0])])
