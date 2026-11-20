@@ -318,7 +318,18 @@ func _refresh_hotbar() -> void:
 			count_lbl.visible = cnt > 0
 
 
+func _hotbar_input_blocked() -> bool:
+	# The slots are plain buttons, so player.gd's _is_control_blocked() never sees
+	# their clicks. While the MP chatbox (an overlay with no full-screen dim) owned
+	# the mouse, a click still ran use_hotbar_slot(): it ate a food item and closed
+	# nothing, even though 9/0/-/=/movement were all frozen for the same modal.
+	# Mirror player.gd's block list so the bar is inert behind every overlay.
+	return DialogueManager.is_active or SceneManager.is_transitioning or GameState.has_open_modal() or get_tree().paused
+
+
 func _on_hotbar_slot_clicked(index: int) -> void:
+	if _hotbar_input_blocked():
+		return
 	GameState.use_hotbar_slot(index)
 	_refresh_hotbar()
 
@@ -327,6 +338,8 @@ func _on_hotbar_swap_requested(from_kind: String, from_index: int, to_kind: Stri
 	# Dragging one HUD hotbar slot onto another swaps them (the backpack row does
 	# the same); without this the drag preview promised an action that never ran.
 	if from_kind == "hotbar" and to_kind == "hotbar":
+		if _hotbar_input_blocked():
+			return
 		GameState.swap_hotbar_slots(from_index, to_index)
 		_refresh_hotbar()
 

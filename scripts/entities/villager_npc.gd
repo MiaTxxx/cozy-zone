@@ -8,6 +8,7 @@ const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 
 var _origin: Vector2 = Vector2.ZERO
 var _facing_dir: String = "down"
+var _heart_tween: Tween = null
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var interact_area: Area2D = $InteractArea
@@ -133,15 +134,37 @@ func get_interaction_prompt() -> String:
 	return "与%s聊天 · %s" % [GameState.get_npc_name(npc_id), GameState.get_npc_heart_text(npc_id)]
 
 
+func _pulse_heart() -> void:
+	marker_label.text = "♥"
+	marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+	marker_label.visible = true
+	# One pulse at a time: a leftover tween would restore the marker in the middle
+	# of the next gift's heart and cut it short.
+	if _heart_tween != null and _heart_tween.is_valid():
+		_heart_tween.kill()
+	_heart_tween = create_tween()
+	_heart_tween.tween_interval(1.5)
+	_heart_tween.tween_callback(_refresh_marker)
+
+
 func receive_gift() -> Dictionary:
+	if NetworkManager.is_client():
+		# Gifts are settled by the server: a locally computed 45/80-point gift is
+		# clipped to +5 by the personal snapshot, and the player is then told it was
+		# clipped. The server picks the item from the record and pays in full.
+		NetworkManager.send_player_action("gift", {"npc_id": npc_id})
+		return {"ok": true, "pending": true}
 	var result := GameState.give_gift(npc_id, GameState.get_npc_name(npc_id))
-	if bool(result.get("ok", false)) and marker_label != null:
-		marker_label.text = "♥"
-		marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
-		marker_label.visible = true
-		var tw := create_tween()
-		tw.tween_interval(1.5)
-		tw.tween_callback(_refresh_marker)
+	if not bool(result.get("ok", false)):
+		# A refused gift (already given today / nothing giftable) must not leave the
+		# previous gift's heart on screen claiming this one was accepted.
+		if _heart_tween != null and _heart_tween.is_valid():
+			_heart_tween.kill()
+		_heart_tween = null
+		_refresh_marker()
+		return result
+	if marker_label != null:
+		_pulse_heart()
 	return result
 
 

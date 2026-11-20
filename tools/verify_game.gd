@@ -104,6 +104,12 @@ func _run_verification() -> void:
 	await _test_craft_panel_focus_guards()
 	await _test_vehicle_portal_guards()
 	await _test_sit_and_sign_guards()
+	await _test_quest_board_guards()
+	await _test_backpack_focus_guards()
+	await _test_villager_gift_guards()
+	await _test_mp_gift_guards()
+	await _test_fishing_input_guards()
+	await _test_hotbar_access_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -6567,6 +6573,572 @@ func _test_sit_and_sign_guards() -> void:
 	await process_frame
 	sign_world.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_quest_board_guards() -> void:
+	# The market board built its accept buttons FOCUS_NONE and grabbed no focus on
+	# open: a keyboard/gamepad player could walk to the board, read every
+	# commission, and never accept one. Accepting also rebuilds the rows, which
+	# freed the focused button and dropped focus to nothing.
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("委托板焦点", "boy", "spring", "sunny")
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	for i in range(2):
+		gs.available_quests.append({
+			"id": "verify_board_focus_%d" % i, "type": "harvest", "title": "焦点委托 %d" % i,
+			"desc": "交付 2 份作物", "target": 2, "goal": 2, "progress": 0,
+			"status": "available", "reward_coins": 40, "reward": 40,
+		})
+	var board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(board)
+	await process_frame
+	board.call("open_board", "board")
+	await process_frame
+	await process_frame
+	var board_focus := root.gui_get_focus_owner()
+	_assert_true(board_focus != null and board.is_ancestor_of(board_focus),
+		"The market board focuses a control a gamepad can press")
+	_assert_true(board_focus is Button and (board_focus as Button).text == "接受",
+		"Focus starts on an accept button")
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_eq(gs.active_quests.size(), 1, "Joypad A accepts the focused commission")
+	_assert_eq(gs.available_quests.size(), 1, "The accepted commission leaves the board")
+	var focus_after := root.gui_get_focus_owner()
+	_assert_true(focus_after != null and board.is_ancestor_of(focus_after),
+		"Focus stays on the board after accepting rebuilds the rows")
+	# ACCEPT_LOCK_MSEC is 300 ms by design: one gesture accepts one commission.
+	await create_timer(0.35).timeout
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_eq(gs.active_quests.size(), 2, "A second joypad A accepts the next commission")
+	_assert_true(gs.available_quests.is_empty(), "The board is empty after both commissions are taken")
+	board.call("_close")
+	await process_frame
+
+	# With nothing to accept the board must not grab focus away from the log the
+	# player is scrolling with the D-pad.
+	_reset_ui_state()
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	for i in range(25):
+		gs.active_quests.append({
+			"id": "verify_board_log_%d" % i, "type": "ship", "title": "焦点进度 %d" % i,
+			"desc": "交付 5 件物产", "target": 5, "goal": 5, "progress": 1,
+			"status": "active", "reward_coins": 40, "reward": 40,
+		})
+	var empty_board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(empty_board)
+	await process_frame
+	empty_board.call("open_board", "board")
+	await process_frame
+	await process_frame
+	var no_focus: Control = root.gui_get_focus_owner()
+	_assert_true(no_focus == null or not empty_board.is_ancestor_of(no_focus),
+		"An empty board steals no focus")
+	var scroll: ScrollContainer = empty_board.get_node("Root/Panel/Margin/VBox/ActiveScroll")
+	var scroll_before := int(scroll.scroll_vertical)
+	var down_key := InputEventKey.new()
+	down_key.keycode = KEY_DOWN
+	down_key.physical_keycode = KEY_DOWN
+	down_key.pressed = true
+	root.push_input(down_key)
+	await process_frame
+	_assert_true(scroll.scroll_vertical > scroll_before, "Arrow/D-pad still scrolls a board with no commissions")
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	root.push_input(cancel)
+	await process_frame
+	_assert_true(not is_instance_valid(empty_board) or not bool(empty_board.visible), "B / Esc still closes the board")
+	root.size = saved_window
+	gs.available_quests.clear()
+	gs.active_quests.clear()
+	_reset_ui_state()
+
+
+func _test_backpack_focus_guards() -> void:
+	# The bag opens from the bookshelf, but every slot and action button was
+	# authored FOCUS_NONE with no focus grab: a keyboard or gamepad player could
+	# not select, eat, ship or place anything. The focused slot also died on the
+	# rebuild that every state change and every item use triggers.
+	_reset_ui_state()
+	var nm_focus := root.get_node("NetworkManager")
+	nm_focus.call("disconnect_from_server")
+	gs.reset_new_game("背包焦点守卫", "boy", "spring", "sunny", false)
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.energy = 40.0
+	gs.add_item("fried_egg", 3)
+	gs.add_item("carrot", 1)
+	gs.set_hotbar_slot(0, "fried_egg")
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var bp_focus := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(bp_focus)
+	await process_frame
+	bp_focus.call("open_modal")
+	await process_frame
+	var fgrid: Node = bp_focus.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var fhot: Node = bp_focus.get_node("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	var f_eat := bp_focus.get_node("Root/CenterPanel/Margin/VBox/ActionRow/EatButton") as Button
+	var f_ship := bp_focus.get_node("Root/CenterPanel/Margin/VBox/ActionRow/ShipButton") as Button
+	var f_place := bp_focus.get_node("Root/CenterPanel/Margin/VBox/ActionRow/PlaceButton") as Button
+	var f_close := bp_focus.get_node("Root/CenterPanel/Margin/VBox/HeaderRow/CloseButton") as Button
+	_assert_true((fgrid.get_node("ItemSlot_fried_egg") as Button).focus_mode != Control.FOCUS_NONE,
+		"Backpack grid slots are focusable so a gamepad can select them")
+	_assert_true((fhot.get_node("HotbarSlot_0") as Button).focus_mode != Control.FOCUS_NONE,
+		"An occupied backpack hotbar slot is focusable")
+	_assert_true((fhot.get_node("HotbarSlot_3") as Button).focus_mode == Control.FOCUS_NONE,
+		"An empty backpack hotbar slot is skipped by the cursor")
+	_assert_true(f_eat.focus_mode != Control.FOCUS_NONE and f_ship.focus_mode != Control.FOCUS_NONE
+		and f_place.focus_mode != Control.FOCUS_NONE and f_close.focus_mode != Control.FOCUS_NONE,
+		"Backpack action and close buttons are reachable by keyboard/gamepad")
+	var open_owner := root.gui_get_focus_owner()
+	_assert_true(open_owner != null and bp_focus.is_ancestor_of(open_owner),
+		"Opening the bag hands focus to a control inside it")
+	var joy_a := func() -> void:
+		var press := InputEventJoypadButton.new()
+		press.button_index = JOY_BUTTON_A
+		press.pressed = true
+		press.device = 0
+		Input.parse_input_event(press)
+		var release := InputEventJoypadButton.new()
+		release.button_index = JOY_BUTTON_A
+		release.pressed = false
+		release.device = 0
+		Input.parse_input_event(release)
+	# Gamepad A on the focused hotbar slot uses the item, exactly like a click.
+	(fhot.get_node("HotbarSlot_0") as Button).grab_focus()
+	await process_frame
+	joy_a.call()
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 2, "Joypad A on the focused hotbar slot eats one egg")
+	var kept := root.gui_get_focus_owner()
+	_assert_true(kept != null and bp_focus.is_ancestor_of(kept),
+		"Using a hotbar slot keeps focus inside the bag across the rebuild")
+	# A focused grid slot selects on A, and the focused eat button then eats it.
+	(fgrid.get_node("ItemSlot_fried_egg") as Button).grab_focus()
+	await process_frame
+	joy_a.call()
+	await process_frame
+	await process_frame
+	_assert_eq(str(bp_focus.get("_selected_item_id")), "fried_egg",
+		"Joypad A on a focused grid slot selects that item")
+	var eat_now := bp_focus.get_node("Root/CenterPanel/Margin/VBox/ActionRow/EatButton") as Button
+	eat_now.grab_focus()
+	await process_frame
+	joy_a.call()
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "Joypad A on the focused eat button eats the selected item")
+	# Mouse behaviour is untouched: a click still selects, a drag still assigns.
+	var carrot_slot := fgrid.get_node("ItemSlot_carrot") as Button
+	var click_at: Vector2 = carrot_slot.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = click_at
+	motion.global_position = click_at
+	root.push_input(motion)
+	var click_down := InputEventMouseButton.new()
+	click_down.button_index = MOUSE_BUTTON_LEFT
+	click_down.pressed = true
+	click_down.position = click_at
+	click_down.global_position = click_at
+	root.push_input(click_down)
+	await process_frame
+	var click_up := InputEventMouseButton.new()
+	click_up.button_index = MOUSE_BUTTON_LEFT
+	click_up.pressed = false
+	click_up.position = click_at
+	click_up.global_position = click_at
+	root.push_input(click_up)
+	await process_frame
+	_assert_eq(str(bp_focus.get("_selected_item_id")), "carrot",
+		"A mouse click still selects the backpack slot under the cursor")
+	fhot.get_node("HotbarSlot_1").call("_drop_data", Vector2.ZERO,
+		{"kind": "item", "index": int(carrot_slot.get("slot_index")), "item_id": "carrot"})
+	await process_frame
+	_assert_eq(gs.get_hotbar_id(1), "carrot", "A mouse drag still assigns the dragged item to the hotbar")
+	# The last stack in the focused slot: emptying it must not strand the cursor.
+	gs.energy = 10.0
+	await process_frame
+	var hot_live := fhot.get_node("HotbarSlot_0") as Button
+	hot_live.grab_focus()
+	await process_frame
+	joy_a.call()
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 0, "Joypad A uses the last egg of the focused hotbar slot")
+	var empty_owner := root.gui_get_focus_owner()
+	_assert_true(empty_owner != null and bp_focus.is_ancestor_of(empty_owner),
+		"An emptied hotbar slot leaves focus on another control in the bag")
+	bp_focus.call("close_modal")
+	root.remove_child(bp_focus)
+	bp_focus.free()
+	root.size = saved_window
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_villager_gift_guards() -> void:
+	_reset_ui_state()
+	var saved_auto_cycle := bool(gs.get("auto_day_cycle"))
+	gs.reset_new_game("礼物检查", "boy", "spring")
+	gs.set_weather("sunny")
+	gs.set("auto_day_cycle", false)
+
+	# The farm girl's marker is the only gift confirmation the player gets: a
+	# refused gift used to leave the previous gift's heart claiming success.
+	gs.add_item("wildflower", 3)
+	var farmer := (load("res://scenes/entities/farmer_npc.tscn") as PackedScene).instantiate()
+	root.add_child(farmer)
+	await process_frame
+	var farmer_marker := farmer.get_node("MarkerLabel") as Label
+	var first: Dictionary = farmer.call("receive_gift")
+	_assert_true(bool(first.get("ok", false)), "The farm girl accepts the first gift of the day")
+	_assert_eq(farmer_marker.text, "♥", "An accepted gift shows the heart marker")
+	var farmer_points := int(gs.npc_friendship.get("farmer", 0))
+	var second: Dictionary = farmer.call("receive_gift")
+	_assert_eq(str(second.get("reason", "")), "already_gifted", "A second gift in the same day is refused")
+	_assert_eq(farmer_marker.text, "!", "A refused gift clears the heart instead of leaving it glowing")
+	_assert_eq(int(gs.npc_friendship.get("farmer", 0)), farmer_points, "A refused gift pays no friendship")
+	for _frame in range(110):
+		await physics_frame
+	_assert_eq(farmer_marker.text, "!", "The heart pulse restores the quest bang")
+	# A real day roll re-arms the gift; the new heart must not be cut short by the
+	# stale pulse of the previous day.
+	gs.set_flag("got_farm_seeds", true)
+	gs.sleep_to_next_day()
+	await process_frame
+	_assert_eq(farmer_marker.text, "!", "The marker is not a stale heart after the day rolls")
+	var third: Dictionary = farmer.call("receive_gift")
+	_assert_true(bool(third.get("ok", false)), "The gift is available again after the day rolls")
+	_assert_eq(farmer_marker.text, "♥", "The new day's first gift shows the heart again")
+	for _frame in range(110):
+		await physics_frame
+	_assert_eq(farmer_marker.text, "!", "The new day's heart expires back to the quest bang")
+	farmer.queue_free()
+	await process_frame
+
+	# Villagers follow the same guard through their story-bang marker.
+	gs.reset_new_game("礼物检查", "boy", "spring")
+	gs.set_weather("sunny")
+	gs.set("auto_day_cycle", false)
+	gs.add_item("wildflower", 2)
+	var villager := (load("res://scenes/entities/villager_npc.tscn") as PackedScene).instantiate()
+	villager.set("npc_id", "florist")
+	root.add_child(villager)
+	await process_frame
+	var villager_marker := villager.get_node("MarkerLabel") as Label
+	var florist_ok: Dictionary = villager.call("receive_gift")
+	_assert_true(bool(florist_ok.get("ok", false)), "The florist accepts the first gift of the day")
+	_assert_eq(villager_marker.text, "♥", "The florist shows the heart for an accepted gift")
+	var florist_points := int(gs.npc_friendship.get("florist", 0))
+	var florist_refused: Dictionary = villager.call("receive_gift")
+	_assert_eq(str(florist_refused.get("reason", "")), "already_gifted", "The florist refuses a second gift")
+	_assert_true(villager_marker.text != "♥", "The florist's refused gift leaves no heart behind")
+	_assert_eq(int(gs.npc_friendship.get("florist", 0)), florist_points, "The florist's refused gift pays nothing")
+	villager.queue_free()
+	await process_frame
+
+	# The companion shares the refusal path (her yard heart is story-driven, so
+	# only the payout is asserted here).
+	gs.reset_new_game("礼物检查", "boy", "spring")
+	gs.set("auto_day_cycle", false)
+	gs.set_flag("met_companion", true)
+	gs.add_item("wildflower", 1)
+	var companion := (load("res://scenes/entities/companion_npc.tscn") as PackedScene).instantiate()
+	companion.set("location_role", "yard")
+	root.add_child(companion)
+	await process_frame
+	var comp_ok: Dictionary = companion.call("receive_gift")
+	_assert_true(bool(comp_ok.get("ok", false)), "The companion accepts the first gift of the day")
+	var comp_points := int(gs.npc_friendship.get("companion", 0))
+	var comp_refused: Dictionary = companion.call("receive_gift")
+	_assert_eq(str(comp_refused.get("reason", "")), "already_gifted", "The companion refuses a second gift")
+	_assert_eq(int(gs.npc_friendship.get("companion", 0)), comp_points, "The companion's refused gift pays nothing")
+	companion.queue_free()
+	await process_frame
+
+	# The Sunnyside actor family never had a heart pulse; its bang must still draw.
+	var actor := (load("res://scenes/entities/sunnyside_actor_npc.tscn") as PackedScene).instantiate()
+	actor.set("actor_id", "blacksmith")
+	actor.set("flag_for_bang", "met_blacksmith")
+	root.add_child(actor)
+	await process_frame
+	var actor_marker := actor.get_node("MarkerLabel") as Label
+	_assert_true(actor_marker.visible and actor_marker.text == "!", "A Sunnyside actor draws its quest bang")
+	gs.set_flag("met_blacksmith", true)
+	await process_frame
+	_assert_true(not actor_marker.visible, "The Sunnyside bang hides once the meet flag is set")
+	actor.queue_free()
+	await process_frame
+
+	gs.set("auto_day_cycle", saved_auto_cycle)
+	_reset_ui_state()
+
+
+func _test_mp_gift_guards() -> void:
+	# A client's gift used to be computed locally, and the personal snapshot clips
+	# a friendship jump to +5: a 45/80-point gift arrived as +5 and the player was
+	# told it had been clipped. The server now picks the item from the record,
+	# consumes it, and pays the full (birthday-tripled) value once per day.
+	_reset_ui_state()
+	var nm_gift := root.get_node("NetworkManager")
+	var saved_mode := int(nm_gift.get("mode"))
+	var saved_peers: Dictionary = (nm_gift.get("peers_by_id") as Dictionary).duplicate(true)
+	var saved_alive: Dictionary = (nm_gift.get("_alive_peers") as Dictionary).duplicate(true)
+	gs.reset_new_game("礼物服务端", "boy", "spring", "sunny")
+	gs.auto_day_cycle = false
+	var rec := {
+		"player_uid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"player_name": "礼物测试",
+		"inventory": {"wildflower": 2, "rock": 1},
+		"npc_friendship": {"florist": 240},
+		"npc_gifts_today": {},
+		"active_quests": [],
+		"coins": 100,
+	}
+	nm_gift.set("mode", 2) # NetworkManager.NetMode.DEDICATED_SERVER
+	nm_gift.set("peers_by_id", {7: rec})
+	(nm_gift.get("_alive_peers") as Dictionary).clear()
+	nm_gift.call("_apply_player_action", 7, "gift", {"npc_id": "florist"})
+	_assert_eq(int((rec["inventory"] as Dictionary).get("wildflower", 0)), 1,
+		"A server-settled gift consumes exactly one item from the record")
+	_assert_eq(int((rec["npc_friendship"] as Dictionary).get("florist", 0)), 320,
+		"A loved gift pays its full 80 points on the server (240 -> 320)")
+	_assert_true(bool((rec["npc_gifts_today"] as Dictionary).get("florist", false)),
+		"The server records the gift for the day")
+	nm_gift.call("_apply_player_action", 7, "gift", {"npc_id": "florist"})
+	_assert_eq(int((rec["inventory"] as Dictionary).get("wildflower", 0)), 1,
+		"A second gift in the same day consumes nothing")
+	_assert_eq(int((rec["npc_friendship"] as Dictionary).get("florist", 0)), 320,
+		"A second gift in the same day pays nothing")
+	var empty_rec := {
+		"player_uid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"player_name": "空包",
+		"inventory": {},
+		"npc_friendship": {},
+		"npc_gifts_today": {},
+		"active_quests": [],
+	}
+	(nm_gift.get("peers_by_id") as Dictionary)[8] = empty_rec
+	nm_gift.call("_apply_player_action", 8, "gift", {"npc_id": "florist"})
+	_assert_eq(int((empty_rec["npc_friendship"] as Dictionary).get("florist", 0)), 0,
+		"An empty bag pays no friendship")
+	nm_gift.call("_apply_player_action", 7, "gift", {"npc_id": "not_an_npc"})
+	_assert_true(not (rec["npc_gifts_today"] as Dictionary).has("not_an_npc"),
+		"An unknown npc id is ignored")
+	nm_gift.set("mode", saved_mode)
+	nm_gift.set("peers_by_id", saved_peers)
+	nm_gift.set("_alive_peers", saved_alive)
+	gs.auto_day_cycle = true
+	_reset_ui_state()
+
+
+func _test_fishing_input_guards() -> void:
+	# The hint tells the player to reel with the left mouse button, but the
+	# overlay's full-screen Root was mouse_filter=IGNORE: every click outside the
+	# small centered panel fell through to the HUD below, and the hotbar buttons
+	# have no modal guard, so a reel click ate food / switched the held seed in
+	# the middle of a cast. The cast must own the mouse until it settles.
+	var packed := load("res://scenes/ui/fishing_minigame.tscn") as PackedScene
+	_assert_true(packed != null, "fishing minigame scene loads")
+	if packed == null:
+		return
+	var saved_size := root.size
+	var saved_lv: int = int(gs.skills.get("fishing", 0))
+	var saved_luck: float = float(gs.daily_luck)
+	gs.skills["fishing"] = 0
+	gs.daily_luck = 0.0
+	# Headless roots are 64x64, so GUI picking needs a real viewport size to test.
+	root.size = Vector2i(1280, 720)
+	var click := func(pos: Vector2) -> void:
+		var motion := InputEventMouseMotion.new()
+		motion.position = pos
+		motion.global_position = pos
+		Input.parse_input_event(motion)
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		down.position = pos
+		down.global_position = pos
+		Input.parse_input_event(down)
+		var up := InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		up.pressed = false
+		up.position = pos
+		up.global_position = pos
+		Input.parse_input_event(up)
+
+	# Stand-in for a HUD hotbar button (layer 20, bottom of the screen, below the
+	# layer-60 overlay and outside its panel).
+	var hotbar := Button.new()
+	hotbar.position = Vector2(80, 640)
+	hotbar.size = Vector2(60, 60)
+	root.add_child(hotbar)
+	var presses: Array = [0]
+	hotbar.pressed.connect(func() -> void: presses[0] += 1)
+	await process_frame
+	await process_frame
+	click.call(Vector2(110, 670))
+	await process_frame
+	await process_frame
+	_assert_eq(presses[0], 1, "The HUD button responds to a click while no cast is up")
+
+	var mini := packed.instantiate()
+	root.add_child(mini)
+	await process_frame
+	mini.set_process(false)
+	var emissions: Array = []
+	mini.connect("finished", func(success: bool, _fid: String, perfect: bool) -> void:
+		emissions.append([success, perfect])
+	)
+	mini.call("start", "fish", "鲜鱼", 0.5)
+	await process_frame
+	click.call(Vector2(110, 670))
+	await process_frame
+	await process_frame
+	_assert_eq(presses[0], 1, "A reel click during a cast does not press the HUD underneath")
+	_assert_true(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) == false, "The reel click is still delivered as input")
+
+	# Both reel inputs must still work while the overlay owns the mouse.
+	var bar_y: float = float(mini.get("_bar_y"))
+	Input.action_press("ui_accept")
+	mini.call("_process", 0.1)
+	Input.action_release("ui_accept")
+	_assert_true(float(mini.get("_bar_y")) < bar_y, "Holding the reel action (pad A / Space) raises the rod")
+	bar_y = float(mini.get("_bar_y"))
+	var hold := InputEventMouseButton.new()
+	hold.button_index = MOUSE_BUTTON_LEFT
+	hold.pressed = true
+	hold.position = Vector2(110, 670)
+	hold.global_position = hold.position
+	Input.parse_input_event(hold)
+	await process_frame
+	mini.call("_process", 0.1)
+	_assert_true(float(mini.get("_bar_y")) < bar_y, "Holding the mouse button still raises the rod")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = Vector2(110, 670)
+	release.global_position = release.position
+	Input.parse_input_event(release)
+	await process_frame
+
+	# Esc must settle the cast exactly once and hand the mouse back to the HUD.
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await process_frame
+	await process_frame
+	_assert_eq(emissions.size(), 1, "Esc settles the cast exactly once")
+	_assert_true(not bool(gs.has_open_modal()), "Esc releases the cast modal")
+	var esc_up := InputEventKey.new()
+	esc_up.keycode = KEY_ESCAPE
+	esc_up.physical_keycode = KEY_ESCAPE
+	esc_up.pressed = false
+	Input.parse_input_event(esc_up)
+	await process_frame
+	await process_frame
+	click.call(Vector2(110, 670))
+	await process_frame
+	await process_frame
+	_assert_eq(presses[0], 2, "The HUD button is clickable again once the cast is over")
+
+	hotbar.queue_free()
+	gs.skills["fishing"] = saved_lv
+	gs.daily_luck = saved_luck
+	root.size = saved_size
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_hotbar_access_guards() -> void:
+	# HUD hotbar slots are plain buttons, so player.gd's control-block list never
+	# saw their clicks: while the MP chatbox owned a modal, a slot click still ate
+	# a food item even though keys and movement were frozen for that same modal.
+	_reset_ui_state()
+	var nm_hb := root.get_node("NetworkManager")
+	nm_hb.call("disconnect_from_server")
+	gs.reset_new_game("快捷栏模态守卫", "boy")
+	gs.energy = 40.0
+	gs.add_item("fried_egg", 3)
+	gs.set_hotbar_slot(0, "fried_egg")
+	gs.set_hotbar_slot(1, "")
+	nm_hb.set("mode", 1) # NetworkManager.NetMode.CLIENT: builds the chatbox
+	var hud_hb := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+	root.add_child(hud_hb)
+	await process_frame
+	var row_hb := hud_hb.get_node("Root/ActionRow/HotbarRow")
+	var egg_slot := row_hb.get_node("HotbarSlot_0") as Button
+
+	# 1. The chatbox owns a modal, so its frozen world must not eat on a click.
+	hud_hb.call("_open_mp_chat_input")
+	await process_frame
+	_assert_true(gs.has_open_modal(), "The chatbox owns a modal while typing")
+	egg_slot.emit_signal("pressed")
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 3, "A hotbar click behind the open chatbox consumes nothing")
+	_assert_eq(int(round(gs.energy)), 40, "A blocked hotbar click restores no energy")
+
+	# 2. Dragging one HUD hotbar slot onto another is inert behind the overlay too.
+	gs.set_hotbar_slot(1, "wood")
+	row_hb.get_node("HotbarSlot_1").call("_drop_data", Vector2.ZERO,
+		{"kind": "hotbar", "index": 0, "item_id": "fried_egg"})
+	_assert_eq(gs.get_hotbar_id(0), "fried_egg", "A hotbar drag behind the chatbox does not reorder the bar")
+	_assert_eq(gs.get_hotbar_id(1), "wood", "A blocked hotbar drag leaves the target slot intact")
+
+	# 3. Closing the overlay hands the bar back: the same click eats exactly one.
+	hud_hb.call("_close_mp_chat_input")
+	await process_frame
+	_assert_true(not gs.has_open_modal(), "Closing the chatbox releases its modal")
+	egg_slot.emit_signal("pressed")
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 2, "The hotbar works again once no overlay owns the mouse")
+	_assert_eq(int(round(gs.energy)), 100, "The unblocked click restores energy like a normal eat")
+
+	# 4. A dialogue's hidden bar stays inert as well (same guard, same reason).
+	gs.add_item("fried_egg", 1)
+	gs.energy = 40.0
+	dm.set("is_active", true)
+	dm.dialogue_started.emit("hotbar_guard_story")
+	await process_frame
+	_assert_true(dm.is_active and not row_hb.get_parent().visible, "A dialogue hides the action row")
+	egg_slot.emit_signal("pressed")
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 3, "A hotbar press during a dialogue consumes nothing")
+	dm.set("is_active", false)
+	dm.dialogue_finished.emit("hotbar_guard_story")
+	await process_frame
+
+	gs.set_hotbar_slot(0, "")
+	gs.set_hotbar_slot(1, "")
+	gs.inventory.erase("fried_egg")
+	hud_hb.free()
+	await process_frame
+	nm_hb.call("disconnect_from_server")
 	_reset_ui_state()
 
 

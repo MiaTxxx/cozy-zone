@@ -1530,6 +1530,20 @@ func _rec_get_item(rec: Dictionary, item_id: String) -> int:
 	return maxi(0, _safe_int(inv.get(item_id, 0)))
 
 
+# Same choice as GameState._pick_gift_item(), but read from the server record:
+# the dedicated server's own GameState bag belongs to no player.
+func _rec_pick_gift_item(rec: Dictionary, npc_id: String) -> Dictionary:
+	for raw_id in GameState.NPC_LOVED_GIFTS.get(npc_id, []):
+		var loved_id := str(raw_id)
+		if _rec_get_item(rec, loved_id) > 0:
+			return {"id": loved_id, "loved": true}
+	for raw_id in GameState.GIFT_CANDIDATES:
+		var item_id := str(raw_id)
+		if _rec_get_item(rec, item_id) > 0:
+			return {"id": item_id, "loved": false}
+	return {}
+
+
 func _sanitize_hotbar_ids(raw_slots: Array) -> Array:
 	# hotbar_ids holds item ids (the craft handler writes machines into it), so a
 	# TOOL_ORDER-only filter wiped every MP hotbar on the next snapshot. Keep the
@@ -1650,6 +1664,11 @@ func _rec_full_delta(rec: Dictionary) -> Dictionary:
 
 func _send_player_delta(peer_id: int, delta: Dictionary, toast: String = "") -> void:
 	if mode != NetMode.DEDICATED_SERVER or not peers_by_id.has(peer_id):
+		return
+	# A record can outlive the transport (a dropped peer stays in peers_by_id for
+	# its save). rpc_id on a dead id logs an engine error, and a harness record is
+	# not a connected peer at all.
+	if not _alive_peers.has(peer_id):
 		return
 	var payload := delta.duplicate(true)
 	if not toast.is_empty():
@@ -2539,7 +2558,14 @@ func send_player_action(action_type: String, payload: Dictionary = {}) -> void:
 func req_player_action(action_type: String, payload: Dictionary) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
-	var sender_id := multiplayer.get_remote_sender_id()
+	_apply_player_action(multiplayer.get_remote_sender_id(), action_type, payload)
+
+
+# The body is split from the RPC so the harness can exercise one peer's action
+# with a known sender id (a headless SceneTree has no network sender).
+func _apply_player_action(sender_id: int, action_type: String, payload: Dictionary) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
 	if not peers_by_id.has(sender_id):
 		return
 	var rec: Dictionary = peers_by_id[sender_id]
@@ -2716,6 +2742,53 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				"energy": next_e,
 				"inventory_items": {item_id: _rec_get_item(rec, item_id)},
 			}, "吃下%s，体力 +%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), int(round(next_e - cur_e))])
+		"gift":
+			# Gifts used to be settled only on the client, and the personal
+			# snapshot clips a friendship jump to +5: a 45/80-point gift reached
+			# the record as +5 and the player was told it had been clipped. The
+			# server picks the item from the record, consumes it, and pays the
+			# full (birthday-tripled) value exactly once per NPC per day.
+			var npc_id := str(payload.get("npc_id", "")).strip_edges()
+			if not GameState.NPC_DISPLAY_NAMES.has(npc_id):
+				return
+			if not _allow_grant(sender_id, "gift", 12):
+				return
+			var gifts: Dictionary = rec.get("npc_gifts_today", {})
+			if typeof(gifts) != TYPE_DICTIONARY:
+				gifts = {}
+			if bool(gifts.get(npc_id, false)):
+				_send_player_delta(sender_id, {}, "%s今天已经收过礼物了，明天再来吧" % GameState.get_npc_name(npc_id))
+				return
+			var pick := _rec_pick_gift_item(rec, npc_id)
+			if pick.is_empty():
+				_send_player_delta(sender_id, {}, "背包里没有适合送人的礼物（野花、水果、料理、矿石都可以）")
+				return
+			var gift_id := str(pick["id"])
+			if not _rec_consume_item(rec, gift_id, 1):
+				return
+			var points := 80 if bool(pick["loved"]) else 45
+			var birthday := GameState.is_npc_birthday(npc_id)
+			if birthday:
+				points *= 3
+			gifts[npc_id] = true
+			rec["npc_gifts_today"] = gifts
+			var friends: Dictionary = rec.get("npc_friendship", {})
+			if typeof(friends) != TYPE_DICTIONARY:
+				friends = {}
+			var cap := GameState.FRIENDSHIP_PER_HEART * GameState.FRIENDSHIP_MAX_HEARTS
+			friends[npc_id] = clampi(maxi(0, _safe_int(friends.get(npc_id, 0))) + points, 0, cap)
+			rec["npc_friendship"] = friends
+			_rec_advance_quests(rec, "gift", 1)
+			_send_player_delta(sender_id, {
+				"inventory_items": {gift_id: _rec_get_item(rec, gift_id)},
+				"npc_friendship": friends.duplicate(true),
+				"npc_gifts_today": gifts.duplicate(true),
+			}, "把%s送给%s：友情 +%d%s" % [
+				str(GameState.ITEM_NAMES.get(gift_id, gift_id)),
+				GameState.get_npc_name(npc_id),
+				points,
+				" · 生日加成×3！" if birthday else "",
+			])
 		"sync_personal_snapshot":
 			# Syncs lightweight personal-only state (hotbar order, quest progress,
 			# friendship, flags, fish/animal loot). Money and items are bounded:

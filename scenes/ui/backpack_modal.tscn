@@ -125,7 +125,7 @@ text = "物产图鉴：0 / 51"
 [node name="CloseButton" type="Button" parent="Root/CenterPanel/Margin/VBox/HeaderRow"]
 custom_minimum_size = Vector2(90, 34)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 icon = ExtResource("5")
 text = "关闭"
 
@@ -205,6 +205,7 @@ offset_right = -12.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 2
+follow_focus = true
 
 [node name="ItemGrid" type="GridContainer" parent="Root/CenterPanel/Margin/VBox/GridBoard/Scroll"]
 layout_mode = 2
@@ -265,21 +266,21 @@ theme_override_constants/separation = 8
 [node name="AllButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
 custom_minimum_size = Vector2(84, 30)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 toggle_mode = true
 text = "全部"
 
 [node name="OwnedButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 toggle_mode = true
 text = "仅持有"
 
 [node name="CodexButton" type="Button" parent="Root/CenterPanel/Margin/VBox/FilterRow"]
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 toggle_mode = true
 text = "未收录图鉴"
 
@@ -287,7 +288,7 @@ text = "未收录图鉴"
 custom_minimum_size = Vector2(128, 30)
 layout_mode = 2
 size_flags_horizontal = 8
-focus_mode = 0
+focus_mode = 2
 text = "全部放入出货箱"
 
 [node name="ActionRow" type="HBoxContainer" parent="Root/CenterPanel/Margin/VBox"]
@@ -297,19 +298,19 @@ theme_override_constants/separation = 8
 [node name="EatButton" type="Button" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(120, 32)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 text = "食用所选"
 
 [node name="ShipButton" type="Button" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(140, 32)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 text = "选中所选出货"
 
 [node name="PlaceButton" type="Button" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(140, 32)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 text = "放置所选设备"
 
 [node name="ActionStatusLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/ActionRow"]

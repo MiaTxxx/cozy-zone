@@ -13,6 +13,7 @@ var _bar_h := BAR_H
 # made the visible bottom strip of the fish count as a miss.
 var _fish_h := 28.0
 
+@onready var root_control: Control = $Root
 @onready var title_label: Label = $Root/Panel/VBox/TitleLabel
 @onready var fish_label: Label = $Root/Panel/VBox/FishLabel
 @onready var track_bg: ColorRect = $Root/Panel/TrackBg
@@ -82,6 +83,13 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	if _modal_key.is_empty():
 		_modal_key = "%s_%d" % [name, get_instance_id()]
 	GameState.set_modal_open(_modal_key, true)
+	# The hint tells the player to reel with the left mouse button, but this
+	# full-screen Root was mouse_filter=IGNORE, so every click outside the small
+	# panel fell through to the HUD underneath: the hotbar buttons are not
+	# modal-aware, so a reel click ate food / switched the held seed mid-cast.
+	# As a modal overlay we own the mouse for the whole challenge; reeling polls
+	# the button globally, so swallowing the click does not cost the player input.
+	root_control.mouse_filter = Control.MOUSE_FILTER_STOP
 	_bar_y = (TRACK_H - _bar_h) * 0.5
 	_bar_vel = 0.0
 	_fish_y = _rng.randf_range(0.15, 0.75) * (TRACK_H - _fish_h)
@@ -192,6 +200,9 @@ func _finish(success: bool, perfect: bool) -> void:
 	active = false
 	_resolved = true
 	visible = false
+	# Hand the mouse back before the overlay is gone: while it is not casting it
+	# must never eat a click meant for the HUD.
+	root_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GameState.set_modal_open(_modal_key, false)
 	if success:
 		AudioManager.play_sfx("affection_up", 1.02, 1.1)

@@ -91,6 +91,9 @@ func open_modal() -> void:
 	visible = true
 	_rebuild_grid()
 	_refresh_outfit_buttons()
+	# Opened from the bookshelf with a controller: put the cursor on a held stack
+	# (or the close button) instead of leaving focus nowhere.
+	_focus_slot("")
 	AudioManager.play_sfx("ui_click")
 	if _player != null:
 		_player.set("pause_open", true)
@@ -132,13 +135,78 @@ func _refresh_if_visible() -> void:
 		_refresh_outfit_buttons()
 
 
+# Where the keyboard/gamepad cursor sits, as a key that survives a rebuild: the
+# grid and hotbar are thrown away and rebuilt on every state change, so the
+# focused slot is freed under the cursor and a controller is stranded.
+func _focused_slot_key() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	var slot := owner as Button
+	if slot == null or slot.get_script() != InventorySlotScript:
+		return ""
+	if slot.slot_kind == "hotbar":
+		return "hotbar:%d" % slot.slot_index
+	return "item:%s" % slot.item_id
+
+
+func _find_slot(key: String) -> Button:
+	var parts := key.split(":", true, 1)
+	if parts.size() != 2:
+		return null
+	var row: Node = item_grid if parts[0] == "item" else hotbar_row
+	if row == null:
+		return null
+	for child in row.get_children():
+		var slot := child as Button
+		if slot == null or slot.get_script() != InventorySlotScript or not slot.visible:
+			continue
+		if slot.focus_mode == Control.FOCUS_NONE:
+			continue
+		if parts[0] == "item" and slot.item_id == parts[1]:
+			return slot
+		if parts[0] == "hotbar" and slot.slot_index == int(parts[1]):
+			return slot
+	return null
+
+
+func _first_focusable_slot() -> Button:
+	# Prefer a stack the player actually holds, then the close button, so a bag
+	# with nothing in it still lets a controller leave.
+	for row in [item_grid, hotbar_row]:
+		if row == null:
+			continue
+		for child in row.get_children():
+			var slot := child as Button
+			if slot == null or slot.get_script() != InventorySlotScript or not slot.visible:
+				continue
+			if slot.focus_mode != Control.FOCUS_NONE and slot.item_count > 0:
+				return slot
+	if close_btn != null and close_btn.focus_mode != Control.FOCUS_NONE:
+		return close_btn
+	return null
+
+
+func _focus_slot(key: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target := _find_slot(key)
+	if target == null:
+		target = _first_focusable_slot()
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
+
+
 func _build_outfit_buttons() -> void:
 	_outfit_buttons.clear()
 	var classic_btn := Button.new()
 	classic_btn.name = "ClassicOutfitButton"
 	classic_btn.text = "绘本"
 	classic_btn.toggle_mode = true
-	classic_btn.focus_mode = Control.FOCUS_NONE
+	classic_btn.focus_mode = Control.FOCUS_ALL
 	classic_btn.add_theme_font_size_override("font_size", 13)
 	classic_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -151,7 +219,7 @@ func _build_outfit_buttons() -> void:
 	sun_btn.name = "SunnysideOutfitButton"
 	sun_btn.text = "像素"
 	sun_btn.toggle_mode = true
-	sun_btn.focus_mode = Control.FOCUS_NONE
+	sun_btn.focus_mode = Control.FOCUS_ALL
 	sun_btn.add_theme_font_size_override("font_size", 13)
 	sun_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -166,7 +234,7 @@ func _build_outfit_buttons() -> void:
 		h_btn.text = str(GameState.HAIR_NAMES.get(hair_id, hair_id))
 		h_btn.toggle_mode = true
 		h_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h_btn.focus_mode = Control.FOCUS_NONE
+		h_btn.focus_mode = Control.FOCUS_ALL
 		h_btn.add_theme_font_size_override("font_size", 13)
 		h_btn.pressed.connect(_on_hair_selected.bind(hair_id))
 		outfit_bar.add_child(h_btn)
@@ -215,7 +283,9 @@ func _rebuild_hotbar() -> void:
 		slot.name = "HotbarSlot_%d" % i
 		slot.custom_minimum_size = Vector2(38, 38)
 		slot.flat = true
-		slot.focus_mode = Control.FOCUS_NONE
+		# An empty slot has nothing to use, so the cursor skips it; an occupied
+		# one must be reachable or the hotbar is mouse-only.
+		slot.focus_mode = Control.FOCUS_ALL if cnt > 0 else Control.FOCUS_NONE
 		slot.configure("hotbar", i, item_id, cnt)
 		slot.tooltip_text = "点击使用/选中；可拖拽排序或拖入新物品"
 		slot.pressed.connect(_on_hotbar_clicked.bind(i))
@@ -320,6 +390,8 @@ func _matches_filter(unlocked: bool) -> bool:
 func _rebuild_grid() -> void:
 	if item_grid == null:
 		return
+	# Remember the slot under the cursor: this rebuild frees it.
+	var focus_key := _focused_slot_key()
 	for child in item_grid.get_children():
 		# Drag/drop swaps rebuild the grid from inside a slot's own signal.
 		item_grid.remove_child(child)
@@ -361,7 +433,9 @@ func _rebuild_grid() -> void:
 		slot.visible = _matches_filter(unlocked)
 		slot.custom_minimum_size = Vector2(82, 72)
 		slot.flat = true
-		slot.focus_mode = Control.FOCUS_NONE
+		# Keyboard/gamepad: a focused slot selects on ui_accept, exactly like a
+		# mouse click. With the button mouse-only the bag could not be used at all.
+		slot.focus_mode = Control.FOCUS_ALL
 		slot.configure("item", slot_index, item_id, cnt)
 		slot.pressed.connect(_on_slot_selected.bind(item_id, unlocked))
 		slot.swap_requested.connect(_on_swap_requested)
@@ -428,6 +502,8 @@ func _rebuild_grid() -> void:
 		_update_detail_text(_selected_item_id, sel_unlocked)
 	elif action_status_label != null:
 		action_status_label.text = "选中物品后可在此食用或出货。"
+	if not focus_key.is_empty():
+		_focus_slot(focus_key)
 
 
 func _on_eat_selected() -> void:

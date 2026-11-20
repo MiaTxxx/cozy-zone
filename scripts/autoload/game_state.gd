@@ -47,6 +47,12 @@ const HOTBAR_SIZE := 4
 const MAX_TRACKED_MINE_FLOORS := 64
 const FRIENDSHIP_PER_HEART := 250
 const FRIENDSHIP_MAX_HEARTS := 10
+# Fallback gift order when the NPC has no loved item in the bag. Shared with the
+# dedicated server's gift handler so both sides pick the same item.
+const GIFT_CANDIDATES := [
+	"wildflower", "apple_berry", "honey_pastry", "floral_tea", "carrot", "cabbage",
+	"pumpkin", "sunflower", "fish", "mushroom_red", "mushroom_blue", "wood", "rock",
+]
 const NPC_DISPLAY_NAMES := {
 	"blacksmith": "铁匠阿锻", "skeleton": "矿洞咔咔", "goblin": "蘑菇咕噜",
 	"lumberjack": "樵夫阿木", "angler": "钓客柳叔", "station_master": "站长",
@@ -2120,7 +2126,7 @@ func _pick_gift_item(npc_id: String) -> Dictionary:
 		var item_id := str(raw_id)
 		if get_item_count(item_id) > 0:
 			return {"id": item_id, "loved": true}
-	var candidates := ["wildflower", "apple_berry", "honey_pastry", "floral_tea", "carrot", "cabbage", "pumpkin", "sunflower", "fish", "mushroom_red", "mushroom_blue", "wood", "rock"]
+	var candidates: Array = GIFT_CANDIDATES
 	for item_id in candidates:
 		if get_item_count(item_id) > 0:
 			return {"id": item_id, "loved": false}

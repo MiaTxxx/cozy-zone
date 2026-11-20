@@ -6,6 +6,8 @@ const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 @export var visible_when_met: bool = false
 @export var hide_when_met: bool = false
 
+var _heart_tween: Tween = null
+
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var body_shape: CollisionShape2D = $CollisionShape2D
 @onready var interact_area: Area2D = $InteractArea
@@ -76,14 +78,28 @@ func get_interaction_prompt() -> String:
 
 
 func receive_gift() -> Dictionary:
+	if NetworkManager.is_client():
+		# The server settles gifts; a local one is clipped to +5 by the snapshot.
+		NetworkManager.send_player_action("gift", {"npc_id": "companion"})
+		return {"ok": true, "pending": true}
 	var result := GameState.give_gift("companion", GameState.get_companion_name())
-	if bool(result.get("ok", false)) and marker_label != null:
+	if not bool(result.get("ok", false)):
+		# A refused gift (already given today / nothing giftable) must not leave a
+		# heart pulse behind; _refresh_state re-derives what she still wants.
+		if _heart_tween != null and _heart_tween.is_valid():
+			_heart_tween.kill()
+		_heart_tween = null
+		_refresh_state()
+		return result
+	if marker_label != null:
 		marker_label.text = "♥"
 		marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
 		marker_label.visible = true
-		var tw := create_tween()
-		tw.tween_interval(1.5)
-		tw.tween_callback(_refresh_state)
+		if _heart_tween != null and _heart_tween.is_valid():
+			_heart_tween.kill()
+		_heart_tween = create_tween()
+		_heart_tween.tween_interval(1.5)
+		_heart_tween.tween_callback(_refresh_state)
 	return result
 
 

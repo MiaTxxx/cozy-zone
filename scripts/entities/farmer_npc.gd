@@ -10,6 +10,7 @@ const WATER_INTERVAL_MIN := 6.0
 const WATER_INTERVAL_MAX := 10.0
 
 var _water_timer: float = 0.0
+var _heart_tween: Tween = null
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var marker_label: Label = $MarkerLabel
@@ -105,15 +106,36 @@ func get_npc_id() -> String:
 	return "farmer"
 
 
+func _pulse_heart() -> void:
+	marker_label.text = "♥"
+	marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+	marker_label.visible = true
+	# Only one pulse may be pending: a leftover tween from the previous gift would
+	# fire its restore in the middle of the next one and cut that heart short.
+	if _heart_tween != null and _heart_tween.is_valid():
+		_heart_tween.kill()
+	_heart_tween = create_tween()
+	_heart_tween.tween_interval(1.5)
+	_heart_tween.tween_callback(_refresh_marker)
+
+
 func receive_gift() -> Dictionary:
+	if NetworkManager.is_client():
+		# The server settles gifts; a local one is clipped to +5 by the snapshot.
+		NetworkManager.send_player_action("gift", {"npc_id": "farmer"})
+		return {"ok": true, "pending": true}
 	var result := GameState.give_gift("farmer", GameState.get_npc_name("farmer"))
-	if bool(result.get("ok", false)) and marker_label != null:
-		marker_label.text = "♥"
-		marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
-		marker_label.visible = true
-		var tw := create_tween()
-		tw.tween_interval(1.5)
-		tw.tween_callback(_refresh_marker)
+	if not bool(result.get("ok", false)):
+		# A refused gift (already given today / nothing giftable in the bag) used to
+		# leave the heart from the previous gift glowing while the game said "no",
+		# so the marker claimed an accepted gift that never happened.
+		if _heart_tween != null and _heart_tween.is_valid():
+			_heart_tween.kill()
+		_heart_tween = null
+		_refresh_marker()
+		return result
+	if marker_label != null:
+		_pulse_heart()
 	return result
 
 

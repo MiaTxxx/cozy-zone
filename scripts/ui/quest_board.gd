@@ -22,6 +22,11 @@ const SCROLL_STEP := 56
 # it hand out contracts turned a log into a remote shop counter.
 var _mode := "board"
 var _last_accept_msec := -ACCEPT_LOCK_MSEC
+# Accepting rebuilds the rows (accept_quest emits state_changed), which frees
+# the button the player just pressed: focus fell to nothing, so the second A
+# press of a gamepad session did nothing at all.
+var _accept_buttons: Array[Button] = []
+var _focus_slot := 0
 # Only we may undo the pause we set: closing a stacked board must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -160,6 +165,8 @@ func _refresh() -> void:
 	title_label.text = "风车集市 · 委托板" if is_board else "任务日志 · 委托与进度"
 	active_header.text = "进行中的委托" if is_board else "委托进度与历史"
 	coin_label.text = "金币 %d" % GameState.coins
+	_capture_focus_slot()
+	_accept_buttons.clear()
 	_clear(available_rows)
 	_clear(active_rows)
 	var avail: Array = GameState.available_quests
@@ -188,9 +195,13 @@ func _refresh() -> void:
 			var btn := Button.new()
 			btn.custom_minimum_size = Vector2(96, 40)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			btn.focus_mode = Control.FOCUS_NONE
+			# Every control on this panel used to be FOCUS_NONE: the board opened,
+			# read fine, and could never hand out a commission to a keyboard or
+			# gamepad player.
+			btn.focus_mode = Control.FOCUS_ALL
 			btn.text = "接受"
 			btn.pressed.connect(_on_accept.bind(str(q.get("id", ""))))
+			_accept_buttons.append(btn)
 			row.add_child(btn)
 		available_rows.add_child(UiThemeHelper.wrap_row_card(row))
 	if GameState.active_quests.is_empty():
@@ -207,9 +218,40 @@ func _refresh() -> void:
 		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if _quest_done(q) else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
 		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
-	hint_label.text = ("接受委托后完成会立即发放金币与物品奖励。↑↓ / 十字键滚动，B / Esc 关闭。"
+	hint_label.text = ("接受委托后完成会立即发放金币与物品奖励。↑↓ / 十字键选中，A / Enter 接受，PgUp/PgDn 滚动，B / Esc 关闭。"
 		if is_board
 		else "↑↓ / 十字键滚动日志；新委托请到风车集市的委托板接取，B / Esc 关闭。")
+	_restore_focus()
+
+
+func _capture_focus_slot() -> void:
+	# Remember which commission row the player is actually on before the list is
+	# rebuilt underneath them, so focus does not jump back to the first one.
+	if not is_inside_tree():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null:
+		return
+	var idx := _accept_buttons.find(focused)
+	if idx >= 0:
+		_focus_slot = idx
+
+
+func _restore_focus() -> void:
+	# Journal mode stays unfocusable on purpose: its arrows scroll the log and
+	# B / Esc closes it. On the board, hand focus to an accept button whenever no
+	# control owns it (open, or after a rebuild freed the pressed one). Never
+	# steal focus from a control that is still alive.
+	if _mode != "board" or _accept_buttons.is_empty():
+		return
+	if not visible or not is_inside_tree():
+		return
+	if get_viewport().gui_get_focus_owner() != null:
+		return
+	var slot := clampi(_focus_slot, 0, _accept_buttons.size() - 1)
+	var target := _accept_buttons[slot]
+	if is_instance_valid(target) and target.is_inside_tree():
+		target.grab_focus()
 
 
 func _on_accept(quest_id: String) -> void:
