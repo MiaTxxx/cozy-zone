@@ -41,6 +41,7 @@ func _run_verification() -> void:
 	_test_input_map_gamepad_coverage()
 	_test_content_invariants()
 	_test_ui_instantiation()
+	_test_remote_player_poses()
 	await _test_tool_ownership()
 	_test_audio_system()
 	_test_four_seasons_system()
@@ -305,6 +306,30 @@ func _test_content_invariants() -> void:
 		recipe_ids.append(str((raw_recipe as Dictionary).get("id", "")))
 	_assert_true("town_crate_gift" in recipe_ids, "CRAFT_RECIPES contains town_crate_gift")
 	_assert_true(not gs.ITEM_SELL_PRICES.has("well_water"), "ITEM_SELL_PRICES has no well_water entry")
+
+
+func _test_remote_player_poses() -> void:
+	# Observers must see the same pose the actor sees: sitting squashes onto the
+	# bench and lying stretches onto the bed, both with rotation 0.
+	var packed := load("res://scenes/entities/remote_player.tscn") as PackedScene
+	_assert_true(packed != null, "remote_player scene loads")
+	var rp := packed.instantiate()
+	root.add_child(rp)
+	var spr := rp.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	_assert_true(spr != null, "remote_player has AnimatedSprite2D")
+	var base := Vector2(0.4, 0.4)
+	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 0}, true)
+	_assert_true(spr.scale.is_equal_approx(base) and absf(spr.rotation) < 0.001 and spr.offset.y == -24.0,
+		"Remote standing pose is upright at 0.4 scale")
+	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 4}, true)
+	_assert_true(spr.scale.is_equal_approx(Vector2(0.41, 0.35)) and absf(spr.rotation) < 0.001,
+		"Remote sitting pose mirrors the local squash")
+	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 8}, true)
+	_assert_true(spr.scale.is_equal_approx(Vector2(0.38, 0.36)) and absf(spr.rotation) < 0.001,
+		"Remote lying pose mirrors the local squash instead of rotating the sprite")
+	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 0}, true)
+	_assert_true(spr.scale.is_equal_approx(base) and spr.offset.y == -24.0, "Remote pose returns to standing")
+	rp.free()
 
 
 func _test_ui_instantiation() -> void:

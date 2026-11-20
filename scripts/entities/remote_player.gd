@@ -124,6 +124,7 @@ func apply_network_state(state: Dictionary, snap: bool = false) -> void:
 	_state_bits = int(state.get("state_bits", 0))
 
 	var is_boating := (_state_bits & 1) != 0
+	var is_sitting := (_state_bits & 4) != 0
 	var is_lying := (_state_bits & 8) != 0
 	if boat_sprite != null:
 		boat_sprite.visible = is_boating
@@ -134,7 +135,19 @@ func apply_network_state(state: Dictionary, snap: bool = false) -> void:
 		else:
 			boat_sprite.stop()
 	if sprite != null:
-		sprite.rotation = PI * 0.5 if is_lying else 0.0
+		# Mirror the local poses: sitting squashes onto the bench, lying stretches
+		# out on the bed. Rotating the sprite for bed made observers see a body
+		# lying across the frame, unlike the sleeper's own screen.
+		if is_lying:
+			sprite.offset = Vector2(0.0, -15.0)
+			sprite.scale = Vector2(0.38, 0.36)
+		elif is_sitting:
+			sprite.offset = Vector2(0.0, -20.0)
+			sprite.scale = Vector2(0.41, 0.35)
+		else:
+			sprite.offset = Vector2(0.0, -24.0)
+			sprite.scale = Vector2(0.4, 0.4)
+		sprite.rotation = 0.0
 	_play_current_anim()
 
 
