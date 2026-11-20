@@ -459,6 +459,15 @@ func _run() -> void:
 	_assert_true(planted, "a real plot accepts the plant (%s)" % str(real_toasts))
 	_assert_eq(int(h7.get("carrot_seed", -1)), 14, "exactly one seed was spent (15 -> 14)")
 
+	# --- mine rocks: ids, ore whitelist, ladder pacing ---------------------
+	print("[VerifyMP] testing mine rock validation")
+	_spawn_client("H8", "beefaaaa00000000000000000000000a", "3".repeat(64), SERVER_PASSWORD, false, "矿贼", true)
+	var h8 := await _read_report("H8")
+	_assert_true(bool(h8.get("connected", false)), "mine-rock client connected")
+	_assert_eq(int(h8.get("ladders_early", -1)), 0, "remaining_rocks=1 no longer forces a ladder")
+	_assert_eq(int(h8.get("carrot_count", -1)), 0, "a mine rock cannot yield carrots")
+	_assert_true(int(h8.get("rock_count", 0)) >= 8, "four real rocks still pay stone (rock=%d)" % int(h8.get("rock_count", 0)))
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

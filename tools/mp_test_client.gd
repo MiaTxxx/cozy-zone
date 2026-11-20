@@ -264,6 +264,30 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H8":
+		# Mine rocks: the id must exist on the sender's floor, the ore must be a
+		# real mine ore, and the client's remaining_rocks claim must not force a
+		# ladder before four rocks are cleared.
+		var ladders: int = 0
+		_nm.mine_rock_broken_synced.connect(func(_f: int, _r: String, lp: Vector2) -> void:
+			if lp != Vector2.ZERO:
+				ladders += 1)
+		_nm.notify_zone_entered("mine", Vector2(120, 120), 1)
+		await _wait(0.6)
+		_nm.send_mine_break_rock(1, "mine_1_rock_999", Vector2(100, 100), "rock", 2, 1)
+		await _wait(0.5)
+		_nm.send_mine_break_rock(2, "mine_2_rock_0", Vector2(100, 100), "rock", 2, 1)
+		await _wait(0.5)
+		for i in range(4):
+			_nm.send_mine_break_rock(1, "mine_1_rock_%d" % i, Vector2(1e30, 1e30), "carrot", 2, 1)
+			await _wait(0.4)
+		await _wait(0.6)
+		_report["ladders_early"] = ladders
+		_report["rock_count"] = int(_gs.get_item_count("rock"))
+		_report["carrot_count"] = int(_gs.get_item_count("carrot"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

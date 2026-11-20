@@ -68,6 +68,9 @@ const MAX_SNAPSHOT_QUESTS := 10
 const MAX_SNAPSHOT_FLAGS := 400
 # Per-day boolean maps are client-authored too; cap them like the flag map.
 const MAX_FARM_PLOTS := 400
+# World-space bound for client-supplied positions (same range the save layer
+# accepts), so a machine/ladder cannot be parked at 1e30 for everyone to load.
+const MAX_WORLD_POS := 100000.0
 const MAX_SNAPSHOT_GIFTS := 64
 const MAX_SNAPSHOT_ANIMALS := 64
 # Items a node kind may yield at runtime that are not visible in the scene
@@ -1895,6 +1898,7 @@ func req_place_machine(machine_id: String, scene_id: String, pos: Vector2) -> vo
 	if GameState.placed_machines.size() >= MAX_PLACED_MACHINES:
 		_send_player_delta(sender_id, {}, "这片田园的设备已经摆满了")
 		return
+	pos = Vector2(clampf(pos.x, -MAX_WORLD_POS, MAX_WORLD_POS), clampf(pos.y, -MAX_WORLD_POS, MAX_WORLD_POS))
 	var rec: Dictionary = peers_by_id[sender_id]
 	if not _rec_consume_item(rec, machine_id, 1):
 		_send_player_delta(sender_id, {}, "背包里没有这台设备了")
@@ -2217,7 +2221,13 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 	var sender_id := multiplayer.get_remote_sender_id()
 	if not peers_by_id.has(sender_id) or rock_id.is_empty():
 		return
-	var fl := maxi(1, floor_num)
+	# The rock must exist on the sender's own floor: this also derives the floor
+	# number from the id instead of trusting a separate argument.
+	if not _node_id_allowed(sender_id, rock_id, "gather"):
+		print("[Server] Unknown mine rock id '%s' (peer %d)" % [rock_id, sender_id])
+		return
+	var parts := rock_id.split("_")
+	var fl := int(parts[1])
 	var fstate := _get_or_create_mine_floor(fl)
 	var broken: Dictionary = fstate["broken_rocks"]
 	if broken.has(rock_id):
@@ -2231,7 +2241,7 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 		return
 	broken[rock_id] = true
 	var rec: Dictionary = peers_by_id[sender_id]
-	var reward_id := ore_id if GameState.DEFAULT_INVENTORY.has(ore_id) else "rock"
+	var reward_id := ore_id if ore_id in MINE_GATHER_ITEMS else "rock"
 	var amt := clampi(ore_amount, 1, MAX_MINE_AMOUNT)
 	_rec_add_item(rec, reward_id, amt)
 	_rec_add_skill_xp(rec, "mining", 2)
@@ -2241,10 +2251,17 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 	var ladder_pos := Vector2.ZERO
 	if not bool(fstate.get("has_ladder", false)):
 		var chance := 0.25 + clampf(GameState.daily_luck, -0.1, 0.1)
-		if remaining_rocks <= 1 or _mine_rng.randf() < chance:
+		# "Last rocks always drop a ladder" is decided from the server's own count
+		# (floor_rocks comes from the same formula the level generator uses), never
+		# from the client's remaining_rocks claim, and nothing drops before four
+		# rocks are cleared - matching the single-player rule.
+		var floor_rocks := 8 + mini(8, int(fl / 3))
+		var nearly_done := broken.size() + 1 >= floor_rocks - 1
+		if broken.size() >= 4 and (nearly_done or _mine_rng.randf() < chance):
+			var safe_pos := Vector2(clampf(rock_pos.x, -MAX_WORLD_POS, MAX_WORLD_POS), clampf(rock_pos.y, -MAX_WORLD_POS, MAX_WORLD_POS))
 			fstate["has_ladder"] = true
-			fstate["ladder_pos"] = rock_pos
-			ladder_pos = rock_pos
+			fstate["ladder_pos"] = safe_pos
+			ladder_pos = safe_pos
 
 	var zkey := get_zone_key("mine", fl)
 	for pid in peer_zones.keys():
