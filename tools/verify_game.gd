@@ -157,6 +157,8 @@ func _run_verification() -> void:
 	await _test_craft_cook_input_guards()
 	await _test_overlay_close_parity_guards()
 	await _test_title_modal_back_guards()
+	await _test_overlay_churn_guards()
+	await _test_day_summary_disconnect_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -10928,6 +10930,159 @@ func _test_title_modal_back_guards() -> void:
 	elif FileAccess.file_exists(identity_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(identity_path))
 	root.size = saved_size
+	_reset_ui_state()
+
+
+func _test_overlay_churn_guards() -> void:
+	# Every overlay must hand the world back exactly as it found it, no matter
+	# how it was opened or closed. Churn them in a seeded random order with
+	# random back keys (Esc, gamepad B, focused A) over a real world: after each
+	# close the tree must be unpaused, no modal key may survive, and the next
+	# overlay must still be able to open (a leaked pause/modal wedges the game).
+	_reset_ui_state()
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var nm_churn := root.get_node("NetworkManager")
+	nm_churn.call("disconnect_from_server")
+	gs.reset_new_game("浮层翻搅", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	gs.auto_day_cycle = false
+	gs.add_item("rock", 20)
+	gs.add_item("wood", 20)
+	gs.add_item("carrot_seed", 2)
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var overlays := [
+		{"path": "res://scenes/ui/seed_shop.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/tool_shop.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/community_center.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/quest_board.tscn", "open": "open_board"},
+		{"path": "res://scenes/ui/mine_elevator_ui.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/cooking_pot.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/crafting_menu.tscn", "open": "open_shop"},
+		{"path": "res://scenes/ui/backpack_modal.tscn", "open": "open_modal"},
+		{"path": "res://scenes/ui/pause_menu.tscn", "open": "open_menu"},
+		{"path": "res://scenes/ui/day_summary.tscn", "open": "show_report"},
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 101
+	var press_back := func(kind: int) -> void:
+		if kind == 0:
+			for pressed in [true, false]:
+				var ev := InputEventKey.new()
+				ev.keycode = KEY_ESCAPE
+				ev.physical_keycode = KEY_ESCAPE
+				ev.pressed = pressed
+				Input.parse_input_event(ev)
+		elif kind == 1:
+			for pressed in [true, false]:
+				var ev := InputEventJoypadButton.new()
+				ev.button_index = JOY_BUTTON_B
+				ev.pressed = pressed
+				ev.device = 0
+				Input.parse_input_event(ev)
+		else:
+			for pressed in [true, false]:
+				var ev := InputEventJoypadButton.new()
+				ev.button_index = JOY_BUTTON_A
+				ev.pressed = pressed
+				ev.device = 0
+				Input.parse_input_event(ev)
+	for i in range(24):
+		var spec: Dictionary = overlays[rng.randi() % overlays.size()]
+		var key := str(spec["path"]).get_file().get_basename()
+		var node := (load(str(spec["path"])) as PackedScene).instantiate() as CanvasLayer
+		world.add_child(node)
+		await process_frame
+		if key == "quest_board":
+			node.call("open_board", "board")
+		elif key == "day_summary":
+			node.call("show_report", {"items": [], "count": 0, "total": 0}, "春 1日", "周一")
+		else:
+			node.call(str(spec["open"]))
+		await process_frame
+		await process_frame
+		_assert_true(paused, key + ": opens over a frozen world (iter %d)" % i)
+		var kind := rng.randi() % 3
+		press_back.call(kind)
+		await process_frame
+		await process_frame
+		if kind == 2 and is_instance_valid(node) and node.visible:
+			# A performs whatever row holds focus (buy, travel, save, mute...);
+			# the overlay staying open is correct, so back out afterwards.
+			press_back.call(0)
+			await process_frame
+			await process_frame
+		_assert_true(not paused, key + ": close key %d hands the world back unpaused (iter %d)" % [kind, i])
+		_assert_true(not gs.has_open_modal(), key + ": close key %d leaves no modal key (iter %d)" % [kind, i])
+		if is_instance_valid(node):
+			node.queue_free()
+			await process_frame
+		# Never let a bad iteration poison the next one's premise.
+		paused = false
+		gs.clear_open_modals()
+		# The next open must still work: a leaked pause would have refused it.
+		if dm.is_active:
+			dm.force_close()
+			await process_frame
+	world.queue_free()
+	await process_frame
+	root.size = saved_size
+	gs.auto_day_cycle = true
+	_reset_ui_state()
+
+
+func _test_day_summary_disconnect_guards() -> void:
+	# Online the morning report holds a modal key instead of the tree pause.
+	# Whether to release it was decided by asking NetworkManager.is_multiplayer()
+	# at close time; if the connection dropped while the report was open, the
+	# answer flipped to false and the key it had taken survived, so every later
+	# overlay (shop, bag, board) refused to open for the rest of the visit.
+	_reset_ui_state()
+	var nm_ds := root.get_node("NetworkManager")
+	nm_ds.call("disconnect_from_server")
+	gs.reset_new_game("结算断线", "boy", "spring", "sunny")
+	gs.clear_open_modals()
+	nm_ds.set("mode", 2)  # NetworkManager.NetMode.DEDICATED_SERVER: is_multiplayer() true
+	var report := (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(report)
+	await process_frame
+	report.call("show_report", {"items": [], "count": 0, "total": 0}, "春 1日", "周一")
+	await process_frame
+	_assert_true(gs.has_open_modal(), "The online report holds its modal key while open")
+	nm_ds.set("mode", 0)  # the link drops while the report is still on screen
+	for pressed in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = JOY_BUTTON_B
+		ev.pressed = pressed
+		ev.device = 0
+		Input.parse_input_event(ev)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(report) or not report.visible, "B closes the report after a disconnect")
+	_assert_true(not gs.has_open_modal(), "The report releases its modal key even if the link dropped")
+	# The next overlay must still open: a leaked key would refuse it.
+	nm_ds.set("mode", 2)
+	var shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	_assert_true(shop.visible and gs.has_open_modal(), "A shop still opens after the dropped-link report")
+	shop.call("_close")
+	await process_frame
+	await process_frame
+	nm_ds.set("mode", 0)
+	gs.clear_open_modals()
+	if is_instance_valid(report):
+		report.queue_free()
+		await process_frame
 	_reset_ui_state()
 
 

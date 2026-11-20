@@ -14,6 +14,11 @@ signal closed
 # another overlay already holds the pause (2AM pass-out while casting, a stacked
 # modal), and closing it there used to resume the world underneath.
 var _paused_world := false
+# Which freeze we took: the tree pause (single player) or a modal key (online).
+# Deciding by NetworkManager.is_multiplayer() at close time lost the key when the
+# connection dropped while the report was open: the key stayed set, and every
+# overlay after it refused to open for the rest of the visit.
+var _modal_open := false
 var _tree: SceneTree = null
 
 # The panel is a fixed 420 px tall, so the item list gets ~166 px (≈18 px a line)
@@ -35,6 +40,7 @@ func show_report(report: Dictionary, date_text: String, weekday: String) -> void
 	visible = true
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
+		_modal_open = true
 	elif not get_tree().paused:
 		_paused_world = true
 		get_tree().paused = true
@@ -93,7 +99,8 @@ func _close() -> void:
 	if not visible:
 		return
 	visible = false
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
 	elif _paused_world:
 		_paused_world = false
@@ -105,7 +112,8 @@ func _close() -> void:
 
 
 func _exit_tree() -> void:
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
 	if _paused_world:
 		# Freed without _close (scene swap, world teardown): never leave the
