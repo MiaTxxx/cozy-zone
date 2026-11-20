@@ -155,6 +155,17 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("P"):
+		# Flower-spam probe: freshly invented ids, one RPC each.
+		for i in range(1, 101):
+			_nm.rpc_id(1, "req_pick_flower", "forged_flower_%d" % i)
+			await _wait(0.02)
+		await _wait(2.0)
+		_report["picked_ids"] = int((_gs.get("picked_flower_ids") as Array).size())
+		_report["wildflowers"] = int((_gs.get("inventory") as Dictionary).get("wildflower", 0))
+		_write_report()
+		return
+
 	if _role.begins_with("F"):
 		# Forged-snapshot probe: upload a made-up wallet and bag wholesale.
 		_nm.call("send_player_action", "sync_personal_snapshot", {

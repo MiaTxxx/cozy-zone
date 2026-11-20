@@ -16,6 +16,12 @@ const SERVER_SLOT_HEADROOM := 4
 # client grows mine_floors without limit.
 const MAX_MINE_FLOOR_NUM := 9999
 const MAX_TRACKED_MINE_FLOORS := 64
+# World collections that grow from client-supplied ids keep a hard ceiling so a
+# spam client cannot inflate world.json / server memory without limit.
+const MAX_PICKED_FLOWERS := 4000
+const MAX_OPENED_CHESTS := 4000
+const MAX_PLACED_MACHINES := 400
+const MAX_FLOOR_ENTRIES := 2000
 const IDENTITY_PATH := "user://player_identity.json"
 const CLIENT_CFG_PATH := "user://mp_client.cfg"
 const DEDICATED_SCENE_PATH := "res://scenes/net/dedicated_server.tscn"
@@ -29,6 +35,9 @@ const CHAT_COOLDOWN_SEC := 0.5
 # minting items (or coins) in bulk.
 const GRANT_WINDOW_SEC := 10.0
 const MAX_GRANTS_PER_WINDOW := 12
+# Flowers give one item each and are dense in the world, so they get a roomier
+# budget than node gathers while still being bounded.
+const MAX_FLOWER_PICKS_PER_WINDOW := 30
 const MAX_GATHER_AMOUNT := 5
 const MAX_MINE_AMOUNT := 3
 const MAX_CHEST_ITEM_AMOUNT := 5
@@ -561,7 +570,10 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_alive_peers.erase(peer_id)
 	_rejected_peers.erase(peer_id)
 	peer_last_chat_ms.erase(peer_id)
-	_grant_times.erase(peer_id)
+	var peer_prefix := "%d:" % peer_id
+	for bucket_key in _grant_times.keys():
+		if str(bucket_key).begins_with(peer_prefix):
+			_grant_times.erase(bucket_key)
 	var was_registered := peers_by_id.has(peer_id)
 	if was_registered:
 		var rec: Dictionary = peers_by_id[peer_id]
@@ -635,20 +647,21 @@ func _schedule_disconnect_peer(peer_id: int) -> void:
 
 
 # Sliding-window limit for reward RPCs (gather / chest / rock / slime).
-func _allow_grant(peer_id: int, what: String) -> bool:
+func _allow_grant(peer_id: int, what: String, limit: int = MAX_GRANTS_PER_WINDOW) -> bool:
 	var now := Time.get_ticks_msec()
 	var window_ms := int(GRANT_WINDOW_SEC * 1000.0)
-	var stamps: Array = _grant_times.get(peer_id, [])
+	var bucket := "%d:%s" % [peer_id, what]
+	var stamps: Array = _grant_times.get(bucket, [])
 	var kept: Array = []
 	for raw in stamps:
 		if now - int(raw) < window_ms:
 			kept.append(int(raw))
-	if kept.size() >= MAX_GRANTS_PER_WINDOW:
-		_grant_times[peer_id] = kept
+	if kept.size() >= limit:
+		_grant_times[bucket] = kept
 		print("[Server] Reward rate limit hit by peer %d (%s)" % [peer_id, what])
 		return false
 	kept.append(now)
-	_grant_times[peer_id] = kept
+	_grant_times[bucket] = kept
 	return true
 
 
@@ -1558,6 +1571,12 @@ func req_pick_flower(flower_id: String) -> void:
 	if GameState.is_flower_picked(flower_id):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这朵花刚被同伴采走了")
 		return
+	if GameState.picked_flower_ids.size() >= MAX_PICKED_FLOWERS:
+		_send_player_delta(sender_id, {}, "这片山谷的花已经采满了")
+		return
+	if not _allow_grant(sender_id, "flower", MAX_FLOWER_PICKS_PER_WINDOW):
+		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
 	GameState.picked_flower_ids.append(flower_id)
 	var rec: Dictionary = peers_by_id[sender_id]
 	_rec_add_item(rec, "wildflower", 1)
@@ -1595,6 +1614,9 @@ func req_open_chest(chest_id: String, reward_item: String, reward_amount: int, r
 		return
 	if GameState.is_chest_opened(chest_id):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这个宝箱已经被同伴开启过了")
+		return
+	if GameState.opened_chests.size() >= MAX_OPENED_CHESTS:
+		_send_player_delta(sender_id, {}, "宝箱已经全部打开了")
 		return
 	if not _allow_grant(sender_id, "chest"):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
@@ -1644,6 +1666,9 @@ func req_place_machine(machine_id: String, scene_id: String, pos: Vector2) -> vo
 	if not peers_by_id.has(sender_id):
 		return
 	if not GameState.is_machine_item(machine_id) or not SceneManager.SCENES.has(scene_id):
+		return
+	if GameState.placed_machines.size() >= MAX_PLACED_MACHINES:
+		_send_player_delta(sender_id, {}, "这片田园的设备已经摆满了")
 		return
 	var rec: Dictionary = peers_by_id[sender_id]
 	if not _rec_consume_item(rec, machine_id, 1):
@@ -1978,6 +2003,9 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 	if not _allow_grant(sender_id, "rock"):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
 		return
+	if broken.size() >= MAX_FLOOR_ENTRIES:
+		_send_player_delta(sender_id, {}, "这一层的岩石记录已满")
+		return
 	broken[rock_id] = true
 	var rec: Dictionary = peers_by_id[sender_id]
 	var reward_id := ore_id if GameState.DEFAULT_INVENTORY.has(ore_id) else "rock"
@@ -2035,6 +2063,9 @@ func req_mine_slime_kill(floor_num: int, slime_idx: int, drop_item: String, drop
 		return
 	if not _allow_grant(sender_id, "slime"):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		return
+	if dead.size() >= MAX_FLOOR_ENTRIES:
+		_send_player_delta(sender_id, {}, "这一层的史莱姆记录已满")
 		return
 	dead[skey] = true
 	var rec: Dictionary = peers_by_id[sender_id]
