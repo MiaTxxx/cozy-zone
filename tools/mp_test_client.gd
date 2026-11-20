@@ -18,6 +18,7 @@ var _display_name: String = ""
 var _update_profile: bool = true
 var _hair_style: String = "curlyhair"
 var _soak_seconds: float = 20.0
+var _spam_hellos: bool = false
 var _report: Dictionary = {}
 var _gs: Node = null
 var _nm: Node = null
@@ -96,6 +97,7 @@ func _run() -> void:
 	_update_profile = _arg("update-profile", "1") == "1"
 	_hair_style = _arg("hair", "curlyhair")
 	_soak_seconds = float(_arg("soak", "20"))
+	_spam_hellos = _arg("spam-hellos", "0") == "1"
 
 	_gs = root.get_node("GameState")
 	_nm = root.get_node("NetworkManager")
@@ -129,6 +131,23 @@ func _run() -> void:
 		return
 
 	_day_before = int(_gs.get("current_day"))
+
+	if _spam_hellos:
+		# Replay the handshake several times on this one connection: a server
+		# must keep exactly one owner per uid and release every abandoned name.
+		var consts: Dictionary = _nm.get_script().get_script_constant_map()
+		var proto := int(consts.get("PROTOCOL_VERSION", 1))
+		for spam_name in ["甲", "乙", "丙", "丁", "戊", "己"]:
+			_nm.rpc_id(1, "rpc_hello", proto, _password, _uid, _token, {
+				"player_name": spam_name,
+				"player_gender": "boy",
+				"player_outfit_style": "classic",
+				"player_hair_style": "curlyhair",
+				"update_profile": true,
+			})
+			await _wait(0.15)
+		await _wait(0.8)
+		_report["spam_hellos"] = true
 
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.

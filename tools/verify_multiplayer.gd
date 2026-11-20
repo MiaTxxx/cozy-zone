@@ -77,7 +77,7 @@ func _spawn_server() -> void:
 	_server_pid = OS.create_process(_exe, args)
 
 
-func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "") -> void:
+func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false) -> void:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
 		"--path", _project_dir,
@@ -95,6 +95,8 @@ func _spawn_client(role: String, uid: String, token: String, password: String, l
 		args.append("--name=%s" % display_name)
 	if not hair.is_empty():
 		args.append("--hair=%s" % hair)
+	if spam_hellos:
+		args.append("--spam-hellos=1")
 	OS.create_process(_exe, args)
 
 
@@ -277,10 +279,17 @@ func _run() -> void:
 	# --- an appearance edit must not eat the "#2" suffix --------------------
 	# The client re-sends its own name with a look change; the server must treat
 	# that as a no-op instead of re-sanitizing "小红#2" into "小红2".
-	_spawn_client("N8", "7777eeee8888ffff9999aaaa0000bbbb", "7777777777777777777777777777777777777777777777777777777777777777", SERVER_PASSWORD, false, "小红#2", true, "longhair")
+	# Which of the two joined first is arbitrary, so take the uid that actually
+	# holds the suffix instead of assuming it was N7.
+	var suffixed_uid := "7777eeee8888ffff9999aaaa0000bbbb"
+	var suffixed_token := "7777777777777777777777777777777777777777777777777777777777777777"
+	if str(n7.get("server_name", "")) != "小红#2":
+		suffixed_uid = "6666dddd7777eeee8888ffff9999aaaa"
+		suffixed_token = "6666666666666666666666666666666666666666666666666666666666666666"
+	_spawn_client("N8", suffixed_uid, suffixed_token, SERVER_PASSWORD, false, "小红#2", true, "longhair")
 	var n8 := await _read_report("N8")
 	_assert_eq(str(n8.get("server_name", "")), "小红#2", "Appearance edit keeps the suffixed name")
-	var rec_n7 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("7777eeee8888ffff9999aaaa0000bbbb.json"))
+	var rec_n7 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("%s.json" % suffixed_uid))
 	_assert_eq(str(rec_n7.get("player_name", "")), "小红#2", "Suffixed name is persisted verbatim")
 	_assert_eq(str(rec_n7.get("player_hair_style", "")), "longhair", "Appearance edit still applied")
 
@@ -301,6 +310,18 @@ func _run() -> void:
 			entry = pdir.get_next()
 		pdir.list_dir_end()
 	_assert_true(longest <= 64, "no players/ filename exceeds the uid cap (longest=%d)" % longest)
+
+	# --- replayed handshakes on one connection -----------------------------
+	# Same uid re-announcing itself six times must keep one owner and release
+	# every name it walked through.
+	_spawn_client("N10", "aaaa2222bbbb3333cccc4444dddd5555", "1010101010101010101010101010101010101010101010101010101010101010", SERVER_PASSWORD, false, "甲", true, "", true)
+	var n10 := await _read_report("N10")
+	_assert_eq(str(n10.get("server_name", "")), "己", "Replayed handshake keeps the last name")
+	var rec_n10 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("aaaa2222bbbb3333cccc4444dddd5555.json"))
+	_assert_eq(str(rec_n10.get("player_name", "")), "己", "Replayed handshake persisted the last name")
+	_spawn_client("N11", "bbbb3333cccc4444dddd5555eeee6666", "2020202020202020202020202020202020202020202020202020202020202020", SERVER_PASSWORD, false, "甲", true)
+	var n11 := await _read_report("N11")
+	_assert_eq(str(n11.get("server_name", "")), "甲", "Name abandoned by a replay is free again")
 
 	if _server_pid > 0:
 		OS.kill(_server_pid)
