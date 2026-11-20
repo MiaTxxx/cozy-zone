@@ -16,6 +16,12 @@ var _origin_x: float = 0.0
 var _target_x: float = 0.0
 var _pause_timer: float = 0.0
 var _emote_tween: Tween = null
+# GameState.animals_cared_today is a networked map: a snapshot/day sync replaces
+# it wholesale, so a care this animal already paid out for can be erased and the
+# next tap would hand out a second egg the same day. Remember the grant locally,
+# stamped with the calendar day so a real rollover still re-arms it.
+var _paid_key: String = ""
+var _paid_day_stamp: int = -1
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var interact_area: Area2D = $InteractArea
@@ -78,10 +84,27 @@ func _care_key() -> String:
 	return animal_id if not animal_id.is_empty() else ("animal_" + str(name))
 
 
+func _day_stamp() -> int:
+	var season_idx := maxi(0, GameState.SEASONS.find(GameState.current_season))
+	return GameState.current_year * 10000 + season_idx * 100 + GameState.current_day
+
+
+func _care_available(key: String) -> bool:
+	# Local grants outrank the networked map for the rest of the same day, so a
+	# world sync cannot re-open an animal this client has already been paid for.
+	if _paid_key == key and _paid_day_stamp == _day_stamp():
+		# Put the flag back too: prompts, saves and the next personal snapshot
+		# must agree with the payout instead of advertising a free second egg.
+		if GameState.can_care_animal(key):
+			GameState.mark_animal_cared(key)
+		return false
+	return GameState.can_care_animal(key)
+
+
 func get_interaction_prompt() -> String:
 	if produce_item.is_empty():
 		return animal_label
-	if GameState.can_care_animal(_care_key()):
+	if _care_available(_care_key()):
 		return "照料%s" % animal_label
 	return "%s今天已经喂过了" % animal_label
 
@@ -89,7 +112,7 @@ func get_interaction_prompt() -> String:
 func get_interaction_icon() -> Texture2D:
 	if produce_item.is_empty():
 		return null
-	if not GameState.can_care_animal(_care_key()):
+	if not _care_available(_care_key()):
 		return null
 	var icon_path := GameState.get_item_icon(produce_item)
 	if ResourceLoader.exists(icon_path):
@@ -101,11 +124,13 @@ func interact(player_node: Node2D) -> void:
 	if produce_item.is_empty():
 		return
 	var key := _care_key()
-	if not GameState.can_care_animal(key):
+	if not _care_available(key):
 		GameState.toast_requested.emit("%s今天已经吃过啦，明天再来吧" % animal_label)
 		return
 	GameState.add_item(produce_item, 1)
 	GameState.mark_animal_cared(key)
+	_paid_key = key
+	_paid_day_stamp = _day_stamp()
 	GameState.add_skill_xp("farming", 3)
 	AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
 	var item_title := str(GameState.ITEM_NAMES.get(produce_item, produce_item))

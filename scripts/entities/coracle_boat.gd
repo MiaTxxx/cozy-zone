@@ -19,6 +19,12 @@ const DOCK_REACH := 42.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 
+## 当前坐在船上的人。船是划船状态的持有者：如果船在有人划船时被移出场景树
+## （局部卸载/重建地图、只释放船的脚本或测试），is_boating、collision_mask = 0
+## 和划船贴图会全部留在玩家身上——玩家之后无法与任何东西碰撞，头顶还飘着一条
+## 已经不存在的船。退出场景树时用它把人送回岸上。
+var _rower: Node2D = null
+
 
 func _ready() -> void:
 	if dock_pos == Vector2.ZERO:
@@ -31,17 +37,36 @@ func _process(_delta: float) -> void:
 	var player := _find_player()
 	var aboard := player != null and bool(player.get("is_boating"))
 	if not aboard:
+		_rower = null
 		global_position = dock_pos
 		if sprite != null:
 			sprite.visible = true
 		monitorable = true
 		return
+	_rower = player
 	if sprite != null:
 		sprite.visible = false
 	# 圆舟始终跟着船上的人：这样一划回栈桥就能按 E 下船（不用等逐帧吸附），
 	# 船也不会被丢在湖心变成一个够不到的出口。
 	global_position = player.global_position + _facing_offset(player)
 	monitorable = is_landing_spot(player.global_position)
+
+
+## 船离开场景树时仍有人坐在船上，说明是"只拆了船、玩家还活着"的部分卸载。
+## 此时把划船状态交还给玩家，避免 collision_mask 0 的划船态永远留在身上。
+## 整张地图一起销毁时玩家已经不在树里（is_inside_tree() 为 false），这里是空操作，
+## 不会去动正在释放的节点。
+func _exit_tree() -> void:
+	var rower := _rower
+	_rower = null
+	if rower == null or not is_instance_valid(rower):
+		return
+	if not rower.is_inside_tree() or not bool(rower.get("is_boating")):
+		return
+	if not rower.has_method("exit_boat"):
+		return
+	var land := land_exit_pos if land_exit_pos != Vector2.ZERO else dock_pos
+	rower.call("exit_boat", land)
 
 
 func get_interaction_prompt() -> String:
@@ -69,6 +94,7 @@ func interact(player_node: Node2D) -> void:
 		if _resolved_dock_exit_rect().has_point(player_node.global_position):
 			exit_pos = player_node.global_position
 		player_node.call("exit_boat", exit_pos)
+		_rower = null
 		global_position = dock_pos
 		if sprite != null:
 			sprite.visible = true
@@ -86,6 +112,7 @@ func interact(player_node: Node2D) -> void:
 	if sprite != null:
 		sprite.visible = false
 	player_node.call("enter_boat", _resolved_water_bounds())
+	_rower = player_node
 	AudioManager.play_sfx("step_wood_stone", 1.05, 1.15)
 	GameState.toast_requested.emit("乘上圆舟！划向湖心宝藏或栈桥边按 E 靠岸")
 

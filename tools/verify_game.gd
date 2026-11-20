@@ -130,6 +130,10 @@ func _run_verification() -> void:
 	await _test_overlay_priority_guards()
 	await _test_remote_player_state_guards()
 	await _test_bag_outfit_guards()
+	await _test_tree_wood_accounting_guards()
+	await _test_chair_seat_guards()
+	await _test_animal_care_guards()
+	await _test_boat_row_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -7765,9 +7769,11 @@ func _test_audio_settings_guards() -> void:
 	var rumble_left := 0
 	for i in range(pool.size()):
 		var pl := pool[i] as AudioStreamPlayer
-		if pl.playing and pl.stream != null and pl.stream.resource_path.ends_with("sfx_ui_click.wav"):
+		# Streams stay assigned after a short clip finishes, and a headless frame
+		# can outlast the click: check the slot's assignment, not `playing`.
+		if pl.stream != null and pl.stream.resource_path.ends_with("sfx_ui_click.wav"):
 			click_idx = i
-		elif pl.playing and pl.stream != null and pl.stream.resource_path.ends_with("sfx_thunder_rumble.wav"):
+		elif pl.stream != null and pl.stream.resource_path.ends_with("sfx_thunder_rumble.wav"):
 			rumble_left += 1
 	_assert_eq(click_idx, 0, "an exhausted SFX pool steals the oldest voice for the new sound")
 	_assert_eq(rumble_left, pool.size() - 1, "an exhausted SFX pool keeps every other voice playing")
@@ -8804,6 +8810,213 @@ func _test_bag_outfit_guards() -> void:
 	bp.free()
 	_reset_ui_state()
 	await process_frame
+
+
+func _test_tree_wood_accounting_guards() -> void:
+	# The server settles a tree's wood once, at the fall. Online, counting the
+	# ungranted branch logs as paid made that settlement send total-minus-branches,
+	# so a co-op player silently lost the branch wood they had just chopped.
+	_reset_ui_state()
+	var nm_tree := root.get_node("NetworkManager")
+	nm_tree.call("disconnect_from_server")
+	gs.reset_new_game("砍树记账", "boy", "spring", "sunny")
+	gs.energy = 400.0
+	var stub := Node2D.new()
+	root.add_child(stub)
+	var make_tree := func(id: String) -> Node:
+		var tree := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+		tree.set("kind", "tree")
+		tree.set("variant", "tree_01")
+		tree.set("node_id", id)
+		tree.set("reward_item", "wood")
+		tree.set("cooldown_sec", 45.0)
+		root.add_child(tree)
+		return tree
+
+	nm_tree.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	nm_tree.set("client_welcome_received", false)
+	var wood0 := int(gs.get_item_count("wood"))
+	var client_tree: Node = make_tree.call("verify_tree_client")
+	await process_frame
+	for _i in range(2):
+		client_tree.call("apply_tool_hit", stub, "axe")
+		await process_frame
+	_assert_eq(int(client_tree.get("_wood_given_so_far")), 0,
+		"Online branch logs are not counted as paid before the server grants them")
+	_assert_eq(int(gs.get_item_count("wood")), wood0, "Online branch hits bank no wood locally")
+	client_tree.queue_free()
+	await process_frame
+
+	nm_tree.set("mode", 0)
+	nm_tree.call("disconnect_from_server")
+	wood0 = int(gs.get_item_count("wood"))
+	var solo_tree: Node = make_tree.call("verify_tree_solo")
+	await process_frame
+	for _i in range(2):
+		solo_tree.call("apply_tool_hit", stub, "axe")
+		await process_frame
+	_assert_eq(int(solo_tree.get("_wood_given_so_far")), 1, "A solo branch log counts as paid exactly once")
+	_assert_eq(int(gs.get_item_count("wood")), wood0 + 1, "A solo branch hit pays its log")
+	solo_tree.queue_free()
+	stub.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_chair_seat_guards() -> void:
+	# Wood chairs: the seat owns the player's collision state, E always hands it
+	# back, a chair freed under a seated player cannot leave them collision-less,
+	# and two chairs never stack seat state.
+	gs.reset_new_game("椅子守卫", "boy", "spring", "sunny")
+	var interior := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(interior)
+	await process_frame
+	await physics_frame
+	var p := interior.get_node("YSortRoot/Player") as CharacterBody2D
+	var chair1 := interior.get_node("YSortRoot/WoodChair_1") as StaticBody2D
+	var chair2 := interior.get_node("YSortRoot/WoodChair_2") as StaticBody2D
+	var pl := p.get_node_or_null("PromptLabel") as Label
+
+	# 1. Sitting takes collision + facing from the chair's exports.
+	p.global_position = chair1.global_position + Vector2(-14, 4)
+	chair1.call("interact", p)
+	await create_timer(0.25).timeout
+	_assert_true(bool(p.get("is_sitting")), "Chair seats the player")
+	_assert_eq(int(p.collision_mask), 0, "Seated player drops collision")
+	_assert_eq(str(p.get("facing_dir_name")), "right", "WoodChair_1 seat_facing drives facing")
+	_assert_true(pl.visible and pl.text.contains("起身"), "Seated prompt is the stand-up prompt")
+
+	# 2. A boating/skiing player is refused by enter_seat; seat state stays clean.
+	p.call("exit_seat", true)
+	p.set("is_boating", true)
+	chair1.call("interact", p)
+	_assert_true(not bool(p.get("is_sitting")), "Chair refuses a boating player")
+	_assert_eq(int(p.collision_mask), 1, "Refused sit leaves collision intact")
+	p.set("is_boating", false)
+
+	# 3. Damage while seated must not slide the player off the chair.
+	chair1.call("interact", p)
+	await create_timer(0.25).timeout
+	var seat_pos := p.global_position
+	p.call("take_damage", 1.0, p.global_position + Vector2(0, 40))
+	await create_timer(0.2).timeout
+	_assert_true(p.global_position.distance_to(seat_pos) < 0.5, "Seated player is not knocked off the chair")
+	_assert_eq(int(p.collision_mask), 0, "Seated damage keeps the seat's collision state")
+
+	# 4. Freed chair under a seated player: E still stands them, collision returns.
+	chair1.queue_free()
+	await process_frame
+	await physics_frame
+	var ev := InputEventAction.new()
+	ev.action = "interact"
+	ev.pressed = true
+	p.call("_unhandled_input", ev)
+	await create_timer(0.3).timeout
+	_assert_true(not bool(p.get("is_sitting")), "E stands the player when the chair is gone")
+	_assert_eq(int(p.collision_mask), 1, "Standing after a freed chair restores collision")
+
+	# 5. The second chair is a fully independent seat (no stacked seat state).
+	chair2.call("interact", p)
+	await create_timer(0.25).timeout
+	_assert_true(bool(p.get("is_sitting")), "WoodChair_2 seats the player")
+	_assert_eq(str(p.get("facing_dir_name")), "left", "WoodChair_2 seat_facing drives facing")
+	_assert_true(p.global_position.distance_to(chair2.global_position) <= 2.0, "Seat lands on WoodChair_2")
+	p.call("exit_seat", true)
+	_assert_true(not bool(p.get("is_sitting")) and int(p.collision_mask) == 1, "leave_seat restores walk state")
+
+	interior.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_animal_care_guards() -> void:
+	# A networked sync (player snapshot / day sync) replaces animals_cared_today
+	# wholesale; a care this animal already paid for must not pay a second time
+	# the same day, while a real day rollover must still re-arm it.
+	gs.reset_new_game("动物照料守卫", "boy", "spring")
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	var chick: Node = yard.get_node("YSortRoot/FarmChickenA")
+	chick.call("interact", null)
+	chick.call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 1, "Two taps in one day pay exactly one egg")
+	_assert_true(str(chick.call("get_interaction_prompt")).contains("已经喂过"), "Cared animal prompt says already fed")
+	_assert_true(chick.call("get_interaction_icon") == null, "Cared animal has no care icon left")
+
+	# The exact shape of a server snapshot: the whole map arrives again, empty.
+	gs.animals_cared_today = {}
+	chick.call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 1, "A care-map snapshot cannot re-pay the same animal")
+	_assert_true(not gs.can_care_animal("yard_chicken_a"), "The local grant heals the shared care flag")
+
+	# A real rollover still re-arms care, exactly once.
+	gs.call("_begin_new_day", {"items": [], "total": 0, "count": 0})
+	_assert_true(gs.can_care_animal("yard_chicken_a"), "A new day re-arms animal care")
+	chick.call("interact", null)
+	chick.call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 2, "A new day pays once more, not twice")
+
+	# Same day, map reloaded: the networked flag still holds.
+	yard.queue_free()
+	await process_frame
+	var yard2 := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard2)
+	await process_frame
+	yard2.get_node("YSortRoot/FarmChickenA").call("interact", null)
+	_assert_eq(gs.get_item_count("egg"), 2, "Reloading the yard the same day does not re-pay")
+	_assert_true(str(yard2.get_node("YSortRoot/FarmChickenA").call("get_interaction_prompt")).contains("已经喂过"), "A reloaded cared animal still reads as cared")
+	yard2.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_boat_row_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("划船回归", "boy", "spring")
+	var row_lake := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(row_lake)
+	await process_frame
+	var row_player := row_lake.get_node("YSortRoot/Player")
+	var row_boat := row_lake.get_node("YSortRoot/CoracleBoat")
+	var dock: Vector2 = row_boat.get("dock_pos")
+	var land_spot: Vector2 = row_boat.get("land_exit_pos")
+
+	row_player.global_position = dock + Vector2(0.0, 2.0)
+	await physics_frame
+	row_boat.call("interact", row_player)
+	_assert_true(bool(row_player.get("is_boating")), "CoracleBoat boards from the dock")
+	_assert_true(int(row_player.get("collision_mask")) == 0, "Rowing drops world collision")
+
+	# The water clamp keeps the rower inside the configured rect, and the boat
+	# follows so the pier stays reachable; mid-lake it is deliberately not a target.
+	var water: Rect2 = row_player.get("boat_water_bounds")
+	row_player.global_position = water.position - Vector2(60.0, 60.0)
+	await physics_frame
+	await process_frame
+	_assert_true(water.has_point(row_player.global_position), "Rowing outside the lake is clamped back inside")
+	_assert_true(row_boat.global_position.distance_to(row_player.global_position) <= 12.0, "The boat follows its rower")
+	_assert_true(not row_boat.monitorable, "Mid-lake the boat is not a disembark target")
+
+	row_player.global_position = dock + Vector2(0.0, 2.0)
+	await physics_frame
+	await process_frame
+	_assert_true(row_boat.monitorable, "Reaching the dock makes the boat a disembark target")
+
+	# The boat owns the rowing state: losing it mid-row must hand the rower
+	# back to land instead of leaving collision_mask 0 on a player with no boat.
+	row_player.global_position = water.position + water.size * 0.5
+	await physics_frame
+	row_boat.queue_free()
+	for _i in range(3):
+		await process_frame
+	_assert_true(not bool(row_player.get("is_boating")), "A freed boat clears is_boating")
+	_assert_true(int(row_player.get("collision_mask")) == 1, "A freed boat restores world collision")
+	_assert_true(not (row_player.get_node("BoatSprite") as CanvasItem).visible, "A freed boat hides the rowing sprite")
+	_assert_true(row_player.global_position.is_equal_approx(land_spot), "A freed boat returns the rower to land")
+	row_lake.queue_free()
+	await process_frame
+	_reset_ui_state()
 
 
 func _test_pause_menu_guards() -> void:

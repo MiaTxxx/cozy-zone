@@ -1160,7 +1160,10 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 					if not NetworkManager.is_client():
 						GameState.add_item("wood", 1)
 						GameState.toast_requested.emit("砍下枝干：木材 (+1) · 剩余 %d/%d 击" % [hits_left, max_hits])
-					_wood_given_so_far += 1
+						# Only a granted log counts as paid. Online the server settles the
+						# tree once at the fall, so counting these locally made it grant
+						# only total-minus-branches: the player silently lost the branches.
+						_wood_given_so_far += 1
 					ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, global_position + Vector2(0, -10), player_node)
 				else:
 					GameState.toast_requested.emit("树枝与落叶飘落！继续挥斧 (%d/%d)" % [hits_left, max_hits])
