@@ -110,6 +110,8 @@ func _run_verification() -> void:
 	await _test_mp_gift_guards()
 	await _test_fishing_input_guards()
 	await _test_hotbar_access_guards()
+	await _test_pause_overlay_entries_guards()
+	await _test_panel_scroll_focus_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -7139,6 +7141,176 @@ func _test_hotbar_access_guards() -> void:
 	hud_hb.free()
 	await process_frame
 	nm_hb.call("disconnect_from_server")
+	_reset_ui_state()
+
+
+func _test_pause_overlay_entries_guards() -> void:
+	# The HUD's 委托 / 行囊 buttons are mouse-only and their hotkeys (J / B) are
+	# keyboard-only, so a gamepad player could open the pause menu (Start) and
+	# nothing else: the backpack and the quest journal were unreachable. The
+	# pause menu now carries both entries and hands focus to them.
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("暂停入口", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var pause: Node = null
+	for c in world.get_children():
+		if c.has_method("toggle_menu"):
+			pause = c
+	_assert_true(pause != null, "The world builds a pause menu")
+	if pause == null:
+		world.queue_free()
+		root.size = saved_size
+		return
+	pause.call("open_menu")
+	await process_frame
+	_assert_true(paused, "The pause menu freezes the world in single player")
+	_assert_true((root.gui_get_focus_owner() as Node).name == "ResumeButton",
+		"The pause menu opens with focus on 继续游玩")
+	joy.call(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	_assert_eq((root.gui_get_focus_owner() as Node).name, "BagButton",
+		"D-pad down reaches the bag entry a gamepad can press")
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	var bag: Node = null
+	for c in world.get_children():
+		if c.has_method("toggle_modal"):
+			bag = c
+	_assert_true(bag != null and bool(bag.get("visible")), "Joypad A on 行囊 opens the backpack")
+	_assert_true(not bool(pause.get("visible")), "The pause menu closes before the bag opens")
+	if bag != null and bool(bag.get("visible")):
+		bag.call("close_modal")
+	await process_frame
+
+	pause.call("open_menu")
+	await process_frame
+	joy.call(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	joy.call(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	_assert_eq((root.gui_get_focus_owner() as Node).name, "JournalButton",
+		"The next row is the quest journal entry")
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	var board: Node = null
+	for c in world.get_children():
+		if c.has_method("open_board"):
+			board = c
+	_assert_true(board != null, "Joypad A on 委托 opens the journal")
+	if board != null:
+		_assert_eq(str(board.get("_mode")), "journal",
+			"The pause menu opens the read-only journal, not the market board")
+		board.call("_close")
+	await process_frame
+	_assert_true(not bool(pause.get("visible")), "The pause menu stays closed after the journal opens")
+
+	# Two extra rows must not push the status line out of the panel art.
+	pause.call("open_menu")
+	await process_frame
+	var pm_vbox := pause.get_node("Root/CenterPanel/Margin/VBox") as VBoxContainer
+	var pm_panel := pause.get_node("Root/CenterPanel") as Control
+	var worst_bottom := -INF
+	for child in pm_vbox.get_children():
+		if child is Control and (child as Control).visible:
+			worst_bottom = maxf(worst_bottom, (child as Control).get_global_rect().end.y)
+	_assert_true(worst_bottom <= pm_panel.get_global_rect().end.y + 0.5,
+		"Pause menu content stays inside the panel (bottom=%.1f panel=%.1f)" % [worst_bottom, pm_panel.get_global_rect().end.y])
+	pause.call("close_menu")
+	await process_frame
+	world.queue_free()
+	await process_frame
+	root.size = saved_size
+	_reset_ui_state()
+
+
+func _test_panel_scroll_focus_guards() -> void:
+	# Once the shop/elevator rows became focusable, a list taller than its
+	# ScrollContainer dead-ended the D-pad at the last visible row: Godot's
+	# automatic focus neighbours skip the clipped children, so the floors below
+	# the fold (and every seed/recipe past the fold) were unreachable. With
+	# follow_focus the scroll follows the cursor and the chain continues.
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("滚动焦点", "boy", "spring", "sunny")
+	gs.mine_deepest = 999
+	var elevator := (load("res://scenes/ui/mine_elevator_ui.tscn") as PackedScene).instantiate()
+	root.add_child(elevator)
+	await process_frame
+	elevator.call("open_shop")
+	await process_frame
+	await process_frame
+	var elev_scroll := elevator.get_node("Root/Panel/Margin/VBox/Scroll") as ScrollContainer
+	_assert_true(elev_scroll.follow_focus, "The elevator scroll follows the focus cursor")
+	_assert_true(elev_scroll.get_child(0).size.y > elev_scroll.size.y + 1.0,
+		"The 999-floor list really overflows the elevator viewport")
+	var first_owner := root.gui_get_focus_owner()
+	_assert_true(first_owner != null and elevator.is_ancestor_of(first_owner),
+		"The elevator focuses its first floor")
+	for _i in range(240):
+		joy.call(JOY_BUTTON_DPAD_DOWN)
+		await process_frame
+	_assert_true(elev_scroll.scroll_vertical > 0, "D-pad navigation scrolls the floor list into view")
+	var last_owner := root.gui_get_focus_owner() as Button
+	_assert_true(last_owner != null and last_owner.text == "第 999 层",
+		"The D-pad reaches the deepest floor instead of stopping at the fold (got: %s)" % (last_owner.text if last_owner != null else "null"))
+	elevator.call("_close")
+	await process_frame
+
+	# Every panel that builds focusable rows inside a ScrollContainer must carry
+	# the same property, or its list dead-ends at the fold.
+	var scroll_paths := {
+		"res://scenes/ui/seed_shop.tscn": "Root/Panel/Margin/VBox/Scroll",
+		"res://scenes/ui/cooking_pot.tscn": "Root/Panel/Margin/VBox/Scroll",
+		"res://scenes/ui/crafting_menu.tscn": "Root/Panel/Margin/VBox/Scroll",
+		"res://scenes/ui/community_center.tscn": "Root/Panel/Margin/VBox/Scroll",
+	}
+	for scene_path in scroll_paths.keys():
+		var panel := (load(str(scene_path)) as PackedScene).instantiate()
+		root.add_child(panel)
+		await process_frame
+		var scroll := panel.get_node_or_null(str(scroll_paths[scene_path])) as ScrollContainer
+		_assert_true(scroll != null and scroll.follow_focus,
+			"%s follows the focus cursor" % str(scene_path).get_file())
+		panel.queue_free()
+		await process_frame
+	root.size = saved_size
 	_reset_ui_state()
 
 

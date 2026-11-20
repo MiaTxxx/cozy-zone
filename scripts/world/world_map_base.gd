@@ -93,6 +93,13 @@ func _ready() -> void:
 			add_child(_pause_menu)
 			if _pause_menu.has_method("bind_player") and _player != null:
 				_pause_menu.bind_player(_player)
+			# The pause menu is the only screen a gamepad can open by itself
+			# (Start), so it carries the 委托/行囊 entries the mouse-only HUD
+			# buttons offer. Both handlers run after close_menu() unpauses.
+			if _pause_menu.has_signal("backpack_requested"):
+				_pause_menu.connect("backpack_requested", toggle_backpack)
+			if _pause_menu.has_signal("journal_requested"):
+				_pause_menu.connect("journal_requested", _on_quest_journal_requested)
 
 	if ResourceLoader.exists(BACKPACK_SCENE_PATH):
 		var bp_packed := load(BACKPACK_SCENE_PATH) as PackedScene

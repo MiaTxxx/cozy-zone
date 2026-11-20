@@ -1,11 +1,19 @@
 extends CanvasLayer
 
+# The HUD's 委托/行囊 buttons are mouse-only and their hotkeys (J/B) are
+# keyboard-only, so a gamepad player had no way to open either overlay. The
+# pause menu already grabs focus when Start opens it, so it hosts both entries.
+signal backpack_requested
+signal journal_requested
+
 var _player: CharacterBody2D = null
 var _syncing_ui: bool = false
 
 @onready var status_label: Label = $Root/CenterPanel/Margin/VBox/StatusLabel
 @onready var save_btn: Button = $Root/CenterPanel/Margin/VBox/SaveButton
 @onready var resume_btn: Button = $Root/CenterPanel/Margin/VBox/ResumeButton
+@onready var bag_btn: Button = $Root/CenterPanel/Margin/VBox/BagButton
+@onready var journal_btn: Button = $Root/CenterPanel/Margin/VBox/JournalButton
 @onready var title_btn: Button = $Root/CenterPanel/Margin/VBox/ReturnTitleButton
 @onready var bgm_slider: HSlider = $Root/CenterPanel/Margin/VBox/BGMRow/BGMSlider
 @onready var bgm_val_label: Label = $Root/CenterPanel/Margin/VBox/BGMRow/BGMValueLabel
@@ -32,6 +40,8 @@ func _ready() -> void:
 	_build_wipe_button()
 	save_btn.pressed.connect(_on_save_pressed)
 	resume_btn.pressed.connect(_on_resume_pressed)
+	bag_btn.pressed.connect(_on_bag_pressed)
+	journal_btn.pressed.connect(_on_journal_pressed)
 	title_btn.pressed.connect(_on_return_title_pressed)
 	bgm_slider.value_changed.connect(_on_bgm_slider_changed)
 	sfx_slider.value_changed.connect(_on_sfx_slider_changed)
@@ -282,6 +292,18 @@ func _on_save_pressed() -> void:
 
 func _on_resume_pressed() -> void:
 	close_menu()
+
+
+# Close first: both overlays refuse to stack on a paused tree / foreign modal, and
+# closing here is what unpauses the world for them.
+func _on_bag_pressed() -> void:
+	close_menu()
+	backpack_requested.emit()
+
+
+func _on_journal_pressed() -> void:
+	close_menu()
+	journal_requested.emit()
 
 
 func _on_return_title_pressed() -> void:
