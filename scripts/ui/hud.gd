@@ -519,9 +519,9 @@ func _refresh_tool_belt() -> void:
 		var tool_name := GameState.get_tool_display_name(GameState.active_tool)
 		var tool_desc := str(meta.get("desc", ""))
 		if tool_desc.is_empty():
-			active_tool_label.text = "【%d】%s · [F/左键] 使用" % [idx + 1 if idx >= 0 else 1, tool_name]
+			active_tool_label.text = "【%d】%s · [F/左键/手柄A] 使用" % [idx + 1 if idx >= 0 else 1, tool_name]
 		else:
-			active_tool_label.text = "【%d】%s · %s · [F/左键] 使用" % [idx + 1 if idx >= 0 else 1, tool_name, tool_desc]
+			active_tool_label.text = "【%d】%s · %s · [F/左键/手柄A] 使用" % [idx + 1 if idx >= 0 else 1, tool_name, tool_desc]
 
 func _get_ski_slash_texture() -> Texture2D:
 	if _ski_slash_tex != null:

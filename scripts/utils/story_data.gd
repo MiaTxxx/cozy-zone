@@ -1966,7 +1966,7 @@ static func _build_angler_hub() -> Dictionary:
 			{
 				"speaker": "angler",
 				"portrait": "angler",
-				"text": "嘘——轻点脚步，溪流花谷和南边镜湖的水波下全是大肥鱼。看见水面上亮晶晶的波光了吗？走过去按 [E] 就能抛竿垂钓，还能在镜湖乘圆舟去湖心寻宝呢！"
+				"text": "嘘——轻点脚步，溪流花谷和南边镜湖的水波下全是大肥鱼。看见水面上亮晶晶的波光了吗？走过去按 [E] 就能抛竿垂钓，还能在镜湖乘圆舟去湖心寻宝呢！（这是给你的见面礼：鲜鱼×1）"
 			}
 		],
 		"set_flags": {"met_angler": true},
@@ -1986,7 +1986,7 @@ static func _build_lumberjack_hub() -> Dictionary:
 			{
 				"speaker": "lumberjack",
 				"portrait": "lumberjack",
-				"text": "哈哈，松林里的空气最养人！我是樵夫阿木，林子里随风轻晃的小松树都能砍伐取材，过一阵子还会重新抽枝长大，放心动手吧！"
+				"text": "哈哈，松林里的空气最养人！我是樵夫阿木，林子里随风轻晃的小松树都能砍伐取材，过一阵子还会重新抽枝长大，放心动手吧！（见面礼：木材×2）"
 			}
 		],
 		"set_flags": {"met_lumberjack": true},
@@ -2003,7 +2003,7 @@ static func _build_goblin_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_goblin", false))
 	var choices: Array = [
 		{
-			"text": "用 松林红菇×2 兑换 小麦种子×2 + 16 金币",
+			"text": "用 松林红菇×2 兑换 小麦种子×2 + 甜菜种子×1 + 16 金币",
 			"consume_items": [{"id": "mushroom_red", "amount": 2}],
 			"give_items": [{"id": "wheat_seed", "amount": 2}, {"id": "beetroot_seed", "amount": 1}],
 			"add_coins": 16,
@@ -2206,6 +2206,7 @@ static func _build_companion_heart_2() -> Dictionary:
 		"choices": [
 			{
 				"text": "收下花束，认真道谢（好感 +3）",
+				"give_item": {"id": "wildflower", "amount": 1},
 				"affection_delta": 3,
 				"add_npc_friendship": {"npc_id": "companion", "points": 30},
 				"set_flags": {"companion_heart_2_seen": true},

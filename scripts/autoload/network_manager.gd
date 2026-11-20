@@ -65,6 +65,10 @@ const MAX_SNAPSHOT_AFFECTION_GAIN := 5
 # Progress-shaped fields are client-authored too: they may move forward by a
 # bounded amount per snapshot, never jump to a maximum.
 const MAX_SNAPSHOT_SKILL_XP := 500
+# Stamina/health are client-authored too. Spending is always accepted; a single
+# snapshot may only refill by one meal's worth (largest dish restores 90).
+const MAX_SNAPSHOT_ENERGY_GAIN := 120.0
+const MAX_SNAPSHOT_HEALTH_GAIN := 50.0
 const MAX_SNAPSHOT_FRIENDSHIP_GAIN := 5
 const MAX_SNAPSHOT_TOOL_GRANTS := 1
 const MAX_SNAPSHOT_QUESTS := 10
@@ -89,6 +93,11 @@ const KIND_EXTRA_ITEMS := {
 	"boulder": ["rock"],
 }
 const MINE_GATHER_ITEMS := ["rock", "iron_ore", "crystal_gem", "gold_ore"]
+# Mirrors scenes/world/mine.tscn (26x18) and mine_level.gd's spawn marker.
+const MINE_TILES_W := 26
+const MINE_TILES_H := 18
+const MINE_SPAWN_X := 208.0
+const MINE_SPAWN_Y := 96.0
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
@@ -2280,10 +2289,17 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 		var floor_rocks := 8 + mini(8, int(fl / 3))
 		var nearly_done := broken.size() + 1 >= floor_rocks - 1
 		if broken.size() >= 4 and (nearly_done or _mine_rng.randf() < chance):
-			var mine_limit := 4096.0
-			var safe_pos := Vector2(clampf(rock_pos.x, -mine_limit, mine_limit), clampf(rock_pos.y, -mine_limit, mine_limit))
-			if safe_pos == Vector2.ZERO:
-				safe_pos = Vector2(8, 8)
+			# The mine chamber is 26x18 tiles; rocks only ever sit in the inner ring
+			# (tiles 3..w-4), so clamp the reported ladder there. A real position is
+			# unchanged and a bogus one cannot land inside the walls or on the spawn.
+			var lo_x := 3.0 * 16.0 + 8.0
+			var hi_x := float(MINE_TILES_W - 4) * 16.0 + 8.0
+			var lo_y := 3.0 * 16.0 + 8.0
+			var hi_y := float(MINE_TILES_H - 4) * 16.0 + 8.0
+			var safe_pos := Vector2(clampf(rock_pos.x, lo_x, hi_x), clampf(rock_pos.y, lo_y, hi_y))
+			# Never the player spawn (208,96) or the exit portal column.
+			if safe_pos.distance_to(Vector2(MINE_SPAWN_X, MINE_SPAWN_Y)) < 64.0:
+				safe_pos.y = clampf(safe_pos.y + 64.0, lo_y, hi_y)
 			fstate["has_ladder"] = true
 			fstate["ladder_pos"] = safe_pos
 			ladder_pos = safe_pos
@@ -2585,9 +2601,15 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				if not clipped.is_empty():
 					correction["inventory_items"] = clipped
 			if payload.has("energy") and typeof(payload["energy"]) in [TYPE_INT, TYPE_FLOAT]:
-				rec["energy"] = clampf(float(payload["energy"]), 0.0, float(rec.get("max_energy", GameState.MAX_ENERGY)))
+				var max_e := float(rec.get("max_energy", GameState.MAX_ENERGY))
+				var want_e := clampf(float(payload["energy"]), 0.0, max_e)
+				var have_e := clampf(float(rec.get("energy", max_e)), 0.0, max_e)
+				rec["energy"] = want_e if want_e <= have_e else minf(want_e, have_e + MAX_SNAPSHOT_ENERGY_GAIN)
 			if payload.has("health") and typeof(payload["health"]) in [TYPE_INT, TYPE_FLOAT]:
-				rec["health"] = clampf(float(payload["health"]), 0.0, float(rec.get("max_health", GameState.MAX_HEALTH)))
+				var max_h := float(rec.get("max_health", GameState.MAX_HEALTH))
+				var want_h := clampf(float(payload["health"]), 0.0, max_h)
+				var have_h := clampf(float(rec.get("health", max_h)), 0.0, max_h)
+				rec["health"] = want_h if want_h <= have_h else minf(want_h, have_h + MAX_SNAPSHOT_HEALTH_GAIN)
 			if payload.has("hotbar_ids") and typeof(payload["hotbar_ids"]) == TYPE_ARRAY:
 				var slots: Array = []
 				for raw_slot in (payload["hotbar_ids"] as Array):

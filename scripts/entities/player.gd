@@ -709,18 +709,18 @@ func _refresh_interactable() -> void:
 				prompt_label.text = "[左键/F] " + prompt_text
 			elif not sug.is_empty():
 				var hits_sfx := str(_active_target.call("get_hits_suffix")) if _active_target.has_method("get_hits_suffix") else ""
-				prompt_label.text = "[E] 智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
+				prompt_label.text = "[E/手柄A] 智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
 			else:
-				prompt_label.text = "[E] " + prompt_text
+				prompt_label.text = "[E/手柄A] " + prompt_text
 	elif ("plot_id" in _active_target) or ("animal_id" in _active_target) or (str(_active_target.get("actor_id")) == "skeleton" and int(_active_target.get("sparring_hits_left")) > 0):
 		if matched:
 			prompt_label.text = "[左键/F] " + prompt_text
 		elif not sug.is_empty():
-			prompt_label.text = "[E] %s · 需[%s]" % [prompt_text, sug]
+			prompt_label.text = "[E/手柄A] %s · 需[%s]" % [prompt_text, sug]
 		else:
-			prompt_label.text = "[E] " + prompt_text
+			prompt_label.text = "[E/手柄A] " + prompt_text
 	else:
-		prompt_label.text = "[E] " + prompt_text
+		prompt_label.text = "[E/手柄A] " + prompt_text
 
 	if target_reticle != null:
 		target_reticle.clear_target()
@@ -1067,7 +1067,7 @@ func use_active_tool_in_front() -> void:
 			return
 		var sug := _suggested_tool_label(fallback_cand)
 		if not sug.is_empty():
-			GameState.toast_requested.emit("目标需要[%s]（或按 [E] 智能使用）" % sug)
+			GameState.toast_requested.emit("目标需要[%s]（或按 [E/手柄A] 智能使用）" % sug)
 		AudioManager.play_sfx("ui_click", 1.05, 1.15, -6.0)
 		play_tool_action(GameState.active_tool, 0.24)
 		return

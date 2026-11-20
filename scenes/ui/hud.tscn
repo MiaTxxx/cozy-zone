@@ -617,7 +617,7 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.22, 0.11, 0.06, 1)
 theme_override_font_sizes/font_size = 14
-text = "【1】播种袋 · [F/左键] 挥动 · [E] 智能互动"
+text = "【1】播种袋 · [F/左键] 挥动 · [E/手柄A] 智能互动"
 horizontal_alignment = 1
 vertical_alignment = 1
 [node name="SkiTimerBanner" type="NinePatchRect" parent="Root"]

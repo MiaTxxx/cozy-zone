@@ -199,6 +199,18 @@ func _parse_mine_ladders(raw: Variant) -> Dictionary:
 func _migrate_save_data(data: Dictionary) -> Dictionary:
 	var ver := int(data.get("version", 1))
 	if ver < 6:
+		# Version 1 stored the clock under current_* names. Without this rename
+		# the loader silently resets an old save to spring, year 1, sunny.
+		for legacy_pair in [
+			["season", "current_season"],
+			["weather", "current_weather"],
+			["year", "current_year"],
+			["day", "current_day"],
+		]:
+			var new_key := str(legacy_pair[0])
+			var old_key := str(legacy_pair[1])
+			if not data.has(new_key) and data.has(old_key):
+				data[new_key] = data[old_key]
 		if not data.has("global_story_flags"):
 			var g_flags: Dictionary = {}
 			var raw_flags: Variant = data.get("story_flags", {})
@@ -226,7 +238,7 @@ func _parse_and_validate(path: String) -> Dictionary:
 
 	var data := parsed as Dictionary
 	var required_keys := [
-		"version", "player_name", "player_gender",
+		"player_name", "player_gender",
 		"current_scene_id", "player_pos", "affection",
 		"story_flags", "inventory", "picked_flower_ids"
 	]
@@ -234,9 +246,12 @@ func _parse_and_validate(path: String) -> Dictionary:
 		if not data.has(k):
 			return {"ok": false, "error": "Missing key: %s" % k}
 
-	if typeof(data["version"]) != TYPE_INT and typeof(data["version"]) != TYPE_FLOAT:
-		return {"ok": false, "error": "Invalid version"}
-	var ver := int(data["version"])
+	# The first shipped build predates the version key; its files are version 1.
+	var ver := 1
+	if data.has("version"):
+		if typeof(data["version"]) != TYPE_INT and typeof(data["version"]) != TYPE_FLOAT:
+			return {"ok": false, "error": "Invalid version"}
+		ver = int(data["version"])
 	if ver < 1 or ver > SAVE_VERSION:
 		return {"ok": false, "error": "Unsupported save version: %d" % ver}
 	data = _migrate_save_data(data)

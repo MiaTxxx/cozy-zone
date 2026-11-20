@@ -116,4 +116,4 @@ custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 focus_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "开始新的一天  [Enter]"
+text = "开始新的一天  [Enter/手柄A]"

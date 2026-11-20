@@ -9,6 +9,11 @@ const TILESET := preload("res://assets/tilesets/pastoral_tileset.tres")
 const FIRE_STRIP := preload("res://assets/sprites/vfx/fire_01_strip4.png")
 
 var _rng := RandomNumberGenerator.new()
+# Inner-ring tiles already holding a rock/slime: without this two entities can be
+# rolled onto the same tile (measured 13 stacked rock pairs over floors 1-30), so
+# one rock is buried inside the other and a ladder revealed from it can land in
+# a still-standing rock.
+var _used_tiles: Dictionary = {}
 var _rocks_total: int = 0
 var _rocks_cleared: int = 0
 var _ladder_spawned: bool = false
@@ -38,6 +43,7 @@ func _generate_floor() -> void:
 	_rocks_cleared = 0
 	_rocks_total = 0
 	_ladder_spawned = false
+	_used_tiles.clear()
 	var ground := get_node("GroundLayer") as TileMapLayer
 	var ysort := get_node("YSortRoot") as Node2D
 	var w := map_width_tiles
@@ -141,12 +147,37 @@ func _random_floor_pos(avoid: Vector2, w: int, h: int) -> Vector2:
 		var tx := _rng.randi_range(3, w - 4)
 		var ty := _rng.randi_range(3, h - 4)
 		var pos := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
+		if _used_tiles.has(Vector2i(tx, ty)):
+			continue
 		if pos.distance_to(avoid) < 64.0:
 			continue
 		if pos.distance_to(Vector2(w * 8.0, (h - 2) * 16.0)) < 40.0:
 			continue
+		_used_tiles[Vector2i(tx, ty)] = true
 		return pos
-	return Vector2((w / 2) * 16.0, 6 * 16.0)
+	# Fallback: the old constant here was Vector2((w / 2) * 16.0, 6 * 16.0), which
+	# for the shipped 26x18 mine equals Spawns/DefaultSpawn (208, 96) exactly, so a
+	# run of bad rolls could bury the player's own spawn point under a rock. Walk
+	# the ring in a fixed order instead and take the first free tile that still
+	# keeps the spawn/portal clearance.
+	var tile := _first_free_ring_tile(avoid, w, h)
+	_used_tiles[tile] = true
+	return Vector2(tile.x * 16.0 + 8.0, tile.y * 16.0 + 8.0)
+
+
+func _first_free_ring_tile(avoid: Vector2, w: int, h: int) -> Vector2i:
+	for ty in range(3, h - 3):
+		for tx in range(3, w - 3):
+			var key := Vector2i(tx, ty)
+			if _used_tiles.has(key):
+				continue
+			var pos := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
+			if pos.distance_to(avoid) < 64.0:
+				continue
+			if pos.distance_to(Vector2(w * 8.0, (h - 2) * 16.0)) < 40.0:
+				continue
+			return key
+	return Vector2i(w / 2, h / 2)
 
 
 func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
@@ -291,17 +322,52 @@ func _on_mp_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
 func _safe_ladder_pos(pos: Vector2) -> Vector2:
 	# In multiplayer the server takes the ladder position from the breaking
 	# client's report, so a bad/malicious report could plant it outside the
-	# chamber (only +-100000 is clamped server-side). Rocks only ever spawn in
+	# chamber (only +-4096 is clamped server-side). Rocks only ever spawn in
 	# the inner tile ring, so clamp there: a real rock position is unchanged and
 	# a bogus one can no longer leave the ladder unreachable inside the walls.
 	var lo_x := 3.0 * 16.0 + 8.0
 	var hi_x := float(map_width_tiles - 4) * 16.0 + 8.0
 	var lo_y := 3.0 * 16.0 + 8.0
 	var hi_y := float(map_height_tiles - 4) * 16.0 + 8.0
-	return Vector2(clampf(pos.x, lo_x, hi_x), clampf(pos.y, lo_y, hi_y))
+	var clamped := Vector2(clampf(pos.x, lo_x, hi_x), clampf(pos.y, lo_y, hi_y))
+	# Clamping alone still lets a report land on the spawn marker or on the exit
+	# portal (measured: _safe_ladder_pos(DefaultSpawn) returned (208, 96) unchanged,
+	# i.e. a ladder in the player's feet). Snap to the nearest ring tile that keeps
+	# the same clearance _random_floor_pos already guarantees for rocks.
+	if _ladder_spot_ok(clamped):
+		return clamped
+	return _nearest_ladder_spot(clamped)
+
+
+func _ladder_spot_ok(pos: Vector2) -> bool:
+	var spawn := get_node_or_null("Spawns/DefaultSpawn") as Node2D
+	if spawn != null and pos.distance_to(spawn.global_position) < 64.0:
+		return false
+	if pos.distance_to(Vector2(map_width_tiles * 8.0, (map_height_tiles - 2) * 16.0)) < 40.0:
+		return false
+	return true
+
+
+func _nearest_ladder_spot(target: Vector2) -> Vector2:
+	var best := target
+	var best_d := INF
+	for ty in range(3, map_height_tiles - 3):
+		for tx in range(3, map_width_tiles - 3):
+			var p := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
+			if not _ladder_spot_ok(p):
+				continue
+			var d := p.distance_squared_to(target)
+			if d < best_d:
+				best_d = d
+				best = p
+	return best
 
 
 func _spawn_ladder(pos: Vector2, announce: bool = true) -> void:
+	# Single guard for every caller (rock break, MP floor sync, MP rock sync, the
+	# single-player restore): one floor can only ever hold one ladder node.
+	if _ladder_spawned:
+		return
 	_ladder_spawned = true
 	var ladder_pos := _safe_ladder_pos(pos)
 	if not NetworkManager.is_multiplayer():

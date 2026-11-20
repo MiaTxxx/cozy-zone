@@ -112,5 +112,5 @@ theme_override_constants/separation = 6
 layout_mode = 2
 theme_override_colors/font_color = Color(0.5, 0.36, 0.26, 1)
 theme_override_font_sizes/font_size = 14
-text = "按 [E] / [空格] / 点击继续 ▼    按 [Esc] 离开"
+text = "按 [E] / [空格] / [手柄A] / 点击继续 ▼    按 [Esc] / [手柄B] 离开"
 horizontal_alignment = 2
