@@ -41,6 +41,7 @@ func _run_verification() -> void:
 	_test_input_map_gamepad_coverage()
 	_test_content_invariants()
 	_test_inventory_guards()
+	_test_ski_reward_cap()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_tool_ownership()
@@ -331,6 +332,32 @@ func _test_remote_player_poses() -> void:
 	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 0}, true)
 	_assert_true(spr.scale.is_equal_approx(base) and spr.offset.y == -24.0, "Remote pose returns to standing")
 	rp.free()
+
+
+func _test_ski_reward_cap() -> void:
+	# The slalom used to pay 18 G on every finish: an instant gondola join plus a
+	# ~300 px course made it the fastest gold faucet in the game.
+	var ski := (load("res://scenes/world/tiny_ski.tscn") as PackedScene).instantiate()
+	root.add_child(ski)
+	var ctrl := ski.get_node_or_null("YSortRoot/SkiSlalomController")
+	_assert_true(ctrl != null, "tiny_ski mounts SkiSlalomController")
+	if ctrl != null:
+		gs.reset_new_game("雪道", "girl", "winter", "light_snow")
+		var before := int(gs.coins)
+		ctrl.call("finish_race")
+		_assert_eq(int(gs.coins), before + 18, "First finish of the day pays 18 gold")
+		ctrl.call("finish_race")
+		_assert_eq(int(gs.coins), before + 18, "A repeat finish on the same day pays nothing")
+		gs.advance_day(1, false)
+		ctrl.call("finish_race")
+		_assert_eq(int(gs.coins), before + 36, "The next day pays again")
+		# A new personal best still pays even when the day was already claimed.
+		ctrl.call("finish_race")
+		_assert_eq(int(gs.coins), before + 36, "Same day, no record, no payout")
+		gs.best_ski_time = 900.0
+		ctrl.call("finish_race")
+		_assert_eq(int(gs.coins), before + 54, "A new personal best pays again on a claimed day")
+	ski.free()
 
 
 func _test_inventory_guards() -> void:

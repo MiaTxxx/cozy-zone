@@ -215,11 +215,21 @@ func finish_race(player_node: Node2D = null) -> float:
 	var missed := maxi(0, _gate_centers.size() - gates_passed)
 	var final_time := maxf(1.0, elapsed_time + float(missed) * 2.5)
 	var is_new_best := GameState.record_ski_time(final_time)
-	GameState.add_coins(18)
+	# 18 G per run with an instant gondola join and a ~300 px downhill is a money
+	# faucet (~130 G/min, zero cost). Pay once per day, and again only for a new
+	# personal best so the reward stays tied to improving.
+	var today_key := "%d_%s_%d" % [GameState.current_year, GameState.current_season, GameState.current_day]
+	var paid_today := str(GameState.get_flag("ski_reward_day", "")) == today_key
+	var paid := false
+	if not paid_today or is_new_best:
+		GameState.add_coins(18)
+		GameState.set_flag("ski_reward_day", today_key)
+		paid = true
 	AudioManager.play_sfx("affection_up", 1.02, 1.1)
 	var rec_tag := "（新纪录！）" if is_new_best else ""
+	var pay_tag := " · 金币 (+18)" if paid else " · 今日奖励已领，刷新纪录仍可获得"
 	GameState.toast_requested.emit(
-		"冲线成绩 %.1f 秒%s · 旗门 %d/%d · 金币 (+18)" % [final_time, rec_tag, gates_passed, _gate_centers.size()]
+		"冲线成绩 %.1f 秒%s · 旗门 %d/%d%s" % [final_time, rec_tag, gates_passed, _gate_centers.size(), pay_tag]
 	)
 	return final_time
 
