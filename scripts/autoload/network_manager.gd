@@ -2482,8 +2482,10 @@ func _settle_player_shipping(rec: Dictionary, date_label: String) -> Dictionary:
 		sorted_ids.append(str(raw_id))
 	sorted_ids.sort()
 	for item_id in sorted_ids:
-		var cnt := int(sbin.get(item_id, 0))
-		var price := int(GameState.ITEM_SELL_PRICES.get(item_id, 0))
+		# A corrupt record can hold absurd counts; clamp so the line total cannot
+		# overflow into a negative and so the report never shows garbage numbers.
+		var cnt := clampi(int(sbin.get(item_id, 0)), 0, 99999)
+		var price := clampi(int(GameState.ITEM_SELL_PRICES.get(item_id, 0)), 0, 9999)
 		if cnt <= 0 or price <= 0:
 			continue
 		var line_total := price * cnt
