@@ -44,6 +44,11 @@ func _ready() -> void:
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
 	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
 	GameState.tools_changed.connect(_refresh_if_open)
+	# A server tool_levels delta (NetworkManager.rpc_sync_player_delta) writes the
+	# level and emits tool_changed, not tools_changed: without this the row kept
+	# offering the tier the tool had already reached, and at the cap it offered an
+	# upgrade that silently never lands.
+	GameState.tool_changed.connect(func(_tool_id: String) -> void: _refresh_if_open())
 	_refresh()
 
 

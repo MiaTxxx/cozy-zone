@@ -141,6 +141,9 @@ func _run_verification() -> void:
 	await _test_hud_layout_720_guards()
 	await _test_bars_guards()
 	await _test_drag_preview_guards()
+	await _test_shop_mp_guards()
+	await _test_mine_ladder_floor_guards()
+	await _test_portal_elevator_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9460,6 +9463,237 @@ func _test_drag_preview_guards() -> void:
 	bp.call("close_modal")
 	root.remove_child(bp)
 	bp.queue_free()
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_shop_mp_guards() -> void:
+	# A server tool_levels delta (NetworkManager.rpc_sync_player_delta) writes
+	# GameState.tool_levels and emits tool_changed -- not tools_changed. The
+	# smithy only listened for the latter, so a synced upgrade left the row
+	# offering the tier the tool had already reached, and at the cap the button
+	# still offered an upgrade the server silently drops.
+	var nm_shop := root.get_node("NetworkManager")
+	nm_shop.call("disconnect_from_server")
+	_reset_ui_state()
+	gs.reset_new_game("联机铁匠铺守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.coins = 5000
+	gs.add_item("rock", 9)
+	gs.add_item("iron_ore", 9)
+	gs.add_item("crystal_gem", 9)
+	gs.unlock_tool("pickaxe")
+	var shop := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	var btn: Button = (shop.get("_action_buttons") as Dictionary).get("pickaxe") as Button
+	_assert_true(btn.text.contains("铜制"), "An un-upgraded pickaxe offers the 铜制 tier")
+	_assert_true(not btn.disabled, "The offered upgrade stays clickable with enough coins and stone")
+
+	# Server syncs the tool to 铜制: the row must offer 铁制, not the tier just bought.
+	gs.tool_levels["pickaxe"] = 1
+	gs.tool_changed.emit(gs.active_tool)
+	await process_frame
+	btn = (shop.get("_action_buttons") as Dictionary).get("pickaxe") as Button
+	_assert_true(btn.text.contains("铁制"), "A synced level delta moves the row to the next tier")
+	_assert_true(not btn.text.contains("铜制"), "The row stops offering the tier the server already granted")
+
+	# Server syncs the tool to 铱制 (the cap): no phantom upgrade may remain.
+	gs.tool_levels["pickaxe"] = gs.TOOL_TIER_NAMES.size() - 1
+	gs.tool_changed.emit(gs.active_tool)
+	await process_frame
+	btn = (shop.get("_action_buttons") as Dictionary).get("pickaxe") as Button
+	_assert_eq(btn.text, "已达最高等级", "A synced max level retitles the row instead of offering a phantom tier")
+	_assert_true(btn.disabled, "The capped tool's button is not clickable")
+	_assert_eq((shop.get("_action_buttons") as Dictionary).size(), 6, "The sync rebuild leaves one button per tool")
+	shop.call("_close")
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_mine_ladder_floor_guards() -> void:
+	_reset_ui_state()
+	var scn := root.get_node("SceneManager")
+	var mine_scene := load("res://scenes/world/mine.tscn") as PackedScene
+	var ladder_scene := load("res://scenes/entities/mine_ladder.tscn") as PackedScene
+	var floor_before := int(gs.mine_floor)
+	var deepest_before := int(gs.mine_deepest)
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+
+	# The deepest floor has nowhere left to go: a rock broken there used to drop
+	# a ladder whose toast promised "走近按 E 下到更深一层" (E then only said
+	# "already the deepest") and saved that dead ladder into mine_ladders[999]
+	# for every later visit.
+	gs.enter_mine_floor(999)
+	var toasts: Array[String] = []
+	var spy := func(text: String) -> void: toasts.append(text)
+	gs.toast_requested.connect(spy)
+	var cap := mine_scene.instantiate()
+	root.add_child(cap)
+	await process_frame
+	var entry_toast := ""
+	for text in toasts:
+		if text.contains("矿洞第 999 层"):
+			entry_toast = text
+	_assert_true(not entry_toast.contains("敲碎岩石"), "Floor 999 does not advertise a ladder that cannot exist (%s)" % entry_toast)
+	toasts.clear()
+	var cap_total := int(cap.get("_rocks_total"))
+	for i in range(cap_total - 2):
+		cap.call("_on_rock_gathered", "boulder", "boulder_med", Vector2(100, 100), "mine_999_rock_%d" % i)
+	await process_frame
+	_assert_eq(int(cap.get("_rocks_cleared")), cap_total - 2, "Floor 999 rocks still break and count")
+	_assert_true(cap.get_node_or_null("YSortRoot/MineLadder") == null, "Breaking rocks on floor 999 drops no ladder")
+	_assert_true(not gs.mine_ladders.has(999), "Floor 999 saves no ladder")
+	var ladder_toast := false
+	for text in toasts:
+		if text.contains("木梯"):
+			ladder_toast = true
+	_assert_true(not ladder_toast, "Floor 999 never announces a ladder")
+	# A server/late-joiner sync still claims the floor has a ladder, and an older
+	# save may already hold mine_ladders[999]: neither may put one back.
+	cap.call("_on_mp_mine_floor_synced", 999, {"broken_rocks": {}, "has_ladder": true, "ladder_pos": Vector2(120, 120)})
+	cap.call("_on_mp_mine_rock_broken", 999, "mine_999_rock_9", Vector2(120, 120))
+	await process_frame
+	_assert_true(cap.get_node_or_null("YSortRoot/MineLadder") == null, "A floor sync cannot plant a ladder on floor 999")
+	gs.record_mine_ladder(999, Vector2(120, 120))
+	cap.queue_free()
+	await process_frame
+	var restored := mine_scene.instantiate()
+	root.add_child(restored)
+	await process_frame
+	_assert_true(restored.get_node_or_null("YSortRoot/MineLadder") == null, "A saved floor-999 ladder is not restored")
+	restored.queue_free()
+	await process_frame
+	gs.toast_requested.disconnect(spy)
+	gs.mine_ladders.clear()
+
+	# The ladder node itself: at the cap it must not move the floor, and a save
+	# holding a floor past the cap must not be pulled *up* to the clamped 999.
+	gs.enter_mine_floor(999)
+	var cap_ladder := ladder_scene.instantiate()
+	root.add_child(cap_ladder)
+	_assert_true(str(cap_ladder.call("get_interaction_prompt")).contains("最深处"), "Cap ladder prompt says deepest")
+	cap_ladder.call("interact", null)
+	_assert_eq(int(gs.mine_floor), 999, "Cap ladder leaves the floor at 999")
+	cap_ladder.queue_free()
+	await process_frame
+	gs.mine_floor = 1500
+	var deep_ladder := ladder_scene.instantiate()
+	root.add_child(deep_ladder)
+	deep_ladder.call("interact", null)
+	_assert_eq(int(gs.mine_floor), 1500, "An over-cap saved floor is not teleported up to 999")
+	deep_ladder.queue_free()
+	await process_frame
+
+	# Mid-transition the ladder is still in the tree for a moment; pressing E
+	# there used to bump the floor counter without ever loading that floor.
+	gs.enter_mine_floor(8)
+	var busy_ladder := ladder_scene.instantiate()
+	root.add_child(busy_ladder)
+	scn.is_transitioning = true
+	busy_ladder.call("interact", null)
+	scn.is_transitioning = false
+	_assert_eq(int(gs.mine_floor), 8, "Ladder pressed mid-transition does not bump the floor")
+	busy_ladder.queue_free()
+	await process_frame
+
+	# The floor just above the cap still descends.
+	gs.enter_mine_floor(998)
+	var near_ladder := ladder_scene.instantiate()
+	root.add_child(near_ladder)
+	_assert_true(str(near_ladder.call("get_interaction_prompt")).contains("999"), "Floor 998 still offers floor 999")
+	near_ladder.queue_free()
+	await process_frame
+
+	gs.mine_floor = floor_before
+	gs.mine_deepest = deepest_before
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	scn.is_transitioning = false
+	_reset_ui_state()
+
+
+func _test_portal_elevator_guards() -> void:
+	var scene_mgr := root.get_node("SceneManager")
+	_reset_ui_state()
+	var prev_scene := str(gs.current_scene_id)
+	var world := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	var player := world.get_node_or_null("YSortRoot/Player") as CharacterBody2D
+	var elevator := world.get_node_or_null("YSortRoot/MineElevator")
+	var portals := world.get_node_or_null("Portals")
+	_assert_true(elevator != null and portals != null, "Probe mine mounts its elevator and portal root")
+	var count_uis := func() -> int:
+		var n := 0
+		for child in world.get_children():
+			if child.get_script() != null and str(child.get_script().resource_path).ends_with("mine_elevator_ui.gd"):
+				n += 1
+		return n
+
+	# 1. A fade already owns the screen: no panel may mount on the dying scene.
+	scene_mgr.set("is_transitioning", true)
+	elevator.call("interact", player)
+	await process_frame
+	_assert_eq(count_uis.call(), 0, "An elevator interaction during a fade mounts no panel")
+	_assert_true(not paused, "A refused elevator interaction leaves the tree running")
+	scene_mgr.set("is_transitioning", false)
+
+	# 2. The normal path still opens exactly one panel and closing it releases the pause.
+	elevator.call("interact", player)
+	await process_frame
+	_assert_eq(count_uis.call(), 1, "A normal elevator interaction mounts one panel")
+	_assert_true(paused, "The elevator pauses the tree in single player")
+	for child in world.get_children():
+		if child.get_script() != null and str(child.get_script().resource_path).ends_with("mine_elevator_ui.gd"):
+			child.call("_close")
+	await process_frame
+	_assert_eq(count_uis.call(), 0, "Closing the elevator frees its panel")
+	_assert_true(not paused and not gs.has_open_modal(), "Closing the elevator releases the pause it took")
+
+	# 3. A portal pointing at a removed map must not fade, freeze or half-travel.
+	var bad := (load("res://scenes/entities/portal_zone.tscn") as PackedScene).instantiate() as Area2D
+	bad.set("target_scene_id", "no_such_map")
+	bad.set("target_spawn_name", "Nowhere")
+	portals.add_child(bad)
+	await process_frame
+	bad.call("_on_body_entered", player)
+	await process_frame
+	await process_frame
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "An unknown portal target starts no fade")
+	_assert_eq(str(gs.current_scene_id), "mine", "An unknown portal target keeps the player in their map")
+	var fade := scene_mgr.get("_fade_rect") as ColorRect
+	_assert_true(fade == null or fade.color.a < 0.01, "An unknown portal target leaves no black fade behind")
+	_assert_true(not paused, "An unknown portal target does not freeze the tree")
+
+	# 4. A doorway must not fire while the elevator panel owns the screen.
+	var door := (load("res://scenes/entities/portal_zone.tscn") as PackedScene).instantiate() as Area2D
+	door.set("target_scene_id", "whispering_woods")
+	door.set("target_spawn_name", "FromMine")
+	portals.add_child(door)
+	await process_frame
+	var fired: Array[int] = [0]
+	var counter := func(_sid: String) -> void: fired[0] += 1
+	scene_mgr.scene_changed.connect(counter)
+	elevator.call("interact", player)
+	await process_frame
+	door.global_position = player.global_position
+	await create_timer(0.3).timeout
+	_assert_eq(fired[0], 0, "A doorway does not travel the player while the elevator owns the screen")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "A doorway blocked by the elevator starts no fade")
+	if scene_mgr.scene_changed.is_connected(counter):
+		scene_mgr.scene_changed.disconnect(counter)
+	for child in world.get_children():
+		if child.get_script() != null and str(child.get_script().resource_path).ends_with("mine_elevator_ui.gd"):
+			child.call("_close")
+	await process_frame
+	world.free()
+	gs.current_scene_id = prev_scene
 	_reset_ui_state()
 	await process_frame
 

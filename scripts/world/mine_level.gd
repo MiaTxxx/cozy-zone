@@ -7,6 +7,12 @@ const ELEVATOR_SCENE := preload("res://scenes/entities/mine_elevator.tscn")
 const PORTAL_SCENE := preload("res://scenes/entities/portal_zone.tscn")
 const TILESET := preload("res://assets/tilesets/pastoral_tileset.tres")
 const FIRE_STRIP := preload("res://assets/sprites/vfx/fire_01_strip4.png")
+# GameState.enter_mine_floor() clamps at 999 and mine_ladder.gd refuses to move
+# past it, so the deepest floor has nowhere to go: a rock broken there must not
+# drop a "further down" ladder (probe floor 999, 14/16 rocks broken: MineLadder
+# spawned, mine_ladders[999] recorded for later visits, and pressing E only said
+# "这已经是矿洞最深的一层了").
+const MAX_MINE_FLOOR := 999
 
 var _rng := RandomNumberGenerator.new()
 # Inner-ring tiles already holding a rock/slime: without this two entities can be
@@ -123,7 +129,11 @@ func _generate_floor() -> void:
 		if typeof(saved_ladder) == TYPE_VECTOR2:
 			_spawn_ladder(saved_ladder, false)
 
-	GameState.toast_requested.emit("矿洞第 %d 层：敲碎岩石寻找向下的木梯" % _floor_num)
+	if _floor_num >= MAX_MINE_FLOOR:
+		# No ladder can ever spawn here (see _spawn_ladder), so do not promise one.
+		GameState.toast_requested.emit("矿洞第 %d 层：这里已是矿洞最深处" % _floor_num)
+	else:
+		GameState.toast_requested.emit("矿洞第 %d 层：敲碎岩石寻找向下的木梯" % _floor_num)
 	AudioManager.play_sfx("dialogue_open", 0.92, 1.0, -4.0)
 
 
@@ -460,6 +470,10 @@ func _nearest_ladder_spot(target: Vector2) -> Vector2:
 func _spawn_ladder(pos: Vector2, announce: bool = true, source_rock_id: String = "") -> void:
 	# Single guard for every caller (rock break, MP floor sync, MP rock sync, the
 	# single-player restore): one floor can only ever hold one ladder node.
+	if _floor_num >= MAX_MINE_FLOOR:
+		# Nowhere to descend to: the ladder here would be a dead prop that lies in
+		# its own toast and gets saved into mine_ladders for every later visit.
+		return
 	if _ladder_spawned:
 		return
 	_ladder_spawned = true
