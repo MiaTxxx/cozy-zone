@@ -49,6 +49,7 @@ func _run_verification() -> void:
 	await _test_stardew_hud_title_walk_and_map_polish()
 	await _test_farm_plot_seeding_visuals()
 	_test_security_limits_match_docs()
+	_test_valid_node_table()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
 		if FileAccess.file_exists(temp_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
@@ -2563,6 +2564,41 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 
 	yard.queue_free()
 	await process_frame
+
+
+func _test_valid_node_table() -> void:
+	# res://resources/valid_nodes.json gates every gather/chest/flower id on the
+	# server. If a scene gains a node and the table is not regenerated, legit
+	# gathering would be refused — so the table must match the scenes exactly.
+	var raw := FileAccess.get_file_as_string("res://resources/valid_nodes.json")
+	_assert_true(not raw.is_empty(), "valid_nodes.json is shipped")
+	var table: Variant = JSON.parse_string(raw)
+	_assert_true(typeof(table) == TYPE_DICTIONARY, "valid_nodes.json parses as a dictionary")
+	if typeof(table) != TYPE_DICTIONARY:
+		return
+	var dict := table as Dictionary
+	var scenes_ok := 0
+	for scene_id in dict.keys():
+		var path := "res://scenes/world/%s.tscn" % str(scene_id)
+		var text := FileAccess.get_file_as_string(path)
+		_assert_true(not text.is_empty(), "scene %s backing the node table exists" % str(scene_id))
+		if text.is_empty():
+			continue
+		var entry := dict[scene_id] as Dictionary
+		var kind_count := 0
+		for line in text.split("\n"):
+			if line.begins_with("kind = "):
+				kind_count += 1
+		var flower_count := 0
+		for line in text.split("\n"):
+			if line.begins_with("flower_id = "):
+				flower_count += 1
+		_assert_eq((entry.get("gather", []) as Array).size(), kind_count,
+			"node table gather count matches %s.tscn (rerun tools/generate_valid_nodes.py)" % str(scene_id))
+		_assert_eq((entry.get("flowers", []) as Array).size(), flower_count,
+			"node table flower count matches %s.tscn" % str(scene_id))
+		scenes_ok += 1
+	_assert_true(scenes_ok >= 9, "node table covers every scene with gatherables (%d)" % scenes_ok)
 
 
 func _test_security_limits_match_docs() -> void:

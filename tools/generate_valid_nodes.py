@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Generate resources/valid_nodes.json: which gather/chest/flower ids each scene
+may legitimately produce. The dedicated server validates incoming ids against
+this table so a modified client cannot invent nodes to mint items.
+
+Run from the project root after editing world scenes:
+    python tools/generate_valid_nodes.py
+"""
+import glob
+import json
+import os
+import re
+
+SCENES = sorted(glob.glob("scenes/world/*.tscn"))
+OUT = "resources/valid_nodes.json"
+
+
+def blocks(text):
+    return re.split(r"\n(?=\[node )", text)
+
+
+def main() -> None:
+    table = {}
+    for path in SCENES:
+        scene_id = os.path.splitext(os.path.basename(path))[0]
+        text = open(path, encoding="utf-8", errors="ignore").read()
+        gather, flowers, chests = [], [], []
+        for block in blocks(text):
+            name_m = re.search(r'^\[node name="([^"]+)"', block, re.M)
+            if not name_m:
+                continue
+            name = name_m.group(1)
+            nid = re.search(r'^node_id = "([^"]*)"', block, re.M)
+            kind = re.search(r'^kind = "([^"]*)"', block, re.M)
+            fid = re.search(r'^flower_id = "([^"]*)"', block, re.M)
+            if fid:
+                flowers.append(fid.group(1))
+            if kind:
+                ident = nid.group(1) if nid and nid.group(1) else "gather_" + name
+                if kind.group(1) == "chest":
+                    chests.append(ident)
+                gather.append(ident)
+        if gather or flowers or chests:
+            table[scene_id] = {
+                "gather": sorted(set(gather)),
+                "chests": sorted(set(chests)),
+                "flowers": sorted(set(flowers)),
+            }
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(table, f, ensure_ascii=False, indent="\t", sort_keys=True)
+        f.write("\n")
+    total_gather = sum(len(v["gather"]) for v in table.values())
+    total_flowers = sum(len(v["flowers"]) for v in table.values())
+    print("scenes=%d gather_ids=%d flower_ids=%d -> %s" % (len(table), total_gather, total_flowers, OUT))
+
+
+if __name__ == "__main__":
+    main()

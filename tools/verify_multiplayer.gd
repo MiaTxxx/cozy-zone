@@ -336,7 +336,7 @@ func _run() -> void:
 	await _wait(1.5)  # let the disconnect save land before reading the record
 	var rec_g1 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("beef11110000000000000000000000001.json"))
 	var forged_gems := int((rec_g1.get("inventory", {}) as Dictionary).get("crystal_gem", 0))
-	_assert_true(forged_gems <= 60, "forged gathers stay bounded (gems=%d)" % forged_gems)
+	_assert_eq(forged_gems, 0, "forged node ids are refused outright (gems=%d)" % forged_gems)
 
 	_spawn_client("F1", "beef22220000000000000000000000002", "4".repeat(64), SERVER_PASSWORD, false, "伪造者", true)
 	var f1 := await _read_report("F1")

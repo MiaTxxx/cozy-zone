@@ -18,6 +18,11 @@ var _display_name: String = ""
 var _update_profile: bool = true
 var _hair_style: String = "curlyhair"
 var _soak_seconds: float = 20.0
+# Real scene node ids: the server validates ids against res://resources/valid_nodes.json.
+const SOAK_NODE_IDS: Array[String] = [
+	"yard_tree_1", "yard_tree_2", "yard_sapling_1", "yard_spruce_1",
+	"cottage_yard_oak_1", "cottage_yard_oak_2", "cottage_yard_cherry_1", "cottage_yard_cherry_2",
+]
 var _spam_hellos: bool = false
 var _report: Dictionary = {}
 var _gs: Node = null
@@ -256,7 +261,7 @@ func _run() -> void:
 			_nm.send_player_state(pos, 0, 1, 0)
 			if int(t * 2.0) != soak_req:
 				soak_req = int(t * 2.0)
-				_nm.send_gather_complete("soak_node_%d" % (soak_req % 8), "tree", "tree_01", "wood", 1, 5.0)
+				_nm.send_gather_complete(SOAK_NODE_IDS[soak_req % SOAK_NODE_IDS.size()], "tree", "tree_01", "wood", 1, 5.0)
 			await _wait(1.0 / 15.0)
 			soak_elapsed += 1.0 / 15.0
 		_report["soak_seconds"] = soak_elapsed
@@ -301,7 +306,7 @@ func _run() -> void:
 		await _wait(1.2)
 
 	# Concurrent gather on the same node id: exactly one grant may survive.
-	_nm.send_gather_complete("mp_test_tree", "tree", "tree_01", "wood", 5, 30.0)
+	_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 5, 30.0)
 
 	# Independent wallets: A ships carrots, B ships pumpkins.
 	await _wait(1.2)

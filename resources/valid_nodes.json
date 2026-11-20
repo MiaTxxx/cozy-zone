@@ -1,0 +1,237 @@
+{
+	"cottage_interior": {
+		"chests": [],
+		"flowers": [],
+		"gather": [
+			"interior_bed",
+			"interior_bookshelf",
+			"interior_table",
+			"interior_wardrobe"
+		]
+	},
+	"cottage_yard": {
+		"chests": [],
+		"flowers": [
+			"yard_flower_1",
+			"yard_flower_2"
+		],
+		"gather": [
+			"cottage_yard_cherry_1",
+			"cottage_yard_cherry_2",
+			"cottage_yard_oak_1",
+			"cottage_yard_oak_2",
+			"yard_boulder_1",
+			"yard_boulder_2",
+			"yard_boulder_3",
+			"yard_bramble_1",
+			"yard_bramble_2",
+			"yard_mailbox",
+			"yard_sapling_1",
+			"yard_spruce_1",
+			"yard_tree_1",
+			"yard_tree_2"
+		]
+	},
+	"mirror_lake": {
+		"chests": [
+			"lake_islet_chest"
+		],
+		"flowers": [
+			"lake_flower_1",
+			"lake_flower_2"
+		],
+		"gather": [
+			"lake_boulder_1",
+			"lake_boulder_2",
+			"lake_boulder_3",
+			"lake_boulder_4",
+			"lake_bramble_1",
+			"lake_bramble_2",
+			"lake_dig_1",
+			"lake_festival_stall",
+			"lake_fish_1",
+			"lake_fish_2",
+			"lake_fish_3",
+			"lake_forest_oak_1",
+			"lake_islet_chest",
+			"lake_sapling_1",
+			"lake_spruce_1",
+			"lake_spruce_2",
+			"lake_tree_1",
+			"lake_tree_2",
+			"mirror_lake_cherry_1",
+			"mirror_lake_cherry_2",
+			"mirror_lake_oak_1",
+			"mirror_lake_oak_2",
+			"mirror_lake_oak_3"
+		]
+	},
+	"starlight_hill": {
+		"chests": [],
+		"flowers": [
+			"hill_flower_1",
+			"hill_flower_2"
+		],
+		"gather": [
+			"hill_boulder_1",
+			"hill_boulder_2",
+			"hill_boulder_3",
+			"hill_boulder_4",
+			"hill_bramble_1",
+			"hill_bramble_2",
+			"hill_campfire",
+			"hill_dig_1",
+			"hill_festival_stall",
+			"hill_forest_oak_1",
+			"hill_ore_crystal",
+			"hill_ore_gold",
+			"hill_sapling_1",
+			"hill_spruce_1",
+			"hill_spruce_2",
+			"hill_tree_1",
+			"hill_tree_2",
+			"starlight_hill_cherry_1",
+			"starlight_hill_cherry_2",
+			"starlight_hill_cherry_3",
+			"starlight_hill_oak_1",
+			"starlight_hill_oak_2"
+		]
+	},
+	"station_path": {
+		"chests": [],
+		"flowers": [
+			"station_flower_1"
+		],
+		"gather": [
+			"station_boulder_1",
+			"station_boulder_2",
+			"station_boulder_3",
+			"station_bramble_1",
+			"station_bramble_2",
+			"station_community_center",
+			"station_dig_1",
+			"station_festival_stall",
+			"station_path_cherry_1",
+			"station_path_cherry_2",
+			"station_path_oak_1",
+			"station_path_oak_2",
+			"station_path_oak_3",
+			"station_sapling_1",
+			"station_spruce_1",
+			"station_spruce_2",
+			"station_tree_1",
+			"station_tree_2"
+		]
+	},
+	"stream_valley": {
+		"chests": [],
+		"flowers": [
+			"valley_flower_1",
+			"valley_flower_2",
+			"valley_flower_3"
+		],
+		"gather": [
+			"stream_valley_cherry_1",
+			"stream_valley_cherry_2",
+			"stream_valley_oak_1",
+			"stream_valley_oak_2",
+			"valley_boulder_1",
+			"valley_boulder_2",
+			"valley_boulder_3",
+			"valley_boulder_4",
+			"valley_bramble_1",
+			"valley_bramble_2",
+			"valley_fish_1",
+			"valley_forest_oak_1",
+			"valley_sapling_1",
+			"valley_spruce_1",
+			"valley_spruce_2",
+			"valley_tree_1",
+			"valley_tree_2"
+		]
+	},
+	"tiny_ski": {
+		"chests": [
+			"ski_summit_chest"
+		],
+		"flowers": [],
+		"gather": [
+			"ski_snowman",
+			"ski_summit_chest"
+		]
+	},
+	"whispering_woods": {
+		"chests": [
+			"woods_mine_chest"
+		],
+		"flowers": [
+			"woods_flower_1",
+			"woods_flower_2"
+		],
+		"gather": [
+			"whispering_woods_cherry_1",
+			"whispering_woods_cherry_2",
+			"whispering_woods_oak_1",
+			"whispering_woods_oak_2",
+			"whispering_woods_oak_3",
+			"whispering_woods_oak_4",
+			"whispering_woods_oak_5",
+			"whispering_woods_oak_6",
+			"whispering_woods_oak_7",
+			"whispering_woods_oak_8",
+			"whispering_woods_oak_9",
+			"woods_boulder_1",
+			"woods_boulder_2",
+			"woods_boulder_3",
+			"woods_boulder_4",
+			"woods_boulder_5",
+			"woods_bramble_1",
+			"woods_bramble_2",
+			"woods_bramble_3",
+			"woods_campfire",
+			"woods_forest_oak_1",
+			"woods_forest_oak_2",
+			"woods_mine_chest",
+			"woods_ore_crystal",
+			"woods_ore_gold",
+			"woods_ore_iron",
+			"woods_ore_stone",
+			"woods_sapling_1",
+			"woods_sapling_2",
+			"woods_spruce_1",
+			"woods_spruce_2",
+			"woods_tree_1",
+			"woods_tree_2"
+		]
+	},
+	"windmill_market": {
+		"chests": [],
+		"flowers": [
+			"market_flower_1",
+			"market_flower_2"
+		],
+		"gather": [
+			"market_anvil",
+			"market_boulder_1",
+			"market_boulder_2",
+			"market_boulder_3",
+			"market_bramble_1",
+			"market_bramble_2",
+			"market_festival_stall",
+			"market_forest_oak_1",
+			"market_hero_statue",
+			"market_quest_board",
+			"market_sapling_1",
+			"market_seed_shop",
+			"market_spruce_1",
+			"market_tree_1",
+			"market_tree_2",
+			"market_water_trough",
+			"market_well",
+			"windmill_market_cherry_1",
+			"windmill_market_cherry_2",
+			"windmill_market_oak_1",
+			"windmill_market_oak_2"
+		]
+	}
+}
