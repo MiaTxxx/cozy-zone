@@ -57,6 +57,11 @@ var _fade_rect: ColorRect
 
 
 func _ready() -> void:
+	# The fade tween is bound to this node: while the tree is paused it stops
+	# ticking, the await never resumes and is_transitioning stays true for good
+	# (the player is then frozen with every portal dead). Keep the transition
+	# machinery running even when the scene it is replacing is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_fade_layer = CanvasLayer.new()
 	_fade_layer.layer = 100
 	add_child(_fade_layer)
@@ -74,6 +79,17 @@ func get_scene_title(scene_id: String) -> String:
 	return scene_id
 
 
+func _release_ui_locks() -> void:
+	# Every pause/modal/dialogue owner lives in the scene that is about to be
+	# freed. Releasing them here is what keeps the new scene from being born
+	# frozen (paused tree, or a modal key nobody is left to clear).
+	if get_tree().paused:
+		get_tree().paused = false
+	GameState.clear_open_modals()
+	if DialogueManager.is_active:
+		DialogueManager.force_close()
+
+
 func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_saved_position: bool = false) -> void:
 	if is_transitioning:
 		return
@@ -82,6 +98,7 @@ func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_sa
 		return
 
 	is_transitioning = true
+	_release_ui_locks()
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	AudioManager.play_sfx("portal_transition", 0.98, 1.02, -2.0)
 
@@ -89,6 +106,9 @@ func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_sa
 	fade_out.tween_property(_fade_rect, "color:a", 1.0, 0.22)
 	await fade_out.finished
 
+	var prev_scene_id := GameState.current_scene_id
+	var prev_spawn := GameState.pending_spawn_name
+	var prev_saved := GameState.use_saved_pos
 	GameState.current_scene_id = scene_id
 	GameState.pending_spawn_name = spawn_name
 	GameState.use_saved_pos = use_saved_position
@@ -97,6 +117,11 @@ func transition_to(scene_id: String, spawn_name: String = "DefaultSpawn", use_sa
 	var err := get_tree().change_scene_to_file(scene_path)
 	if err != OK:
 		push_error("SceneManager: failed to load '%s' (err=%d)" % [scene_path, err])
+		# Nothing was swapped: a scene_id left pointing at a map that never
+		# loaded would make the next autosave record the player in the wrong map.
+		GameState.current_scene_id = prev_scene_id
+		GameState.pending_spawn_name = prev_spawn
+		GameState.use_saved_pos = prev_saved
 		_fade_rect.color.a = 0.0
 		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		is_transitioning = false
@@ -117,6 +142,7 @@ func return_to_title() -> void:
 	if is_transitioning:
 		return
 	is_transitioning = true
+	_release_ui_locks()
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	AudioManager.play_sfx("portal_transition", 0.98, 1.02, -2.0)
 

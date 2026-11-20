@@ -537,8 +537,11 @@ func _on_continue_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	var res := SaveManager.load_game()
 	if not bool(res.get("ok", false)):
-		save_badge_label.text = "读档失败：" + str(res.get("error", "未知错误"))
+		# Refresh first: it rewrites the badge, which used to erase the error
+		# text set on the line before it, so a save that broke between opening
+		# the title screen and pressing the button failed silently.
 		_refresh_continue_button()
+		save_badge_label.text = "读档失败：" + str(res.get("error", "未知错误"))
 		return
 	SceneManager.transition_to(str(res["scene_id"]), "DefaultSpawn", true)
 

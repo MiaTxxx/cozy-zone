@@ -46,6 +46,7 @@ func _run_verification() -> void:
 	_test_mine_ladder_save_and_new_day()
 	_test_input_map_gamepad_coverage()
 	_test_content_invariants()
+	_test_story_data_guards()
 	_test_inventory_guards()
 	_test_ski_reward_cap()
 	await _test_backpack_hotbar_guards()
@@ -54,11 +55,17 @@ func _run_verification() -> void:
 	await _test_quest_schema_fallbacks()
 	await _test_mine_floor_reentry()
 	await _test_player_tool_guards()
+	await _test_player_body_guards()
 	await _test_gather_node_guards()
 	await _test_npc_actor_guards()
 	await _test_boat_guards()
 	await _test_day_summary_guards()
 	await _test_overlay_invariants()
+	await _test_pause_menu_guards()
+	await _test_pause_menu_modal_guard()
+	await _test_portal_transition_guards()
+	await _test_arrival_story_hooks()
+	await _test_title_continue_error()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	_test_ui_instantiation()
@@ -66,6 +73,7 @@ func _run_verification() -> void:
 	await _test_tool_ownership()
 	_test_audio_system()
 	await _test_audio_regressions()
+	await _test_weather_fx_guards()
 	_test_four_seasons_system()
 	_test_villagers_and_story_arc()
 	_test_seven_maps_and_weather_system()
@@ -511,6 +519,148 @@ func _test_npc_actor_guards() -> void:
 	_reset_ui_state()
 
 
+func _test_player_body_guards() -> void:
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.call("_close_dialogue")
+	gs.reset_new_game("玩家身体测试", "girl", "spring", "sunny")
+	var body_world := Node2D.new()
+	root.add_child(body_world)
+	var body_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	body_world.add_child(body_player)
+	await process_frame
+	await physics_frame
+
+	# Diagonal movement must not exceed MOVE_SPEED.
+	Input.action_press("move_right")
+	Input.action_press("move_down")
+	for _i in range(6):
+		await physics_frame
+	var diag: Vector2 = body_player.velocity
+	Input.action_release("move_right")
+	Input.action_release("move_down")
+	await physics_frame
+	_assert_true(absf(diag.length() - 72.0) < 0.6, "Player diagonal speed stays at MOVE_SPEED (got %.2f)" % diag.length())
+	_assert_true(absf(absf(diag.x) - absf(diag.y)) < 0.5, "Player diagonal components stay equal")
+	_assert_true(body_player.velocity == Vector2.ZERO, "Player stops when movement input is released")
+
+	# Knockback must not shove the body inside a solid world body.
+	var kb_wall := StaticBody2D.new()
+	kb_wall.collision_layer = 1
+	kb_wall.collision_mask = 0
+	var kb_shape := CollisionShape2D.new()
+	var kb_rect := RectangleShape2D.new()
+	kb_rect.size = Vector2(240.0, 16.0)
+	kb_shape.shape = kb_rect
+	kb_wall.add_child(kb_shape)
+	kb_wall.global_position = Vector2(0.0, 96.0)
+	body_world.add_child(kb_wall)
+	body_player.global_position = Vector2(0.0, 83.0)
+	await physics_frame
+	gs.health = 100.0
+	body_player.call("take_damage", 8.0, body_player.global_position + Vector2(0.0, -20.0))
+	await create_timer(0.25).timeout
+	_assert_true(body_player.global_position.y + 4.0 <= 88.5, "Player knockback never enters the wall (y=%.2f)" % body_player.global_position.y)
+	kb_wall.queue_free()
+	await physics_frame
+
+	# I-frames: overlapping enemies in one frame hurt once; damage resumes later.
+	body_player.set("_invincible_timer", 0.0)
+	gs.health = 100.0
+	body_player.call("take_damage", 8.0, Vector2.ZERO)
+	body_player.call("take_damage", 8.0, Vector2.ZERO)
+	_assert_eq(gs.health, 92.0, "Two same-frame hits deal damage once")
+	await create_timer(1.1).timeout
+	body_player.call("take_damage", 8.0, Vector2.ZERO)
+	_assert_eq(gs.health, 84.0, "Damage lands again after invulnerability expires")
+
+	# Seat / boat exclusivity and collision-mask round trip.
+	body_player.call("enter_seat", Vector2(30.0, 30.0), "down", null, false)
+	_assert_true(bool(body_player.get("is_sitting")) and not bool(body_player.get("is_lying_in_bed")), "Sitting sets only is_sitting")
+	_assert_eq(int(body_player.get("collision_mask")), 0, "Sitting disables world collision")
+	body_player.call("enter_boat", Rect2(-2000.0, -2000.0, 4000.0, 4000.0))
+	await physics_frame
+	_assert_true(not (bool(body_player.get("is_sitting")) and bool(body_player.get("is_boating"))), "Sitting and boating are mutually exclusive")
+	_assert_true(bool(body_player.get("is_boating")), "Boarding from a seat still boards")
+	body_player.call("exit_boat", Vector2(40.0, 40.0))
+	_assert_eq(int(body_player.get("collision_mask")), 1, "Leaving the boat restores world collision")
+	_assert_true(not bool(body_player.get("is_boating")) and not bool(body_player.get("is_sitting")), "Boat exit clears every ride flag")
+
+	# A swing interrupted by sitting must not leave the held-tool animation stuck.
+	gs.unlock_tool("axe")
+	gs.set_active_tool("axe")
+	body_player.call("release_action_lock")
+	body_player.call("play_tool_action", "axe", 0.36)
+	await physics_frame
+	body_player.call("enter_seat", Vector2(60.0, 60.0), "down", null, false)
+	await create_timer(0.5).timeout
+	var held := body_player.get_node("HeldToolSprite") as Sprite2D
+	_assert_true(not bool(body_player.get("_is_swinging_tool")), "Interrupted swing does not leave is_swinging stuck")
+	_assert_true(held != null and not held.visible, "Held tool stays hidden while seated")
+	body_player.call("exit_seat", true)
+	await physics_frame
+	_assert_true(held != null and held.visible, "Held tool returns after standing up")
+
+	# Sword line-of-sight: no killing monsters through solid obstacles, but open hits land.
+	gs.unlock_tool("sword")
+	gs.set_active_tool("sword")
+	body_player.global_position = Vector2(100.0, 100.0)
+	body_player.set("facing", Vector2.RIGHT)
+	body_player.set("facing_dir_name", "right")
+	var los_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate() as CharacterBody2D
+	body_world.add_child(los_slime)
+	await process_frame
+	los_slime.set_physics_process(false)
+	los_slime.global_position = Vector2(126.0, 100.0)
+	los_slime.set("hp", 9999)
+	var los_wall := StaticBody2D.new()
+	los_wall.collision_layer = 1
+	los_wall.collision_mask = 0
+	var los_shape := CollisionShape2D.new()
+	var los_rect := RectangleShape2D.new()
+	los_rect.size = Vector2(8.0, 40.0)
+	los_shape.shape = los_rect
+	los_wall.add_child(los_shape)
+	los_wall.global_position = Vector2(112.0, 100.0)
+	body_world.add_child(los_wall)
+	await physics_frame
+	body_player.call("_hit_monsters_in_front")
+	_assert_eq(int(los_slime.get("hp")), 9999, "Sword cannot hit a monster through a solid obstacle")
+	los_wall.queue_free()
+	await physics_frame
+	await physics_frame
+	body_player.call("_hit_monsters_in_front")
+	_assert_true(int(los_slime.get("hp")) < 9999, "Sword still hits a monster in the open")
+	body_world.queue_free()
+	await process_frame
+
+	# Bed: lying state, day-start wake, collision restore and camera map limits.
+	var bed_room := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(bed_room)
+	await process_frame
+	await physics_frame
+	var bed_player := bed_room.get_node("YSortRoot/Player") as CharacterBody2D
+	var bed := bed_room.get_node("YSortRoot/BedRed") as Node2D
+	var bed_stand := bed.global_position + Vector2(0.0, 14.0)
+	bed_player.global_position = bed_stand
+	await physics_frame
+	bed_player.call("enter_seat", bed.global_position + Vector2(0.0, 1.0), "down", bed, true)
+	await create_timer(0.3).timeout
+	_assert_true(bool(bed_player.get("is_lying_in_bed")) and not bool(bed_player.get("is_sitting")), "Bed sets only is_lying_in_bed")
+	_assert_eq(int(bed_player.get("collision_mask")), 0, "Lying in bed disables world collision")
+	bed_player.call("_on_day_started_wake", {})
+	await physics_frame
+	_assert_true(not bool(bed_player.get("is_lying_in_bed")), "Day start wakes the player out of bed")
+	_assert_eq(int(bed_player.get("collision_mask")), 1, "Waking restores world collision")
+	_assert_true(bed_player.global_position.distance_to(bed_stand) < 1.5, "Waking returns the player to the pre-bed spot")
+	var bed_cam := bed_player.get_node("Camera2D") as Camera2D
+	_assert_eq(bed_cam.limit_right, 18 * 16, "Interior camera limit_right matches the map width")
+	_assert_eq(bed_cam.limit_bottom, 13 * 16, "Interior camera limit_bottom matches the map height")
+	bed_room.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
 func _test_gather_node_guards() -> void:
 	_reset_ui_state()
 	# One felled tree = one chop, even when the map unloads during the fade.
@@ -881,8 +1031,18 @@ func _test_animal_crate_guards() -> void:
 	await process_frame
 	gs.add_item("egg", 1)
 	crate.call("interact", null)
-	crate.call("interact", null)
-	_assert_eq(int(gs.shipping_bin.get("egg", 0)), 1, "Bin holds one egg after two crate interactions")
+	await process_frame
+	_assert_eq(str(dm.get("_current_root_id")), "facility_shipping_crate",
+		"The crate opens its authored supply menu instead of shipping silently")
+	_assert_eq((dm.get("_page_choices") as Array).size(), 3, "The crate menu offers sell, the 7-seed bundle and cancel")
+	var coins_before := int(gs.coins)
+	dm.call("_on_box_choice_selected", 0)
+	await process_frame
+	_assert_eq(gs.get_item_count("egg"), 0, "The menu's sell choice empties the egg stack")
+	_assert_eq(int(gs.coins) - coins_before, int(gs.ITEM_SELL_PRICES.get("egg", 0)), "The menu's sell choice pays the egg's sell price")
+	_assert_eq(int(gs.shipping_bin.get("egg", 0)), 0, "The instant-sell menu does not also queue the egg in the bin")
+	dm.force_close()
+	await process_frame
 	crate.queue_free()
 	await process_frame
 	_reset_ui_state()
@@ -1314,6 +1474,465 @@ func _test_overlay_invariants() -> void:
 	_reset_ui_state()
 
 
+func _test_story_data_guards() -> void:
+	# Static + runtime walk of scripts/utils/story_data.gd: every next_id, item id
+	# and tool id must resolve, no node may bounce to itself, and the one-shot
+	# reward guards must actually pay out.
+	gs.reset_new_game("故事审查", "boy", "spring")
+	var sd := load("res://scripts/utils/story_data.gd")
+	var src := FileAccess.get_file_as_string("res://scripts/utils/story_data.gd")
+	var ids: Array[String] = _story_ids_from_source(src)
+	_assert_true(ids.size() >= 90, "story_data declares its full node table (%d ids found)" % ids.size())
+
+	var found := {"dangling": [], "unknown": [], "fallback": [], "selfloop": [], "flags": []}
+	for pass_index in range(2):
+		if pass_index == 1:
+			for raw_flag in (found["flags"] as Array):
+				gs.set_flag(str(raw_flag), true)
+			gs.clock_minutes = 21 * 60
+		gs.best_ski_time = 20.0
+		for season in gs.SEASONS:
+			gs.current_season = str(season)
+			gs.inventory.clear()
+			for raw_item in gs.ITEM_NAMES.keys():
+				gs.inventory[str(raw_item)] = 99
+			for id in ids:
+				var node: Dictionary = sd.get_story(id)
+				var pages: Array = node.get("pages", [])
+				if node.is_empty() or pages.is_empty():
+					(found["fallback"] as Array).append(id)
+					continue
+				if str((pages[0] as Dictionary).get("text", "")) == "..." and (node.get("choices", []) as Array).is_empty():
+					(found["fallback"] as Array).append(id)
+					continue
+				_story_scan_effects(id, node, ids, found)
+
+	_assert_true((found["fallback"] as Array).is_empty(), "every story id resolves to real content (%s)" % str(found["fallback"]))
+	_assert_true((found["dangling"] as Array).is_empty(), "no story node links to a missing node (%s)" % str(found["dangling"]))
+	_assert_true((found["unknown"] as Array).is_empty(), "every story item/tool id exists in game_state (%s)" % str(found["unknown"]))
+	_assert_true((found["selfloop"] as Array).is_empty(), "no story node re-enters itself (%s)" % str(found["selfloop"]))
+
+	# bench_interactable latches "seen_<story>" *before* start_story, so the bench
+	# story must pay its first-visit affection without testing that flag.
+	gs.reset_new_game("故事审查", "boy", "spring")
+	gs.set_flag("seen_bench_woods_glade", true)
+	var bench: Dictionary = sd.get_story("bench_woods_glade")
+	_assert_eq(int(bench.get("affection_delta", 0)), 1, "Scenic bench pays +1 affection after bench_interactable pre-latches its seen flag")
+
+	# Buying city_coffee must never be cheaper than selling it again.
+	var grocer: Dictionary = sd.get_story("npc_city_grocer_hub")
+	var coffee_cost := -1
+	for raw_choice in (grocer.get("choices", []) as Array):
+		var choice: Dictionary = raw_choice
+		var gift: Dictionary = choice.get("give_item", {})
+		if str(gift.get("id", "")) == "city_coffee":
+			coffee_cost = int(choice.get("spend_coins", 0))
+	var coffee_sell := int(gs.ITEM_SELL_PRICES.get("city_coffee", 0))
+	_assert_true(coffee_cost > coffee_sell, "city_coffee shelf price %d stays above its sell price %d" % [coffee_cost, coffee_sell])
+
+	# The free companion chat used to pay +1 affection on every click; only the
+	# first visit may pay.
+	gs.set_flag("met_companion", true)
+	gs.set_flag("future_chat_done", false)
+	var future_aff := func() -> int:
+		for raw_choice in (sd.get_story("companion_yard_greet").get("choices", []) as Array):
+			var choice: Dictionary = raw_choice
+			if str(choice.get("text", "")).contains("未来的日子"):
+				return int(choice.get("affection_delta", 0))
+		return -1
+	var first_aff := int(future_aff.call())
+	gs.set_flag("future_chat_done", true)
+	var second_aff := int(future_aff.call())
+	_assert_eq(first_aff, 1, "Companion future-chat pays affection on the first visit")
+	_assert_eq(second_aff, 0, "Companion future-chat pays no affection on repeat visits")
+
+	# Every heart tier must be reachable and the events must fire in order.
+	gs.reset_new_game("故事审查", "boy", "spring")
+	gs.npc_friendship["companion"] = gs.FRIENDSHIP_PER_HEART * 6
+	_assert_eq(gs.try_heart_events("cottage_yard"), "companion_heart_2", "2-heart event triggers from the cottage yard")
+	_assert_eq(gs.try_heart_events("cottage_yard"), "companion_heart_4", "4-heart event follows the 2-heart event")
+	_assert_eq(gs.try_heart_events("cottage_yard"), "companion_heart_6", "6-heart event is reachable through the same chain")
+	_assert_eq(gs.try_heart_events("cottage_yard"), "", "seen heart events never repeat")
+	gs.reset_new_game("故事审查", "boy", "spring")
+
+
+func _story_ids_from_source(src: String) -> Array[String]:
+	var out: Array[String] = []
+	var rx := RegEx.new()
+	rx.compile("\"([a-z0-9_]+)\"")
+	var start := src.find("static func get_story(")
+	_assert_true(start >= 0, "story_data keeps its get_story dispatch table")
+	if start < 0:
+		return out
+	var stop := src.find("\nstatic func _build_companion_yard_greet")
+	var body := src.substr(start, (stop - start) if stop > start else -1)
+	for raw_line in body.split("\n"):
+		var line := str(raw_line)
+		if not line.begins_with("\t\t\"") or line.begins_with("\t\t\t"):
+			continue
+		var head := line.strip_edges()
+		var cut := head.rfind(":")
+		if cut >= 0:
+			head = head.substr(0, cut)
+		for m in rx.search_all(head):
+			var id := m.get_string(1)
+			if id != "_" and not out.has(id):
+				out.append(id)
+	return out
+
+
+func _story_scan_effects(node_id: String, node: Dictionary, ids: Array[String], found: Dictionary) -> void:
+	var check := func(where: String, d: Dictionary) -> void:
+		for key in ["give_item", "consume_item"]:
+			if d.has(key) and typeof(d[key]) == TYPE_DICTIONARY:
+				var item_id := str((d[key] as Dictionary).get("id", ""))
+				if not item_id.is_empty() and not gs.ITEM_NAMES.has(item_id):
+					(found["unknown"] as Array).append("%s item %s" % [where, item_id])
+		for key in ["give_items", "consume_items"]:
+			if d.has(key) and typeof(d[key]) == TYPE_ARRAY:
+				for raw_entry in (d[key] as Array):
+					if typeof(raw_entry) != TYPE_DICTIONARY:
+						continue
+					var item_id := str((raw_entry as Dictionary).get("id", ""))
+					if not item_id.is_empty() and not gs.ITEM_NAMES.has(item_id):
+						(found["unknown"] as Array).append("%s item %s" % [where, item_id])
+		if d.has("give_tool") and not (str(d["give_tool"]) in gs.TOOL_ORDER):
+			(found["unknown"] as Array).append("%s tool %s" % [where, str(d["give_tool"])])
+		if d.has("next_id"):
+			var next_id := str(d["next_id"])
+			if not next_id.is_empty():
+				if not ids.has(next_id):
+					(found["dangling"] as Array).append("%s -> %s" % [where, next_id])
+				elif next_id == node_id:
+					(found["selfloop"] as Array).append(where)
+		if d.has("set_flags") and typeof(d["set_flags"]) == TYPE_DICTIONARY:
+			for raw_flag in (d["set_flags"] as Dictionary).keys():
+				if not (found["flags"] as Array).has(str(raw_flag)):
+					(found["flags"] as Array).append(str(raw_flag))
+	check.call(node_id + " (node)", node)
+	var choices: Array = node.get("choices", [])
+	for i in range(choices.size()):
+		if typeof(choices[i]) != TYPE_DICTIONARY:
+			(found["unknown"] as Array).append("%s choice %d is not a dictionary" % [node_id, i])
+			continue
+		check.call("%s (choice %d)" % [node_id, i], choices[i] as Dictionary)
+
+
+func _test_portal_transition_guards() -> void:
+	_reset_ui_state()
+	# Suppress the arrival intro: this test drives real transitions and a dialogue
+	# box would sit on top of the probes.
+	gs.set_flag("intro_seen", true)
+	var scene_mgr := root.get_node("SceneManager")
+	var nm := root.get_node("NetworkManager")
+	# 1. A change started while the world is paused must still complete: the
+	#    fade tween used to pause with the tree, so is_transitioning stayed true
+	#    forever and the player was frozen with every portal dead.
+	paused = true
+	gs.set_modal_open("probe_modal", true)
+	scene_mgr.call("transition_to", "station_path")
+	var t0 := Time.get_ticks_msec()
+	while bool(scene_mgr.get("is_transitioning")) and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "A scene change started while paused completes")
+	_assert_true(not paused, "A scene change releases the pause its old scene owned")
+	_assert_eq(gs.current_scene_id, "station_path", "Paused scene change lands on the requested map")
+	_assert_true(not gs.has_open_modal(), "A modal key from the freed scene does not survive the change")
+	_assert_true(current_scene != null and current_scene.scene_file_path == "res://scenes/world/station_path.tscn", "Paused scene change loads the target scene")
+	if dm.is_active:
+		dm.force_close()
+
+	# 2. Two calls in one frame: the first wins, the second is dropped (no double
+	#    fade, no second world stacked behind the first).
+	var changes: Array[int] = [0]
+	var counter := func(_sid: String) -> void:
+		changes[0] += 1
+	scene_mgr.scene_changed.connect(counter)
+	scene_mgr.call("transition_to", "stream_valley")
+	scene_mgr.call("transition_to", "cottage_yard")
+	t0 = Time.get_ticks_msec()
+	while bool(scene_mgr.get("is_transitioning")) and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	if scene_mgr.scene_changed.is_connected(counter):
+		scene_mgr.scene_changed.disconnect(counter)
+	_assert_eq(changes[0], 1, "Two transition_to calls in one frame change scene exactly once")
+	_assert_eq(gs.current_scene_id, "stream_valley", "The first of two same-frame transitions wins")
+	_assert_true(current_scene != null and current_scene.scene_file_path == "res://scenes/world/stream_valley.tscn", "Only the first target scene is loaded")
+
+	# 3. A portal body_entered defers one frame; a menu opened in that window used
+	#    to start the change anyway and drag the player out of their menu.
+	var portal := load("res://scenes/entities/portal_zone.tscn").instantiate() as Area2D
+	portal.set("target_scene_id", "windmill_market")
+	current_scene.add_child(portal)
+	var player := current_scene.get_node_or_null("YSortRoot/Player")
+	portal.call("_on_body_entered", player)
+	gs.set_modal_open("probe_backpack", true)
+	paused = true
+	await process_frame
+	await process_frame
+	_assert_eq(gs.current_scene_id, "stream_valley", "A portal trigger is dropped while a menu owns the screen")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "The dropped portal trigger starts no transition")
+	_reset_ui_state()
+	portal.queue_free()
+	await process_frame
+
+	# 4. One flower = one wildflower, even when two interacts land in one frame.
+	var flower := (load("res://scenes/entities/flower_pickup.tscn") as PackedScene).instantiate()
+	flower.set("flower_id", "probe_verify_flower")
+	current_scene.add_child(flower)
+	gs.picked_flower_ids.erase("probe_verify_flower")
+	var flowers_before := int(gs.get_item_count("wildflower"))
+	flower.call("interact", player)
+	flower.call("interact", player)
+	_assert_eq(int(gs.get_item_count("wildflower")), flowers_before + 1, "A double interact on one flower awards one wildflower")
+	await process_frame
+	_assert_true(not is_instance_valid(flower), "A picked flower frees itself")
+
+	# 5. A client learns about another player's pick through sync_flower_picked:
+	#    the local flower has to disappear, or it stays as an unpickable ghost.
+	var ghost := (load("res://scenes/entities/flower_pickup.tscn") as PackedScene).instantiate()
+	ghost.set("flower_id", "probe_verify_ghost")
+	current_scene.add_child(ghost)
+	gs.picked_flower_ids.erase("probe_verify_ghost")
+	await process_frame
+	nm.flower_picked_synced.emit("probe_verify_ghost")
+	await process_frame
+	_assert_true(not is_instance_valid(ghost), "A flower another player picked is removed locally")
+	gs.picked_flower_ids.erase("probe_verify_flower")
+	gs.picked_flower_ids.erase("probe_verify_ghost")
+	_reset_ui_state()
+	# Leave no live world behind for the rest of the suite.
+	scene_mgr.set("is_transitioning", false)
+	unload_current_scene()
+	await process_frame
+	await process_frame
+	_assert_true(current_scene == null, "The probe world is unloaded again")
+
+
+func _test_arrival_story_hooks() -> void:
+	# Regression for the world_map_base arrival hooks: the destination scene's
+	# _ready runs while the fade-in still owns is_transitioning, so the deferred
+	# intro / heart event must wait for it instead of bailing out once.
+	_reset_ui_state()
+	dm.force_close()
+	var scene_mgr := root.get_node("SceneManager")
+	gs.reset_new_game("到访测试", "boy", "spring", "sunny", false)
+	gs.story_flags.erase("intro_seen")
+	scene_mgr.set("is_transitioning", true)
+	var station := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(station)
+	await process_frame
+	await process_frame
+	scene_mgr.set("is_transitioning", false)
+	for i in range(40):
+		await process_frame
+	_assert_true(dm.is_active and str(dm.get("_current_story_id")) == "intro_arrival", "The arrival intro plays after the fade instead of being dropped")
+	dm.force_close()
+	station.queue_free()
+	await process_frame
+	await process_frame
+	gs.story_flags.erase("intro_seen")
+
+	gs.reset_new_game("到访测试", "girl", "spring", "sunny", false)
+	gs.npc_friendship["companion"] = gs.FRIENDSHIP_PER_HEART * 4
+	gs.heart_events_seen.clear()
+	scene_mgr.set("is_transitioning", true)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await process_frame
+	scene_mgr.set("is_transitioning", false)
+	for i in range(40):
+		await process_frame
+	_assert_true(dm.is_active and str(dm.get("_current_story_id")) == "companion_heart_2", "An arrival heart event plays after the fade instead of being dropped")
+	dm.force_close()
+	yard.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_pause_menu_guards() -> void:
+	# The pause menu must release exactly the pause/modal it took in open_menu().
+	# Another overlay can already own the pause, and a server drop flips the
+	# client to single player while the menu is open, so neither branch may be
+	# derived from the mode at close time.
+	_reset_ui_state()
+	var nm_pm := root.get_node("NetworkManager")
+	nm_pm.call("disconnect_from_server")
+	var pm_packed := load("res://scenes/ui/pause_menu.tscn") as PackedScene
+	_assert_true(pm_packed != null, "PauseMenu scene loads for the ownership test")
+
+	# Single player: open/close is symmetric, and a teardown while open releases it.
+	var pm := pm_packed.instantiate() as CanvasLayer
+	root.add_child(pm)
+	await process_frame
+	pm.call("open_menu")
+	_assert_true(paused, "Pause menu pauses the world in single player")
+	pm.call("close_menu")
+	_assert_true(not paused, "Pause menu close restores the world")
+	pm.call("open_menu")
+	root.remove_child(pm)
+	pm.free()
+	_assert_true(not paused, "Pause menu freed while open restores the clock")
+
+	# A pause owned by somebody else stays owned by them.
+	var stacked := pm_packed.instantiate() as CanvasLayer
+	root.add_child(stacked)
+	await process_frame
+	gs.set_modal_open("overlay_probe_modal", true)
+	paused = true
+	stacked.call("open_menu")
+	stacked.call("close_menu")
+	_assert_true(paused, "Pause menu close keeps a pause owned by another overlay")
+	stacked.free()
+	_reset_ui_state()
+	await process_frame
+
+	# HUD button + hotkey can both open it in one frame; one close must suffice.
+	var twice := pm_packed.instantiate() as CanvasLayer
+	root.add_child(twice)
+	await process_frame
+	twice.call("open_menu")
+	twice.call("open_menu")
+	twice.call("close_menu")
+	_assert_true(not paused, "A double open still releases the world on one close")
+	twice.free()
+	_reset_ui_state()
+
+	# Multiplayer: no world pause, one modal key, no local save, debug pickers gone.
+	nm_pm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var mp_pm := pm_packed.instantiate() as CanvasLayer
+	root.add_child(mp_pm)
+	await process_frame
+	mp_pm.call("open_menu")
+	var mp_vbox := mp_pm.get_node("Root/CenterPanel/Margin/VBox") as VBoxContainer
+	_assert_true(not paused, "MP pause menu does not freeze the client world")
+	_assert_true(bool(gs.has_open_modal()), "MP pause menu registers a modal key")
+	_assert_true((mp_vbox.get_node("SaveButton") as Button).disabled, "MP save button is disabled")
+	_assert_true(not (mp_vbox.get_node("SeasonRow") as CanvasItem).visible, "MP hides the season picker")
+	_assert_true(not (mp_vbox.get_node("WeatherRow") as CanvasItem).visible, "MP hides the weather picker")
+	_assert_true(not (mp_vbox.get_node("SnowWeatherRow") as CanvasItem).visible, "MP hides the snow weather picker")
+	_assert_true(not (mp_vbox.get_node("WeatherAutoButton") as CanvasItem).visible, "MP hides the weather auto toggle")
+	_assert_true(not (mp_vbox.get_node("WipeSaveButton") as CanvasItem).visible, "MP hides the wipe button")
+	# Never overwrite a real save to prove this: press only when none exists, and
+	# drop the file a regression would create (a real save is left untouched).
+	if not bool(sm.has_save()):
+		mp_pm.call("_on_save_pressed")
+		_assert_true(not bool(sm.has_save()), "Pressing save in MP writes no local save")
+		if bool(sm.has_save()):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://cozy_zone_save.json"))
+	# A server drop flips the mode before the player closes the menu.
+	nm_pm.set("mode", 0) # NetworkManager.NetMode.SINGLEPLAYER
+	mp_pm.call("close_menu")
+	_assert_true(not bool(gs.has_open_modal()), "Closing after an MP drop still clears the modal key")
+	mp_pm.free()
+	nm_pm.call("disconnect_from_server")
+	_reset_ui_state()
+	await process_frame
+
+	# Audio controls mirror AudioManager on reopen, and opening never writes them.
+	var bgm_backup := float(am.bgm_volume)
+	var sfx_backup := float(am.sfx_volume)
+	am.set_bgm_volume(0.42, false)
+	am.set_sfx_volume(0.61, false)
+	var audio_pm := pm_packed.instantiate() as CanvasLayer
+	root.add_child(audio_pm)
+	await process_frame
+	audio_pm.call("open_menu")
+	_assert_eq(int((audio_pm.get_node("Root/CenterPanel/Margin/VBox/BGMRow/BGMSlider") as HSlider).value), 42,
+		"Pause menu BGM slider reflects AudioManager on reopen")
+	_assert_eq((audio_pm.get_node("Root/CenterPanel/Margin/VBox/BGMRow/BGMValueLabel") as Label).text, "42%",
+		"Pause menu BGM label reflects AudioManager on reopen")
+	_assert_eq(int((audio_pm.get_node("Root/CenterPanel/Margin/VBox/SFXRow/SFXSlider") as HSlider).value), 61,
+		"Pause menu SFX slider reflects AudioManager on reopen")
+	audio_pm.call("close_menu")
+	audio_pm.free()
+	am.set_bgm_volume(bgm_backup, false)
+	am.set_sfx_volume(sfx_backup, false)
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_pause_menu_modal_guard() -> void:
+	# Esc must not stack the pause menu behind an overlay the world does not own
+	# (fishing minigame / shop / day summary): both are CanvasLayer 60, the
+	# overlay draws on top, and pausing the tree makes it look like a hang.
+	_reset_ui_state()
+	var world_ts := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(world_ts)
+	await process_frame
+	await process_frame
+	# Entering station_path defers _try_heart_event, which can start a story.
+	# Leaving it open would swallow the Esc events below and leak into later tests.
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var pause: Node = null
+	for c in world_ts.get_children():
+		if c.has_method("toggle_menu"):
+			pause = c
+			break
+	_assert_true(pause != null, "The world builds a pause menu")
+	if pause == null:
+		world_ts.free()
+		return
+	var esc := InputEventAction.new()
+	esc.action = "pause_menu"
+	esc.pressed = true
+	gs.set_modal_open("probe_foreign_modal", true)
+	Input.parse_input_event(esc)
+	await process_frame
+	_assert_true(not bool(pause.get("visible")), "Esc does not open the pause menu behind a foreign modal")
+	_assert_true(not paused, "Esc behind a foreign modal leaves the clock running")
+	gs.set_modal_open("probe_foreign_modal", false)
+	Input.parse_input_event(esc)
+	await process_frame
+	_assert_true(bool(pause.get("visible")), "Esc opens the pause menu when no modal holds the input")
+	_assert_true(paused, "The pause menu pauses the world in single-player")
+	Input.parse_input_event(esc)
+	await process_frame
+	_assert_true(not bool(pause.get("visible")), "Esc closes the pause menu it opened")
+	_assert_true(not paused, "Closing the pause menu restores the clock")
+	world_ts.free()
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_title_continue_error() -> void:
+	# A save that breaks between the title refresh and the click must keep the
+	# load error on the badge instead of reverting to "尚未留下旅途记录".
+	var real_save := "user://cozy_zone_save.json"
+	var backup_existed := FileAccess.file_exists(real_save)
+	var backup := FileAccess.get_file_as_string(real_save) if backup_existed else ""
+	_reset_ui_state()
+	gs.reset_new_game("存档甲", "boy")
+	_assert_true(sm.save_game(Vector2(300.0, 200.0)), "Title test seeds a readable save")
+	_assert_true(bool(sm.get_save_preview().get("ok", false)), "Title test save passes the preview")
+	var ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(ts)
+	await process_frame
+	var cont := ts.get_node("MainMenuLayer/MenuSignRow/ContinueSignButton") as Button
+	# Break the save between the title refresh and the click.
+	var f := FileAccess.open(real_save, FileAccess.WRITE)
+	if f != null:
+		f.store_string("{broken")
+		f.close()
+	ts.call("_on_continue_pressed")
+	await process_frame
+	var badge := (ts.get_node("MainMenuLayer/SaveBadge/SaveBadgeLabel") as Label).text
+	_assert_true("读档失败" in badge, "A load failure at click time stays visible (got: %s)" % badge)
+	_assert_true(cont.disabled, "A broken save disables Continue")
+	ts.queue_free()
+	await process_frame
+	if backup_existed:
+		var wf := FileAccess.open(real_save, FileAccess.WRITE)
+		if wf != null:
+			wf.store_string(backup)
+			wf.close()
+	elif FileAccess.file_exists(real_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(real_save))
+
+
 func _test_lobby_guards() -> void:
 	_reset_ui_state()
 	var lobby_ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
@@ -1722,6 +2341,75 @@ func _test_audio_system() -> void:
 	am.set_bgm_volume(orig_bgm, false)
 	am.set_sfx_volume(orig_sfx, false)
 	am.set_muted(orig_muted, false)
+
+
+func _test_weather_fx_guards() -> void:
+	_reset_ui_state()
+	# SeasonalWeatherFX draws its lightning veil above the world. A flash armed by a
+	# storm used to survive the weather change (the only in-game weather control is the
+	# pause menu, which halts _process), leaving a white 36%-alpha wash over a clear sky
+	# that stayed frozen for the whole pause session.
+	var prev_season: String = gs.current_season
+	var prev_weather: String = gs.current_weather
+	gs.set_season("spring", false)
+	gs.set_weather("thunderstorm", false)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await process_frame
+	# Entering the yard defers _try_heart_event, which can open a story.
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var wfx := yard.get_node_or_null("SeasonalWeatherFX")
+	_assert_true(wfx != null, "cottage_yard mounts SeasonalWeatherFX for weather guards")
+	if wfx == null:
+		gs.set_season(prev_season, false)
+		gs.set_weather(prev_weather, false)
+		return
+	wfx.trigger_lightning_flash()
+	_assert_true(float(wfx.get("_lightning_flash")) > 0.5, "trigger_lightning_flash arms the veil")
+	gs.set_weather("sunny", false)
+	_assert_eq(float(wfx.get("_lightning_flash")), 0.0, "weather change to sunny clears the lightning veil")
+	_assert_eq(float(wfx.get("_lightning_elapsed")), -1.0, "weather change to sunny stops the flash clock")
+
+	# The same signal while the storm continues must not eat an armed flash.
+	gs.weather_changed.emit("thunderstorm")
+	wfx.trigger_lightning_flash()
+	gs.weather_changed.emit("thunderstorm")
+	_assert_true(float(wfx.get("_lightning_flash")) > 0.5, "thunderstorm signal keeps an armed flash")
+
+	# The immediate setter must mirror the signal handler and re-arm the strike timer.
+	wfx.set("_thunder_timer", 0.5)
+	wfx.set_immediate_weather("thunderstorm")
+	var timer := float(wfx.get("_thunder_timer"))
+	_assert_true(timer >= 4.4 and timer <= 9.6, "set_immediate_weather(thunderstorm) re-arms _thunder_timer (was %f)" % timer)
+
+	# Weather churn must not rebuild the canvas or the particle pools.
+	var canvas_children: int = wfx.get_child_count()
+	var petal_count: int = (wfx.get("_petals") as Array).size()
+	var raindrop_count: int = (wfx.get("_raindrops") as Array).size()
+	for i in range(20):
+		wfx.set_immediate_weather(str(gs.WEATHERS[i % gs.WEATHERS.size()]))
+		await process_frame
+	_assert_eq(wfx.get_child_count(), canvas_children, "20 weather swaps keep one WeatherCanvas child")
+	_assert_eq((wfx.get("_petals") as Array).size(), petal_count, "20 weather swaps keep the petal pool stable")
+	_assert_eq((wfx.get("_raindrops") as Array).size(), raindrop_count, "20 weather swaps keep the raindrop pool stable")
+
+	# Freeing the map must drop its GameState listeners instead of leaving stale
+	# callables that later resolve to freed FX nodes.
+	var conns_with_fx: int = gs.weather_changed.get_connections().size()
+	yard.queue_free()
+	await process_frame
+	await process_frame
+	_assert_true(gs.weather_changed.get_connections().size() < conns_with_fx,
+		"freeing the world map drops its weather listeners (%d -> %d)" % [conns_with_fx, gs.weather_changed.get_connections().size()])
+	gs.set_season(prev_season, false)
+	gs.set_weather(prev_weather, false)
+	if dm.is_active:
+		dm.force_close()
+	_reset_ui_state()
+	await process_frame
 
 
 func _test_four_seasons_system() -> void:

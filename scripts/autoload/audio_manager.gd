@@ -606,12 +606,12 @@ func save_settings(path: String = SETTINGS_PATH) -> bool:
 	file.close()
 	var rename_err := DirAccess.rename_absolute(tmp_path, abs_path)
 	if rename_err != OK:
-		# Windows cannot rename over an existing file.
-		if FileAccess.file_exists(abs_path):
-			DirAccess.remove_absolute(abs_path)
-			rename_err = DirAccess.rename_absolute(tmp_path, abs_path)
-	if rename_err != OK:
-		push_warning("AudioManager: failed to rename settings file into place: %s" % abs_path)
+		# Godot's rename replaces an existing target on every shipped platform
+		# (verified on Windows), so a failure here means a locked or full disk,
+		# not "cannot overwrite". Deleting the old file first would make the
+		# transient failure destroy the only valid settings copy: keep it, leave
+		# the payload in <path>.tmp and retry on the next change.
+		push_warning("AudioManager: failed to rename settings file into place: %s (err=%d)" % [abs_path, rename_err])
 		return false
 	return true
 

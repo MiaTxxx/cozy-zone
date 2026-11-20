@@ -22,4 +22,11 @@ func _on_body_entered(body: Node) -> void:
 
 
 func _trigger_transition() -> void:
+	# body_entered defers one frame. A menu opened in that window owns the whole
+	# screen (and its modal/pause dies with this scene), so starting the scene
+	# change there used to drop the player into the next map with a frozen tree.
+	if SceneManager.is_transitioning or DialogueManager.is_active:
+		return
+	if get_tree().paused or GameState.has_open_modal():
+		return
 	SceneManager.transition_to(target_scene_id, target_spawn_name)

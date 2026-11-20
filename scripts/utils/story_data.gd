@@ -1058,7 +1058,8 @@ static func _build_companion_yard_greet() -> Dictionary:
 	})
 	choices.append({
 		"text": "一起聊聊「{game_title}」未来的日子",
-		"affection_delta": 1,
+		"affection_delta": 0 if bool(GameState.get_flag("future_chat_done", false)) else 1,
+		"set_flags": {"future_chat_done": true},
 		"next_id": "companion_yard_chat"
 	})
 	if GameState.clock_minutes >= 20 * 60:
@@ -1700,7 +1701,9 @@ static func _append_weather_flavor(pages: Array, role_key: String) -> Array:
 
 static func _build_scenic_bench_story(story_id: String) -> Dictionary:
 	var flag_name := "seen_" + story_id
-	var is_first := not bool(GameState.get_flag(flag_name, false))
+	# bench_interactable latches this flag *before* starting the story, so a
+	# `not get_flag(...)` first-visit test here is always false and the affection
+	# was never paid. The interactable already makes the vignette one-shot, so pay it.
 	var met := bool(GameState.get_flag("met_companion", false))
 	var w := GameState.current_weather
 
@@ -1793,7 +1796,7 @@ static func _build_scenic_bench_story(story_id: String) -> Dictionary:
 	return {
 		"pages": pages,
 		"set_flags": {flag_name: true},
-		"affection_delta": 1 if is_first else 0,
+		"affection_delta": 1,
 		"choices": [],
 	}
 
@@ -2071,8 +2074,10 @@ static func _build_city_grocer_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_city_grocer", false))
 	var choices: Array = [
 		{
-			"text": "购买「晴空手冲咖啡」×1（12 金币）",
-			"spend_coins": 12,
+			# Must stay above ITEM_SELL_PRICES["city_coffee"] (15): a cheaper shelf
+			# price turned the shipping crate into an unlimited coin faucet.
+			"text": "购买「晴空手冲咖啡」×1（18 金币）",
+			"spend_coins": 18,
 			"give_item": {"id": "city_coffee", "amount": 1},
 			"next_id": "npc_city_grocer_bought"
 		},

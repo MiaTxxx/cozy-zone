@@ -56,6 +56,11 @@ func _ready() -> void:
 
 var _wipe_btn: Button = null
 var _wipe_armed: bool = false
+# What open_menu() actually took. Closing must undo exactly that: another
+# overlay (shop, day summary) may already own the pause, and the client mode can
+# flip to single player (server drop) while this menu is still open.
+var _paused_world: bool = false
+var _modal_open: bool = false
 
 
 func _build_wipe_button() -> void:
@@ -162,11 +167,15 @@ func open_menu() -> void:
 		_wipe_btn.visible = not is_mp
 	_sync_audio_controls()
 	AudioManager.play_sfx("ui_click")
-	if _player != null:
+	if _player != null and is_instance_valid(_player):
 		_player.set("pause_open", true)
 	if is_mp:
 		GameState.set_modal_open(name, true)
-	else:
+		_modal_open = true
+	elif not get_tree().paused:
+		# Never claim a pause a shop / day summary already holds: close_menu()
+		# would then resume the world underneath it.
+		_paused_world = true
 		get_tree().paused = true
 	resume_btn.grab_focus()
 
@@ -177,12 +186,30 @@ func close_menu() -> void:
 	visible = false
 	if was_visible:
 		AudioManager.play_sfx("ui_cancel")
-	if _player != null:
+	if _player != null and is_instance_valid(_player):
 		_player.set("pause_open", false)
-	if NetworkManager.is_multiplayer():
+	if _modal_open:
+		_modal_open = false
 		GameState.set_modal_open(name, false)
-	else:
+	if _paused_world:
+		_paused_world = false
 		get_tree().paused = false
+
+func _exit_tree() -> void:
+	# Freed while open (scene swap, world teardown, MP drop): release what
+	# open_menu() took, or the next scene inherits a frozen clock or a stale
+	# modal key that blocks every other overlay.
+	if _modal_open:
+		_modal_open = false
+		GameState.set_modal_open(name, false)
+	if _paused_world:
+		_paused_world = false
+		var tree := get_tree()
+		if tree != null:
+			tree.paused = false
+	if _player != null and is_instance_valid(_player):
+		_player.set("pause_open", false)
+
 
 func _on_bgm_slider_changed(value: float) -> void:
 	if _syncing_ui:
@@ -239,6 +266,12 @@ func _on_toggle_weather_auto() -> void:
 	_sync_audio_controls()
 func _on_save_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
+	# The button is disabled in MP, but the handler must not depend on UI state:
+	# a local save of a server-owned world is a forked save that single player
+	# would silently load back later.
+	if NetworkManager.is_multiplayer():
+		status_label.text = "联机进度由服务端自动保存"
+		return
 	var pos := _player.global_position if _player != null else Vector2.ZERO
 	if SaveManager.save_game(pos):
 		status_label.text = "进度已保存！"

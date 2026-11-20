@@ -69,8 +69,9 @@ func set_immediate_weather(weather_id: String) -> void:
 	_snow_weather = GameState.get_snow_weather_intensity(weather_id)
 	_target_snow_weather = _snow_weather
 	if weather_id != "thunderstorm":
-		_lightning_flash = 0.0
-		_lightning_elapsed = -1.0
+		_clear_lightning_flash()
+	else:
+		_thunder_timer = _fx_rng.randf_range(4.5, 9.5)
 	if _canvas != null:
 		_canvas.queue_redraw()
 
@@ -92,6 +93,18 @@ func _on_weather_changed(new_weather: String) -> void:
 	_target_snow_weather = GameState.get_snow_weather_intensity(new_weather)
 	if new_weather == "thunderstorm":
 		_thunder_timer = _fx_rng.randf_range(4.5, 9.5)
+	else:
+		# A flash armed by the storm must not outlive it: the veil is drawn over the
+		# world, so a leftover flash washes out a clear sky. It also stays frozen while
+		# the pause menu has the tree paused, because _process stops queueing redraws.
+		_clear_lightning_flash()
+		if _canvas != null:
+			_canvas.queue_redraw()
+
+
+func _clear_lightning_flash() -> void:
+	_lightning_flash = 0.0
+	_lightning_elapsed = -1.0
 
 func _init_particles() -> void:
 	var rng := RandomNumberGenerator.new()

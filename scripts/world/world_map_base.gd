@@ -106,7 +106,16 @@ func _ready() -> void:
 
 
 func _start_intro() -> void:
-	if not DialogueManager.is_active and not SceneManager.is_transitioning:
+	# _ready runs while SceneManager is still fading in, so is_transitioning is
+	# true here and the single deferred call always bailed out: the intro never
+	# played on a new game. Wait for the transition to settle instead.
+	while SceneManager.is_transitioning:
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	if not DialogueManager.is_active:
 		DialogueManager.start_story("intro_arrival")
 
 
@@ -419,7 +428,14 @@ func _on_season_changed(new_season: String) -> void:
 
 
 func _try_heart_event() -> void:
-	if DialogueManager.is_active or SceneManager.is_transitioning:
+	# Same arrival timing as _start_intro: the deferred call lands during the
+	# fade-in, so a heart event waiting for this map used to be skipped for the
+	# whole visit (until the player left and came back).
+	while SceneManager.is_transitioning:
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if not is_inside_tree() or DialogueManager.is_active:
 		return
 	var event_id := GameState.try_heart_events(scene_id)
 	if event_id.is_empty():
@@ -842,6 +858,11 @@ func _on_quest_journal_requested() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_menu"):
 		if SceneManager.is_transitioning:
+			return
+		# A modal we do not own (fishing minigame, shop, day summary) owns Esc.
+		# Stacking the pause menu behind it froze the world with no visible menu:
+		# both are CanvasLayer 60 and the later-added overlay draws on top.
+		if GameState.has_open_modal() and not _controls_any_open_modal():
 			return
 		if _backpack_modal != null and _backpack_modal.visible and _backpack_modal.has_method("close_modal"):
 			_backpack_modal.close_modal()

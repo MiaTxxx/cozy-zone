@@ -560,6 +560,10 @@ func exit_seat(instant: bool = false) -> void:
 	_refresh_held_tool()
 
 func enter_boat(bounds: Rect2) -> void:
+	# Seated + boating at once leaves the player unable to walk or row (the
+	# coracle guards this too, but the state invariant belongs to the player).
+	if is_sitting or is_lying_in_bed:
+		exit_seat(true)
 	is_boating = true
 	is_skiing = false
 	boat_water_bounds = bounds
@@ -1007,7 +1011,9 @@ func _hit_monsters_in_front() -> bool:
 		return false
 	var hit_any := false
 	var power := GameState.get_tool_power("sword") * 8
-	for raw_monster in get_tree().get_nodes_in_group("monsters"):
+	var monsters := get_tree().get_nodes_in_group("monsters")
+	var space := get_world_2d().direct_space_state
+	for raw_monster in monsters:
 		if not (raw_monster is Node2D):
 			continue
 		var monster := raw_monster as Node2D
@@ -1019,6 +1025,18 @@ func _hit_monsters_in_front() -> bool:
 		if to_monster.length() > 0.1 and to_monster.normalized().dot(facing.normalized()) < 0.1:
 			continue
 		if monster.has_method("take_damage"):
+			# Mine rocks and other gatherables carry a solid body on the world
+			# layer; without a line-of-sight test the sword killed slimes hiding
+			# behind one. Other monsters are excluded so one swing can still
+			# reach a whole cluster, but walls/rocks stop it.
+			var excludes: Array[RID] = [get_rid()]
+			for raw_other in monsters:
+				if raw_other != monster and raw_other is CollisionObject2D:
+					excludes.append((raw_other as CollisionObject2D).get_rid())
+			var query := PhysicsRayQueryParameters2D.create(global_position, monster.global_position, 1, excludes)
+			var obstruction := space.intersect_ray(query)
+			if not obstruction.is_empty() and obstruction.get("collider") != monster:
+				continue
 			monster.call("take_damage", power, global_position)
 			hit_any = true
 	if hit_any:

@@ -16,8 +16,12 @@ func get_interaction_icon() -> Texture2D:
 
 func interact(_player_node: Node2D) -> void:
 	if NetworkManager.is_client():
+		# The server owns shipping in multiplayer; the local menu's sell/buy
+		# choices would fork the inventory and coins, so keep the one-click RPC.
 		NetworkManager.send_ship_all()
 		AudioManager.play_sfx("ui_click")
 		return
-	var moved := GameState.ship_all_sellable()
-	AudioManager.play_sfx("ui_click" if moved <= 0 else "pickup_flower", 0.98, 1.04)
+	# The authored 田园出货与补给木箱 node (instant sell + the one-time 7-seed
+	# bundle + its paid refill) had no caller: the crate shipped silently and the
+	# content was unreachable. In single player the crate *is* that menu.
+	DialogueManager.start_story("facility_shipping_crate")
