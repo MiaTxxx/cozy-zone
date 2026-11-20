@@ -13,6 +13,12 @@ const TEX_STOPWATCH := preload("res://assets/ui/tools/stopwatch.png")
 @export var race_start_pos: Vector2 = Vector2(18.5 * 16.0, 4.8 * 16.0)
 @export var finish_y: float = 23.0 * 16.0
 
+# Distance from a gate's centre to each of its two flag posts. Detection must use
+# the same span: a wider box (it used to be 28) overlapped the neighbouring
+# alternating gate, so the plain centre line between the two rows collected both
+# gates without steering through either.
+const GATE_HALF_WIDTH := 18.0
+
 var race_active: bool = false
 var elapsed_time: float = 0.0
 var gates_passed: int = 0
@@ -119,14 +125,14 @@ func _build_course_nodes() -> void:
 		var left_flag := Sprite2D.new()
 		left_flag.name = "Gate%d_L" % (idx + 1)
 		left_flag.texture = tex
-		left_flag.position = (center + Vector2(-18, 0)) - position
+		left_flag.position = (center + Vector2(-GATE_HALF_WIDTH, 0)) - position
 		left_flag.offset = Vector2(0, -6)
 		add_child(left_flag)
 
 		var right_flag := Sprite2D.new()
 		right_flag.name = "Gate%d_R" % (idx + 1)
 		right_flag.texture = tex
-		right_flag.position = (center + Vector2(18, 0)) - position
+		right_flag.position = (center + Vector2(GATE_HALF_WIDTH, 0)) - position
 		right_flag.offset = Vector2(0, -6)
 		add_child(right_flag)
 		_gate_pairs.append([left_flag, right_flag])
@@ -194,7 +200,8 @@ func _process(delta: float) -> void:
 		if _gate_triggered[i]:
 			continue
 		var gc := _gate_centers[i]
-		if absf(p.global_position.y - gc.y) <= 14.0 and absf(p.global_position.x - gc.x) <= 28.0:
+		# Between this gate's own two posts — not merely within a row band.
+		if absf(p.global_position.y - gc.y) <= 14.0 and absf(p.global_position.x - gc.x) <= GATE_HALF_WIDTH:
 			_gate_triggered[i] = true
 			gates_passed += 1
 			for flag_spr in _gate_pairs[i]:

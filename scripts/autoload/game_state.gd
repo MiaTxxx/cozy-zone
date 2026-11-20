@@ -74,6 +74,9 @@ const NPC_LOVED_GIFTS := {
 	"skeleton": ["crystal_gem"],
 	"companion": ["wildflower", "honey_pastry", "floral_tea"],
 }
+# Completed commissions kept as journal history (oldest dropped first).
+const MAX_QUEST_HISTORY := 24
+
 const QUEST_TEMPLATES := [
 	{"type": "ship", "title": "出货达人", "target": 6, "unit": "件物产", "coins": 90, "item": "carrot_seed", "amount": 2},
 	{"type": "harvest", "title": "新鲜收成", "target": 2, "unit": "份作物", "coins": 70, "item": "cabbage_seed", "amount": 2},
@@ -1577,10 +1580,17 @@ func _prioritize_active_quests() -> void:
 		var q: Dictionary = raw
 		if str(q.get("status", "active")) == "active":
 			ordered.append(q)
+	var history: Array[Dictionary] = []
 	for raw in active_quests:
 		var q: Dictionary = raw
 		if str(q.get("status", "active")) != "active":
-			ordered.append(q)
+			history.append(q)
+	# Completed rows are only a journal log, and nothing capped them: a player
+	# finishing the daily board for a few months grew the save and the journal
+	# list without bound. Keep the newest MAX_QUEST_HISTORY, drop the oldest.
+	if history.size() > MAX_QUEST_HISTORY:
+		history = history.slice(history.size() - MAX_QUEST_HISTORY)
+	ordered.append_array(history)
 	active_quests = ordered
 
 

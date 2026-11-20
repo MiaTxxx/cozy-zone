@@ -5,7 +5,15 @@ extends Node2D
 
 
 func _ready() -> void:
-	z_index = -2
+	# Every world scene draws its opaque ground TileMapLayer at z_index 0, and
+	# these shadows are children of the actor/prop (player root, tree root,
+	# cottage root), all of which are z_index 0. Forcing -2 therefore put the
+	# ellipse *behind* the ground tiles on every map: the node existed and was
+	# visible, but nothing ever rendered. Stay in the ground bucket instead --
+	# z_index is relative, so a shadow authored at -2 in a .tscn is lifted here,
+	# while a deliberately higher z is kept. The parent's y-sort already draws
+	# the ellipse under the actor's body, which is all a contact shadow needs.
+	z_index = maxi(z_index, 0)
 	queue_redraw()
 
 

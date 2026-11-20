@@ -134,6 +134,10 @@ func _run_verification() -> void:
 	await _test_chair_seat_guards()
 	await _test_animal_care_guards()
 	await _test_boat_row_guards()
+	await _test_quest_history_guards()
+	await _test_vfx_lifecycle_guards2()
+	await _test_weather_particle_guards()
+	await _test_ski_race_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9016,6 +9020,221 @@ func _test_boat_row_guards() -> void:
 	_assert_true(row_player.global_position.is_equal_approx(land_spot), "A freed boat returns the rower to land")
 	row_lake.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_quest_history_guards() -> void:
+	# Completed commissions are kept as journal history, and nothing capped them:
+	# a player finishing the daily board for months grew the save and the journal
+	# list without bound. Keep the newest MAX_QUEST_HISTORY, never active work.
+	gs.reset_new_game("委托历史", "boy", "spring", "sunny")
+	gs.active_quests.clear()
+	for i in range(40):
+		gs.active_quests.append({"id": "old_%d" % i, "type": "harvest", "title": "旧%d" % i, "target": 1, "goal": 1, "progress": 1, "status": "completed", "reward_coins": 0, "reward": 0})
+	gs.active_quests.append({"id": "live_ship", "type": "ship", "title": "进行中", "target": 5, "goal": 5, "progress": 0, "status": "active", "reward_coins": 0, "reward": 0})
+	gs.advance_quests("ship", 1)
+	var completed := 0
+	var ids: Array[String] = []
+	for q in gs.active_quests:
+		var qd: Dictionary = q
+		ids.append(str(qd.get("id", "")))
+		if str(qd.get("status", "")) != "active":
+			completed += 1
+	_assert_eq(completed, gs.MAX_QUEST_HISTORY, "Completed quest history is capped")
+	_assert_true(ids.has("live_ship"), "Active work survives the history trim")
+	_assert_true(ids.has("old_39"), "The newest completed row is kept")
+	_assert_true(not ids.has("old_0"), "The oldest completed row is dropped")
+	var board := (load("res://scenes/ui/quest_board.tscn") as PackedScene).instantiate()
+	root.add_child(board)
+	await process_frame
+	board.call("open_board", "journal")
+	await process_frame
+	var active_rows := board.get_node("Root/Panel/Margin/VBox/ActiveScroll/ActiveRows") as VBoxContainer
+	_assert_eq(active_rows.get_child_count(), gs.MAX_QUEST_HISTORY + 1, "The journal renders the capped list")
+	board.call("_close")
+	await process_frame
+	gs.active_quests.clear()
+	_reset_ui_state()
+
+
+func _test_vfx_lifecycle_guards2() -> void:
+	_reset_ui_state()
+	# A soft shadow authored at a negative z_index used to be forced to -2 in
+	# _ready(). Every world scene draws its opaque ground TileMapLayer at
+	# z_index 0 and the actor/prop roots are z_index 0 too, so every player,
+	# tree and cottage shadow was drawn *behind* the ground tiles: the node
+	# existed, stayed visible, and never rendered on any map.
+	var abs_z := func(item: CanvasItem):
+		var z: int = item.z_index
+		if not item.z_as_relative:
+			return z
+		var n := item.get_parent() as CanvasItem
+		while n != null:
+			z += n.z_index
+			if not n.z_as_relative:
+				break
+			n = n.get_parent() as CanvasItem
+		return z
+
+	var shadow_script := load("res://scripts/utils/soft_shadow.gd")
+	var ground := TileMapLayer.new()   # z_index 0, like GroundLayer in every map
+	root.add_child(ground)
+	var prop := Node2D.new()
+	root.add_child(prop)
+	var authored: Node2D = shadow_script.new()
+	authored.z_index = -2
+	prop.add_child(authored)
+	var raised: Node2D = shadow_script.new()
+	raised.z_index = 3
+	prop.add_child(raised)
+	await process_frame
+	_assert_eq(int(abs_z.call(ground)), 0, "Reference ground layer is at z_index 0")
+	_assert_eq(int(abs_z.call(authored)), 0, "A scene-authored shadow z_index -2 is lifted into the ground bucket")
+	_assert_true(int(abs_z.call(authored)) >= int(abs_z.call(ground)), "Soft shadow is not drawn behind the ground tiles")
+	_assert_eq(int(abs_z.call(raised)), 3, "A deliberately raised shadow z_index is kept")
+
+	var shadow_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(shadow_player)
+	await process_frame
+	var player_shadow := shadow_player.get_node_or_null("Shadow") as CanvasItem
+	_assert_true(player_shadow != null, "Player still carries its soft ground shadow")
+	if player_shadow != null:
+		_assert_true(int(abs_z.call(player_shadow)) >= int(abs_z.call(ground)),
+			"Player shadow draws above the z_index 0 ground layer (z=%d)" % int(abs_z.call(player_shadow)))
+	shadow_player.queue_free()
+	prop.queue_free()
+	ground.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_weather_particle_guards() -> void:
+	_reset_ui_state()
+	var prev_season: String = gs.current_season
+	var prev_weather: String = gs.current_weather
+	gs.set_season("spring", false)
+	gs.set_weather("sunny", false)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var wfx := yard.get_node_or_null("SeasonalWeatherFX")
+	_assert_true(wfx != null, "cottage_yard mounts SeasonalWeatherFX")
+	if wfx == null:
+		gs.set_season(prev_season, false)
+		gs.set_weather(prev_weather, false)
+		return
+	var hud := yard.get_node_or_null("HUD") as CanvasLayer
+	_assert_true(hud != null and hud.layer > wfx.layer,
+		"weather overlay layer %d stays under the HUD layer %d" % [wfx.layer, hud.layer if hud != null else -1])
+	var canvas_children: int = wfx.get_child_count()
+	var raindrops: int = (wfx.get("_raindrops") as Array).size()
+	var snowflakes: int = (wfx.get("_snowflakes") as Array).size()
+
+	# A weather signal must retarget the pool on a scene that never reloads.
+	gs.set_weather("rainy", false)
+	await create_timer(1.2).timeout
+	_assert_eq(wfx.get("_target_w_weather"), Vector4(0.0, 0.0, 1.0, 0.0), "weather signal retargets rain while the yard stays loaded")
+	_assert_true(float((wfx.get("_w_weather") as Vector4).z) > 0.6, "rain weight converges after 1.2s")
+	_assert_true(float(wfx.get("_snow_weather")) < 0.01, "rainy weather clears snow intensity")
+
+	# MP day sync path: one world snapshot while the same map is up must switch both season and weather.
+	sm.apply_world_state({"current_season": "winter", "current_weather": "heavy_snow"}, true)
+	await create_timer(1.2).timeout
+	_assert_eq(wfx.get("_target_weights"), Vector4(0.0, 0.0, 0.0, 1.0), "day sync retargets winter")
+	_assert_true(float(wfx.get("_target_snow_weather")) > 0.99, "day sync retargets heavy snow")
+	_assert_true(float(wfx.get("_snow_weather")) > 0.6, "heavy snow intensity converges")
+	_assert_true(float((wfx.get("_weights") as Vector4).w) > 0.6, "winter season weight converges")
+
+	# Winter owns the season: the autumn leaf pool must not keep animating.
+	wfx.set("_weights", Vector4(0.0, 0.0, 0.0, 1.0))
+	wfx.set("_target_weights", Vector4(0.0, 0.0, 0.0, 1.0))
+	var leaves: Array = wfx.get("_autumn_leaves")
+	var leaf_start := Vector2(float(leaves[0]["x"]), float(leaves[0]["y"]))
+	await create_timer(0.4).timeout
+	var leaf_now := Vector2(float(leaves[0]["x"]), float(leaves[0]["y"]))
+	_assert_true(leaf_start.distance_to(leaf_now) < 0.01,
+		"autumn leaves stay still in winter (moved %.3f px)" % leaf_start.distance_to(leaf_now))
+
+	# Weather churn must not leak canvas or particle nodes.
+	for i in range(20):
+		wfx.set_immediate_weather(str(gs.WEATHERS[i % gs.WEATHERS.size()]))
+		await process_frame
+	_assert_eq(wfx.get_child_count(), canvas_children, "20 weather swaps keep one WeatherCanvas child")
+	_assert_eq((wfx.get("_raindrops") as Array).size(), raindrops, "20 weather swaps keep the raindrop pool stable")
+	_assert_eq((wfx.get("_snowflakes") as Array).size(), snowflakes, "20 weather swaps keep the snowflake pool stable")
+
+	yard.queue_free()
+	await process_frame
+	await process_frame
+
+	# Interiors must never mount the outdoor weather layer.
+	for scene_id in ["cottage_interior", "mine"]:
+		var indoor := (load("res://scenes/world/%s.tscn" % scene_id) as PackedScene).instantiate()
+		root.add_child(indoor)
+		await process_frame
+		_assert_true(indoor.get_node_or_null("SeasonalWeatherFX") == null, "%s does not mount outdoor weather particles" % scene_id)
+		if dm.is_active:
+			dm.force_close()
+		indoor.queue_free()
+		await process_frame
+	gs.set_season(prev_season, false)
+	gs.set_weather(prev_weather, false)
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_ski_race_guards() -> void:
+	# Gate detection used a 28 px half-width while the flag posts stand at ±18,
+	# so the 6 px seam between the alternating rows — exactly the race start x —
+	# sat inside two gates at once. Letting the downhill drift carry the player
+	# down without input collected all 6 gates (probe: 6/6, finish 7.68 s). Now a
+	# gate only counts between its own two posts.
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.force_close()
+	var prev_scene_id := str(gs.current_scene_id)
+	gs.reset_new_game("回转旗门守卫", "girl", "winter", "sunny")
+	gs.current_scene_id = "tiny_ski"
+	var ski_map := (load("res://scenes/world/tiny_ski.tscn") as PackedScene).instantiate()
+	root.add_child(ski_map)
+	await process_frame
+	await physics_frame
+	var ctrl := ski_map.get_node("YSortRoot/SkiSlalomController")
+	var sp := ski_map.get_node("YSortRoot/Player") as CharacterBody2D
+	var centers: Array = ctrl.get("_gate_centers")
+	var start_x := float((ctrl.get("race_start_pos") as Vector2).x)
+	_assert_eq(centers.size(), 6, "The slalom course mounts six gates")
+
+	ctrl.call("start_race", sp)
+	var gate0: Vector2 = centers[0]
+	sp.global_position = Vector2(start_x, gate0.y)
+	ctrl.call("_process", 0.016)
+	_assert_eq(int(ctrl.get("gates_passed")), 0,
+		"Skiing the seam beside gate 1 (outside its posts) does not collect it")
+	sp.global_position = gate0
+	ctrl.call("_process", 0.016)
+	_assert_eq(int(ctrl.get("gates_passed")), 1,
+		"A gate still counts when the racer passes between its posts")
+
+	# The old box let the downhill-only line collect every gate. Sweep each row
+	# on that line: the run must stay imperfect.
+	ctrl.call("start_race", sp)
+	for i in range(centers.size()):
+		var row: Vector2 = centers[i]
+		sp.global_position = Vector2(start_x, row.y)
+		ctrl.call("_process", 0.016)
+	_assert_true(int(ctrl.get("gates_passed")) < centers.size(),
+		"The start-line seam cannot light all six gates without steering through them")
+
+	ctrl.set("race_active", false)
+	sp.set("is_skiing", false)
+	ski_map.queue_free()
+	await process_frame
+	gs.current_scene_id = prev_scene_id
 	_reset_ui_state()
 
 
