@@ -8,6 +8,9 @@ const DEFAULT_PORT := 7777
 # in user://mp_client.cfg, and per launch from the title-screen modal.
 const DEFAULT_HOST := "8.139.5.28"
 const DEFAULT_MAX_PLAYERS := 16
+# Extra transport slots so a full server can still answer with "满员" instead of
+# letting the client sit in a ~30 s ENet timeout with a vague error.
+const SERVER_SLOT_HEADROOM := 4
 const IDENTITY_PATH := "user://player_identity.json"
 const CLIENT_CFG_PATH := "user://mp_client.cfg"
 const DEDICATED_SCENE_PATH := "res://scenes/net/dedicated_server.tscn"
@@ -318,7 +321,7 @@ func start_dedicated_server(port: int = DEFAULT_PORT, max_players: int = DEFAULT
 	_rebuild_name_index()
 
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(server_port, server_max_players)
+	var err := peer.create_server(server_port, server_max_players + SERVER_SLOT_HEADROOM)
 	if err != OK:
 		push_error("[Server] ENet create_server failed on UDP %d (err=%d)" % [server_port, err])
 		return err
@@ -643,6 +646,14 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 				_broadcast_zone_peer_left(old_zone, old_pid)
 			rpc_reject.rpc_id(old_pid, "账号已在其他设备登录")
 			_schedule_disconnect_peer(old_pid)
+
+	# Full server: answer immediately with a reason. The transport allowed this
+	# peer in via SERVER_SLOT_HEADROOM, so a returning player (already kicked
+	# above, freeing a seat) still gets in.
+	if peers_by_id.size() >= server_max_players:
+		rpc_reject.rpc_id(sender_id, "服务器已满（%d/%d），请稍后再试" % [peers_by_id.size(), server_max_players])
+		_schedule_disconnect_peer(sender_id)
+		return
 
 	# Load or create PlayerRecord
 	var record := SaveManager.load_mp_player(server_save_dir, clean_uid)

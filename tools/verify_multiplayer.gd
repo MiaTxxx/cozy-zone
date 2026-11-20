@@ -65,19 +65,20 @@ func _remove_tree(abs_dir: String) -> void:
 	DirAccess.remove_absolute(abs_dir)
 
 
-func _spawn_server() -> void:
+func _spawn_server(max_players: int = 16) -> void:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
 		"--path", _project_dir,
 		"--", "--dedicated-server",
 		"--port=%d" % SERVER_PORT,
+		"--max-players=%d" % max_players,
 		"--password=%s" % SERVER_PASSWORD,
 		"--save-dir=%s" % _abs_user(SAVE_DIR),
 	])
 	_server_pid = OS.create_process(_exe, args)
 
 
-func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false) -> void:
+func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0) -> void:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
 		"--path", _project_dir,
@@ -97,6 +98,8 @@ func _spawn_client(role: String, uid: String, token: String, password: String, l
 		args.append("--hair=%s" % hair)
 	if spam_hellos:
 		args.append("--spam-hellos=1")
+	if soak > 0:
+		args.append("--soak=%d" % soak)
 	OS.create_process(_exe, args)
 
 
@@ -322,6 +325,27 @@ func _run() -> void:
 	_spawn_client("N11", "bbbb3333cccc4444dddd5555eeee6666", "2020202020202020202020202020202020202020202020202020202020202020", SERVER_PASSWORD, false, "甲", true)
 	var n11 := await _read_report("N11")
 	_assert_eq(str(n11.get("server_name", "")), "甲", "Name abandoned by a replay is free again")
+
+	# --- a full server answers with a reason -------------------------------
+	# Without headroom the transport would drop the extra client silently and it
+	# would sit in a ~30 s timeout with a vague error.
+	print("[VerifyMP] testing a full server")
+	if _server_pid > 0:
+		OS.kill(_server_pid)
+		await _wait_pid_gone(_server_pid)
+	_server_pid = -1
+	await _wait(1.0)
+	_spawn_server(4)
+	await _wait(6.0)
+	for i in range(1, 5):
+		_spawn_client("S%d" % i, "cap%04d00000000000000000000000000" % i, ("%d" % i).repeat(64), SERVER_PASSWORD, false, "满员%d" % i, true, "", false, 18)
+	await _wait(1.0)
+	_spawn_client("X1", "cap00050000000000000000000000000", "9999999999999999999999999999999999999999999999999999999999999999", SERVER_PASSWORD, false, "多余的人", true)
+	var x1 := await _read_report("X1")
+	_assert_true(not bool(x1.get("connected", false)), "the extra client of a full server is refused")
+	_assert_true(str(x1.get("fail_reason", "")).contains("服务器已满"), "refusal names the reason (got %s)" % str(x1.get("fail_reason", "")))
+	_assert_true(_read_json(_abs_user(SAVE_DIR).path_join("players").path_join("cap00050000000000000000000000000.json")).is_empty(),
+		"the refused uid left no player record")
 
 	if _server_pid > 0:
 		OS.kill(_server_pid)

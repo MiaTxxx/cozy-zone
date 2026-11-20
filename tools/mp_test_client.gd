@@ -155,7 +155,7 @@ func _run() -> void:
 		_write_report()
 		return
 
-	if _role == "S":
+	if _role.begins_with("S"):
 		# Soak role: keep streaming 15 Hz movement + periodic shared-state requests
 		# so the parent can sample the dedicated server's RSS/CPU under load.
 		var soak_elapsed := 0.0
