@@ -160,6 +160,7 @@ func _run_verification() -> void:
 	await _test_overlay_churn_guards()
 	await _test_day_summary_disconnect_guards()
 	await _test_world_input_fuzz_guards()
+	await _test_keypad_enter_interact_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11186,6 +11187,53 @@ func _test_world_input_fuzz_guards() -> void:
 	await process_frame
 	gs.auto_day_cycle = true
 	gs.auto_weather_cycle = true
+	_reset_ui_state()
+
+
+func _test_keypad_enter_interact_guards() -> void:
+	# README promises interaction/advance on 小键盘 Enter, but only the main
+	# Return key was bound to `interact`: a numpad Enter player could walk up to
+	# a sign and press it with nothing happening.
+	_reset_ui_state()
+	var nm_kp := root.get_node("NetworkManager")
+	nm_kp.call("disconnect_from_server")
+	gs.reset_new_game("小键盘交互", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var kp := InputEventKey.new()
+	kp.keycode = KEY_KP_ENTER
+	kp.physical_keycode = KEY_KP_ENTER
+	kp.pressed = true
+	_assert_true(InputMap.event_is_action(kp, "interact"),
+		"Keypad Enter is bound to interact")
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await physics_frame
+	dm.force_close()
+	await process_frame
+	var player := world.get_node("YSortRoot/Player") as CharacterBody2D
+	var sign_node := (load("res://scenes/entities/signpost.tscn") as PackedScene).instantiate()
+	world.add_child(sign_node)
+	sign_node.global_position = player.global_position + Vector2(0, 22)
+	await physics_frame
+	await physics_frame
+	player.call("_refresh_interactable")
+	_assert_true(player.get("_active_target") == sign_node, "The sign is the interact target")
+	for pressed in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_KP_ENTER
+		ev.physical_keycode = KEY_KP_ENTER
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+	await process_frame
+	await process_frame
+	_assert_true(bool(dm.get("is_active")), "Keypad Enter opens the sign's dialogue")
+	dm.force_close()
+	await process_frame
+	sign_node.queue_free()
+	world.queue_free()
+	await process_frame
 	_reset_ui_state()
 
 
