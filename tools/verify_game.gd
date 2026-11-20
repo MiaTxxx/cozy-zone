@@ -138,6 +138,9 @@ func _run_verification() -> void:
 	await _test_vfx_lifecycle_guards2()
 	await _test_weather_particle_guards()
 	await _test_ski_race_guards()
+	await _test_hud_layout_720_guards()
+	await _test_bars_guards()
+	await _test_drag_preview_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -9238,6 +9241,227 @@ func _test_ski_race_guards() -> void:
 	await process_frame
 	gs.current_scene_id = prev_scene_id
 	_reset_ui_state()
+
+
+func _hud_rect(node: Node) -> Rect2:
+	var c := node as Control
+	return Rect2(c.global_position, c.size)
+
+
+func _hud_overlaps(a: Rect2, b: Rect2) -> bool:
+	var hit := a.intersection(b)
+	return hit.size.x > 0.5 and hit.size.y > 0.5
+
+
+func _hud_inside(inner: Rect2, outer: Rect2, pad: float) -> bool:
+	return inner.position.x >= outer.position.x + pad - 0.5 and inner.position.y >= outer.position.y + pad - 0.5 \
+		and inner.end.x <= outer.end.x - pad + 0.5 and inner.end.y <= outer.end.y - pad + 0.5
+
+
+func _test_hud_layout_720_guards() -> void:
+	_reset_ui_state()
+	var gs := root.get_node("GameState")
+	var nm_hud := root.get_node("NetworkManager")
+	nm_hud.call("disconnect_from_server")
+	# canvas_items + expand never makes the logical viewport smaller than
+	# 1280x720: 1920x1080 renders at 1280x720, while 960x600 and 1280x800 both
+	# render at 1280x800. SubViewports give those two logical sizes without
+	# resizing the real window out from under the rest of the suite.
+	nm_hud.set("mode", 1) # NetworkManager.NetMode.CLIENT: chat log + sleep bar exist
+	var panels := ["Root/TopLeftCard", "Root/AreaBanner", "Root/ToastPill", "Root/ClockPanel",
+		"Root/TopRightBar", "Root/ToolBeltBg", "Root/ActionRow", "Root/ActiveToolBanner",
+		"Root/VitalityDock", "Root/SleepVoteBar", "Root/MPChatPanel"]
+	for logical in [Vector2i(1280, 720), Vector2i(1280, 800)]:
+		var sv := SubViewport.new()
+		sv.size = logical
+		root.add_child(sv)
+		var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
+		sv.add_child(hud)
+		await process_frame
+		await process_frame
+		hud.call("set_ski_timer_state", true, 33.3, 2, 6)
+		hud.call("_on_mp_sleep_votes_changed", 1, 2)
+		hud.call("_flash_active_tool_banner")
+		hud.call("show_toast", "名字已被占用，已改为 小明#2")
+		await create_timer(0.4).timeout
+		var win := Rect2(Vector2.ZERO, Vector2(sv.size))
+		var rects := {}
+		for path in panels:
+			var node: Control = hud.get_node_or_null(path)
+			_assert_true(node != null, "HUD has %s" % path)
+			if node != null:
+				rects[path] = _hud_rect(node)
+				_assert_true(_hud_inside(rects[path], win, 6.0),
+					"%s stays inside %s (%s)" % [path, logical, rects[path]])
+		if rects.size() < panels.size():
+			hud.queue_free()
+			sv.queue_free()
+			await process_frame
+			continue
+		# Top-right buttons sit below the clock card instead of on it.
+		_assert_true(not _hud_overlaps(rects["Root/TopRightBar"], rects["Root/ClockPanel"]),
+			"TopRightBar clears ClockPanel at %s" % logical)
+		# Hotbar: every slot's bottom edge is on screen.
+		var slots := hud.get_node("Root/ActionRow/HotbarRow")
+		for slot in slots.get_children():
+			var sr := _hud_rect(slot)
+			_assert_true(sr.size.x > 1.0 and sr.end.y <= win.end.y - 8.0,
+				"Hotbar slot %s is not cut off at the bottom of %s" % [slot.name, logical])
+		# Toast pill: centered, fully on screen, and clear of the tool banner.
+		_assert_true(rects["Root/ToastPill"].position.x >= 8.0 and rects["Root/ToastPill"].end.x <= win.end.x - 8.0,
+			"Toast pill is fully on screen at %s" % logical)
+		_assert_true(not _hud_overlaps(rects["Root/ToastPill"], rects["Root/ActiveToolBanner"]),
+			"Toast pill clears the tool banner at %s" % logical)
+		# Sleep vote bar: the bottom-center stack is hotbar / tool banner / toast,
+		# so a vote banner placed in the tool banner lane drew over its text.
+		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/ActiveToolBanner"]),
+			"Sleep vote bar does not overlap the tool banner at %s (%s)" % [logical, rects["Root/SleepVoteBar"].intersection(rects["Root/ActiveToolBanner"])])
+		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/ToastPill"]),
+			"Sleep vote bar does not overlap the toast pill at %s" % logical)
+		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/MPChatPanel"]),
+			"Sleep vote bar does not overlap the chat log at %s" % logical)
+		_assert_true(not _hud_overlaps(rects["Root/VitalityDock"], rects["Root/ToolBeltBg"]),
+			"Vitality dock does not overlap the tool belt at %s" % logical)
+		hud.queue_free()
+		sv.queue_free()
+		await process_frame
+	nm_hud.set("mode", 0)
+	gs.current_scene_id = "station_path"
+	_reset_ui_state()
+
+
+func _test_bars_guards() -> void:
+	# DayClockBar: the dial's 06:00 and 02:00 ends sit exactly on the dome's
+	# diameter, where the rim and the wooden plinth are painted, and both are
+	# reachable every day (get_clock_ratio() is exactly 0.0 at 06:00 and exactly
+	# 1.0 at 02:00). Mapping them straight onto the horizon buried the sun/moon
+	# marker half inside the base, so the sweep is inset by one marker radius at
+	# each end: the whole marker must stay inside the dome for every ratio, at
+	# the production size and on a squeezed dial.
+	var clock := DayClockBar.new()
+	root.add_child(clock)
+	for clock_size in [Vector2(74, 66), Vector2(120, 70), Vector2(46, 40)]:
+		clock.size = clock_size
+		for i in range(21):
+			var r := float(i) / 20.0
+			clock.set_clock(r, "上午")
+			var center: Vector2 = clock.dome_center()
+			var marker: float = clock.hand_marker_radius()
+			var tip: Vector2 = clock.hand_tip()
+			_assert_true(tip.y + marker <= center.y + 0.01, "Clock hand marker stays out of the plinth at %.2f for %s" % [r, str(clock_size)])
+			_assert_true(tip.distance_to(center) + marker <= clock.dome_sky_radius() + 0.01, "Clock hand marker stays inside the dome at %.2f for %s" % [r, str(clock_size)])
+	# The inset must not squash the dial: the ends still point sideways, no more
+	# than one marker radius above the horizon, and noon still points straight up.
+	clock.size = Vector2(74, 66)
+	clock.set_clock(0.0, "清晨")
+	var start_tip: Vector2 = clock.hand_tip()
+	var dial_center: Vector2 = clock.dome_center()
+	clock.set_clock(1.0, "深夜")
+	var end_tip: Vector2 = clock.hand_tip()
+	var marker_r: float = clock.hand_marker_radius()
+	_assert_true(start_tip.x < dial_center.x and end_tip.x > dial_center.x, "Clock hand ends point to opposite sides of the dial")
+	_assert_true(dial_center.y - start_tip.y <= marker_r + 0.01 and dial_center.y - end_tip.y <= marker_r + 0.01, "Clock hand ends still rest on the horizon instead of climbing the dome")
+	clock.set_clock(0.5, "正午")
+	var noon_tip: Vector2 = clock.hand_tip()
+	_assert_true(absf(noon_tip.x - dial_center.x) < 0.01 and noon_tip.y < dial_center.y, "Clock hand still points straight up at noon")
+	# Clamping keeps holding: a NaN clock never reaches the draw pass as a
+	# non-finite needle, and the hand stays inside the dial.
+	clock.set_clock(NAN, "深夜")
+	_assert_true(is_finite(clock.ratio) and is_finite(clock.hand_tip().y), "Clock keeps a finite hand for a NaN ratio")
+	clock.set_clock(9.0, "深夜")
+	_assert_eq(clock.ratio, 1.0, "Clock clamps a ratio above 1.0")
+	await process_frame
+	clock.free()
+
+	# StatBar: no hostile input may produce a non-finite ratio (a NaN ratio drew
+	# no liquid at all and killed the low-value pulse) or let the fill spill out
+	# of [0, 1].
+	var bar := StatBar.new()
+	bar.size = Vector2(28, 140)
+	bar.vertical = true
+	root.add_child(bar)
+	bar.set_values(NAN, 100.0)
+	_assert_eq(bar.get_ratio(), 0.0, "Stat bar turns a NaN value into an empty bar")
+	bar.set_values(INF, 100.0)
+	_assert_eq(bar.get_ratio(), 1.0, "Stat bar reads +INF as full")
+	bar.set_values(-INF, 100.0)
+	_assert_eq(bar.get_ratio(), 0.0, "Stat bar reads -INF as empty")
+	bar.set_values(-5.0, 100.0)
+	_assert_eq(bar.get_ratio(), 0.0, "Stat bar clamps a negative value to empty")
+	bar.set_values(50.0, 100.0)
+	bar.set_values(50.0, 0.0)
+	_assert_true(is_finite(bar.get_ratio()) and bar.get_ratio() >= 0.0 and bar.get_ratio() <= 1.0, "Stat bar keeps a zero maximum inside [0, 1]")
+	bar.set_values(NAN, -20.0)
+	_assert_true(is_finite(bar.max_value) and bar.get_ratio() >= 0.0 and bar.get_ratio() <= 1.0, "Stat bar keeps a finite ratio for a NaN value on a negative maximum")
+	bar.set_values(50.0, 100.0)
+	await process_frame
+	bar.vertical = false
+	await process_frame
+	bar.free()
+
+
+func _test_drag_preview_guards() -> void:
+	# Drag/drop contract: a slot only offers drag data when it holds a real item,
+	# the payload carries the source's own id (never re-derived from a target
+	# index), drops consume nothing, cancelled/rebuilding drags leave no nodes
+	# behind, and custom row-card padding never mutates the shared card style.
+	_reset_ui_state()
+	gs.reset_new_game("拖拽预览守卫", "boy", "spring", "sunny", false)
+	gs.add_item("carrot", 2)
+	var bp := (load("res://scenes/ui/backpack_modal.tscn") as PackedScene).instantiate()
+	root.add_child(bp)
+	await process_frame
+	bp.call("open_modal")
+	await process_frame
+	var grid := bp.get_node("Root/CenterPanel/Margin/VBox/GridBoard/Scroll/ItemGrid")
+	var hot_row := bp.get_node("Root/CenterPanel/Margin/VBox/HotbarBoard/HotbarRow")
+	var carrot_slot := grid.get_node("ItemSlot_carrot") as Button
+	var empty_slot := grid.get_node("ItemSlot_pumpkin") as Button
+	var sink := hot_row.get_node("HotbarSlot_0") as Button
+	_assert_eq(gs.get_item_count("pumpkin"), 0, "The probe starts with an empty pumpkin slot")
+	_assert_true(empty_slot._get_drag_data(Vector2.ZERO) == null, "An empty slot offers no drag payload")
+	_assert_eq(int(carrot_slot.get("item_count")), 2, "The carrot slot carries its live count")
+	var payload: Dictionary = carrot_slot._get_drag_data(Vector2.ZERO)
+	_assert_eq(str(payload.get("item_id", "")), "carrot", "The drag payload carries the source slot's item id")
+	_assert_eq(int(payload.get("index", -1)), int(carrot_slot.get("slot_index")), "The payload keeps the source grid index")
+	sink._drop_data(Vector2.ZERO, payload)
+	await process_frame
+	_assert_eq(gs.get_hotbar_id(0), "carrot", "Dropping the payload assigns that exact item")
+	_assert_eq(gs.get_item_count("carrot"), 2, "Assigning the hotbar consumes nothing")
+	# The drop rebuilt the grid; the old slot node is gone. Re-acquire it before
+	# connecting (touching a freed node here printed a script error).
+	carrot_slot = grid.get_node("ItemSlot_carrot") as Button
+	await process_frame
+	var emitted: Array = []
+	carrot_slot.swap_requested.connect(func(from_kind, from_index, to_kind, to_index, dragged) -> void:
+		emitted.append([str(from_kind), int(from_index), str(to_kind), int(to_index), str(dragged)]))
+	carrot_slot._drop_data(Vector2.ZERO, {"kind": "hotbar", "index": 0, "item_id": "carrot"})
+	await process_frame
+	_assert_eq(emitted.size(), 1, "One drop emits exactly one swap request")
+	_assert_eq(str(emitted[0][0]) + "," + str(emitted[0][2]), "hotbar,item", "A drop reports the source kind then the target kind")
+	_assert_eq(str(emitted[0][4]), "carrot", "The drop forwards the dragged item id, not the target slot's id")
+	_assert_eq(gs.get_hotbar_id(0), "", "Dragging a hotbar slot onto the grid clears that hotbar slot")
+	var nodes_before := get_node_count()
+	for _i in range(5):
+		bp.call("_rebuild_grid")
+		await process_frame
+	_assert_eq(get_node_count(), nodes_before, "Bag refreshes free their slots instead of stacking duplicates")
+	var holder := Control.new()
+	root.add_child(holder)
+	holder.add_child(UiThemeHelper.wrap_row_card(Label.new()))
+	var custom_card: PanelContainer = UiThemeHelper.wrap_row_card(Label.new(), 4, 6)
+	holder.add_child(custom_card)
+	var custom_style := custom_card.get_theme_stylebox("panel") as StyleBoxTexture
+	var shared_style: StyleBoxTexture = UiThemeHelper.get_row_card_style()
+	_assert_true(custom_style != shared_style, "Custom padding clones the shared row-card style")
+	_assert_eq(int(custom_style.content_margin_left), 4, "A custom-padded card honours its own padding")
+	_assert_eq(int(shared_style.content_margin_left), 12, "A custom-padded card leaves the cached card style untouched")
+	holder.queue_free()
+	bp.call("close_modal")
+	root.remove_child(bp)
+	bp.queue_free()
+	_reset_ui_state()
+	await process_frame
 
 
 func _test_pause_menu_guards() -> void:

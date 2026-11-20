@@ -745,7 +745,13 @@ func _setup_multiplayer_hud() -> void:
 	if root_ctrl == null:
 		return
 
-	# Sleep vote banner above bottom bar
+	# Sleep vote banner. The bottom-center stack is already spoken for, from the
+	# window edge up: hotbar (-66..-20), active-tool banner (-114..-80), toast
+	# pill (-204..-132). The old -132..-96 slot drew this bar straight through
+	# the upper half of the tool banner, so the vote text and the "【1】播种袋 ·
+	# [F/左键] 挥动" line landed on top of each other whenever someone switched
+	# tools while a vote was pending. Park it in the free band above the toasts
+	# (12 px clear of both the pill and the window edge on every logical height).
 	_sleep_vote_panel = PanelContainer.new()
 	_sleep_vote_panel.name = "SleepVoteBar"
 	_sleep_vote_panel.visible = false
@@ -753,8 +759,8 @@ func _setup_multiplayer_hud() -> void:
 	_sleep_vote_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_sleep_vote_panel.offset_left = -150.0
 	_sleep_vote_panel.offset_right = 150.0
-	_sleep_vote_panel.offset_top = -132.0
-	_sleep_vote_panel.offset_bottom = -96.0
+	_sleep_vote_panel.offset_top = -252.0
+	_sleep_vote_panel.offset_bottom = -216.0
 	var sv_style := StyleBoxFlat.new()
 	sv_style.bg_color = Color(0.24, 0.16, 0.10, 0.90)
 	sv_style.border_color = Color(0.86, 0.72, 0.44, 0.95)

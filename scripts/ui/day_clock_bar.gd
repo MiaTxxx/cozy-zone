@@ -1,6 +1,9 @@
 class_name DayClockBar
 extends Control
 
+const HAND_LEN_SCALE := 0.72
+const HAND_MARKER_RADIUS := 4.6
+
 var ratio: float = 0.0
 var phase: String = "清晨"
 
@@ -50,18 +53,48 @@ func _draw_semicircle_poly(center: Vector2, radius: float, col: Color, steps: in
 	draw_colored_polygon(pts, col)
 
 
+func dome_center() -> Vector2:
+	return Vector2(floorf(size.x * 0.5), floorf(size.y - 9.0))
+
+
+func dome_sky_radius() -> float:
+	return minf(size.x * 0.47, size.y - 11.0) - 5.0
+
+
+func hand_marker_radius() -> float:
+	# The sun/moon disc at the tip shrinks with the dome so a squeezed clock
+	# keeps it inside the sky instead of spilling over the rim.
+	return minf(HAND_MARKER_RADIUS, maxf(1.0, dome_sky_radius() * 0.25))
+
+
+func hand_tip() -> Vector2:
+	# The dial's two ends (06:00 and 02:00) sit exactly on the dome diameter,
+	# where the rim and the wooden plinth are painted: mapping ratio 0.0/1.0
+	# straight onto it laid the hand flat and cut the sun/moon marker in half
+	# with the base. Both ends are reachable every day (get_clock_ratio() is
+	# exactly 0.0 at 06:00 and exactly 1.0 at 02:00), so inset the sweep by
+	# asin(marker / len) at both ends: the whole marker then stays in the dome
+	# for every ratio.
+	var sky_r := dome_sky_radius()
+	var marker := hand_marker_radius()
+	var hand_len := minf(maxf(0.0, sky_r) * HAND_LEN_SCALE, maxf(1.0, sky_r - marker - 1.0))
+	var inset := asin(clampf(marker / maxf(hand_len, 0.001), 0.0, 1.0))
+	var angle := PI + inset + clampf(ratio, 0.0, 1.0) * (PI - 2.0 * inset)
+	return dome_center() + Vector2(cos(angle), sin(angle)) * hand_len
+
+
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	if w <= 8.0 or h <= 8.0:
 		return
 
-	var center := Vector2(floorf(w * 0.5), floorf(h - 9.0))
+	var center := dome_center()
 	var outer_r := minf(w * 0.47, h - 11.0)
 	if outer_r <= 8.0:
 		return
 	var brass_r := outer_r - 2.5
-	var sky_r := outer_r - 5.0
+	var sky_r := dome_sky_radius()
 
 	# Outer dark walnut rim + warm oak bevel + brass inner ring
 	_draw_semicircle_poly(center, outer_r + 1.0, Color(0.24, 0.17, 0.15, 1.0), 28)
@@ -104,21 +137,19 @@ func _draw() -> void:
 	draw_rect(Rect2(base_rect.position.x + 1.0, base_rect.position.y + 3.0, base_rect.size.x - 2.0, 3.0), Color(0.58, 0.35, 0.20, 1.0), true)
 
 	# Rotating brass clock hand + sun/moon tip
-	var angle := PI + ratio * PI
-	var dir := Vector2(cos(angle), sin(angle))
-	var needle_len := sky_r * 0.72
-	var tip := center + dir * needle_len
+	var marker := hand_marker_radius()
+	var tip := hand_tip()
 	draw_line(center, tip, Color(0.24, 0.16, 0.12, 0.95), 3.0)
 	draw_line(center, tip, Color(0.98, 0.84, 0.42, 1.0), 1.6)
 
 	if ratio < 0.72:
-		draw_circle(tip, 4.6, Color(0.24, 0.16, 0.12, 0.95))
-		draw_circle(tip, 3.6, Color(0.98, 0.74, 0.24, 1.0))
-		draw_circle(tip, 2.0, Color(1.0, 0.97, 0.76, 1.0))
+		draw_circle(tip, marker, Color(0.24, 0.16, 0.12, 0.95))
+		draw_circle(tip, marker - 1.0, Color(0.98, 0.74, 0.24, 1.0))
+		draw_circle(tip, maxf(1.0, marker - 2.6), Color(1.0, 0.97, 0.76, 1.0))
 	else:
-		draw_circle(tip, 4.6, Color(0.20, 0.18, 0.28, 0.95))
-		draw_circle(tip, 3.6, Color(0.94, 0.96, 1.0, 1.0))
-		draw_circle(tip + Vector2(1.4, -0.9), 2.6, sky_col)
+		draw_circle(tip, marker, Color(0.20, 0.18, 0.28, 0.95))
+		draw_circle(tip, marker - 1.0, Color(0.94, 0.96, 1.0, 1.0))
+		draw_circle(tip + Vector2(1.4, -0.9), maxf(1.0, marker - 2.0), sky_col)
 
 	# Brass center pivot cap
 	draw_circle(center, 4.2, Color(0.24, 0.17, 0.15, 1.0))
