@@ -151,6 +151,8 @@ func _run_verification() -> void:
 	await _test_dialogue_ui_guards()
 	await _test_quest_board_mp_guards()
 	await _test_community_mp_guards()
+	await _test_npc_schedule_sweep_guards()
+	await _test_camera_bounds_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -10278,6 +10280,192 @@ func _test_community_mp_guards() -> void:
 	center.call("_close")
 	await process_frame
 	nm_cc.set("mode", prev_mode)
+	_reset_ui_state()
+
+
+func _test_npc_schedule_sweep_guards() -> void:
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.force_close()
+	gs.set("auto_day_cycle", false)
+	gs.reset_new_game("巡夜", "boy", "spring")
+	gs.set_weather("sunny")
+	var maps := [
+		{"path": "res://scenes/world/cottage_yard.tscn", "npcs": ["VillagerGrandma"]},
+		{"path": "res://scenes/world/station_path.tscn", "npcs": ["VillagerStationMaster"]},
+		{"path": "res://scenes/world/stream_valley.tscn", "npcs": ["VillagerPainter", "VillagerFlorist"]},
+	]
+	for spec in maps:
+		var packed := load(str(spec["path"])) as PackedScene
+		_assert_true(packed != null, "NPC map loads: " + str(spec["path"]))
+		if packed == null:
+			continue
+		var world := packed.instantiate() as Node2D
+		world.set("trigger_intro_if_unseen", false)
+		root.add_child(world)
+		await process_frame
+		await physics_frame
+		if bool(dm.get("is_active")):
+			dm.force_close()
+		var player := world.get_node_or_null("YSortRoot/Player") as Node2D
+		var map_w := float(int(world.get("map_width_tiles"))) * 16.0
+		var map_h := float(int(world.get("map_height_tiles"))) * 16.0
+		for npc_name in spec["npcs"]:
+			var npc := world.get_node_or_null("YSortRoot/" + str(npc_name)) as Node2D
+			_assert_true(npc != null, "mounts " + str(npc_name))
+			if npc == null:
+				continue
+			var post: Vector2 = npc.position
+			for minutes in range(360, 1561, 120):
+				gs.set_clock(minutes)
+				var target: Vector2 = npc.call("get_schedule_target")
+				_assert_true(
+					target.x >= 8.0 and target.y >= 8.0 and target.x <= map_w - 8.0 and target.y <= map_h - 8.0,
+					"%s target inside map at %s (%s)" % [npc_name, gs.get_clock_text(), str(target)]
+				)
+			gs.set_clock(840)
+			npc.position = npc.call("get_schedule_target") as Vector2
+			npc.set("velocity", Vector2.ZERO)
+			gs.set_clock(1320)
+			if player != null:
+				player.global_position = Vector2(-4000, -4000)
+			var reached := false
+			for _frame in range(400):
+				await physics_frame
+				if npc.position.distance_to(post) <= 2.0:
+					reached = true
+					break
+			_assert_true(reached, "%s walks home at %s (stuck at %s)" % [npc_name, gs.get_clock_text(), str(npc.position)])
+			_assert_true(
+				npc.position.x >= 0.0 and npc.position.y >= 0.0 and npc.position.x <= map_w and npc.position.y <= map_h,
+				"%s never leaves the map on the walk home" % npc_name
+			)
+			var prompt := str(npc.call("get_interaction_prompt"))
+			_assert_true(not prompt.is_empty(), "%s still offers a prompt at night" % npc_name)
+			var marker := npc.get_node_or_null("MarkerLabel") as Label
+			_assert_true(marker != null, "%s keeps its marker node at night" % npc_name)
+			if player != null:
+				player.global_position = npc.global_position + Vector2(0, 11)
+				await physics_frame
+				await physics_frame
+				player.call("_refresh_interactable")
+				_assert_true(player.get("_active_target") == npc, "%s is the interact target at night" % npc_name)
+				if player.get("_active_target") == npc:
+					npc.call("interact", player)
+					_assert_true(bool(dm.get("is_active")), "%s dialogue opens at night" % npc_name)
+					dm.force_close()
+					await process_frame
+		world.queue_free()
+		await process_frame
+	gs.set_clock(600)
+	gs.set("auto_day_cycle", true)
+	_reset_ui_state()
+
+
+func _test_camera_bounds_guards() -> void:
+	# A Camera2D centres the view on any axis whose visible span is wider than
+	# its limit rect: the cottage room (18x13 at zoom 4 -> 320x180 visible) used
+	# to show 16 px of background past both walls and the mine (26x18 at zoom 3)
+	# 5.3 px per side. Every authored map must clamp the view inside its ground
+	# at all four corners, and the effective zoom may only rise as far as the
+	# fit needs.
+	_reset_ui_state()
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)  # authored design viewport
+	await process_frame
+	await process_frame
+	var design := Vector2(1280, 720)
+	var paths := [
+		"res://scenes/world/cottage_interior.tscn",
+		"res://scenes/world/cottage_yard.tscn",
+		"res://scenes/world/mine.tscn",
+		"res://scenes/world/mirror_lake.tscn",
+		"res://scenes/world/tiny_ski.tscn",
+	]
+	for path in paths:
+		var map := (load(path) as PackedScene).instantiate()
+		root.add_child(map)
+		await process_frame
+		await physics_frame
+		var scene_id := str(map.get("scene_id"))
+		var player := map.get_node("YSortRoot/Player") as CharacterBody2D
+		var cam := player.get_node("Camera2D") as Camera2D
+		var ground := map.get_node("GroundLayer") as TileMapLayer
+		var used := ground.get_used_rect()
+		var per := Vector2(ground.tile_set.tile_size) * ground.global_scale
+		var bounds := Rect2(ground.global_position + Vector2(used.position) * per, Vector2(used.size) * per)
+		_assert_eq(cam.limit_left, int(bounds.position.x), scene_id + " camera limit_left covers the ground")
+		_assert_eq(cam.limit_top, int(bounds.position.y), scene_id + " camera limit_top covers the ground")
+		_assert_eq(cam.limit_right, int(bounds.end.x), scene_id + " camera limit_right covers the ground")
+		_assert_eq(cam.limit_bottom, int(bounds.end.y), scene_id + " camera limit_bottom covers the ground")
+		var span := design / cam.zoom
+		_assert_true(span.x <= bounds.size.x + 0.5 and span.y <= bounds.size.y + 0.5,
+			"%s view %s fits its %s ground at zoom %.3f" % [scene_id, str(span), str(bounds.size), cam.zoom.x])
+		var corners := [
+			bounds.position + Vector2(8, 8),
+			Vector2(bounds.end.x - 8, bounds.position.y + 8),
+			Vector2(bounds.position.x + 8, bounds.end.y - 8),
+			bounds.end - Vector2(8, 8),
+		]
+		for corner in corners:
+			player.global_position = corner
+			cam.reset_smoothing()
+			await physics_frame
+			await physics_frame
+			var visible := Rect2(cam.get_screen_center_position() - span * 0.5, span)
+			_assert_true(visible.position.x >= bounds.position.x - 0.5 and visible.position.y >= bounds.position.y - 0.5
+				and visible.end.x <= bounds.end.x + 0.5 and visible.end.y <= bounds.end.y + 0.5,
+				"%s corner %s keeps the view inside the ground (view=%s)" % [scene_id, str(corner), str(visible)])
+		if scene_id == "cottage_interior":
+			_assert_true(cam.zoom.x > 4.0, "cottage_interior raises the authored 4x zoom just enough to fit")
+		if scene_id == "cottage_yard":
+			_assert_true(is_equal_approx(cam.zoom.x, 3.0), "cottage_yard keeps its 3x camera")
+		map.queue_free()
+		await process_frame
+
+	# zoom 2/3/4 still clamp on a map wide enough for all three
+	var wide := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(wide)
+	await process_frame
+	await physics_frame
+	var wplayer := wide.get_node("YSortRoot/Player") as CharacterBody2D
+	var wcam := wplayer.get_node("Camera2D") as Camera2D
+	var wbounds := Rect2(Vector2.ZERO, Vector2(40 * 16, 24 * 16))
+	for zoom in [2.0, 3.0, 4.0]:
+		wcam.zoom = Vector2(zoom, zoom)
+		wcam.reset_smoothing()
+		for corner in [wbounds.position + Vector2.ONE, wbounds.end - Vector2.ONE]:
+			wplayer.global_position = corner
+			await physics_frame
+			await physics_frame
+			var span := design / Vector2(zoom, zoom)
+			var visible := Rect2(wcam.get_screen_center_position() - span * 0.5, span)
+			_assert_true(visible.position.x >= -0.5 and visible.position.y >= -0.5
+				and visible.end.x <= wbounds.end.x + 0.5 and visible.end.y <= wbounds.end.y + 0.5,
+				"mirror_lake clamps at zoom %.0f (%s)" % [zoom, str(visible)])
+	wide.queue_free()
+	await process_frame
+
+	# Replacing the scene must rebuild the limits for the new map, never reuse
+	# the old camera's (a stale 7x9 limit would pin the yard to its top-left).
+	var stale := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(stale)
+	await process_frame
+	var stale_cam := (stale.get_node("YSortRoot/Player") as CharacterBody2D).get_node("Camera2D") as Camera2D
+	stale_cam.limit_right = 7
+	stale_cam.limit_bottom = 9
+	stale.queue_free()
+	await process_frame
+	var next := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	root.add_child(next)
+	await process_frame
+	var next_cam := (next.get_node("YSortRoot/Player") as CharacterBody2D).get_node("Camera2D") as Camera2D
+	_assert_eq(next_cam.limit_right, 40 * 16, "Scene replacement rebuilds camera limit_right")
+	_assert_eq(next_cam.limit_bottom, 24 * 16, "Scene replacement rebuilds camera limit_bottom")
+	next.queue_free()
+	await process_frame
+	root.size = saved_window
+	await process_frame
 	_reset_ui_state()
 
 

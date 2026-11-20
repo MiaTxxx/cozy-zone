@@ -7,6 +7,7 @@ const SEASONAL_SHADER := preload("res://resources/shaders/seasonal_world.gdshade
 const SeasonalWeatherFX := preload("res://scripts/world/seasonal_weather_fx.gd")
 const WORLD_GRADE_SHADER := preload("res://resources/shaders/world_grade.gdshader")
 const SoftShadow := preload("res://scripts/utils/soft_shadow.gd")
+const TILE_PIXELS := 16
 
 @export var scene_id: String = "station_path"
 @export var map_width_tiles: int = 36
@@ -65,8 +66,7 @@ func _ready() -> void:
 	_player = get_node_or_null("YSortRoot/Player") as CharacterBody2D
 	_place_player()
 
-	if _player != null and _player.has_method("set_camera_limits"):
-		_player.set_camera_limits(0, 0, map_width_tiles * 16, map_height_tiles * 16)
+	_apply_camera_bounds()
 	_setup_seasonal_world()
 	_setup_world_grade()
 	_setup_world_lights()
@@ -275,6 +275,41 @@ func _setup_seasonal_world() -> void:
 		_weather_fx = SeasonalWeatherFX.new()
 		_weather_fx.name = "SeasonalWeatherFX"
 		add_child(_weather_fx)
+
+func _apply_camera_bounds() -> void:
+	# A Camera2D cannot clamp an axis whose visible span is wider than its limit
+	# rect: it centres the view instead and half the void shows on each side
+	# (measured at the 1280x720 design viewport: the 18x13 cottage room at zoom 4
+	# shows 16 px of background past both walls, the 26x18 mine at zoom 3 shows
+	# 5.3 px). Keep the authored zoom while the ground can contain the view and
+	# only raise it as far as needed, so the limits can clamp at every corner.
+	# The authored design viewport is the reference, not the live window: stretch
+	# mode is canvas_items/expand, so a non-16:9 window (or the headless
+	# verifier's square one) would otherwise silently re-zoom every map.
+	if _player == null:
+		return
+	var cam := _player.get_node_or_null("Camera2D") as Camera2D
+	if cam == null:
+		return
+	var map_size := Vector2(map_width_tiles * TILE_PIXELS, map_height_tiles * TILE_PIXELS)
+	var view := Vector2(
+		float(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
+		float(ProjectSettings.get_setting("display/window/size/viewport_height", 720))
+	)
+	if map_size.x <= 0.0 or map_size.y <= 0.0 or view.x <= 0.0 or view.y <= 0.0:
+		return
+	if _player.has_method("set_camera_limits"):
+		_player.set_camera_limits(0, 0, int(map_size.x), int(map_size.y))
+	var base_zoom := float(camera_zoom) if camera_zoom > 0.0 else cam.zoom.x
+	var fit_zoom := maxf(view.x / map_size.x, view.y / map_size.y)
+	var zoom := maxf(base_zoom, fit_zoom)
+	if is_equal_approx(cam.zoom.x, zoom):
+		return
+	cam.zoom = Vector2(zoom, zoom)
+	# Prompt/reticle sizing was computed from the authored zoom in the player's
+	# own _ready; re-derive it from the zoom the camera actually runs now.
+	if _player.has_method("_apply_camera_scale"):
+		_player.call("_apply_camera_scale")
 
 func _camera_zoom() -> float:
 	if _player == null:
