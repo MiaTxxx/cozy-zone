@@ -156,6 +156,7 @@ func _run_verification() -> void:
 	await _test_ui_resolutions_guards()
 	await _test_craft_cook_input_guards()
 	await _test_overlay_close_parity_guards()
+	await _test_title_modal_back_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -10849,6 +10850,83 @@ func _test_overlay_close_parity_guards() -> void:
 	_reset_ui_state()
 	world.queue_free()
 	await process_frame
+	root.size = saved_size
+	_reset_ui_state()
+
+
+func _test_title_modal_back_guards() -> void:
+	# The title screen backed out of Settings / Creator / Lobby only on pause_menu
+	# (Esc / gamepad Start). Gamepad B is ui_cancel, which every in-game overlay
+	# accepts; here it did nothing, so a controller player had to navigate to the
+	# 取消/返回 button in each modal.
+	_reset_ui_state()
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var identity_path := "user://player_identity.json"
+	var identity_existed := FileAccess.file_exists(identity_path)
+	var identity_backup := FileAccess.get_file_as_string(identity_path) if identity_existed else ""
+	var press_joy_b := func() -> void:
+		for pressed in [true, false]:
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = JOY_BUTTON_B
+			ev.pressed = pressed
+			ev.device = 0
+			Input.parse_input_event(ev)
+	var press_esc := func() -> void:
+		for pressed in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ESCAPE
+			ev.physical_keycode = KEY_ESCAPE
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+	var title := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
+	root.add_child(title)
+	await process_frame
+	await process_frame
+	var settings_modal := title.get("settings_modal") as Control
+	var creation_modal := title.get("creation_modal") as Control
+	var lobby_modal := title.get("multiplayer_modal") as Control
+	title.call("_open_settings_modal")
+	await process_frame
+	_assert_true(settings_modal.visible, "Settings opens from the title")
+	press_joy_b.call()
+	await process_frame
+	await process_frame
+	_assert_true(not settings_modal.visible, "Gamepad B closes the settings modal")
+	title.call("open_creation_modal")
+	await process_frame
+	_assert_true(creation_modal.visible, "The creator opens from the title")
+	press_joy_b.call()
+	await process_frame
+	await process_frame
+	_assert_true(not creation_modal.visible, "Gamepad B closes the creator")
+	title.call("open_multiplayer_modal")
+	await process_frame
+	_assert_true(lobby_modal.visible, "The lobby opens from the title")
+	press_joy_b.call()
+	await process_frame
+	await process_frame
+	_assert_true(not lobby_modal.visible, "Gamepad B closes the lobby")
+	# B on the bare title must stay a no-op; only Esc opens settings there.
+	press_joy_b.call()
+	await process_frame
+	_assert_true(not settings_modal.visible, "B on the bare title does not open settings")
+	press_esc.call()
+	await process_frame
+	_assert_true(settings_modal.visible, "Esc still opens settings from the title")
+	press_esc.call()
+	await process_frame
+	await process_frame
+	_assert_true(not settings_modal.visible, "Esc still closes the settings modal")
+	title.queue_free()
+	await process_frame
+	if identity_existed:
+		var identity_write := FileAccess.open(identity_path, FileAccess.WRITE)
+		if identity_write != null:
+			identity_write.store_string(identity_backup)
+			identity_write.close()
+	elif FileAccess.file_exists(identity_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(identity_path))
 	root.size = saved_size
 	_reset_ui_state()
 

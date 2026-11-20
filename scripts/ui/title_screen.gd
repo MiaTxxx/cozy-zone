@@ -573,19 +573,26 @@ func _on_pick_season(season_id: String) -> void:
 # `_input`, not `_unhandled_input`: a focused LineEdit consumes Esc inside its
 # own gui_input, so the creator/lobby name boxes used to swallow the back-out
 # key (and the creator now opens with the name box focused for keyboard users).
+# ui_cancel adds the gamepad B button every in-game overlay already accepts;
+# without it B did nothing in the settings, creator and lobby modals.
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause_menu"):
-		if settings_modal.visible:
-			_close_settings_modal()
-		elif creation_modal.visible:
-			close_creation_modal()
-		elif multiplayer_modal.visible:
-			# The lobby is a modal too: without this branch Esc stacked the
-			# settings modal on top of it instead of backing out.
-			_close_multiplayer_modal()
-		else:
-			_open_settings_modal()
-		get_viewport().set_input_as_handled()
+	var wants_back := event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel")
+	if not wants_back:
+		return
+	if settings_modal.visible:
+		_close_settings_modal()
+	elif creation_modal.visible:
+		close_creation_modal()
+	elif multiplayer_modal.visible:
+		# The lobby is a modal too: without this branch Esc stacked the
+		# settings modal on top of it instead of backing out.
+		_close_multiplayer_modal()
+	elif event.is_action_pressed("pause_menu"):
+		_open_settings_modal()
+	else:
+		# B on the bare title has no action; only Esc opens settings.
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _on_start_pressed() -> void:
