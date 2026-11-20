@@ -6,6 +6,18 @@ static var _droplet_tex: Texture2D = null
 static var _seed_tex: Texture2D = null
 
 
+# VFX input can come from network/state driven call sites, so every scalar that
+# feeds a Tween is clamped to a finite value: a NaN duration never finishes
+# (the node would live forever), a NaN origin puts the sprite at an unusable
+# position, and an infinite facing makes normalize() warn and emit NaN.
+static func _finite_vec2(v: Vector2) -> Vector2:
+	return v if v.is_finite() else Vector2.ZERO
+
+
+static func _finite(value: float, fallback: float) -> float:
+	return value if is_finite(value) else fallback
+
+
 static func _get_slash_texture() -> Texture2D:
 	if _slash_tex != null:
 		return _slash_tex
@@ -72,6 +84,12 @@ static func spawn_arc_debris(
 ) -> void:
 	if parent == null or tex == null or not is_instance_valid(parent) or count <= 0:
 		return
+	origin = _finite_vec2(origin)
+	spread_x = _finite(spread_x, 0.0)
+	peak_y = _finite(peak_y, 0.0)
+	fall_dist = _finite(fall_dist, 0.0)
+	spin = _finite(spin, 0.0)
+	var base_dur := _finite(duration, 0.35)
 	for i in range(count):
 		var sp := Sprite2D.new()
 		sp.texture = tex
@@ -80,13 +98,16 @@ static func spawn_arc_debris(
 		sp.modulate = tint
 		var s := randf_range(0.75, 1.1)
 		sp.scale = Vector2(s, s)
-		sp.global_position = origin + Vector2(randf_range(-4.0, 4.0), randf_range(-3.0, 3.0))
+		# global_position must be assigned after add_child: before that the node
+		# has no parent transform and the sprite lands offset by the parent's
+		# position/scale.
 		parent.add_child(sp)
+		sp.global_position = origin + Vector2(randf_range(-4.0, 4.0), randf_range(-3.0, 3.0))
 
 		var dx := randf_range(-spread_x, spread_x)
 		var up := randf_range(peak_y * 0.65, peak_y * 1.15)
 		var drop := randf_range(fall_dist * 0.75, fall_dist * 1.15)
-		var dur := maxf(0.18, duration * randf_range(0.85, 1.18))
+		var dur := maxf(0.18, base_dur * randf_range(0.85, 1.18))
 		var start_pos := sp.global_position
 		var peak_pos := start_pos + Vector2(dx * 0.42, -up)
 		var end_pos := start_pos + Vector2(dx, drop)
@@ -111,18 +132,23 @@ static func spawn_bouncing_pickup(
 ) -> void:
 	if parent == null or tex == null or not is_instance_valid(parent):
 		return
+	origin = _finite_vec2(origin)
 	var sp := Sprite2D.new()
 	sp.texture = tex
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.z_index = 20
 	sp.modulate = tint
 	sp.scale = Vector2(0.85, 0.85)
-	sp.global_position = origin
 	parent.add_child(sp)
+	sp.global_position = origin
 
 	var land_pos := origin + Vector2(randf_range(-16.0, 16.0), randf_range(5.0, 12.0))
 	var peak_pos := Vector2(lerpf(origin.x, land_pos.x, 0.5), minf(origin.y, land_pos.y) - 16.0)
 
+	# weakref: capturing the Node2D directly makes Godot print
+	# "Lambda capture at index 1 was freed" whenever the collecting player
+	# disconnects or its scene is freed while the pickup arc is still playing.
+	var target_ref: WeakRef = weakref(target_node) if target_node != null else null
 	var tw := sp.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(sp, "global_position:x", land_pos.x, 0.24)
@@ -135,8 +161,11 @@ static func spawn_bouncing_pickup(
 		if not is_instance_valid(sp):
 			return
 		var fly_tw := sp.create_tween().set_parallel(true)
-		if target_node != null and is_instance_valid(target_node):
-			var dest := target_node.global_position + Vector2(0, -8)
+		var tgt: Node2D = null
+		if target_ref != null:
+			tgt = target_ref.get_ref() as Node2D
+		if tgt != null and is_instance_valid(tgt):
+			var dest := tgt.global_position + Vector2(0, -8)
 			fly_tw.tween_property(sp, "global_position", dest, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		fly_tw.tween_property(sp, "scale", Vector2(0.4, 0.4), 0.24)
 		fly_tw.tween_property(sp, "modulate:a", 0.0, 0.24)
@@ -152,16 +181,17 @@ static func spawn_slash_arc(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	var dir := facing.normalized() if facing.length() > 0.01 else Vector2.DOWN
+	origin = _finite_vec2(origin)
+	var dir := facing.normalized() if facing.is_finite() and facing.length() > 0.01 else Vector2.DOWN
 	var sp := Sprite2D.new()
 	sp.texture = _get_slash_texture()
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.z_index = 21
 	sp.modulate = color
-	sp.global_position = origin + dir * 10.0 + Vector2(0, -6)
-	sp.rotation = dir.angle() - 0.55
 	sp.scale = Vector2(0.75, 0.75)
 	parent.add_child(sp)
+	sp.global_position = origin + dir * 10.0 + Vector2(0, -6)
+	sp.rotation = dir.angle() - 0.55
 
 	var tw := sp.create_tween().set_parallel(true)
 	tw.tween_property(sp, "rotation", dir.angle() + 0.65, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

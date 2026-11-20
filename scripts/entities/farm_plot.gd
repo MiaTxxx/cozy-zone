@@ -272,11 +272,14 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 				used_tool = "harvest"
 				acted = true
 		elif not bool(plot.get("watered", false)):
-			if not GameState.can_spend_energy(2.0):
+			# Charge the advertised tool cost (it drops with watering-can upgrades
+			# and farming skill); a flat 2.0 made every upgrade worthless here.
+			var water_cost := GameState.get_tool_energy_cost("water")
+			if not GameState.can_spend_energy(water_cost):
 				GameState.toast_requested.emit("体力不足，按 [X] 吃点东西再浇水吧")
 				return {"acted": false, "tool": "water"}
 			if GameState.water_crop(plot_id):
-				GameState.spend_energy(2.0)
+				GameState.spend_energy(water_cost)
 				GameState.add_skill_xp("farming", 1)
 				AudioManager.play_sfx("step_dirt", 1.40, 1.50, -5.0)
 				ToolVfxHelper.spawn_water_droplets(vfx_p, global_position + Vector2(0, 4))

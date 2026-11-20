@@ -51,8 +51,12 @@ func _physics_process(delta: float) -> void:
 		sprite.modulate = Color(1.6, 1.6, 1.6, 1.0)
 	elif sprite.modulate != _tint:
 		sprite.modulate = _tint
-	if DialogueManager.is_active or SceneManager.is_transitioning or get_tree().paused:
+	if DialogueManager.is_active or SceneManager.is_transitioning or GameState.has_open_modal() or get_tree().paused:
 		velocity = Vector2.ZERO
+		# A modal (multiplayer never pauses the tree) freezes the player but not
+		# this AI; without a recovery the burned-down cooldown can fire on the
+		# first frame control comes back, which is an undodgeable hit.
+		_attack_cooldown = maxf(_attack_cooldown, 0.5)
 		return
 	var target := _nearest_player()
 	if target == null:
@@ -96,7 +100,13 @@ func take_damage(amount: int, from_pos: Vector2 = Vector2.ZERO) -> void:
 	if parent != null:
 		ToolVfxHelper.spawn_arc_debris(parent, TEX_STONE_CHIP, global_position + Vector2(0, -6), 4, 14.0, 10.0, 12.0, 0.34, Color(0.7, 1.0, 0.7, 1.0), 5.0)
 	if from_pos != Vector2.ZERO:
-		global_position += (global_position - from_pos).normalized() * 6.0
+		# A raw position write ignored collision: five hits from inside a chamber
+		# teleported the slime 30 px through the mine wall (measured x 30 -> 24 ->
+		# 18 -> 12 -> 6 -> 0, walkable interior starts at x=6). move_and_collide
+		# stops at the wall like the chase movement already does.
+		var push := global_position - from_pos
+		if push.length_squared() > 0.01:
+			move_and_collide(push.normalized() * 6.0)
 	if hp <= 0:
 		_die()
 

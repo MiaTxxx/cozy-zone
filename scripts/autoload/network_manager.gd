@@ -440,7 +440,13 @@ func save_all_server_state() -> void:
 		return
 	SaveManager.save_mp_world(server_save_dir)
 	for pid in peers_by_id.keys():
-		var rec: Dictionary = peers_by_id[pid]
+		# A malformed record (hand-edited file, truncated write) must not abort the
+		# loop: every peer after it would lose its save and the day would be lost.
+		var raw: Variant = peers_by_id[pid]
+		if typeof(raw) != TYPE_DICTIONARY:
+			push_warning("[Server] Skipped non-record state for peer %d" % int(pid))
+			continue
+		var rec: Dictionary = raw
 		_sync_live_pos_into_record(int(pid), rec)
 		SaveManager.save_mp_player(server_save_dir, rec)
 
@@ -2823,17 +2829,23 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 		var passed_out := is_two_am_timeout and not was_in_bed
 		var gold_lost := 0
 		if passed_out:
-			rec["times_passed_out"] = int(rec.get("times_passed_out", 0)) + 1
-			gold_lost = mini(GameState.PASS_OUT_GOLD_CAP, int(round(float(int(rec.get("coins", 0))) * 0.10)))
-			rec["coins"] = maxi(0, int(rec.get("coins", 0)) - gold_lost)
+			var passed_raw: Variant = rec.get("times_passed_out", 0)
+			var coins_raw: Variant = rec.get("coins", 0)
+			var passed_safe := int(passed_raw) if typeof(passed_raw) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_STRING] else 0
+			var coins_safe := int(coins_raw) if typeof(coins_raw) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_STRING] else 0
+			rec["times_passed_out"] = passed_safe + 1
+			gold_lost = mini(GameState.PASS_OUT_GOLD_CAP, int(round(float(coins_safe) * 0.10)))
+			rec["coins"] = maxi(0, coins_safe - gold_lost)
 
 		var report := _settle_player_shipping(rec, date_label)
 		report["slept"] = was_in_bed
 		report["pass_out"] = passed_out
 		report["gold_lost"] = gold_lost
 
-		rec["energy"] = float(rec.get("max_energy", GameState.MAX_ENERGY))
-		rec["health"] = float(rec.get("max_health", GameState.MAX_HEALTH))
+		var max_e: Variant = rec.get("max_energy", GameState.MAX_ENERGY)
+		var max_h: Variant = rec.get("max_health", GameState.MAX_HEALTH)
+		rec["energy"] = float(max_e) if typeof(max_e) in [TYPE_INT, TYPE_FLOAT] else GameState.MAX_ENERGY
+		rec["health"] = float(max_h) if typeof(max_h) in [TYPE_INT, TYPE_FLOAT] else GameState.MAX_HEALTH
 		rec["npc_gifts_today"] = {}
 		rec["animals_cared_today"] = {}
 		_refresh_player_daily_quests(rec)
@@ -2874,7 +2886,11 @@ func _settle_player_shipping(rec: Dictionary, date_label: String) -> Dictionary:
 		"pass_out": false,
 		"gold_lost": 0,
 	}
-	var sbin: Dictionary = rec.get("shipping_bin", {})
+	var sbin_raw: Variant = rec.get("shipping_bin", {})
+	if typeof(sbin_raw) != TYPE_DICTIONARY:
+		rec["shipping_bin"] = {}
+		return report
+	var sbin: Dictionary = sbin_raw
 	if sbin.is_empty():
 		return report
 	var total := 0
@@ -2886,7 +2902,10 @@ func _settle_player_shipping(rec: Dictionary, date_label: String) -> Dictionary:
 	for item_id in sorted_ids:
 		# A corrupt record can hold absurd counts; clamp so the line total cannot
 		# overflow into a negative and so the report never shows garbage numbers.
-		var cnt := clampi(int(sbin.get(item_id, 0)), 0, 99999)
+		var raw_cnt: Variant = sbin.get(item_id, 0)
+		if typeof(raw_cnt) not in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_STRING]:
+			continue
+		var cnt := clampi(int(raw_cnt), 0, 99999)
 		var price := clampi(int(GameState.ITEM_SELL_PRICES.get(item_id, 0)), 0, 9999)
 		if cnt <= 0 or price <= 0:
 			continue

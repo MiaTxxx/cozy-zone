@@ -38,6 +38,9 @@ func _run_verification() -> void:
 	_test_save_and_load_roundtrip()
 	_test_save_hardening()
 	await _test_hud_guards()
+	await _test_slime_guards()
+	await _test_vfx_lifecycle()
+	await _test_dedicated_server_guards()
 	await _test_animal_crate_guards()
 	_test_save_migration_legacy_calendar()
 	_test_mine_ladder_save_and_new_day()
@@ -48,6 +51,8 @@ func _run_verification() -> void:
 	await _test_backpack_hotbar_guards()
 	await _test_machine_guards()
 	await _test_farm_plot_guards()
+	await _test_quest_schema_fallbacks()
+	await _test_mine_floor_reentry()
 	await _test_player_tool_guards()
 	await _test_gather_node_guards()
 	await _test_npc_actor_guards()
@@ -660,6 +665,95 @@ func _test_player_tool_guards() -> void:
 	_reset_ui_state()
 
 
+func _test_mine_floor_reentry() -> void:
+	_reset_ui_state()
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+	gs.enter_mine_floor(1)
+	var first := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(first)
+	var ladder_tile := Vector2.ZERO
+	for child in first.get_node("YSortRoot").get_children():
+		if str(child.get("node_id")) == "mine_1_rock_3":
+			ladder_tile = (child as Node2D).position
+	_assert_true(ladder_tile != Vector2.ZERO, "Floor 1 generates mine_1_rock_3")
+	gs.set_gather_cooldown("mine_1_rock_3", 9999.0)
+	gs.record_mine_ladder(1, ladder_tile)
+	first.queue_free()
+	await process_frame
+
+	gs.enter_mine_floor(1)
+	var again := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(again)
+	var ghost: Node = null
+	var ladder: Node2D = null
+	for child in again.get_node("YSortRoot").get_children():
+		if str(child.get("node_id")) == "mine_1_rock_3":
+			ghost = child
+		if str(child.name) == "MineLadder":
+			ladder = child as Node2D
+	_assert_true(ghost == null, "A rock broken earlier today does not respawn as a ghost on re-entry")
+	_assert_eq(int(again.get("_rocks_cleared")), 1, "Re-entry counts the rock already broken today")
+	_assert_true(ladder != null, "Re-entering a floor restores the ladder revealed earlier today")
+	if ladder != null:
+		_assert_true(ladder.position.distance_to(ladder_tile) < 1.0, "Restored ladder keeps its recorded tile")
+	again.queue_free()
+	await process_frame
+	gs.gather_cooldowns.clear()
+	gs.mine_ladders.clear()
+
+	gs.enter_mine_floor(200)
+	var deep := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(deep)
+	var used := {}
+	for child in deep.get_node("YSortRoot").get_children():
+		var nm := str(child.name)
+		if nm.begins_with("MineRock_") or nm.begins_with("Slime_"):
+			used[(child as Node2D).position] = true
+	var portal := (deep.get_node("Portals/MineExitPortal") as Node2D).global_position
+	var relocated: Vector2 = deep.call("_safe_ladder_pos", portal)
+	_assert_true(not used.has(relocated), "Relocated ladder avoids a tile that already holds a rock or slime")
+	var mw: int = deep.get("map_width_tiles")
+	var mh: int = deep.get("map_height_tiles")
+	var bad := 0
+	for ty in range(3, mh - 3):
+		for tx in range(3, mw - 3):
+			var tile := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
+			if bool(deep.call("_ladder_spot_ok", tile)):
+				continue
+			if used.has(deep.call("_safe_ladder_pos", tile)):
+				bad += 1
+	_assert_eq(bad, 0, "No out-of-bounds ladder report relocates onto an occupied tile")
+	_assert_eq(used.size(), 20, "Floor 200 caps at 16 rocks + 4 slimes")
+	deep.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_quest_schema_fallbacks() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("联机旧档委托", "boy", "spring", "sunny")
+	gs.active_quests.clear()
+	gs.coins = 0
+	var q_srv: Dictionary = {"id": "verify_goal_only", "title": "小镇委托", "type": "harvest",
+		"goal": 4, "progress": 2, "reward": 60, "status": "active"}
+	gs.active_quests.append(q_srv)
+	_assert_true("（2/4）" in gs.get_active_quest_hint(), "HUD hint reads a server record's goal, not its missing target")
+	gs.advance_quests("harvest", 1)
+	_assert_eq(int(q_srv.get("progress", 0)), 3, "Goal-only quest advances one step, not straight to done")
+	_assert_eq(str(q_srv.get("status", "")), "active", "Goal-only quest is still active at 3/4")
+	_assert_eq(int(gs.coins), 0, "Goal-only quest pays nothing before 4/4")
+	gs.advance_quests("harvest", 1)
+	_assert_eq(int(gs.coins), 60, "Goal-only quest pays its server reward at 4/4")
+	gs.advance_quests("harvest", 99)
+	_assert_eq(int(gs.coins), 60, "Goal-only quest pays exactly once")
+	gs.active_quests.clear()
+	_assert_eq(gs.get_quest_reward_text({"reward": 60}), "60金币", "Server-schema reward text shows the coin reward, not 0金币")
+	_assert_eq(gs.get_quest_reward_text({"reward_coins": 70, "reward_item": "cabbage_seed", "reward_amount": 2}),
+		"70金币 + 卷心菜种子×2", "Local quest reward text keeps coin + item")
+	_reset_ui_state()
+
+
 func _test_farm_plot_guards() -> void:
 	_reset_ui_state()
 	gs.reset_new_game("苗床换日", "boy", "spring", "sunny")
@@ -712,6 +806,24 @@ func _test_farm_plot_guards() -> void:
 	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 1, "Fast-grown bed reached stage 1")
 	_assert_true(fade_crop.visible and fade_crop.modulate.a >= 0.99, "Crop is opaque after a grow tick lands in the plant fade")
 	fade_yard.queue_free()
+	await process_frame
+
+	# Watering must charge the advertised tool cost, not a flat 2.0.
+	gs.reset_new_game("水费", "boy", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	gs.tool_levels["water"] = 4
+	gs.skills["farming"] = 15000
+	var cost_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(cost_yard)
+	await process_frame
+	var cost_plot := cost_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	gs.energy = 100.0
+	cost_plot.call("interact", null)
+	gs.energy = 100.0
+	cost_plot.call("interact", null)
+	_assert_true(is_equal_approx(gs.energy, 100.0 - gs.get_tool_energy_cost("water")),
+		"Watering charges the advertised tool cost (%.2f), not a flat 2.0 (energy %.2f)" % [gs.get_tool_energy_cost("water"), gs.energy])
+	cost_yard.queue_free()
 	await process_frame
 	_reset_ui_state()
 
@@ -772,6 +884,191 @@ func _test_animal_crate_guards() -> void:
 	crate.call("interact", null)
 	_assert_eq(int(gs.shipping_bin.get("egg", 0)), 1, "Bin holds one egg after two crate interactions")
 	crate.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _ds_wipe(abs_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return
+	var d := DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var entry := d.get_next()
+	while not entry.is_empty():
+		var full := abs_dir.path_join(entry)
+		if d.current_is_dir():
+			_ds_wipe(full)
+		else:
+			DirAccess.remove_absolute(full)
+		entry = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
+
+
+func _test_dedicated_server_guards() -> void:
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	var old_mode: int = nm.get("mode")
+	var old_dir: String = nm.get("server_save_dir")
+	var old_peers: Dictionary = (nm.get("peers_by_id") as Dictionary).duplicate()
+
+	# A. An idle server must not rewrite world.json every 30 s.
+	var tmp := "user://verify_ds_idle"
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+	nm.set("server_save_dir", tmp)
+	(nm.get("peers_by_id") as Dictionary).clear()
+	nm.set("mode", 2)
+	var srv := (load("res://scenes/net/dedicated_server.tscn") as PackedScene).instantiate()
+	root.add_child(srv)
+	srv.call("_process", 30.0)
+	srv.call("_process", 30.0)
+	_assert_true(not FileAccess.file_exists(tmp.path_join("world.json")), "An empty dedicated server does not flush world.json")
+	root.remove_child(srv)
+	srv.free()
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+
+	# B. One non-Dictionary record must not starve the players after it.
+	tmp = "user://verify_ds_bad"
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+	nm.set("server_save_dir", tmp)
+	nm.set("mode", 2)
+	nm.set("peers_by_id", {91: "corrupt", 92: {
+		"player_uid": "abc12345000000000000000000000001",
+		"auth_token": "0123456789abcdef0123456789abcdef",
+		"player_name": "好档", "coins": 100, "times_passed_out": 0,
+		"total_shipped_gold": 0, "shipping_bin": {}, "max_energy": 100.0, "max_health": 100.0,
+	}})
+	srv = (load("res://scenes/net/dedicated_server.tscn") as PackedScene).instantiate()
+	root.add_child(srv)
+	srv.set("_auto_save_accum", 29.9)
+	srv.call("_process", 0.2)
+	_assert_true(FileAccess.file_exists(tmp.path_join("players").path_join("abc12345000000000000000000000001.json")),
+		"A corrupt record must not stop later peers from being saved")
+	_assert_true(not (nm.get("peers_by_id") as Dictionary).has(91), "A corrupt non-Dictionary record is dropped")
+	root.remove_child(srv)
+	srv.free()
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+
+	# C. A corrupt bin line must not block paying the valid lines.
+	var sm_ds := root.get_node("SaveManager")
+	var uid := "feedface000000000000000000000001"
+	tmp = "user://verify_ds_settle"
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+	nm.set("server_save_dir", tmp)
+	nm.set("mode", 2)
+	nm.set("peers_by_id", {93: {
+		"player_uid": uid, "auth_token": "0123456789abcdef0123456789abcdef",
+		"player_name": "坏档", "coins": 100, "times_passed_out": 0, "total_shipped_gold": 0,
+		"shipping_bin": {"carrot": 3, "turnip": [1]},
+		"active_quests": [], "max_energy": 100.0, "max_health": 100.0,
+	}})
+	var world_before: Dictionary = sm_ds.call("serialize_world_state")
+	var day_before: int = gs.current_day
+	srv = (load("res://scenes/net/dedicated_server.tscn") as PackedScene).instantiate()
+	root.add_child(srv)
+	gs.clock_minutes = gs.CLOCK_END_MINUTES - gs.CLOCK_TICK_MINUTES
+	srv.set("_auto_save_accum", 0.0)
+	srv.set("_clock_accum", 0.0)
+	srv.call("_process", 6.0)
+	_assert_eq(gs.current_day, day_before + 1, "2 AM advances exactly one day")
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(tmp.path_join("players").path_join(uid + ".json")))
+	var drec: Dictionary = saved if typeof(saved) == TYPE_DICTIONARY else {}
+	var pass_loss := mini(int(gs.PASS_OUT_GOLD_CAP), int(round(100.0 * 0.10)))
+	var expected_coins := maxi(0, 100 - pass_loss) + 3 * int(gs.ITEM_SELL_PRICES.get("carrot", 8))
+	_assert_eq(int(drec.get("coins", -1)), expected_coins,
+		"A corrupt bin line does not block payment for the valid line (pass-out loss %d)" % pass_loss)
+	_assert_eq((drec.get("shipping_bin", {}) as Dictionary).size(), 0, "The settled bin is cleared")
+	root.remove_child(srv)
+	srv.free()
+	sm_ds.call("apply_world_state", world_before, false)
+	nm.set("mode", old_mode)
+	nm.set("peers_by_id", old_peers)
+	nm.set("server_save_dir", old_dir)
+	_ds_wipe(ProjectSettings.globalize_path(tmp))
+	_reset_ui_state()
+
+
+func _test_vfx_lifecycle() -> void:
+	_reset_ui_state()
+	var vfx_script := load("res://scripts/utils/tool_vfx_helper.gd")
+	var vfx_probe := Node2D.new()
+	root.add_child(vfx_probe)
+	var vfx_tex := ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RGBA8))
+	# An infinite tween duration used to never finish, leaking the sprite forever.
+	vfx_script.call("spawn_arc_debris", vfx_probe, vfx_tex, Vector2(10, 10), 2, 10.0, 10.0, 10.0, INF)
+	_assert_eq(vfx_probe.get_child_count(), 2, "VFX debris spawns 2 sprites for an infinite duration")
+	await create_timer(2.5).timeout
+	_assert_eq(vfx_probe.get_child_count(), 0, "VFX debris with an infinite duration frees itself")
+
+	# global_position set before add_child lands offset by the parent transform.
+	var vfx_parent := Node2D.new()
+	vfx_parent.position = Vector2(100, 50)
+	vfx_parent.scale = Vector2(2, 2)
+	root.add_child(vfx_parent)
+	vfx_script.call("spawn_arc_debris", vfx_parent, vfx_tex, Vector2(10, 10), 1, 0.0, 0.0, 0.0, 0.30)
+	var vfx_spawned := vfx_parent.get_child(0) as Sprite2D
+	_assert_true(vfx_spawned != null, "VFX debris sprite exists under a transformed parent")
+	if vfx_spawned != null:
+		_assert_true(
+			absf(vfx_spawned.global_position.x - 10.0) <= 4.01 and absf(vfx_spawned.global_position.y - 10.0) <= 3.01,
+			"VFX debris spawns at the world origin under a transformed parent (was %s)" % str(vfx_spawned.global_position))
+	vfx_parent.queue_free()
+	await process_frame
+
+	# A NaN origin must land on a finite position; a freed pickup target must not
+	# produce a freed-lambda-capture engine error.
+	vfx_script.call("spawn_arc_debris", vfx_probe, vfx_tex, Vector2(NAN, NAN), 1, 0.0, 0.0, 0.0, 0.30)
+	var nan_sp := vfx_probe.get_child(0) as Sprite2D
+	_assert_true(nan_sp != null and nan_sp.global_position.is_finite(), "VFX debris with a NaN origin lands on a finite position")
+	var vfx_target := Node2D.new()
+	root.add_child(vfx_target)
+	vfx_script.call("spawn_bouncing_pickup", vfx_probe, vfx_tex, Vector2(20, 20), vfx_target)
+	vfx_target.queue_free()
+	_assert_eq(vfx_probe.get_child_count(), 2, "VFX pickup and NaN-origin debris are alive")
+	await create_timer(1.3).timeout
+	_assert_eq(vfx_probe.get_child_count(), 0, "VFX pickup frees itself after its target is freed")
+	vfx_probe.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_slime_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("史莱姆", "boy", "spring")
+	var slime_mine := (load("res://scenes/world/mine.tscn") as PackedScene).instantiate()
+	root.add_child(slime_mine)
+	await process_frame
+	await physics_frame
+	var kb_slime := (load("res://scenes/entities/slime.tscn") as PackedScene).instantiate()
+	slime_mine.get_node("YSortRoot").add_child(kb_slime)
+	await physics_frame
+	kb_slime.set("hp", 9999)
+	kb_slime.set("max_hp", 9999)
+	kb_slime.global_position = Vector2(30, 96)
+	await physics_frame
+	for _k in range(5):
+		kb_slime.call("take_damage", 1, kb_slime.global_position + Vector2(30, 0))
+		await physics_frame
+	_assert_true(kb_slime.global_position.x >= 5.9, "Slime knockback stops at the mine wall (x=%.1f)" % kb_slime.global_position.x)
+
+	var modal_anchor := (slime_mine.get_node("YSortRoot/Player") as Node2D).global_position
+	kb_slime.global_position = modal_anchor + Vector2(80, 0)
+	await physics_frame
+	kb_slime.set("_attack_cooldown", 1.0)
+	var modal_start: Vector2 = kb_slime.global_position
+	gs.set_modal_open("verify_slime_modal", true)
+	for _i in range(60):
+		await physics_frame
+	var modal_moved: float = kb_slime.global_position.distance_to(modal_start)
+	var modal_cd := float(kb_slime.get("_attack_cooldown"))
+	gs.set_modal_open("verify_slime_modal", false)
+	_assert_true(modal_moved < 1.0, "An open modal freezes slime movement (moved=%.2f px)" % modal_moved)
+	_assert_true(modal_cd >= 0.49, "An open modal freezes the slime attack timer (got %.2f)" % modal_cd)
+	kb_slime.queue_free()
+	await physics_frame
+	slime_mine.queue_free()
 	await process_frame
 	_reset_ui_state()
 

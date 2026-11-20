@@ -1553,10 +1553,18 @@ func accept_quest(quest_id: String) -> bool:
 
 
 func get_quest_reward_text(quest: Dictionary) -> String:
+	# Server-issued quest records name the coin payout "reward"; local daily
+	# quests use "reward_coins". Reading only the local key printed
+	# "0金币 + ×0" for every online quest.
+	var coins_reward := int(quest.get("reward_coins", quest.get("reward", 0)))
+	var item_id := str(quest.get("reward_item", ""))
+	var item_amount := int(quest.get("reward_amount", 0))
+	if item_id.is_empty() or item_amount <= 0:
+		return "%d金币" % coins_reward
 	return "%d金币 + %s×%d" % [
-		int(quest.get("reward_coins", 0)),
-		str(ITEM_NAMES.get(str(quest.get("reward_item", "")), quest.get("reward_item", ""))),
-		int(quest.get("reward_amount", 0)),
+		coins_reward,
+		str(ITEM_NAMES.get(item_id, item_id)),
+		item_amount,
 	]
 
 
@@ -1569,12 +1577,15 @@ func advance_quests(type: String, amount: int = 1) -> void:
 			continue
 		if str(q.get("type", "")) != type:
 			continue
-		var target := maxi(1, int(q.get("target", 1)))
+		# Server records carry "goal"/"reward"; local ones "target"/"reward_coins".
+		# Without the fallback a 4-unit online quest completed on the first action
+		# and paid nothing (the journal still advertised the reward).
+		var target := maxi(1, int(q.get("target", q.get("goal", 1))))
 		var progress := mini(target, int(q.get("progress", 0)) + amount)
 		q["progress"] = progress
 		if progress >= target:
 			q["status"] = "completed"
-			var coins_reward := int(q.get("reward_coins", 0))
+			var coins_reward := int(q.get("reward_coins", q.get("reward", 0)))
 			if coins_reward > 0:
 				add_coins(coins_reward)
 			var item_id := str(q.get("reward_item", ""))
@@ -1591,7 +1602,10 @@ func get_active_quest_hint() -> String:
 	for raw in active_quests:
 		var q: Dictionary = raw
 		if str(q.get("status", "active")) == "active":
-			return "委托：%s（%d/%d）" % [str(q.get("title", "")), int(q.get("progress", 0)), int(q.get("target", 1))]
+			# Same goal/target split as advance_quests: a server record without
+			# "target" used to render as "（2/1）" in the HUD.
+			var target := maxi(1, int(q.get("target", q.get("goal", 1))))
+			return "委托：%s（%d/%d）" % [str(q.get("title", "")), int(q.get("progress", 0)), target]
 	if not available_quests.is_empty():
 		return "委托板上有 %d 份新委托（风车集市，或按 J 查看）" % available_quests.size()
 	return "委托：今天没有新的委托"

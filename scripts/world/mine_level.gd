@@ -76,7 +76,19 @@ func _generate_floor() -> void:
 
 	var rock_total := 8 + mini(8, int(_floor_num / 3))
 	for i in range(rock_total):
+		# Roll a position for every index, broken or not: the RNG stream has to
+		# stay identical between visits so a ladder recorded earlier today is
+		# restored onto the same tile it dropped from, not onto a reshuffled one.
 		var pos := _random_floor_pos(spawn_pos, w, h)
+		var rock_id := "mine_%d_rock_%d" % [_floor_num, i]
+		# A rock broken earlier today is remembered only by its 9999s gather
+		# cooldown. Re-spawning it put a dimmed "already broken" rock back on the
+		# floor, with its obstacle still solid for ores, directly under the
+		# restored ladder, and reset the "已清理 n/m" counter to zero.
+		if not NetworkManager.is_multiplayer() and GameState.get_gather_cooldown(rock_id) > 0.0:
+			_rocks_total += 1
+			_rocks_cleared += 1
+			continue
 		var is_ore := i < 2 + int(_floor_num / 8)
 		_spawn_rock(pos, is_ore, i)
 	for j in range(1 + mini(3, int(_floor_num / 8))):
@@ -351,15 +363,25 @@ func _ladder_spot_ok(pos: Vector2) -> bool:
 func _nearest_ladder_spot(target: Vector2) -> Vector2:
 	var best := target
 	var best_d := INF
-	for ty in range(3, map_height_tiles - 3):
-		for tx in range(3, map_width_tiles - 3):
-			var p := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
-			if not _ladder_spot_ok(p):
-				continue
-			var d := p.distance_squared_to(target)
-			if d < best_d:
-				best_d = d
-				best = p
+	# Prefer a tile no rock/slime already stands on: a relocated ladder dropped
+	# onto an occupied tile is buried under a rock the player has to break first
+	# (measured on floor 12: _safe_ladder_pos(portal) snapped to (200, 216),
+	# which held a rock). Legitimate positions never reach this path, so the
+	# preference only ever rescues a forged/out-of-bounds report.
+	for allow_used in [false, true]:
+		for ty in range(3, map_height_tiles - 3):
+			for tx in range(3, map_width_tiles - 3):
+				var p := Vector2(tx * 16.0 + 8.0, ty * 16.0 + 8.0)
+				if not _ladder_spot_ok(p):
+					continue
+				if not allow_used and _used_tiles.has(Vector2i(tx, ty)):
+					continue
+				var d := p.distance_squared_to(target)
+				if d < best_d:
+					best_d = d
+					best = p
+		if best_d != INF:
+			return best
 	return best
 
 
