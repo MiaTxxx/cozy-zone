@@ -28,6 +28,13 @@ const MAX_GATHER_AMOUNT := 5
 const MAX_MINE_AMOUNT := 3
 const MAX_CHEST_ITEM_AMOUNT := 5
 const MAX_CHEST_COINS := 300
+# A dialogue-end personal snapshot is client-authored, so a single upload may
+# only move each value by a small amount (bigger jumps are clipped and echoed
+# back as a correction). Without this a modified client just rewrites its own
+# wallet and bag.
+const MAX_SNAPSHOT_COIN_GAIN := 300
+const MAX_SNAPSHOT_ITEM_GAIN := 8
+const MAX_SNAPSHOT_AFFECTION_GAIN := 5
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
@@ -2204,11 +2211,35 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				"inventory_items": {item_id: _rec_get_item(rec, item_id)},
 			}, "吃下%s，体力 +%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), int(round(next_e - cur_e))])
 		"sync_personal_snapshot":
-			# Syncs lightweight personal-only state (hotbar order, quest progress, friendship, flags, fish/animal loot)
+			# Syncs lightweight personal-only state (hotbar order, quest progress,
+			# friendship, flags, fish/animal loot). Money and items are bounded:
+			# the upload is client-authored, so it may only nudge a value, never
+			# rewrite the wallet or the bag, and a clipped value is echoed back.
+			if not _allow_grant(sender_id, "snapshot"):
+				return
+			var correction: Dictionary = {}
 			if payload.has("coins"):
-				rec["coins"] = maxi(0, int(payload["coins"]))
+				var cur_coins := int(rec.get("coins", 0))
+				var want_coins := maxi(0, int(payload["coins"]))
+				var allowed_coins := mini(want_coins, cur_coins + MAX_SNAPSHOT_COIN_GAIN)
+				if allowed_coins != want_coins:
+					correction["coins"] = allowed_coins
+				rec["coins"] = allowed_coins
 			if payload.has("inventory") and typeof(payload["inventory"]) == TYPE_DICTIONARY:
-				rec["inventory"] = (payload["inventory"] as Dictionary).duplicate(true)
+				var old_inv: Dictionary = rec.get("inventory", {})
+				var new_inv: Dictionary = (payload["inventory"] as Dictionary).duplicate(true)
+				var clipped: Dictionary = {}
+				for raw_key in new_inv.keys():
+					var iid := str(raw_key)
+					var have := int(old_inv.get(iid, 0))
+					var want := int(new_inv[raw_key])
+					var allowed := clampi(want, 0, have + MAX_SNAPSHOT_ITEM_GAIN)
+					if allowed != want:
+						clipped[iid] = allowed
+					new_inv[raw_key] = allowed
+				rec["inventory"] = new_inv
+				if not clipped.is_empty():
+					correction["inventory_items"] = clipped
 			if payload.has("energy"):
 				rec["energy"] = clampf(float(payload["energy"]), 0.0, float(rec.get("max_energy", GameState.MAX_ENERGY)))
 			if payload.has("health"):
@@ -2232,9 +2263,13 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			if payload.has("available_quests") and typeof(payload["available_quests"]) == TYPE_ARRAY:
 				rec["available_quests"] = (payload["available_quests"] as Array).duplicate(true)
 			if payload.has("affection"):
-				rec["affection"] = maxi(0, int(payload["affection"]))
+				var cur_aff := int(rec.get("affection", 0))
+				var want_aff := maxi(0, int(payload["affection"]))
+				rec["affection"] = mini(want_aff, cur_aff + MAX_SNAPSHOT_AFFECTION_GAIN)
 			if payload.has("personal_story_flags") and typeof(payload["personal_story_flags"]) == TYPE_DICTIONARY:
 				rec["personal_story_flags"] = (payload["personal_story_flags"] as Dictionary).duplicate(true)
+			if not correction.is_empty():
+				_send_player_delta(sender_id, correction, "部分进度超出单次同步上限，已按服务器数值为准")
 
 
 func push_local_personal_snapshot() -> void:

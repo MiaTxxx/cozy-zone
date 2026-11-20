@@ -155,6 +155,18 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("F"):
+		# Forged-snapshot probe: upload a made-up wallet and bag wholesale.
+		_nm.call("send_player_action", "sync_personal_snapshot", {
+			"coins": 99999999,
+			"inventory": {"crystal_gem": 999},
+		})
+		await _wait(1.5)
+		_report["forged_coins"] = int(_gs.get("coins"))
+		_report["forged_gems"] = int((_gs.get("inventory") as Dictionary).get("crystal_gem", 0))
+		_write_report()
+		return
+
 	if _role.begins_with("G"):
 		# Forged-reward probe: claim a high-value gather the server never verified.
 		var forged := 0
