@@ -71,7 +71,10 @@ func _exit_tree() -> void:
 		var rem_wood := maxi(0, total_wood - _wood_given_so_far)
 		if rem_wood > 0:
 			GameState.add_item("wood", rem_wood)
-		GameState.advance_quests("chop", 1)
+			# Only the unrefunded felling counts as a chop: when the impact already
+			# paid out (_wood_given_so_far == total) the fall callback advanced the
+			# quest, and counting again here made one tree progress two chops.
+			GameState.advance_quests("chop", 1)
 		GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
 		is_felling = false
 
@@ -1080,6 +1083,12 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				GameState.toast_requested.emit("敲击矿脉：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
 			else:
 				hits_left = 0
+				# Hold the busy flag until the cooldown is armed: add_item() below
+				# emits state_changed, and _refresh_state() resets hits_left to
+				# max_hits the moment it sees 0 on a node whose cooldown is still
+				# empty, so the felled vein advertised a full hit bar for its whole
+				# cooldown.
+				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
 				AudioManager.play_sfx("step_wood_stone", 1.02, 1.14, 1.0)
@@ -1093,6 +1102,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -10), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 50.0)
 				GameState.toast_requested.emit("采掘矿脉：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), ore_amt])
+				is_busy = false
 				_refresh_state()
 				_finish_one_shot()
 
@@ -1108,6 +1118,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				GameState.toast_requested.emit("锤击石块：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
 			else:
 				hits_left = 0
+				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
 				AudioManager.play_sfx("step_wood_stone", 1.05, 1.18, 1.0)
@@ -1128,6 +1139,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				else:
 					GameState.toast_requested.emit("砸碎乱石：石材 (+%d)" % rock_amt)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
+				is_busy = false
 				_refresh_state()
 				_finish_one_shot()
 
@@ -1145,6 +1157,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				GameState.toast_requested.emit("劈砍枝蔓：残叶飞散 (%d/%d)" % [hits_left, max_hits])
 			else:
 				hits_left = 0
+				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
 				AudioManager.play_sfx("step_grass", 1.05, 1.20)
@@ -1158,6 +1171,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(drop_id), global_position + Vector2(0, -8), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 40.0)
 				GameState.toast_requested.emit("木剑清理荆棘：%s (+1) · 金币 (+2)" % str(GameState.ITEM_NAMES.get(drop_id, drop_id)))
+				is_busy = false
 				_refresh_state()
 
 		"dig":

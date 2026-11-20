@@ -33,6 +33,16 @@ func _refresh_state() -> void:
 	elif visible_when_met and not met:
 		should_show = false
 
+	# The station intro sets met_companion from a dialogue choice; hiding her at
+	# that instant pops the sprite out of the world while the player is still
+	# reading her lines. Keep her on screen but non-interactive until the story
+	# finishes, then _on_dialogue_finished applies the hide.
+	if not should_show and visible and DialogueManager.is_active:
+		body_shape.disabled = true
+		interact_area.monitorable = false
+		marker_label.visible = false
+		return
+
 	visible = should_show
 	body_shape.disabled = not should_show
 	interact_area.monitorable = should_show

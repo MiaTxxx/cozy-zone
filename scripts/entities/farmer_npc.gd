@@ -49,7 +49,15 @@ func _atlas_frame(texture: Texture2D, index: int) -> AtlasTexture:
 
 
 func _process(delta: float) -> void:
+	var blocked := DialogueManager.is_active or SceneManager.is_transitioning or get_tree().paused
 	if sprite.animation == "water":
+		# Talking to (or loading away from) the farmer used to leave her watering
+		# the empty air behind the dialogue box.
+		if blocked:
+			sprite.play("idle")
+			_water_timer = randf_range(WATER_INTERVAL_MIN, WATER_INTERVAL_MAX)
+		return
+	if blocked:
 		return
 	_water_timer -= delta
 	if _water_timer <= 0.0:
@@ -81,3 +89,9 @@ func _refresh_marker() -> void:
 func interact(_player_node: Node2D) -> void:
 	velocity = Vector2.ZERO
 	DialogueManager.start_story("npc_farmer_hub")
+
+
+func get_interaction_prompt() -> String:
+	# Farmstead NPCs live outside the villager id table, so name her as the story
+	# does instead of falling back to the generic "互动" prompt.
+	return "与阿禾聊天 · %s" % GameState.get_npc_heart_text("farmer")

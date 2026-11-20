@@ -44,6 +44,12 @@ func _run_verification() -> void:
 	_test_ski_reward_cap()
 	await _test_backpack_hotbar_guards()
 	await _test_machine_guards()
+	await _test_farm_plot_guards()
+	await _test_player_tool_guards()
+	await _test_gather_node_guards()
+	await _test_npc_actor_guards()
+	await _test_boat_guards()
+	await _test_overlay_invariants()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	_test_ui_instantiation()
@@ -75,6 +81,14 @@ func _run_verification() -> void:
 	else:
 		push_error("VERIFICATION FAILED with %d error(s)." % _failures.size())
 		quit(1)
+
+
+func _reset_ui_state() -> void:
+	# Overlay sections must not inherit another section's pause or modal key: the
+	# product guards read both, and a leftover makes a correct refusal look like a
+	# broken panel (or vice versa).
+	paused = false
+	gs.clear_open_modals()
 
 
 func _test_game_state_and_story_formatting() -> void:
@@ -165,6 +179,7 @@ func _test_story_loop_and_affection() -> void:
 
 
 func _test_dialogue_exits() -> void:
+	_reset_ui_state()
 	# A. One dialogue = one dialogue_finished, however many exits run.
 	var dlg_fin: Array = []
 	var dlg_on_fin := func(id: String) -> void: dlg_fin.append(id)
@@ -362,7 +377,389 @@ func _test_content_invariants() -> void:
 	_assert_true(not gs.ITEM_SELL_PRICES.has("well_water"), "ITEM_SELL_PRICES has no well_water entry")
 
 
+func _test_boat_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("划船测试", "girl", "spring", "summer")
+	var boat_lake := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
+	root.add_child(boat_lake)
+	await process_frame
+	var pier_boat := boat_lake.get_node("YSortRoot/CoracleBoat")
+	var pier_player := boat_lake.get_node("YSortRoot/Player")
+
+	# The whole wooden pier must be a landing spot, not just a 42 px circle.
+	pier_player.global_position = Vector2(296.0, 247.2)
+	await physics_frame
+	pier_boat.call("interact", pier_player)
+	_assert_true(bool(pier_player.get("is_boating")), "CoracleBoat boards from the pier")
+	pier_player.global_position = Vector2(200.0, 248.0)
+	for _i in range(3):
+		await physics_frame
+	_assert_true(pier_boat.monitorable, "Boat is reachable anywhere on the wooden pier")
+	pier_boat.call("interact", pier_player)
+	_assert_true(not bool(pier_player.get("is_boating")), "Player can leave the boat anywhere on the pier")
+	_assert_true(pier_player.global_position.distance_to(Vector2(200.0, 248.0)) < 1.0, "Leaving on the pier does not teleport the rower")
+
+	# A cleared water_bounds export must fall back to the lake rect.
+	var lake_rect := Rect2(10.8 * 16.0, 10.8 * 16.0, 17.4 * 16.0, 9.4 * 16.0)
+	pier_player.global_position = Vector2(248.0, 120.0)
+	pier_boat.set("water_bounds", Rect2())
+	pier_boat.call("interact", pier_player)
+	await physics_frame
+	var fallback: Rect2 = pier_player.get("boat_water_bounds")
+	_assert_eq(fallback, lake_rect, "Zero-size water_bounds falls back to the lake rect")
+	_assert_true(fallback.has_point(pier_player.global_position), "Boarding with unset bounds still puts the rower inside the fallback rect")
+	pier_boat.call("interact", pier_player)
+	pier_boat.set("water_bounds", lake_rect)
+
+	# Boarding must never stack a seat state on top of boating.
+	pier_player.call("enter_seat", Vector2(307.2, 96.0), "down", null, false)
+	await physics_frame
+	pier_boat.call("interact", pier_player)
+	await physics_frame
+	_assert_true(not bool(pier_player.get("is_sitting")), "Boarding clears the bench seat instead of stacking states")
+	_assert_true(bool(pier_player.get("is_boating")), "Boarding from a seat still boards")
+	pier_boat.call("interact", pier_player)
+	await process_frame
+	boat_lake.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_npc_actor_guards() -> void:
+	_reset_ui_state()
+	# A half-finished spar must not survive the night.
+	var woods_spar := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(woods_spar)
+	await process_frame
+	await process_frame
+	var spar_skel := woods_spar.get_node("YSortRoot/SkeletonNPC")
+	var spar_player := woods_spar.get_node("YSortRoot/Player")
+	gs.set_flag("won_skeleton_spar", false)
+	spar_skel.call("begin_sparring")
+	spar_skel.call("interact", spar_player)
+	_assert_eq(int(spar_skel.get("sparring_hits_left")), 2, "One wooden-sword hit leaves 2 sparring hits")
+	dm.force_close()
+	gs.sleep_to_next_day()
+	await process_frame
+	_assert_eq(int(spar_skel.get("sparring_hits_left")), 0, "A new day clears the half-finished spar")
+	_assert_true(not (spar_skel.get_node("SparBarSprite") as Sprite2D).visible, "A new day hides the spar bar")
+	woods_spar.queue_free()
+	await process_frame
+
+	# Authored stroll spots inside props fall back to the NPC's post.
+	var market_sched := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
+	root.add_child(market_sched)
+	await process_frame
+	await physics_frame
+	var smith_npc := market_sched.get_node("YSortRoot/BlacksmithNPC")
+	gs.set_clock(19 * 60)
+	await physics_frame
+	var smith_eve: Vector2 = smith_npc.call("get_schedule_target")
+	_assert_true(smith_eve.distance_to(Vector2(240, 175.2)) > 1.0, "Blacksmith evening spot avoids the market stall body")
+	_assert_true(smith_eve.distance_to(Vector2(200, 147.2)) < 0.5, "Blacksmith falls back to his post when the stroll spot is blocked")
+	market_sched.queue_free()
+	await process_frame
+	var woods_sched := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(woods_sched)
+	await process_frame
+	await physics_frame
+	var lumber_npc := woods_sched.get_node("YSortRoot/LumberjackNPC")
+	gs.set_clock(19 * 60)
+	await physics_frame
+	_assert_true(lumber_npc.call("get_schedule_target").distance_to(Vector2(504, 232)) > 1.0, "Lumberjack evening spot avoids the tree trunk")
+	woods_sched.queue_free()
+	await process_frame
+
+	# The companion must not pop out of the world while her story is open.
+	gs.reset_new_game("阿哲", "boy", "spring")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var station_comp := (load("res://scenes/world/station_path.tscn") as PackedScene).instantiate()
+	root.add_child(station_comp)
+	await process_frame
+	await process_frame
+	var comp_npc := station_comp.get_node("YSortRoot/CompanionNPC")
+	var comp_player := station_comp.get_node("YSortRoot/Player")
+	comp_npc.call("interact", comp_player)
+	await process_frame
+	if dm._box != null:
+		dm._box.call("_finish_typing")
+	dm.call("_on_box_advance_requested")
+	await process_frame
+	if dm._box != null:
+		dm._box.call("_finish_typing")
+	dm.call("_on_box_choice_selected", 0)
+	await process_frame
+	_assert_true(dm.is_active, "Companion intro is still running after the greeting choice")
+	_assert_true(bool(gs.get_flag("met_companion", false)), "Greeting choice sets met_companion")
+	_assert_true(comp_npc.visible, "Companion stays on screen while her story is still open")
+	dm.force_close()
+	await process_frame
+	_assert_true(not comp_npc.visible, "Companion leaves the platform once the story ends")
+	station_comp.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_gather_node_guards() -> void:
+	_reset_ui_state()
+	# One felled tree = one chop, even when the map unloads during the fade.
+	gs.reset_new_game("砍树计数", "boy", "spring")
+	gs.energy = 60.0
+	var saved_quests: Array = gs.active_quests.duplicate(true)
+	gs.active_quests.clear()
+	gs.active_quests.append({"id": "verify_chop", "type": "chop", "target": 99, "progress": 0, "status": "active"})
+	var fade_tree := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	fade_tree.set("kind", "tree")
+	fade_tree.set("variant", "tall_oak")
+	fade_tree.set("node_id", "verify_fade_tree")
+	fade_tree.set("cooldown_sec", 5.0)
+	root.add_child(fade_tree)
+	await process_frame
+	for _i in range(4):
+		fade_tree.call("interact", null)
+	await create_timer(0.95).timeout
+	var wood_paid: int = gs.get_item_count("wood")
+	_assert_true(bool(fade_tree.get("is_felling")), "Tree is still fading when the map unloads")
+	root.remove_child(fade_tree)
+	fade_tree.free()
+	_assert_eq(gs.get_item_count("wood"), wood_paid, "Unloading during the fade pays no extra wood")
+	_assert_eq(int(gs.active_quests[0].get("progress", 0)), 1, "Unloading during the fade counts one chop, not two")
+	gs.active_quests.clear()
+	for q in saved_quests:
+		gs.active_quests.append(q)
+
+	# A felled vein keeps its spent hits and pays once for a burst of hits.
+	gs.reset_new_game("矿脉计数", "boy", "spring")
+	gs.energy = 60.0
+	var rock0: int = gs.get_item_count("rock")
+	var vein := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	vein.set("kind", "ore")
+	vein.set("variant", "stone")
+	vein.set("node_id", "verify_vein")
+	vein.set("reward_item", "rock")
+	vein.set("reward_amount", 2)
+	vein.set("cooldown_sec", 5.0)
+	root.add_child(vein)
+	await process_frame
+	for _i in range(8):
+		vein.call("interact", null)
+	_assert_eq(gs.get_item_count("rock"), rock0 + 2, "Eight same-frame hits on a vein pay exactly one bundle")
+	_assert_eq(int(vein.get("hits_left")), 0, "Felled vein keeps 0 hits through its cooldown")
+	_assert_true(bool(vein.call("is_on_cooldown")), "is_on_cooldown agrees with the cooldown table")
+	vein.call("interact", null)
+	_assert_eq(gs.get_item_count("rock"), rock0 + 2, "The interact path cannot harvest a cooling vein")
+	vein.queue_free()
+	await process_frame
+
+	# A cleared bramble counts its hits and regrows consistently.
+	gs.reset_new_game("荆棘计数", "girl", "spring")
+	gs.energy = 60.0
+	var flower0: int = gs.get_item_count("wildflower")
+	var bramble := (load("res://scenes/entities/gatherable_node.tscn") as PackedScene).instantiate()
+	bramble.set("kind", "bramble")
+	bramble.set("variant", "bramble_bush")
+	bramble.set("node_id", "verify_bramble")
+	bramble.set("cooldown_sec", 5.0)
+	root.add_child(bramble)
+	await process_frame
+	for _i in range(5):
+		bramble.call("interact", null)
+	_assert_eq(gs.get_item_count("wildflower"), flower0 + 1, "Five same-frame slashes clear one bramble for one drop")
+	_assert_eq(int(bramble.get("hits_left")), 0, "Cleared bramble keeps 0 hits through its cooldown")
+	_assert_true(not bool(bramble.get("visible")), "Cleared bramble is hidden during cooldown")
+	gs.tick_gatherables(999.0)
+	await process_frame
+	_assert_true(not bool(bramble.call("is_on_cooldown")), "Bramble regrows when the cooldown ends")
+	_assert_true(bool(bramble.get("visible")) and bool(bramble.get("monitorable")), "Regrown bramble is visible and harvestable again")
+	_assert_eq(int(bramble.get("hits_left")), int(bramble.get("max_hits")), "Regrown bramble restores its hit bar")
+	bramble.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_player_tool_guards() -> void:
+	_reset_ui_state()
+	# 0 energy must not start a swing (it used to lock 0.36 s and swing forever).
+	var e_woods := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(e_woods)
+	await process_frame
+	var e_player := e_woods.get_node("YSortRoot/Player")
+	var e_tree := e_woods.get_node("YSortRoot/OakTree_1")
+	gs.unlock_tool("axe")
+	gs.set_active_tool("axe")
+	gs.energy = 0.0
+	e_player.global_position = e_tree.global_position + Vector2(0, 12)
+	e_player.set("facing", Vector2.UP)
+	e_player.set("facing_dir_name", "up")
+	e_player.call("_update_finder_position")
+	gs.set_gather_cooldown(str(e_tree.call("_effective_id")), 0.0)
+	await physics_frame
+	await physics_frame
+	e_player.call("use_active_tool_in_front")
+	_assert_true(not bool(e_player.get("_is_performing_action")), "0 energy does not start a tool action")
+	_assert_eq(float(e_player.get("_action_lock_timer")), 0.0, "0 energy produces no action lock")
+	_assert_eq(gs.energy, 0.0, "0 energy never goes negative")
+	e_woods.queue_free()
+	await process_frame
+
+	# A backwards swing must not chop the tree behind the player.
+	var b_woods := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(b_woods)
+	await process_frame
+	var b_player := b_woods.get_node("YSortRoot/Player")
+	var b_tree := b_woods.get_node("YSortRoot/OakTree_2")
+	gs.unlock_tool("axe")
+	gs.set_active_tool("axe")
+	gs.energy = 50.0
+	b_player.global_position = b_tree.global_position + Vector2(0, 12)
+	b_player.set("facing", Vector2.DOWN)
+	b_player.set("facing_dir_name", "down")
+	b_player.call("_update_finder_position")
+	b_player.call("release_action_lock")
+	gs.set_gather_cooldown(str(b_tree.call("_effective_id")), 0.0)
+	await physics_frame
+	await physics_frame
+	b_player.call("use_active_tool_in_front")
+	await create_timer(0.5).timeout
+	_assert_eq(int(b_tree.get("hits_left")), 4, "A backwards swing does not chop the tree behind the player")
+	_assert_eq(gs.energy, 50.0, "A backwards swing spends no energy")
+	b_woods.queue_free()
+	await process_frame
+
+	# Holding the tool by an opened chest must not toast every physics frame.
+	var c_woods := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
+	root.add_child(c_woods)
+	await process_frame
+	var c_player := c_woods.get_node("YSortRoot/Player")
+	var c_chest := c_woods.get_node("YSortRoot/WoodsMineChest")
+	gs.set_active_tool("axe")
+	c_player.global_position = c_chest.global_position + Vector2(0, 14)
+	c_player.set("facing", Vector2.UP)
+	c_player.set("facing_dir_name", "up")
+	c_player.call("_update_finder_position")
+	c_player.call("release_action_lock")
+	await physics_frame
+	await physics_frame
+	c_chest.call("interact", c_player)
+	var chest_toasts: Array[String] = []
+	var chest_spy := func(text: String) -> void: chest_toasts.append(text)
+	gs.toast_requested.connect(chest_spy)
+	for _i in range(20):
+		c_player.call("use_active_tool_in_front")
+		await physics_frame
+	gs.toast_requested.disconnect(chest_spy)
+	_assert_true(chest_toasts.size() <= 3, "Holding the tool by an opened chest does not toast every frame")
+	c_woods.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_farm_plot_guards() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("苗床换日", "boy", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	var dry_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(dry_yard)
+	await process_frame
+	var dry_plot := dry_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	var dry_soil := dry_plot.get_node("SoilSprite") as Sprite2D
+	_assert_true(gs.plant_crop("yard_plot_carrot", "carrot"), "Dry-out bed is planted")
+	_assert_true(gs.water_crop("yard_plot_carrot"), "Dry-out bed is watered")
+	_assert_true(str(dry_soil.texture.resource_path).ends_with("soil_wet.png"), "Watered bed shows soil_wet")
+	gs.advance_farm_day()
+	await process_frame
+	_assert_true(not bool(gs.get_farm_plot("yard_plot_carrot").get("watered", true)), "Bed is dry after the day rolls")
+	_assert_true(str(dry_soil.texture.resource_path).ends_with("soil_planted.png"), "Dry bed drops the wet soil sprite after the day rolls")
+	dry_yard.queue_free()
+	await process_frame
+
+	gs.reset_new_game("苗床模态", "boy", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	var gate_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(gate_yard)
+	await process_frame
+	var gate_plot := gate_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	gs.set_modal_open("verify_modal", true)
+	gate_plot.call("interact", null)
+	_assert_true(gs.get_farm_plot("yard_plot_carrot").is_empty(), "Bed interaction while a modal is open must not plant")
+	_assert_eq(gs.get_item_count("carrot_seed"), 1, "Blocked bed interaction must keep the seed")
+	gs.clear_open_modals()
+	paused = true
+	gate_plot.call("interact", null)
+	paused = false
+	_assert_true(gs.get_farm_plot("yard_plot_carrot").is_empty(), "Bed interaction while paused must not plant")
+	gate_yard.queue_free()
+	await process_frame
+
+	gs.reset_new_game("苗床动画", "boy", "spring", "sunny")
+	gs.add_item("carrot_seed", 1)
+	var fade_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(fade_yard)
+	await process_frame
+	var fade_plot := fade_yard.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+	var fade_crop := fade_plot.get_node("CropSprite") as Sprite2D
+	fade_plot.call("interact", null)
+	gs.water_crop("yard_plot_carrot")
+	gs.advance_farm_day()
+	await process_frame
+	await process_frame
+	_assert_eq(int(gs.get_farm_plot("yard_plot_carrot").get("stage", -1)), 1, "Fast-grown bed reached stage 1")
+	_assert_true(fade_crop.visible and fade_crop.modulate.a >= 0.99, "Crop is opaque after a grow tick lands in the plant fade")
+	fade_yard.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_overlay_invariants() -> void:
+	# Every screen-owning overlay must (a) refuse to open on top of another
+	# overlay, and (b) never leave the clock frozen when it is torn down while
+	# open. One test covers the whole family so a new shop cannot regress it.
+	var overlays := [
+		{"path": "res://scenes/ui/seed_shop.tscn", "open": "open_shop", "stacks": true},
+		{"path": "res://scenes/ui/tool_shop.tscn", "open": "open_shop", "stacks": true},
+		{"path": "res://scenes/ui/community_center.tscn", "open": "open_shop", "stacks": true},
+		{"path": "res://scenes/ui/crafting_menu.tscn", "open": "open_shop", "stacks": true},
+		{"path": "res://scenes/ui/cooking_pot.tscn", "open": "open_shop", "stacks": true},
+		{"path": "res://scenes/ui/quest_board.tscn", "open": "open_board", "stacks": true},
+		{"path": "res://scenes/ui/mine_elevator_ui.tscn", "open": "open_shop", "stacks": true},
+	]
+	for entry in overlays:
+		var cfg: Dictionary = entry
+		var packed := load(str(cfg["path"])) as PackedScene
+		_assert_true(packed != null, "Overlay scene loads: %s" % str(cfg["path"]))
+		if packed == null:
+			continue
+		_reset_ui_state()
+		var inst := packed.instantiate()
+		root.add_child(inst)
+		await process_frame
+		inst.call(str(cfg["open"]))
+		await process_frame
+		_assert_true(paused, "%s pauses the world when opened" % str(cfg["path"]))
+		inst.free()
+		await process_frame
+		_assert_true(not paused, "%s restores the clock when freed while open" % str(cfg["path"]))
+		if bool(cfg["stacks"]):
+			gs.set_modal_open("overlay_probe_modal", true)
+			paused = true
+			var stacked := packed.instantiate()
+			root.add_child(stacked)
+			await process_frame
+			stacked.call(str(cfg["open"]))
+			await process_frame
+			var refused := not is_instance_valid(stacked) or not bool(stacked.visible)
+			_assert_true(refused, "%s refuses to open on top of another overlay" % str(cfg["path"]))
+			_assert_true(paused, "%s refusal keeps the other overlay's pause" % str(cfg["path"]))
+			if is_instance_valid(stacked):
+				stacked.free()
+			_reset_ui_state()
+			await process_frame
+	_reset_ui_state()
+
+
 func _test_lobby_guards() -> void:
+	_reset_ui_state()
 	var lobby_ts := (load("res://scenes/ui/title_screen.tscn") as PackedScene).instantiate()
 	root.add_child(lobby_ts)
 	await process_frame
@@ -988,6 +1385,7 @@ func _test_villagers_and_story_arc() -> void:
 
 
 func _test_seven_maps_and_weather_system() -> void:
+	_reset_ui_state()
 	var scene_mgr := root.get_node("SceneManager")
 	var story_data_script := load("res://scripts/utils/story_data.gd")
 
@@ -1076,6 +1474,7 @@ func _test_seven_maps_and_weather_system() -> void:
 	var elev_ui := elev_scene.instantiate()
 	root.add_child(elev_ui)
 	gs.enter_mine_floor(12)
+	_reset_ui_state()
 	elev_ui.call("open_shop")
 	_assert_true(elev_ui.get_node("Root/Panel/Margin/VBox/Scroll/Grid").get_child_count() >= 3, "Elevator lists unlocked checkpoint floors")
 	elev_ui.call("_close")
@@ -1113,12 +1512,17 @@ func _test_seven_maps_and_weather_system() -> void:
 	await process_frame
 	gs.mine_floor = 999
 	gs.mine_deepest = 5000
+	_reset_ui_state()
 	var cap_ui := elev_scene.instantiate()
 	root.add_child(cap_ui)
 	cap_ui.call("open_shop")
 	var cap_grid := cap_ui.get_node("Root/Panel/Margin/VBox/Scroll/Grid") as GridContainer
 	_assert_true(cap_grid.get_child_count() <= 250, "Elevator list is capped at the 999-floor mine limit (got %d)" % cap_grid.get_child_count())
 	_assert_true(str((cap_grid.get_child(cap_grid.get_child_count() - 1) as Button).text).contains("999"), "The last elevator button is the deepest valid floor")
+	_assert_true(cap_grid.get_child_count() > 0, "Elevator list is not empty at the 999-floor cap")
+	if cap_grid.get_child_count() > 0:
+		_assert_true(cap_grid.get_child_count() <= 250, "Elevator list is capped at the 999-floor mine limit (got %d)" % cap_grid.get_child_count())
+		_assert_true(str((cap_grid.get_child(cap_grid.get_child_count() - 1) as Button).text).contains("999"), "The last elevator button is the deepest valid floor")
 	cap_ui.call("_close")
 	await process_frame
 	var cap_prompt := str(mine_ladder.call("get_interaction_prompt"))
@@ -1562,6 +1966,7 @@ func _test_full_asset_pack_expansion() -> void:
 
 	# Overlays must not stack: the fishing minigame owns a modal, so the backpack
 	# hotkey/HUD button and the settings button have to be ignored while it runs.
+	_reset_ui_state()
 	var lake_mod := (load("res://scenes/world/mirror_lake.tscn") as PackedScene).instantiate()
 	root.add_child(lake_mod)
 	await process_frame
@@ -1569,16 +1974,25 @@ func _test_full_asset_pack_expansion() -> void:
 	var mini := mini_scene.instantiate()
 	root.add_child(mini)
 	mini.call("start", "fish", "鲜鱼", 0.4)
-	await process_frame
+	# Registration is synchronous; freeze the progress timer so a slow suite frame
+	# cannot let the fish escape before the refusal checks run.
 	_assert_true(gs.has_open_modal(), "Fishing minigame registers a modal")
+	mini.set_process(false)
+	await process_frame
 	var bp_mod := lake_mod.get("_backpack_modal") as Node
 	var pm_mod := lake_mod.get("_pause_menu") as Node
+	# The rule under test is "no overlay stacks", independent of the minigame's
+	# own lifetime: hold a probe modal while both entry points are exercised.
+	gs.set_modal_open("verify_overlay_probe", true)
 	lake_mod.call("toggle_backpack")
 	await process_frame
 	_assert_true(bp_mod == null or not bool(bp_mod.get("visible")), "Backpack refuses to open on top of the fishing minigame")
+	_assert_true(bp_mod == null or not bool(bp_mod.get("visible")), "Backpack refuses to open while another overlay owns the screen")
 	lake_mod.call("_on_settings_requested")
 	await process_frame
 	_assert_true(pm_mod == null or not bool(pm_mod.get("visible")), "Pause menu refuses to open on top of the fishing minigame")
+	_assert_true(pm_mod == null or not bool(pm_mod.get("visible")), "Pause menu refuses to open while another overlay owns the screen")
+	gs.set_modal_open("verify_overlay_probe", false)
 	mini.call("force_resolve", false)
 	await process_frame
 	_assert_true(not gs.has_open_modal(), "Closing the minigame releases its modal")

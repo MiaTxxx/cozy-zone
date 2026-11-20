@@ -20,6 +20,10 @@ const SEEDLING_BASE_PAD := 2.0
 var _stage_textures: Dictionary = {}
 var _was_empty: bool = true
 var _last_stage: int = -1
+# Snapshot of what the sprites currently show, so _process can heal a silent
+# GameState mutation (advance_farm_day dries the bed without emitting farm_changed).
+var _rendered_crop: String = ""
+var _rendered_watered: bool = false
 var _sway_phase: float = 0.0
 var _plant_tween: Tween = null
 var _soil_tween: Tween = null
@@ -34,12 +38,30 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _plot_drifted():
+		_refresh_visual()
 	if crop_sprite == null or not crop_sprite.visible or _last_stage <= 0:
 		if crop_sprite != null and crop_sprite.rotation != 0.0:
 			crop_sprite.rotation = 0.0
 		return
 	_sway_phase += delta * 2.2
 	crop_sprite.rotation = sin(_sway_phase) * 0.035
+
+
+func _plot_drifted() -> bool:
+	# advance_farm_day() clears "watered" after the only farm_changed emit, so the bed
+	# would keep its wet sprite until the next action or scene reload. Compare cheaply.
+	var raw: Variant = GameState.farm_plots.get(plot_id, null)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return not _was_empty
+	if _was_empty:
+		return true
+	var plot := raw as Dictionary
+	return (
+		int(plot.get("stage", 0)) != _last_stage
+		or bool(plot.get("watered", false)) != _rendered_watered
+		or str(plot.get("crop", crop_id)) != _rendered_crop
+	)
 
 
 func _stage_texture(crop: String, stage: int) -> Texture2D:
@@ -80,20 +102,25 @@ func _refresh_visual() -> void:
 	if plot.is_empty():
 		_was_empty = true
 		_last_stage = -1
+		_rendered_crop = ""
+		_rendered_watered = false
 		if soil_sprite != null:
 			soil_sprite.texture = TEX_SOIL
 		crop_sprite.visible = false
 		return
 	var crop := str(plot.get("crop", crop_id))
+	var watered := bool(plot.get("watered", false))
 	var stage := clampi(int(plot.get("stage", 0)), 0, GameState.FARM_MAX_STAGE)
 	var just_planted := _was_empty and stage == 0
 	var just_grew := (not _was_empty) and stage > _last_stage
 	_was_empty = false
 	_last_stage = stage
+	_rendered_crop = crop
+	_rendered_watered = watered
 	if soil_sprite != null:
 		if stage >= GameState.FARM_MAX_STAGE:
 			soil_sprite.texture = TEX_SOIL_WET_ALT
-		elif bool(plot.get("watered", false)):
+		elif watered:
 			soil_sprite.texture = TEX_SOIL_WET
 		else:
 			soil_sprite.texture = TEX_SOIL_PLANTED
@@ -129,6 +156,9 @@ func _play_grow_pop() -> void:
 		return
 	if _plant_tween != null and _plant_tween.is_valid():
 		_plant_tween.kill()
+	# Killing the plant tween above leaves the sprite frozen wherever its fade reached
+	# (often alpha 0), so a crop could stay invisible while still growing/harvestable.
+	crop_sprite.modulate.a = 1.0
 	crop_sprite.scale = Vector2(2.26, 1.78)
 	_plant_tween = create_tween()
 	_plant_tween.tween_property(crop_sprite, "scale", Vector2(2.0, 2.0), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -187,6 +217,10 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 
 
 func _execute_farm_action(player_node: Node2D) -> Dictionary:
+	# Tool hits land from a delayed tween callback, so they can fire after a menu opened,
+	# a dialogue started or a scene change began, while player input is already blocked.
+	if get_tree().paused or GameState.has_open_modal() or DialogueManager.is_active or SceneManager.is_transitioning:
+		return {"acted": false, "tool": "seed"}
 	if NetworkManager.is_client():
 		var plot_mp := GameState.get_farm_plot(plot_id)
 		var used_tool_mp := "seed"

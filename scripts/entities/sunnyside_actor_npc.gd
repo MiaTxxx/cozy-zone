@@ -27,6 +27,7 @@ var sparring_hits_left: int = 0
 var _work_timer: float = 7.0
 var _home_position: Vector2 = Vector2.ZERO
 var _emote_tween: Tween = null
+var _target_cache: Dictionary = {}
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var marker_label: Label = $MarkerLabel
@@ -37,6 +38,10 @@ var _emote_tween: Tween = null
 func _ready() -> void:
 	add_to_group("sunnyside_actors")
 	add_to_group("giftable_npcs")
+	# The authored body is layer 8 with an empty mask, so the schedule walk used to
+	# glide straight through stalls, trees and map bounds. Collide with world statics
+	# (layer 1) only: the player (layer 2) and other NPCs (layer 8) stay passable.
+	collision_mask = 1
 	_home_position = position
 	sprite.scale = sprite_scale
 	sprite.offset = sprite_offset
@@ -46,6 +51,7 @@ func _ready() -> void:
 		sprite.animation_finished.connect(_on_animation_finished)
 	_work_timer = randf_range(6.0, 10.0)
 	GameState.state_changed.connect(_refresh_marker)
+	GameState.day_started.connect(_on_day_started)
 	_refresh_marker()
 
 
@@ -87,17 +93,52 @@ func get_schedule_target() -> Vector2:
 		phase = 2
 	else:
 		phase = 0
+	var raw := _home_position
 	match actor_id:
 		"blacksmith":
-			return [_home_position, _home_position + Vector2(-24, 0), _home_position + Vector2(40, 28), _home_position][phase]
+			raw = [_home_position, _home_position + Vector2(-24, 0), _home_position + Vector2(40, 28), _home_position][phase]
 		"angler":
-			return [_home_position, _home_position + Vector2(0, 16), _home_position + Vector2(-24, 0), _home_position][phase]
+			raw = [_home_position, _home_position + Vector2(0, 16), _home_position + Vector2(-24, 0), _home_position][phase]
 		"lumberjack":
-			return [_home_position, _home_position + Vector2(24, 0), _home_position + Vector2(32, 16), _home_position][phase]
+			raw = [_home_position, _home_position + Vector2(24, 0), _home_position + Vector2(32, 16), _home_position][phase]
 		"goblin":
-			return [_home_position, _home_position, _home_position + Vector2(24, 4), _home_position][phase]
-		_:
-			return _home_position
+			raw = [_home_position, _home_position, _home_position + Vector2(24, 4), _home_position][phase]
+	return _walkable_target(raw)
+
+
+# Stroll spots are hand-placed and two of the authored ones sit inside props (a
+# market stall, a felled tree). With the body now colliding with the world, walking
+# into those would wedge the actor against the prop forever, so a blocked spot
+# falls back to the actor's home post instead.
+func _walkable_target(target: Vector2) -> Vector2:
+	if _target_cache.has(target):
+		return _target_cache[target] as Vector2
+	var resolved := target
+	if not target.is_equal_approx(_home_position):
+		if not is_inside_tree():
+			return resolved
+		if _is_blocked_at(target):
+			resolved = _home_position
+	_target_cache[target] = resolved
+	return resolved
+
+
+func _is_blocked_at(point: Vector2) -> bool:
+	var world := get_world_2d()
+	if world == null:
+		return false
+	var space := world.direct_space_state
+	if space == null:
+		return false
+	var probe := CircleShape2D.new()
+	probe.radius = 5.0
+	var params := PhysicsShapeQueryParameters2D.new()
+	params.shape = probe
+	params.transform = Transform2D(0.0, point)
+	params.collision_mask = 1
+	params.collide_with_areas = false
+	params.collide_with_bodies = true
+	return not space.intersect_shape(params, 1).is_empty()
 
 
 func _physics_process(delta: float) -> void:
@@ -133,6 +174,19 @@ func _process(delta: float) -> void:
 
 func _on_animation_finished() -> void:
 	if sprite != null and sprite.animation != "idle":
+		sprite.play("idle")
+
+
+# A half-finished spar used to survive the night: the bar stayed on screen, the
+# skeleton stayed frozen on its hobbled schedule, and the remaining hits counted
+# toward a new day's win. Morning clears the bout like any other daily state.
+func _on_day_started(_report: Dictionary) -> void:
+	if sparring_hits_left <= 0:
+		return
+	sparring_hits_left = 0
+	if spar_bar_sprite != null:
+		spar_bar_sprite.visible = false
+	if sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation("idle"):
 		sprite.play("idle")
 
 

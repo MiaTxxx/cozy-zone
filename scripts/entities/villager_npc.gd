@@ -16,6 +16,10 @@ var _facing_dir: String = "down"
 
 func _ready() -> void:
 	add_to_group("giftable_npcs")
+	# Authored body is layer 8 with an empty mask, so the stroll walked through
+	# fences, bushes and map bounds. Collide with world statics only; the player
+	# (layer 2) and other NPCs (layer 8) stay passable.
+	collision_mask = 1
 	_origin = position
 	sprite.sprite_frames = SpriteHelper.load_character_frames(npc_id)
 	sprite.play("idle_down")

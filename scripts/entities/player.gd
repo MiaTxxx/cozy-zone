@@ -32,6 +32,8 @@ var _action_lock_timer: float = 0.0
 var _f_tool_held: bool = false
 var _mouse_tool_held: bool = false
 var _invincible_timer: float = 0.0
+var _last_tired_notice_msec: int = 0
+var _hold_repeat_guard_msec: int = 0
 const NET_SYNC_INTERVAL := 1.0 / 15.0
 var _net_sync_accum: float = 0.0
 var _last_sent_pos: Vector2 = Vector2(INF, INF)
@@ -241,6 +243,10 @@ func _physics_process(delta: float) -> void:
 		_walk_bob_phase = 0.0
 		_is_performing_action = false
 		_action_lock_timer = 0.0
+		# A swing that was interrupted by a dialogue/menu/scene change must not
+		# land later: the pending on_hit would charge energy behind the overlay.
+		if _hit_tween != null and _hit_tween.is_valid():
+			_hit_tween.kill()
 		_f_tool_held = false
 		_mouse_tool_held = false
 		sprite.visible = true
@@ -698,7 +704,7 @@ func _refresh_interactable() -> void:
 	var t_kind := str(_active_target.get("kind")) if _active_target.get("kind") != null else ""
 	var is_tool_gather := t_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot"]
 	var on_cd := bool(_active_target.call("is_on_cooldown")) if _active_target.has_method("is_on_cooldown") else false
-	var matched := _tool_matches_candidate(GameState.active_tool, _active_target)
+	var matched := _tool_matches_candidate(GameState.active_tool, _active_target) and _target_in_front(_active_target)
 	var sug := _suggested_tool_label(_active_target)
 
 	if is_tool_gather:
@@ -976,8 +982,10 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:
 	if sprite != null:
 		sprite.modulate = Color(1.0, 0.4, 0.4, 1.0)
 	var knock_dir := (global_position - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2.DOWN
-	var tw := create_tween()
-	tw.tween_property(self, "global_position", global_position + knock_dir * 10.0, 0.10).set_trans(Tween.TRANS_QUAD)
+	if not is_sitting and not is_lying_in_bed:
+		# Seated players must stay on the seat/bed instead of being slid off it.
+		var tw := create_tween()
+		tw.tween_property(self, "global_position", global_position + knock_dir * 10.0, 0.10).set_trans(Tween.TRANS_QUAD)
 	if camera != null:
 		var cam_tw := create_tween()
 		cam_tw.tween_property(camera, "offset", Vector2(2.0, -1.0), 0.05)
@@ -1022,9 +1030,12 @@ func _hit_monsters_in_front() -> bool:
 func use_active_tool_in_front() -> void:
 	if is_boating or is_skiing or _is_performing_action:
 		return
+	if Time.get_ticks_msec() < _hold_repeat_guard_msec:
+		return
 	if _hit_monsters_in_front():
 		play_tool_action("sword", 0.28)
 		return
+	var exhausted := _tool_energy_exhausted(GameState.active_tool)
 	_refresh_interactable()
 	var areas := interaction_finder.get_overlapping_areas()
 	var matched: Node = null
@@ -1039,6 +1050,10 @@ func use_active_tool_in_front() -> void:
 			continue
 		if cand is CanvasItem and not (cand as CanvasItem).visible:
 			continue
+		# Gather targets behind the player are out of reach of a forward swing;
+		# keeping them out of the fallback also stops the "wrong tool" hint loop.
+		if _is_gather_target(cand) and not _target_in_front(cand):
+			continue
 		var d := global_position.distance_squared_to(a.global_position)
 		if _tool_matches_candidate(GameState.active_tool, cand) and d < best_dist:
 			best_dist = d
@@ -1048,10 +1063,17 @@ func use_active_tool_in_front() -> void:
 			fallback_cand = cand
 
 	if matched != null:
+		if exhausted:
+			_announce_tired()
+			return
 		var active_id := GameState.active_tool
 		var dur := _tool_action_duration(active_id, matched)
 		play_tool_action(active_id, dur, func() -> void:
 			if not is_instance_valid(matched):
+				return
+			# The swing may have been cancelled by a dialogue/menu/scene change;
+			# a cancelled swing must not still spend energy and harvest.
+			if not _is_performing_action or _is_control_blocked():
 				return
 			if matched.has_method("apply_tool_hit"):
 				matched.apply_tool_hit(self, active_id)
@@ -1064,6 +1086,12 @@ func use_active_tool_in_front() -> void:
 		var f_kind := str(fallback_cand.get("kind")) if fallback_cand.get("kind") != null else ""
 		if (f_kind == "facility" or f_kind == "chest") and fallback_cand.has_method("interact"):
 			fallback_cand.interact(self)
+			# Facility/chest interactions do not swing, so nothing would throttle
+			# hold-to-repeat: without this the interact fires once per physics frame.
+			_hold_repeat_guard_msec = Time.get_ticks_msec() + 400
+			return
+		if exhausted:
+			_announce_tired()
 			return
 		var sug := _suggested_tool_label(fallback_cand)
 		if not sug.is_empty():
@@ -1072,8 +1100,41 @@ func use_active_tool_in_front() -> void:
 		play_tool_action(GameState.active_tool, 0.24)
 		return
 
+	if exhausted:
+		_announce_tired()
+		return
 	AudioManager.play_sfx("ui_click", 1.05, 1.15, -6.0)
 	play_tool_action(GameState.active_tool, 0.26)
+
+
+func _tool_energy_exhausted(tool_id: String) -> bool:
+	return GameState.energy <= 0.0 and GameState.get_tool_energy_cost(tool_id) > 0.0
+
+
+func _announce_tired() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_tired_notice_msec < 1200:
+		return
+	_last_tired_notice_msec = now
+	GameState.toast_requested.emit("体力耗尽了……按 [X] 吃点东西再来干活")
+
+
+func _target_in_front(target: Node) -> bool:
+	if not (target is Node2D):
+		return true
+	var to_target := (target as Node2D).global_position - global_position
+	if to_target.length_squared() < 0.25:
+		return true
+	return to_target.normalized().dot(facing.normalized()) >= -0.2
+
+
+func _is_gather_target(cand: Node) -> bool:
+	if cand == null:
+		return false
+	var cand_kind := str(cand.get("kind")) if cand.get("kind") != null else ""
+	if cand_kind in ["tree", "ore", "boulder", "bramble", "dig", "fish_spot", "forage"]:
+		return true
+	return ("plot_id" in cand) or ("animal_id" in cand)
 
 
 func _open_crafting_menu() -> void:
