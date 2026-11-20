@@ -140,6 +140,8 @@ godot --headless --path . --script res://tools/verify_multiplayer.gd
 godot --headless --path . --export-release "Windows Desktop" build/windows/CozyZone.exe
 
 # 生成 Windows 安装包（需 Inno Setup 6.3+，脚本用了 x64compatible 架构标识）
+# 注意：安装包把 build/windows/CozyZone.exe 压进去，**每次重打 exe 后都要重跑这一步**，
+# 否则发出去的安装包会静默携带旧版本游戏。
 ISCC.exe tools/installer/cozyzone.iss
 ```
 
