@@ -478,6 +478,15 @@ func _run() -> void:
 	_assert_eq(int(h9.get("wood_after_start", -1)), 0, "starting the furnace consumed 1 wood")
 	_assert_eq(int(h9.get("bar_after_collect", -1)), 1, "the finished bar can be collected after the day roll")
 
+	# --- a client cannot pin a gather node with a huge cooldown ------------
+	print("[VerifyMP] testing gather cooldown bounds")
+	_spawn_client("H10", "beefcccc00000000000000000000000c", "5".repeat(64), SERVER_PASSWORD, false, "锁匠", true)
+	var h10 := await _read_report("H10")
+	_assert_true(bool(h10.get("connected", false)), "cooldown client connected")
+	var seen_cd := float(h10.get("max_cooldown_seen", 1.0e9))
+	_assert_true(seen_cd <= 120.0, "the broadcast cooldown is clamped (seen %.1f)" % seen_cd)
+	_assert_true(float(h10.get("local_cooldown", 1.0e9)) <= 120.0, "the local cooldown is clamped")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

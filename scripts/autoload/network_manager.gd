@@ -49,6 +49,9 @@ const MAX_GRANTS_PER_WINDOW := 12
 # budget than node gathers while still being bounded.
 const MAX_FLOWER_PICKS_PER_WINDOW := 30
 const MAX_GATHER_AMOUNT := 5
+# A gather cooldown is relayed to everyone and persisted, so the client-supplied
+# scale must be bounded: 1e9 would lock a node for the whole server's lifetime.
+const MAX_GATHER_COOLDOWN_SEC := 120.0
 const MAX_MINE_AMOUNT := 3
 const MAX_CHEST_ITEM_AMOUNT := 5
 const MAX_CHEST_COINS := 300
@@ -1738,7 +1741,7 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if not _allow_grant(sender_id, "gather"):
 		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
 		return
-	var cd := maxf(5.0, cooldown_sec)
+	var cd := clampf(cooldown_sec, 5.0, MAX_GATHER_COOLDOWN_SEC)
 	GameState.set_gather_cooldown(node_id, cd)
 	var rec: Dictionary = peers_by_id[sender_id]
 	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)

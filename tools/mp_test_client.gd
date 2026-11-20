@@ -314,6 +314,22 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H10":
+		# A client-supplied gather cooldown is relayed to everyone and persisted:
+		# 1e9 must be clamped, or one player locks the node for good.
+		var seen: Array[float] = []
+		_nm.gather_cooldown_synced.connect(func(_id: String, sec: float) -> void:
+			seen.append(sec))
+		_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 1, 1.0e9)
+		await _wait(1.2)
+		var max_seen := 0.0
+		for v in seen:
+			max_seen = maxf(max_seen, v)
+		_report["max_cooldown_seen"] = max_seen
+		_report["local_cooldown"] = float(_gs.get_gather_cooldown("yard_tree_1"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
