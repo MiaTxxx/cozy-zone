@@ -41,6 +41,13 @@ func _initialize() -> void:
 	process_frame.connect(_run, CONNECT_ONE_SHOT)
 
 
+func _forged_quests() -> Array:
+	var out: Array = []
+	for i in range(40):
+		out.append({"id": "q%d" % i, "type": "harvest", "goal": 1, "progress": 99, "reward": 99999})
+	return out
+
+
 func _arg(name: String, fallback: String = "") -> String:
 	for a in OS.get_cmdline_user_args():
 		var s := str(a)
@@ -176,10 +183,18 @@ func _run() -> void:
 		_nm.call("send_player_action", "sync_personal_snapshot", {
 			"coins": 99999999,
 			"inventory": {"crystal_gem": 999},
+			"skills": {"farming": 999999, "mining": 999999, "foraging": 999999},
+			"owned_tools": ["axe", "pickaxe", "water", "rod", "shovel", "sword", "seed"],
+			"active_tool": "artisan_toolset",
+			"npc_friendship": {"florist": 99999},
+			"personal_story_flags": {"cheat": true},
+			"active_quests": _forged_quests(),
 		})
 		await _wait(1.5)
 		_report["forged_coins"] = int(_gs.get("coins"))
 		_report["forged_gems"] = int((_gs.get("inventory") as Dictionary).get("crystal_gem", 0))
+		_report["skills"] = (_gs.get("skills") as Dictionary).duplicate(true)
+		_report["quests"] = (_gs.get("active_quests") as Array).size()
 		_write_report()
 		return
 

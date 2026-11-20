@@ -59,6 +59,13 @@ const MAX_CHEST_COINS := 300
 const MAX_SNAPSHOT_COIN_GAIN := 300
 const MAX_SNAPSHOT_ITEM_GAIN := 8
 const MAX_SNAPSHOT_AFFECTION_GAIN := 5
+# Progress-shaped fields are client-authored too: they may move forward by a
+# bounded amount per snapshot, never jump to a maximum.
+const MAX_SNAPSHOT_SKILL_XP := 500
+const MAX_SNAPSHOT_FRIENDSHIP_GAIN := 5
+const MAX_SNAPSHOT_TOOL_GRANTS := 1
+const MAX_SNAPSHOT_QUESTS := 10
+const MAX_SNAPSHOT_FLAGS := 400
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
@@ -680,6 +687,24 @@ func _allow_grant(peer_id: int, what: String, limit: int = MAX_GRANTS_PER_WINDOW
 	kept.append(now)
 	_grant_times[bucket] = kept
 	return true
+
+
+# Quest lists are client-authored; keep a bounded list of well-shaped entries.
+func _sanitize_quest_list(raw: Array) -> Array:
+	var out: Array = []
+	for entry in raw:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var q := (entry as Dictionary).duplicate(true)
+		if str(q.get("id", "")).is_empty() or str(q.get("type", "")).is_empty():
+			continue
+		q["goal"] = maxi(1, int(q.get("goal", 1)))
+		q["progress"] = clampi(int(q.get("progress", 0)), 0, int(q["goal"]))
+		q["reward"] = clampi(int(q.get("reward", 0)), 0, 500)
+		out.append(q)
+		if out.size() >= MAX_SNAPSHOT_QUESTS:
+			break
+	return out
 
 
 func _valid_nodes() -> Dictionary:
@@ -2383,29 +2408,87 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 			if payload.has("health"):
 				rec["health"] = clampf(float(payload["health"]), 0.0, float(rec.get("max_health", GameState.MAX_HEALTH)))
 			if payload.has("hotbar_ids") and typeof(payload["hotbar_ids"]) == TYPE_ARRAY:
-				rec["hotbar_ids"] = (payload["hotbar_ids"] as Array).duplicate()
+				var slots: Array = []
+				for raw_slot in (payload["hotbar_ids"] as Array):
+					var slot_id := str(raw_slot)
+					slots.append(slot_id if slot_id in GameState.TOOL_ORDER else "")
+					if slots.size() >= GameState.HOTBAR_SIZE:
+						break
+				while slots.size() < GameState.HOTBAR_SIZE:
+					slots.append("")
+				rec["hotbar_ids"] = slots
 			if payload.has("owned_tools") and typeof(payload["owned_tools"]) == TYPE_ARRAY:
-				rec["owned_tools"] = (payload["owned_tools"] as Array).duplicate()
+				# Tools only ever accumulate, one new unlock per snapshot.
+				var owned: Array = rec.get("owned_tools", [])
+				var granted := 0
+				var clipped_tools := false
+				for raw_tool in (payload["owned_tools"] as Array):
+					var tid := str(raw_tool)
+					if not (tid in GameState.TOOL_ORDER) or tid in owned:
+						continue
+					if granted >= MAX_SNAPSHOT_TOOL_GRANTS:
+						clipped_tools = true
+						continue
+					owned.append(tid)
+					granted += 1
+				rec["owned_tools"] = owned
+				if clipped_tools:
+					correction["owned_tools"] = owned
 			if payload.has("active_tool"):
-				rec["active_tool"] = str(payload["active_tool"])
+				var want_tool := str(payload["active_tool"])
+				if want_tool in (rec.get("owned_tools", []) as Array):
+					rec["active_tool"] = want_tool
 			if payload.has("skills") and typeof(payload["skills"]) == TYPE_DICTIONARY:
-				rec["skills"] = (payload["skills"] as Dictionary).duplicate(true)
+				var old_skills: Dictionary = rec.get("skills", {})
+				var new_skills: Dictionary = (old_skills as Dictionary).duplicate(true)
+				var clipped_skills: Dictionary = {}
+				for raw_skill in (payload["skills"] as Dictionary).keys():
+					var sid := str(raw_skill)
+					if not old_skills.has(sid):
+						continue
+					var have := int(old_skills[sid])
+					var want := maxi(0, int((payload["skills"] as Dictionary)[raw_skill]))
+					var allowed := mini(want, have + MAX_SNAPSHOT_SKILL_XP)
+					new_skills[sid] = allowed
+					if allowed != want:
+						clipped_skills[sid] = allowed
+				rec["skills"] = new_skills
+				if not clipped_skills.is_empty():
+					correction["skills"] = clipped_skills
 			if payload.has("npc_friendship") and typeof(payload["npc_friendship"]) == TYPE_DICTIONARY:
-				rec["npc_friendship"] = (payload["npc_friendship"] as Dictionary).duplicate(true)
+				var old_friends: Dictionary = rec.get("npc_friendship", {})
+				var new_friends: Dictionary = (old_friends as Dictionary).duplicate(true)
+				var clipped_friends: Dictionary = {}
+				for raw_npc in (payload["npc_friendship"] as Dictionary).keys():
+					var nid := str(raw_npc)
+					var have_f := int(old_friends.get(nid, 0))
+					var want_f := maxi(0, int((payload["npc_friendship"] as Dictionary)[raw_npc]))
+					var allowed_f := mini(want_f, have_f + MAX_SNAPSHOT_FRIENDSHIP_GAIN)
+					new_friends[nid] = allowed_f
+					if allowed_f != want_f:
+						clipped_friends[nid] = allowed_f
+				rec["npc_friendship"] = new_friends
+				if not clipped_friends.is_empty():
+					correction["npc_friendship"] = clipped_friends
 			if payload.has("npc_gifts_today") and typeof(payload["npc_gifts_today"]) == TYPE_DICTIONARY:
 				rec["npc_gifts_today"] = (payload["npc_gifts_today"] as Dictionary).duplicate(true)
 			if payload.has("animals_cared_today") and typeof(payload["animals_cared_today"]) == TYPE_DICTIONARY:
 				rec["animals_cared_today"] = (payload["animals_cared_today"] as Dictionary).duplicate(true)
 			if payload.has("active_quests") and typeof(payload["active_quests"]) == TYPE_ARRAY:
-				rec["active_quests"] = (payload["active_quests"] as Array).duplicate(true)
+				rec["active_quests"] = _sanitize_quest_list(payload["active_quests"] as Array)
 			if payload.has("available_quests") and typeof(payload["available_quests"]) == TYPE_ARRAY:
-				rec["available_quests"] = (payload["available_quests"] as Array).duplicate(true)
+				rec["available_quests"] = _sanitize_quest_list(payload["available_quests"] as Array)
 			if payload.has("affection"):
 				var cur_aff := int(rec.get("affection", 0))
 				var want_aff := maxi(0, int(payload["affection"]))
 				rec["affection"] = mini(want_aff, cur_aff + MAX_SNAPSHOT_AFFECTION_GAIN)
 			if payload.has("personal_story_flags") and typeof(payload["personal_story_flags"]) == TYPE_DICTIONARY:
-				rec["personal_story_flags"] = (payload["personal_story_flags"] as Dictionary).duplicate(true)
+				var flags: Dictionary = {}
+				for raw_flag in (payload["personal_story_flags"] as Dictionary).keys():
+					flags[str(raw_flag)] = bool((payload["personal_story_flags"] as Dictionary)[raw_flag])
+					if flags.size() >= MAX_SNAPSHOT_FLAGS:
+						break
+				rec["personal_story_flags"] = flags
 			if not correction.is_empty():
 				_send_player_delta(sender_id, correction, "部分进度超出单次同步上限，已按服务器数值为准")
 
