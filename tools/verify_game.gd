@@ -1517,8 +1517,6 @@ func _test_seven_maps_and_weather_system() -> void:
 	root.add_child(cap_ui)
 	cap_ui.call("open_shop")
 	var cap_grid := cap_ui.get_node("Root/Panel/Margin/VBox/Scroll/Grid") as GridContainer
-	_assert_true(cap_grid.get_child_count() <= 250, "Elevator list is capped at the 999-floor mine limit (got %d)" % cap_grid.get_child_count())
-	_assert_true(str((cap_grid.get_child(cap_grid.get_child_count() - 1) as Button).text).contains("999"), "The last elevator button is the deepest valid floor")
 	_assert_true(cap_grid.get_child_count() > 0, "Elevator list is not empty at the 999-floor cap")
 	if cap_grid.get_child_count() > 0:
 		_assert_true(cap_grid.get_child_count() <= 250, "Elevator list is capped at the 999-floor mine limit (got %d)" % cap_grid.get_child_count())
@@ -1986,11 +1984,9 @@ func _test_full_asset_pack_expansion() -> void:
 	gs.set_modal_open("verify_overlay_probe", true)
 	lake_mod.call("toggle_backpack")
 	await process_frame
-	_assert_true(bp_mod == null or not bool(bp_mod.get("visible")), "Backpack refuses to open on top of the fishing minigame")
 	_assert_true(bp_mod == null or not bool(bp_mod.get("visible")), "Backpack refuses to open while another overlay owns the screen")
 	lake_mod.call("_on_settings_requested")
 	await process_frame
-	_assert_true(pm_mod == null or not bool(pm_mod.get("visible")), "Pause menu refuses to open on top of the fishing minigame")
 	_assert_true(pm_mod == null or not bool(pm_mod.get("visible")), "Pause menu refuses to open while another overlay owns the screen")
 	gs.set_modal_open("verify_overlay_probe", false)
 	mini.call("force_resolve", false)
