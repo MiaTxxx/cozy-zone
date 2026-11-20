@@ -234,6 +234,15 @@ func _on_craft(recipe_id: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu") or (event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_B or event.keycode == KEY_C)):
+	# pause_menu is Esc / gamepad Start only; ui_cancel adds the gamepad B
+	# button (button_index 1) every sibling overlay already accepts. The hint
+	# says "按 C / B / Esc 关闭" and pad B was a dead key here — the raw KEY_B
+	# below only matches a keyboard B, so controller players had to use Start.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
+		_close()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_B or event.keycode == KEY_C):
+		# Keyboard B/C stay shortcuts (C also opens the workshop); they are not
+		# the pad's B, which arrives as ui_cancel.
 		_close()
 		get_viewport().set_input_as_handled()

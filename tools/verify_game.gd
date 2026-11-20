@@ -154,6 +154,8 @@ func _run_verification() -> void:
 	await _test_npc_schedule_sweep_guards()
 	await _test_camera_bounds_guards()
 	await _test_ui_resolutions_guards()
+	await _test_craft_cook_input_guards()
+	await _test_overlay_close_parity_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -10573,6 +10575,281 @@ func _test_ui_resolutions_guards() -> void:
 			identity_write.close()
 	elif FileAccess.file_exists(identity_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(identity_path))
+	_reset_ui_state()
+
+
+func _test_craft_cook_input_guards() -> void:
+	# Both panels advertise "按 B / Esc 关闭" but only listened for pause_menu
+	# (Esc / gamepad Start) plus a raw KEY_B keyboard code. Gamepad B arrives as
+	# ui_cancel (button_index 1), so a controller could open the pot/workshop and
+	# not close it, unlike the pause menu, quest board, bag and fishing minigame.
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var tap := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("工坊关闭守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("rock", 60)
+	gs.add_item("wood", 30)
+	var craft := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(craft)
+	await process_frame
+	craft.call("open_shop")
+	await process_frame
+	var craft_focus: Control = root.gui_get_focus_owner()
+	_assert_true(craft_focus != null and craft.is_ancestor_of(craft_focus),
+		"The workshop still focuses a control on open")
+	tap.call(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(craft), "Gamepad B closes the workshop")
+	_assert_true(not paused, "Pad B on the workshop hands the world back unpaused")
+
+	_reset_ui_state()
+	gs.add_item("rock", 60)
+	gs.add_item("wood", 30)
+	var craft2 := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(craft2)
+	await process_frame
+	craft2.call("open_shop")
+	await process_frame
+	tap.call(JOY_BUTTON_START)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(craft2), "Gamepad Start still closes the workshop")
+
+	_reset_ui_state()
+	gs.reset_new_game("料理关闭守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("egg", 2)
+	gs.add_item("milk", 2)
+	var pot := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot)
+	await process_frame
+	pot.call("open_shop")
+	await process_frame
+	var pot_focus: Control = root.gui_get_focus_owner()
+	_assert_true(pot_focus != null and pot.is_ancestor_of(pot_focus),
+		"The pot still focuses a control on open")
+	tap.call(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(pot), "Gamepad B closes the cooking pot")
+	_assert_true(not paused, "Pad B on the pot hands the world back unpaused")
+
+	_reset_ui_state()
+	gs.add_item("egg", 2)
+	var pot2 := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot2)
+	await process_frame
+	pot2.call("open_shop")
+	await process_frame
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(pot2), "Esc still closes the pot, exactly once")
+
+	_reset_ui_state()
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	var craft_id := str((gs.CRAFT_RECIPES[0] as Dictionary).get("id", ""))
+	var coins_before := int(gs.coins)
+	var empty_craft := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(empty_craft)
+	await process_frame
+	empty_craft.call("open_shop")
+	await process_frame
+	tap.call(JOY_BUTTON_A)
+	await process_frame
+	_assert_eq(gs.get_item_count(craft_id), 0, "A with no materials crafts nothing")
+	_assert_eq(int(gs.coins), coins_before, "A refused craft spends no coins")
+	if is_instance_valid(empty_craft):
+		empty_craft.call("_close")
+	await process_frame
+
+	_reset_ui_state()
+	var empty_pot := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(empty_pot)
+	await process_frame
+	empty_pot.call("open_shop")
+	await process_frame
+	tap.call(JOY_BUTTON_A)
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 0, "A with an empty bag cooks nothing")
+	if is_instance_valid(empty_pot):
+		empty_pot.call("_close")
+	await process_frame
+	root.size = saved_window
+	_reset_ui_state()
+
+
+func _test_overlay_close_parity_guards() -> void:
+	# Esc / Start and the gamepad B button (ui_cancel) must both close every world
+	# overlay exactly once, release the pause (single player) or modal key (online)
+	# it took, seat focus inside on open, and a B press on a focused row must not
+	# fire that row. Only the quest board listened for ui_cancel: the seed stall
+	# (whose hint says "按 B / Esc"), the smithy, the community center, the mine
+	# elevator and the morning report left gamepad B dead, so a controller could
+	# open them and then had to D-pad to 关闭.
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	var press_esc := func() -> void:
+		for pressed in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ESCAPE
+			ev.physical_keycode = KEY_ESCAPE
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+	var press_b := func() -> void:
+		for pressed in [true, false]:
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = JOY_BUTTON_B
+			ev.pressed = pressed
+			ev.device = 0
+			Input.parse_input_event(ev)
+	var panels := [
+		{"key": "seed_shop", "path": "res://scenes/ui/seed_shop.tscn", "open": "open_shop"},
+		{"key": "tool_shop", "path": "res://scenes/ui/tool_shop.tscn", "open": "open_shop"},
+		{"key": "community_center", "path": "res://scenes/ui/community_center.tscn", "open": "open_shop"},
+		{"key": "quest_board", "path": "res://scenes/ui/quest_board.tscn", "open": "open_board"},
+		{"key": "mine_elevator", "path": "res://scenes/ui/mine_elevator_ui.tscn", "open": "open_shop"},
+		{"key": "day_summary", "path": "res://scenes/ui/day_summary.tscn", "open": "show_report"},
+	]
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	gs.reset_new_game("关闭覆盖", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	# The board only seats focus when it has an accept row to seat it on.
+	if gs.available_quests.is_empty():
+		gs.available_quests.append({
+			"id": "close_parity_quest", "title": "关闭探针委托", "desc": "测试",
+			"target": 1, "progress": 0, "status": "available", "reward_coins": 10,
+		})
+
+	# Single player: both keys close, unpause, and leave focus somewhere alive.
+	for raw_panel in panels:
+		var panel: Dictionary = raw_panel
+		var key := str(panel["key"])
+		var scene_path := str(panel["path"])
+		var opener := str(panel["open"])
+		var node := (load(scene_path) as PackedScene).instantiate() as CanvasLayer
+		world.add_child(node)
+		await process_frame
+		var closes := [0]
+		var has_closed := node.has_signal("closed")
+		if has_closed:
+			node.connect("closed", func() -> void: closes[0] += 1)
+		if opener == "show_report":
+			node.call(opener, {"items": [], "count": 0, "total": 0}, "春 1日", "周一")
+		elif opener == "open_board":
+			node.call(opener, "board")
+		else:
+			node.call(opener)
+		await process_frame
+		await process_frame
+		_assert_true(node.visible, key + ": opens over the world")
+		_assert_true(paused, key + ": pauses the world it covers")
+		var focus := root.gui_get_focus_owner()
+		_assert_true(focus != null and node.is_ancestor_of(focus),
+			key + ": focus lands inside the overlay on open")
+		press_esc.call()
+		await process_frame
+		await process_frame
+		_assert_true(not is_instance_valid(node) or not node.visible, key + ": Esc closes the overlay")
+		_assert_true(not paused, key + ": Esc releases the pause the overlay took")
+		_assert_true(not gs.has_open_modal(), key + ": Esc leaves no modal key behind")
+		if has_closed:
+			_assert_eq(closes[0], 1, key + ": one Esc announces exactly one close")
+		if is_instance_valid(node):
+			node.queue_free()
+			await process_frame
+
+		var coins_before := int(gs.coins)
+		node = (load(scene_path) as PackedScene).instantiate() as CanvasLayer
+		world.add_child(node)
+		await process_frame
+		if opener == "show_report":
+			node.call(opener, {"items": [], "count": 0, "total": 0}, "春 1日", "周一")
+		elif opener == "open_board":
+			node.call(opener, "board")
+		else:
+			node.call(opener)
+		await process_frame
+		await process_frame
+		_assert_true(node.visible and paused, key + ": reopens for the gamepad B path")
+		press_b.call()
+		await process_frame
+		await process_frame
+		_assert_true(not is_instance_valid(node) or not node.visible, key + ": gamepad B closes the overlay")
+		_assert_true(not paused, key + ": gamepad B releases the pause the overlay took")
+		_assert_true(not gs.has_open_modal(), key + ": gamepad B leaves no modal key behind")
+		_assert_eq(int(gs.coins), coins_before, key + ": B on a focused row does not fire its action")
+		if is_instance_valid(node):
+			node.queue_free()
+			await process_frame
+		var focus_after := root.gui_get_focus_owner()
+		_assert_true(focus_after == null or is_instance_valid(focus_after),
+			key + ": close leaves no dangling focus")
+
+	# Online the same panels hold a modal key instead of the tree pause; a B close
+	# must hand that key back every time (a leaked key blocks every later overlay).
+	nm.set("mode", 2)
+	gs.clear_open_modals()
+	for raw_panel in panels:
+		var panel: Dictionary = raw_panel
+		var key := str(panel["key"])
+		var scene_path := str(panel["path"])
+		var opener := str(panel["open"])
+		var node := (load(scene_path) as PackedScene).instantiate() as CanvasLayer
+		world.add_child(node)
+		await process_frame
+		if opener == "show_report":
+			node.call(opener, {"items": [], "count": 0, "total": 0}, "春 1日", "周一")
+		elif opener == "open_board":
+			node.call(opener, "board")
+		else:
+			node.call(opener)
+		await process_frame
+		await process_frame
+		_assert_true(node.visible and gs.has_open_modal(), key + " (online): opens and holds the modal key")
+		press_b.call()
+		await process_frame
+		await process_frame
+		_assert_true(not is_instance_valid(node) or not node.visible, key + " (online): gamepad B closes the overlay")
+		_assert_true(not gs.has_open_modal(), key + " (online): B releases the modal key it took")
+		if is_instance_valid(node):
+			node.queue_free()
+			await process_frame
+	nm.set("mode", 0)
+	_reset_ui_state()
+	world.queue_free()
+	await process_frame
+	root.size = saved_size
 	_reset_ui_state()
 
 

@@ -203,6 +203,15 @@ func _on_cook(recipe_id: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B):
+	# pause_menu is Esc / gamepad Start only; ui_cancel adds the gamepad B
+	# button (button_index 1) that every sibling overlay — pause menu, quest
+	# board, backpack, fishing — already accepts. The hint says "按 B / Esc 关闭"
+	# and a controller B was a dead key here: the raw KEY_B check below only
+	# matches a keyboard B, so pad players had to reach for Start.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
+		_close()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
+		# Physical B stays a shortcut; it is not the pad's B (that is ui_cancel).
 		_close()
 		get_viewport().set_input_as_handled()

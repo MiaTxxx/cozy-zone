@@ -320,6 +320,9 @@ func _on_upgrade(tool_id: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B):
+	# ui_cancel is the gamepad B button (pause_menu only has Esc / Start): the
+	# smithy had no B at all, so a controller had to D-pad to 关闭.
+	var key_b: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel") or key_b:
 		_close()
 		get_viewport().set_input_as_handled()

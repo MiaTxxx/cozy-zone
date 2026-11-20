@@ -193,6 +193,10 @@ func _on_buy(seed_id: String, price: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B):
+	# ui_cancel is the gamepad B button (pause_menu only has Esc / Start) and the
+	# hint line below advertises "B / Esc", so a controller player could open the
+	# stall and then had no key that closed it.
+	var key_b: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel") or key_b:
 		_close()
 		get_viewport().set_input_as_handled()

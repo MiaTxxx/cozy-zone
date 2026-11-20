@@ -155,6 +155,8 @@ func _on_pick(floor_num: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu"):
+	# pause_menu is Esc / Start only: without ui_cancel the gamepad B button did
+	# nothing on the one panel a controller player opens from inside the mine.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel"):
 		_close()
 		get_viewport().set_input_as_handled()

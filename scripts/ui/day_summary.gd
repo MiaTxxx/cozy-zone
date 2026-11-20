@@ -117,7 +117,10 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_accept"):
+	# ui_accept (A / Enter) pages past the report; ui_cancel adds the gamepad B
+	# button, which otherwise read as a dead key on the one modal that blocks the
+	# whole new day.
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
 		_close()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER:
