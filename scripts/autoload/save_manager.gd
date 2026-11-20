@@ -234,7 +234,7 @@ func _parse_and_validate(path: String) -> Dictionary:
 
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Corrupted save JSON"}
+		return {"ok": false, "error": "存档文件已损坏（无法解析）"}
 
 	var data := parsed as Dictionary
 	var required_keys := [
@@ -244,60 +244,60 @@ func _parse_and_validate(path: String) -> Dictionary:
 	]
 	for k in required_keys:
 		if not data.has(k):
-			return {"ok": false, "error": "Missing key: %s" % k}
+			return {"ok": false, "error": "存档缺少必需字段：%s" % k}
 
 	# The first shipped build predates the version key; its files are version 1.
 	var ver := 1
 	if data.has("version"):
 		if typeof(data["version"]) != TYPE_INT and typeof(data["version"]) != TYPE_FLOAT:
-			return {"ok": false, "error": "Invalid version"}
+			return {"ok": false, "error": "存档版本无法识别"}
 		ver = int(data["version"])
 	if ver < 1 or ver > SAVE_VERSION:
 		return {"ok": false, "error": "Unsupported save version: %d" % ver}
 	data = _migrate_save_data(data)
 
 	if typeof(data["player_name"]) != TYPE_STRING:
-		return {"ok": false, "error": "Invalid string fields"}
+		return {"ok": false, "error": "存档的文本字段格式不正确"}
 	var gender := str(data["player_gender"])
 	if gender != "boy" and gender != "girl":
-		return {"ok": false, "error": "Invalid gender"}
+		return {"ok": false, "error": "存档的角色性别字段不正确"}
 	var scene_id := str(data["current_scene_id"])
 	if not SceneManager.SCENES.has(scene_id):
 		return {"ok": false, "error": "Unknown scene_id: %s" % scene_id}
 
 	var pos_val: Variant = data["player_pos"]
 	if typeof(pos_val) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Invalid player_pos"}
+		return {"ok": false, "error": "存档的坐标字段不正确"}
 	var pos_dict := pos_val as Dictionary
 	if not (pos_dict.has("x") and pos_dict.has("y")):
 		return {"ok": false, "error": "Incomplete player_pos"}
 
 	if typeof(data["story_flags"]) != TYPE_DICTIONARY or typeof(data["inventory"]) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Invalid dictionary fields"}
+		return {"ok": false, "error": "存档的字典字段格式不正确"}
 	if typeof(data["picked_flower_ids"]) != TYPE_ARRAY:
-		return {"ok": false, "error": "Invalid picked_flower_ids"}
+		return {"ok": false, "error": "存档的采花记录格式不正确"}
 	if data.has("farm_plots") and typeof(data["farm_plots"]) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Invalid farm_plots"}
+		return {"ok": false, "error": "存档的农田数据格式不正确"}
 	if data.has("coins") and typeof(data["coins"]) != TYPE_INT and typeof(data["coins"]) != TYPE_FLOAT:
-		return {"ok": false, "error": "Invalid coins"}
+		return {"ok": false, "error": "存档的金币字段不正确"}
 	if data.has("active_tool") and typeof(data["active_tool"]) != TYPE_STRING:
-		return {"ok": false, "error": "Invalid active_tool"}
+		return {"ok": false, "error": "存档的当前工具字段不正确"}
 	if data.has("player_outfit_style") and typeof(data["player_outfit_style"]) != TYPE_STRING:
-		return {"ok": false, "error": "Invalid player_outfit_style"}
+		return {"ok": false, "error": "存档的服装字段不正确"}
 	if data.has("player_hair_style") and typeof(data["player_hair_style"]) != TYPE_STRING:
-		return {"ok": false, "error": "Invalid player_hair_style"}
+		return {"ok": false, "error": "存档字段格式不正确：player_hair_style"}
 	if data.has("unlocked_codex") and typeof(data["unlocked_codex"]) != TYPE_ARRAY:
-		return {"ok": false, "error": "Invalid unlocked_codex"}
+		return {"ok": false, "error": "存档字段格式不正确：unlocked_codex"}
 	if data.has("gather_cooldowns") and typeof(data["gather_cooldowns"]) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Invalid gather_cooldowns"}
+		return {"ok": false, "error": "存档字段格式不正确：gather_cooldowns"}
 	if data.has("opened_chests") and typeof(data["opened_chests"]) != TYPE_ARRAY:
-		return {"ok": false, "error": "Invalid opened_chests"}
+		return {"ok": false, "error": "存档字段格式不正确：opened_chests"}
 	if data.has("best_ski_time") and typeof(data["best_ski_time"]) != TYPE_INT and typeof(data["best_ski_time"]) != TYPE_FLOAT:
-		return {"ok": false, "error": "Invalid best_ski_time"}
+		return {"ok": false, "error": "存档字段格式不正确：best_ski_time"}
 	if data.has("year") and typeof(data["year"]) != TYPE_INT and typeof(data["year"]) != TYPE_FLOAT:
-		return {"ok": false, "error": "Invalid year"}
+		return {"ok": false, "error": "存档字段格式不正确：year"}
 	if data.has("day") and typeof(data["day"]) != TYPE_INT and typeof(data["day"]) != TYPE_FLOAT:
-		return {"ok": false, "error": "Invalid day"}
+		return {"ok": false, "error": "存档字段格式不正确：day"}
 
 	return {"ok": true, "data": data}
 

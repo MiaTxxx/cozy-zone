@@ -488,10 +488,10 @@ animal_label = "小黄鸡"
 
 [node name="FarmDuck" type="Node2D" parent="YSortRoot" unique_id=1958231702 instance=ExtResource("17_m3vlk")]
 y_sort_enabled = true
-position = Vector2(544, 280)
+position = Vector2(560, 280)
 script = ExtResource("18_7y4u5")
 animal_texture = ExtResource("20_821hj")
-wander_width = 12.0
+wander_width = 8.0
 animal_id = "yard_duck"
 produce_item = "egg"
 animal_label = "小水鸭"

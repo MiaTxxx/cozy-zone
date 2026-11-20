@@ -1920,7 +1920,7 @@ static func _build_facility_wardrobe() -> Dictionary:
 	for hair_id in GameState.SUNNYSIDE_HAIRS:
 		var h_label := str(GameState.HAIR_NAMES.get(hair_id, hair_id))
 		choices.append({
-			"text": "切换 Sunnyside 造型 · %s" % h_label,
+			"text": "切换像素小人风造型 · %s" % h_label,
 			"set_appearance": {"style": "sunnyside", "hair": hair_id},
 			"next_id": "facility_wardrobe_done"
 		})
@@ -1929,7 +1929,7 @@ static func _build_facility_wardrobe() -> Dictionary:
 			{
 				"speaker": "narrator",
 				"portrait": "",
-				"text": "【橡木换装衣橱】这里整齐挂着经典旅装与 6 款 Sunnyside 手工发型，今天想换哪一身出门？"
+				"text": "【橡木换装衣橱】这里整齐挂着经典旅装与 6 款像素小人风手工发型，今天想换哪一身出门？"
 			}
 		],
 		"choices": choices

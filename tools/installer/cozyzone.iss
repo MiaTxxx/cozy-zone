@@ -1,4 +1,4 @@
-; Cozy Zone installer (Inno Setup 6)
+; Cozy Zone installer (Inno Setup 6.3+; uses the x64compatible architecture id)
 ; Build:  "C:\Users\<you>\AppData\Local\Programs\Inno Setup 6\ISCC.exe" tools\installer\cozyzone.iss
 ; Output: build\installer\CozyZone_Setup_v{#AppVersion}.exe
 ;

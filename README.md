@@ -65,18 +65,22 @@
 
 | 按键 | 说明 |
 |---|---|
-| `W A S D` / 方向键 | 移动 |
-| `E` / `Space` | 交互、对话推进（智能交互） |
+| `W A S D` / 方向键 / 手柄左摇杆 | 移动 |
+| `E` / `Space` / 小键盘 `Enter` | 交互、对话推进（智能交互） |
 | `F` / 鼠标左键 | 使用当前选中工具 |
 | `1`–`8` | 切换工具带槽位 |
 | `9` `0` `-` `=` | 使用快捷物品栏（4 格） |
-| `B` | 打开行囊（背包、热键栏、技能、好感、换装） |
+| `B` / `I` | 打开行囊（背包、热键栏、技能、好感、换装） |
 | `J` | 打开委托日志 |
 | `C` | 打开制作菜单 |
 | `G` | 向身边最近的村民赠送礼物 |
 | `X` | 食用背包里回复最高的食物 |
-| `Esc` | 暂停菜单 / 退出对话 |
-| `Enter` | 菜单确认 |
+| `Esc` / 手柄 `Start` | 暂停菜单 / 退出对话 |
+| `Enter` | 菜单确认；联机时在世界内打开聊天输入框 |
+| 手柄 `A` | 交互 / 确认 |
+| 手柄 `B` | 取消 / 退出对话 |
+
+手柄只绑定移动、交互、确认、取消与暂停；工具使用（`F`/鼠标）与背包、委托、制作等快捷键仍需键盘。
 
 ---
 
@@ -86,19 +90,20 @@
 
 | 入口 | 说明 |
 |---|---|
-| 标题界面 →「多人共游」 | 填名字/外观后连接；默认指向公网大厅 `8.139.5.28:7777`，可在弹窗里改 IP/端口/口令 |
+| 标题界面 →「联机共游」 | 填名字/外观后连接；默认指向公网大厅 `8.139.5.28:7777`，可在弹窗里改 IP/端口/口令 |
 | 世界内 `Enter` | 打开聊天输入框（限流 0.5 秒/条，上限 120 字） |
 
 - **存档在主键 `player_uid` 上**（`user://player_identity.json` 里的 16 字节 hex），不是名字：
   改名、换发型都沿用同一份 `players/<uid>.json`。删除该文件等于换新角色，请随客户端一起备份。
-- **重名自动加后缀**（`小明 #2`、`#3`），永不拒绝登录；离线玩家的名字也会继续占位，防冒充。
+- **重名自动加后缀**（`小明#2`、`#3`；名字上限 16 字符，`#` 不能手动输入），永不拒绝登录；离线玩家的名字也会继续占位，防冒充。
 - **服务端权威**：金币/背包/农田/设备/宝箱/采集冷却/矿层由服务端结算并落盘
   （`<save-dir>/world.json` + `<save-dir>/players/<uid>.json`）。
 - 自建服务器与免密/口令启动参数、运维与信任边界见 **[deploy/README_SERVER.md](deploy/README_SERVER.md)**。
 
 ```bash
 # 自建专用服务器（Linux 服务器上跑导出的 pck）
-godot --headless -- --dedicated-server --port=7777 --max-players=16 --password=你的口令 \
+godot --headless --rendering-driver dummy --main-pack /opt/cozyzone/cozyzone_server.pck \
+  -- --dedicated-server --port=7777 --max-players=16 --password=你的口令 \
   --save-dir=/var/lib/cozyzone
 ```
 
@@ -121,11 +126,11 @@ godot --headless --path . --script res://tools/verify_game.gd
 
 通过时输出 `ALL VERIFICATION CHECKS PASSED!` 且退出码为 `0`。
 
-联机回归（本机起 1 个专用服务器 + 多个无头客户端，约 2 分钟）：
+联机回归（本机起 1 个专用服务器 + 多个无头客户端，约 3 分钟）：
 ```bash
 godot --headless --path . --script res://tools/verify_multiplayer.gd
 ```
-覆盖重名/重登/并发/握手重放/伪造奖励/伪造节点/满员拒绝/经验单调/换皮/快照灌水，
+覆盖重名与改名/重启后名字索引重建/重登/并发/握手重放/伪造奖励/伪造节点/满员拒绝/经验单调/换皮/快照灌水，
 通过时输出 `ALL MULTIPLAYER VERIFICATION CHECKS PASSED!`。
 
 ### 导出与安装包（Windows）
@@ -134,14 +139,14 @@ godot --headless --path . --script res://tools/verify_multiplayer.gd
 # 导出便携版可执行文件
 godot --headless --path . --export-release "Windows Desktop" build/windows/CozyZone.exe
 
-# 生成 Windows 安装包（需 Inno Setup 6）
+# 生成 Windows 安装包（需 Inno Setup 6.3+，脚本用了 x64compatible 架构标识）
 ISCC.exe tools/installer/cozyzone.iss
 ```
 
 - 存档默认保存在 `%APPDATA%\Godot\app_userdata\Cozy Zone\cozy_zone_save.json`。
 - 向下兼容 `v0.3.0` 之前的旧存档：读取不含 `owned_tools` 字段的存档时会自动保留全部 8 件工具。
 - 安装程序是**按用户安装**（装在 `%LOCALAPPDATA%\Programs\Cozy Zone`，不需要管理员权限），
-  首次安装时默认勾选「清理旧版存档」；**覆盖升级不动存档**（读档层会自动迁移旧格式），卸载会一并清理用户数据目录。
+  首次安装时默认勾选「删除旧版本的全部存档数据」；**覆盖升级不动存档**（读档层会自动迁移旧格式），卸载会一并清理用户数据目录。
 
 ---
 

@@ -1141,7 +1141,7 @@ func _build_cottage_yard() -> void:
 	var tex_pig := load("res://assets/sprites/animals/pig.png") as Texture2D
 	_add_farm_animal(ysort, root, "FarmChickenA", TEX_CHICKEN, Vector2(35.5, 16.0), 20.0, 4, "yard_chicken_a", "egg", "小花鸡")
 	_add_farm_animal(ysort, root, "FarmChickenB", TEX_CHICKEN, Vector2(40.0, 17.0), 16.0, 4, "yard_chicken_b", "egg", "小黄鸡")
-	_add_farm_animal(ysort, root, "FarmDuck", TEX_DUCK, Vector2(34.0, 17.5), 12.0, 4, "yard_duck", "egg", "小水鸭")
+	_add_farm_animal(ysort, root, "FarmDuck", TEX_DUCK, Vector2(35.0, 17.5), 8.0, 4, "yard_duck", "egg", "小水鸭")
 	_add_farm_animal(ysort, root, "FarmSheep", TEX_SHEEP, Vector2(37.5, 18.0), 14.0, 4, "yard_sheep", "wool", "绵绵羊")
 	_add_farm_animal(ysort, root, "FarmCow", TEX_COW, Vector2(39.5, 15.5), 18.0, 4, "yard_cow", "milk", "花奶牛")
 	_add_farm_animal(ysort, root, "FarmPig", tex_pig, Vector2(36.0, 15.5), 14.0, 4, "yard_pig", "mushroom_red", "小粉猪")

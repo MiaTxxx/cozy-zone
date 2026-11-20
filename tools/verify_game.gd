@@ -36,6 +36,10 @@ func _run_verification() -> void:
 	_test_scenes_structure()
 	_test_story_loop_and_affection()
 	_test_save_and_load_roundtrip()
+	_test_save_migration_legacy_calendar()
+	_test_mine_ladder_save_and_new_day()
+	_test_input_map_gamepad_coverage()
+	_test_content_invariants()
 	_test_ui_instantiation()
 	await _test_tool_ownership()
 	_test_audio_system()
@@ -173,6 +177,134 @@ func _test_save_and_load_roundtrip() -> void:
 	_assert_true(gs.use_saved_pos, "use_saved_pos enabled on load")
 	_assert_true("valley_flower_1" in gs.picked_flower_ids, "Restored picked_flower_ids")
 	_assert_true(bool(gs.get_flag("gave_flower", false)), "Restored story_flags")
+
+
+func _write_json_fixture(path: String, data: Dictionary) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(data))
+	file.close()
+	return true
+
+
+func _legacy_save_fixture(extra: Dictionary) -> Dictionary:
+	var data := {
+		"game_title": "Cozy Zone",
+		"player_name": "旧档",
+		"player_gender": "girl",
+		"current_scene_id": "station_path",
+		"player_pos": {"x": 96.0, "y": 152.0},
+		"affection": 0,
+		"story_flags": {},
+		"inventory": {},
+		"picked_flower_ids": [],
+	}
+	data.merge(extra, true)
+	return data
+
+
+func _test_save_migration_legacy_calendar() -> void:
+	# Version 1 predates the "version" key and stores the calendar under
+	# current_* names. Without the migration the loader silently resets old
+	# saves to spring/year 1/day 1/sunny.
+	var v1 := _legacy_save_fixture({
+		"current_season": "autumn",
+		"current_weather": "rainy",
+		"current_year": 2,
+		"current_day": 17,
+	})
+	_assert_true(_write_json_fixture(TEST_SAVE_PATH, v1), "Legacy v1 fixture written")
+	var v1_res: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(v1_res.get("ok", false)), "Legacy v1 save without version key loads")
+	_assert_eq(gs.current_season, "autumn", "v1 save migrates current_season -> season")
+	_assert_eq(gs.current_year, 2, "v1 save migrates current_year -> year")
+	_assert_eq(gs.current_day, 17, "v1 save migrates current_day -> day")
+	_assert_eq(gs.current_weather, "rainy", "v1 save migrates current_weather -> weather")
+
+	# Version 5 still uses the current_* calendar keys and must migrate too.
+	var v5 := _legacy_save_fixture({
+		"version": 5,
+		"current_season": "winter",
+		"current_weather": "light_snow",
+		"current_year": 4,
+		"current_day": 9,
+	})
+	_assert_true(_write_json_fixture(TEST_SAVE_PATH, v5), "Legacy v5 fixture written")
+	var v5_res: Dictionary = sm.load_game(TEST_SAVE_PATH)
+	_assert_true(bool(v5_res.get("ok", false)), "Legacy v5 save loads")
+	_assert_eq(gs.current_season, "winter", "v5 save restores season")
+	_assert_eq(gs.current_year, 4, "v5 save restores year")
+	_assert_eq(gs.current_day, 9, "v5 save restores day")
+	_assert_eq(gs.current_weather, "light_snow", "v5 save restores weather")
+
+
+func _test_mine_ladder_save_and_new_day() -> void:
+	gs.reset_new_game("梯子测试", "boy", "spring")
+	_assert_true(gs.mine_ladders.is_empty(), "New game starts with no recorded ladders")
+	gs.record_mine_ladder(3, Vector2(123.5, 456.25))
+	gs.record_mine_ladder(7, Vector2(-8.0, 64.0))
+	_assert_true(sm.save_game(Vector2(210, 140), TEST_SAVE_PATH), "Save with mine ladders succeeds")
+	gs.reset_new_game("清空", "girl", "spring")
+	_assert_true(gs.mine_ladders.is_empty(), "Reset clears mine ladders before reload")
+	_assert_true(bool(sm.load_game(TEST_SAVE_PATH).get("ok", false)), "Load with mine ladders succeeds")
+	_assert_eq(gs.mine_ladders.get(3), Vector2(123.5, 456.25), "Floor 3 ladder position survives reload")
+	_assert_eq(gs.mine_ladders.get(7), Vector2(-8.0, 64.0), "Floor 7 ladder position survives reload")
+	gs.sleep_to_next_day()
+	_assert_true(gs.mine_ladders.is_empty(), "Starting a new day clears the revealed ladders")
+
+
+func _test_input_map_gamepad_coverage() -> void:
+	for action in ["move_up", "move_down", "move_left", "move_right", "interact", "pause_menu"]:
+		_assert_true(InputMap.has_action(action), "InputMap defines action '%s'" % action)
+	for button_action in ["interact", "pause_menu", "ui_accept", "ui_cancel"]:
+		var has_joy_button := false
+		for ev in InputMap.action_get_events(button_action):
+			if ev is InputEventJoypadButton:
+				has_joy_button = true
+				break
+		_assert_true(has_joy_button, "Action '%s' has a joypad button event" % button_action)
+	for axis_action in ["move_up", "move_down", "move_left", "move_right"]:
+		var has_joy_axis := false
+		for ev in InputMap.action_get_events(axis_action):
+			if ev is InputEventJoypadMotion:
+				has_joy_axis = true
+				break
+		_assert_true(has_joy_axis, "Movement action '%s' has a joypad axis event" % axis_action)
+
+
+func _test_content_invariants() -> void:
+	var story_data_script := load("res://scripts/utils/story_data.gd")
+
+	# The two-heart companion event must hand over a real item, not just text.
+	gs.reset_new_game("内容测试", "boy", "spring")
+	var heart: Dictionary = story_data_script.get_story("companion_heart_2")
+	var heart_choices: Array = heart.get("choices", [])
+	_assert_true(not heart_choices.is_empty(), "companion_heart_2 offers a choice")
+	if not heart_choices.is_empty():
+		var gift: Dictionary = (heart_choices[0] as Dictionary).get("give_item", {})
+		var gift_id := str(gift.get("id", ""))
+		var gift_amount := int(gift.get("amount", 0))
+		_assert_true(not gift_id.is_empty() and gift_amount > 0, "companion_heart_2 choice declares an item grant")
+		var count_before := int(gs.get_item_count(gift_id))
+		dm.apply_choice_effects(heart_choices[0])
+		_assert_eq(int(gs.get_item_count(gift_id)), count_before + gift_amount, "companion_heart_2 actually grants its item")
+
+	# The skeleton sparring reward must only pay out once; setting the flag in a
+	# save must not let a replay farm coins.
+	gs.reset_new_game("骷髅测试", "boy", "spring")
+	gs.set_flag("won_skeleton_spar", true)
+	gs.coins = 100
+	var spar_win: Dictionary = story_data_script.get_story("npc_skeleton_spar_win")
+	var coins_before := int(gs.coins)
+	dm._apply_node_effects(spar_win)
+	_assert_eq(int(gs.coins), coins_before, "Replaying npc_skeleton_spar_win grants no coins")
+
+	var recipe_ids: Array[String] = []
+	for raw_recipe in gs.CRAFT_RECIPES:
+		recipe_ids.append(str((raw_recipe as Dictionary).get("id", "")))
+	_assert_true("town_crate_gift" in recipe_ids, "CRAFT_RECIPES contains town_crate_gift")
+	_assert_true(not gs.ITEM_SELL_PRICES.has("well_water"), "ITEM_SELL_PRICES has no well_water entry")
 
 
 func _test_ui_instantiation() -> void:
