@@ -20,7 +20,9 @@ func interact(player_node: Node2D) -> void:
 	if not custom_story_id.is_empty():
 		var seen_key := "seen_" + custom_story_id
 		if not bool(GameState.get_flag(seen_key, false)):
-			GameState.set_flag(seen_key, true)
+			# Do not latch before the story runs: its close node sets this flag as
+			# part of the one-shot affection effect, so aborting with Esc leaves the
+			# vignette replayable instead of silently eating the reward.
 			DialogueManager.start_story(custom_story_id)
 		else:
 			GameState.toast_requested.emit("坐在长椅上吹吹微风 · 按 [E] 或移动键起身")

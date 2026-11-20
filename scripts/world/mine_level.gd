@@ -38,7 +38,7 @@ func _ready() -> void:
 
 
 func _apply_clock_tint(_minutes: int) -> void:
-	if _night_tint != null:
+	if _night_tint != null and is_instance_valid(_night_tint):
 		_night_tint.color = Color(0.46, 0.5, 0.66, 1.0)
 
 

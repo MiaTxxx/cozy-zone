@@ -13,6 +13,10 @@ const TEX_SEEDLING := preload("res://assets/sprites/crops/seedling_mound.png")
 const SOIL_FURROW_CENTER_Y := 6.0
 # Transparent rows baked below the mound inside fallback seedling_mound.png.
 const SEEDLING_BASE_PAD := 2.0
+# A harvest empties the bed, so the next press reads as "sow this plot" and spends
+# a seed (plus energy) the player just earned. Ignore repeats so one tap cannot
+# both harvest and replant -- the same guard the processors use after a collect.
+const HARVEST_REPEAT_GUARD_MSEC := 350
 
 @export var plot_id: String = "yard_plot_carrot"
 @export var crop_id: String = "carrot"
@@ -20,6 +24,7 @@ const SEEDLING_BASE_PAD := 2.0
 var _stage_textures: Dictionary = {}
 var _was_empty: bool = true
 var _last_stage: int = -1
+var _next_action_ms: int = 0
 # Snapshot of what the sprites currently show, so _process can heal a silent
 # GameState mutation (advance_farm_day dries the bed without emitting farm_changed).
 var _rendered_crop: String = ""
@@ -221,6 +226,9 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 	# a dialogue started or a scene change began, while player input is already blocked.
 	if get_tree().paused or GameState.has_open_modal() or DialogueManager.is_active or SceneManager.is_transitioning:
 		return {"acted": false, "tool": "seed"}
+	var now := Time.get_ticks_msec()
+	if now < _next_action_ms:
+		return {"acted": false, "tool": "seed"}
 	if NetworkManager.is_client():
 		var plot_mp := GameState.get_farm_plot(plot_id)
 		var used_tool_mp := "seed"
@@ -240,6 +248,10 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 			if GameState.get_item_count(seed_mp) <= 0:
 				GameState.toast_requested.emit("需要[%s]才能播种，可去集市购买或领取种子" % str(GameState.ITEM_NAMES.get(seed_mp, seed_mp)))
 				return {"acted": false, "tool": "seed"}
+		if used_tool_mp == "harvest":
+			# The server has not echoed the empty bed yet; a second tap would be
+			# read server-side as "sow" and eat the seed the harvest just granted.
+			_next_action_ms = now + HARVEST_REPEAT_GUARD_MSEC
 		NetworkManager.send_farm_action(plot_id, crop_id)
 		return {"acted": true, "tool": used_tool_mp}
 	var plot := GameState.get_farm_plot(plot_id)
@@ -271,6 +283,7 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _stage_texture(crop, GameState.FARM_MAX_STAGE), global_position + Vector2(0, -6), player_node)
 				used_tool = "harvest"
 				acted = true
+				_next_action_ms = now + HARVEST_REPEAT_GUARD_MSEC
 		elif not bool(plot.get("watered", false)):
 			# Charge the advertised tool cost (it drops with watering-can upgrades
 			# and farming skill); a flat 2.0 made every upgrade worthless here.

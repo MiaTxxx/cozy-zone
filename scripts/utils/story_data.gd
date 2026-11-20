@@ -1703,9 +1703,9 @@ static func _append_weather_flavor(pages: Array, role_key: String) -> Array:
 
 static func _build_scenic_bench_story(story_id: String) -> Dictionary:
 	var flag_name := "seen_" + story_id
-	# bench_interactable latches this flag *before* starting the story, so a
-	# `not get_flag(...)` first-visit test here is always false and the affection
-	# was never paid. The interactable already makes the vignette one-shot, so pay it.
+	# The bench latches nothing itself: this node effect sets the flag when the
+	# vignette is actually completed, so an Esc abort still pays the affection on
+	# the next visit instead of losing it forever.
 	var met := bool(GameState.get_flag("met_companion", false))
 	var w := GameState.current_weather
 
@@ -1852,14 +1852,16 @@ static func _build_facility_anvil() -> Dictionary:
 			"text": "锻造「精锻工匠徽章」（消耗 木材×2 + 黑铁矿×2）",
 			"consume_items": [{"id": "wood", "amount": 2}, {"id": "iron_ore", "amount": 2}],
 			"give_item": {"id": "artisan_toolset", "amount": 1},
-			"affection_delta": 1,
+			# The forge is its own interactable, so _story_npc_id() fell back to the
+			# companion and the same craft credited the wrong NPC. Credit the smith.
+			"add_npc_friendship": {"npc_id": "blacksmith", "points": 25},
 			"next_id": "facility_anvil_done"
 		},
 		{
 			"text": "锻造「星辉矿晶提灯」（消耗 蓝晶宝石×1 + 金矿石×1）",
 			"consume_items": [{"id": "crystal_gem", "amount": 1}, {"id": "gold_ore", "amount": 1}],
 			"give_item": {"id": "starlight_lantern", "amount": 1},
-			"affection_delta": 2,
+			"add_npc_friendship": {"npc_id": "blacksmith", "points": 50},
 			"next_id": "facility_anvil_done"
 		},
 		{

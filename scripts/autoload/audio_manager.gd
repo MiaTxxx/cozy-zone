@@ -337,10 +337,15 @@ func _fade_ambient_slot(player: AudioStreamPlayer, slot: String, active: bool, t
 	# re-applying the scene, and churned five tweens per call.
 	var goal_db := target_db if active else -40.0
 	if _amb_goal_db.has(slot) and is_equal_approx(float(_amb_goal_db[slot]), goal_db):
-		if active:
-			if player.playing:
-				return
-		elif not player.playing:
+		# Same destination: an in-flight fade is already heading there and a
+		# stopped bed has nothing left to do. Only a bed that should be audible
+		# but is not (active, stopped) still needs work here. Without the
+		# fade-out half of this guard a caller that re-applies the scene while
+		# the bed is still audible (season/weather handlers, the map's
+		# set_weather_immediate, per-frame re-applies) rebuilt the -40 dB tween
+		# every call, so the fade never reached its end and the outdoor bed kept
+		# playing indoors at almost full volume.
+		if not active or player.playing:
 			return
 	_amb_goal_db[slot] = goal_db
 

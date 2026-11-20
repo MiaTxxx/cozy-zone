@@ -105,6 +105,12 @@ const MINE_SPAWN_Y := 96.0
 const MAX_DISPLAY_NAME_LEN := 16
 const FALLBACK_DISPLAY_NAME := "旅人"
 const NAME_SUFFIX_LIMIT := 99
+# A sleep vote cast for the day that is ending can still be in flight when the
+# 2 AM timeout settles the next day. Applied to the new day it counts as a fresh
+# vote and, on a one-player server, ends that day the moment it starts (the
+# day counter jumps by two and the first report is replaced). Votes carry the
+# sender's day stamp; this short window also covers clients built before it.
+const SLEEP_VOTE_ROLL_GUARD_MSEC := 2000
 
 signal mode_changed(new_mode: int)
 signal connected_to_server_ok(welcome_payload: Dictionary)
@@ -172,6 +178,7 @@ var peer_zones: Dictionary = {}           # peer_id -> zone_key
 var peer_live_state: Dictionary = {}      # peer_id -> {pos, dir_idx, anim_idx, state_bits}
 var peer_last_chat_ms: Dictionary = {}    # peer_id -> int msec
 var sleep_ready_peers: Dictionary = {}    # peer_id -> true
+var _sleep_vote_guard_until_msec: int = 0
 var mine_floors: Dictionary = {}          # floor_num -> {seed, broken_rocks: {}, ladder_pos: Vector2, dead_slimes: {}}
 var _rejected_peers: Dictionary = {}      # peer_id -> true
 var _alive_peers: Dictionary = {}         # peer_id -> true (transport-connected)
@@ -429,6 +436,7 @@ func start_dedicated_server(port: int = DEFAULT_PORT, max_players: int = DEFAULT
 	peer_live_state.clear()
 	peer_last_chat_ms.clear()
 	sleep_ready_peers.clear()
+	_sleep_vote_guard_until_msec = 0
 	mine_floors.clear()
 	_rejected_peers.clear()
 	_alive_peers.clear()
@@ -548,6 +556,7 @@ func stop_dedicated_server() -> void:
 	peer_live_state.clear()
 	peer_last_chat_ms.clear()
 	sleep_ready_peers.clear()
+	_sleep_vote_guard_until_msec = 0
 	mine_floors.clear()
 	_rejected_peers.clear()
 	name_owner.clear()
@@ -2880,21 +2889,38 @@ func push_local_personal_snapshot() -> void:
 # Sleep Vote Barrier & Per-Player Independent Day Settlement
 # ---------------------------------------------------------------------------
 
+# Year*10000 + season*100 + day: unique per day and computed identically on the
+# server and every client (the client's copy is kept in sync by rpc_welcome and
+# rpc_day_started), so a vote can prove which day it was cast for.
+func _current_day_stamp() -> int:
+	var season_idx := maxi(0, GameState.SEASONS.find(GameState.current_season))
+	return GameState.current_year * 10000 + season_idx * 100 + GameState.current_day
+
+
 func request_sleep_ready(is_ready: bool) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
 	local_sleep_ready = is_ready
-	rpc_set_sleep_ready.rpc_id(1, is_ready)
+	rpc_set_sleep_ready.rpc_id(1, is_ready, _current_day_stamp())
 
 
 @rpc("any_peer", "reliable")
-func rpc_set_sleep_ready(is_ready: bool) -> void:
+func rpc_set_sleep_ready(is_ready: bool, day_stamp: int = -1) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
 	if not peers_by_id.has(sender_id):
 		return
 	if is_ready:
+		# A ready vote that belongs to an older day (pressed at 1:59, delivered
+		# after the 2 AM settle) must never satisfy the new day's barrier. -1 is
+		# a client that predates the stamp; for those the roll window below still
+		# drops anything delivered right after the day ticked over.
+		if day_stamp >= 0:
+			if day_stamp != _current_day_stamp():
+				return
+		elif Time.get_ticks_msec() < _sleep_vote_guard_until_msec:
+			return
 		sleep_ready_peers[sender_id] = true
 	else:
 		sleep_ready_peers.erase(sender_id)
@@ -2934,6 +2960,9 @@ func _check_sleep_vote_barrier() -> void:
 func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
+	# Any vote already in flight was cast for the day that is ending now; the
+	# stamp check drops those, and this window also covers clients without one.
+	_sleep_vote_guard_until_msec = Time.get_ticks_msec() + SLEEP_VOTE_ROLL_GUARD_MSEC
 	var date_label := GameState.get_date_text()
 	var ready_snapshot := sleep_ready_peers.duplicate()
 	sleep_ready_peers.clear()
@@ -3112,6 +3141,12 @@ func _refresh_player_daily_quests(rec: Dictionary) -> void:
 func rpc_day_started(world_sync: Dictionary, personal_sync: Dictionary, report: Dictionary) -> void:
 	if mode != NetMode.CLIENT:
 		return
+	# The sleeper's bed dialogue (or anyone mid-conversation when the last vote
+	# lands) is still open when the new day arrives. Left open it shows the old
+	# day's page over the new day and keeps the HUD in its dialogue layout until
+	# the player clicks through; the morning report replaces it.
+	if DialogueManager.is_active:
+		DialogueManager.force_close()
 	local_sleep_ready = false
 	sleep_ready_count = 0
 	SaveManager.apply_world_state(world_sync, true)

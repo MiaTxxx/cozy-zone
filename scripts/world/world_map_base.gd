@@ -35,6 +35,19 @@ var _target_snow_frost: float = 0.0
 var _night_tint: CanvasModulate = null
 var _day_summary: CanvasLayer = null
 var _grade_material: ShaderMaterial = null
+# Weather lerps smoothly but the grade only used to be refreshed on a clock tick,
+# so the sunbeam/dusk grade kept the old weather value for up to a full tick (and
+# forever when the day cycle is disabled). Track the value actually pushed.
+var _grade_cloud_applied: float = -1.0
+# The seasonal material only exists to shade ground/decor/tree canvases; indoor
+# and shader-disabled maps bind it to nothing, so their per-frame uniform writes
+# were pure waste.
+var _season_shader_live: bool = false
+var _season_applied_weights: Vector4 = Vector4(-1.0, -1.0, -1.0, -1.0)
+var _season_applied_wet: float = -1.0
+var _season_applied_cloud: float = -1.0
+var _season_applied_snow: float = -1.0
+var _season_applied_dapple: float = -1.0
 var _world_lights_root: Node2D = null
 var _world_lights: Array[Dictionary] = []
 var _glow_tex: Texture2D = null
@@ -183,6 +196,11 @@ func _process(delta: float) -> void:
 	_cloud_dim = lerpf(_cloud_dim, _target_cloud_dim, clampf(delta * 2.0, 0.0, 1.0))
 	_snow_frost = lerpf(_snow_frost, _target_snow_frost, clampf(delta * 2.0, 0.0, 1.0))
 	_sync_season_shader()
+	# The grade's warmth is weather-coupled through _cloud_dim. The clock may not
+	# tick again for six real seconds (or ever, with the day cycle off), so follow
+	# the weather lerp here instead of waiting for the next clock tick.
+	if _grade_material != null and is_instance_valid(_grade_material) and absf(_cloud_dim - _grade_cloud_applied) > 0.002:
+		_apply_grade_params(GameState.clock_minutes)
 	_update_world_lights(GameState.clock_minutes)
 	if not DialogueManager.is_active and not SceneManager.is_transitioning:
 		# The clock is server-driven in multiplayer, but gather cooldowns are a
@@ -207,6 +225,14 @@ func _setup_seasonal_world() -> void:
 	_target_snow_frost = _snow_frost
 	_season_material = ShaderMaterial.new()
 	_season_material.shader = SEASONAL_SHADER
+	_season_applied_weights = Vector4(-1.0, -1.0, -1.0, -1.0)
+	_season_applied_wet = -1.0
+	_season_applied_cloud = -1.0
+	_season_applied_snow = -1.0
+	_season_applied_dapple = -1.0
+	# Only maps that actually bind the material below can show a uniform change;
+	# indoor / shader-disabled maps must not pay for nine writes per frame.
+	_season_shader_live = not disable_ground_season_shader and not indoor_scene
 	_sync_season_shader()
 
 	if not disable_ground_season_shader and not indoor_scene:
@@ -366,10 +392,17 @@ func _update_world_lights(minutes: int) -> void:
 	if _world_lights.is_empty():
 		return
 	var lamp_k := _get_evening_lamp_factor(minutes)
-	for entry in _world_lights:
-		var sp := entry["node"] as Sprite2D
-		if sp == null or not is_instance_valid(sp):
+	var i := 0
+	while i < _world_lights.size():
+		var entry: Dictionary = _world_lights[i]
+		var raw: Variant = entry.get("node")
+		# `row["node"] as Sprite2D` raises "Trying to cast a freed object" every
+		# frame once a glow sprite is gone (the old guard ran after the cast), so
+		# validate the Variant first and drop the dead entry.
+		if not is_instance_valid(raw):
+			_world_lights.remove_at(i)
 			continue
+		var sp: Sprite2D = raw
 		var base_col: Color = entry["color"]
 		var is_fire := bool(entry["always_warm"])
 		var seed_v := float(entry["seed"])
@@ -378,6 +411,7 @@ func _update_world_lights(minutes: int) -> void:
 		var night_alpha := 0.48 if is_fire else 0.42
 		var alpha := clampf(lerpf(day_alpha, night_alpha, lamp_k) + pulse * maxf(0.25, lamp_k), 0.0, 0.62)
 		sp.modulate = Color(base_col.r, base_col.g, base_col.b, alpha)
+		i += 1
 
 
 func _add_actor_shadows() -> void:
@@ -680,9 +714,18 @@ func place_machine_near_player(item_id: String) -> bool:
 
 
 func _setup_day_night() -> void:
-	_night_tint = CanvasModulate.new()
-	_night_tint.name = "DayNightTint"
-	add_child(_night_tint)
+	if _night_tint != null and is_instance_valid(_night_tint):
+		_apply_clock_tint(GameState.clock_minutes)
+		return
+	var existing := get_node_or_null("DayNightTint") as CanvasModulate
+	if existing != null:
+		# A second setup pass used to stack a second CanvasModulate on top of the
+		# first, doubling the night darkening for the rest of the visit.
+		_night_tint = existing
+	else:
+		_night_tint = CanvasModulate.new()
+		_night_tint.name = "DayNightTint"
+		add_child(_night_tint)
 	_apply_clock_tint(GameState.clock_minutes)
 
 
@@ -709,20 +752,25 @@ func _tint_for_minutes(minutes: int) -> Color:
 
 
 func _apply_clock_tint(minutes: int) -> void:
-	if _night_tint == null:
-		return
 	var tint := _tint_for_minutes(minutes)
 	if indoor_scene:
 		tint = tint.lerp(Color(1.0, 0.96, 0.9), 0.55)
-	_night_tint.color = tint
-	if _grade_material != null:
-		var day_warmth := clampf(1.0 - float(maxi(0, minutes - 990)) / 240.0, 0.15, 1.0) * (1.0 - _cloud_dim * 0.6)
-		var dusk_f := 0.0
-		if minutes >= 1000 and minutes <= 1220:
-			dusk_f = 1.0 - absf(float(minutes - 1110)) / 110.0
-		_grade_material.set_shader_parameter("daylight_warmth", day_warmth)
-		_grade_material.set_shader_parameter("dusk_factor", clampf(dusk_f, 0.0, 1.0))
+	if _night_tint != null and is_instance_valid(_night_tint):
+		_night_tint.color = tint
+	_apply_grade_params(minutes)
 	_update_world_lights(minutes)
+
+
+func _apply_grade_params(minutes: int) -> void:
+	if _grade_material == null or not is_instance_valid(_grade_material):
+		return
+	var day_warmth := clampf(1.0 - float(maxi(0, minutes - 990)) / 240.0, 0.15, 1.0) * (1.0 - _cloud_dim * 0.6)
+	var dusk_f := 0.0
+	if minutes >= 1000 and minutes <= 1220:
+		dusk_f = 1.0 - absf(float(minutes - 1110)) / 110.0
+	_grade_material.set_shader_parameter("daylight_warmth", day_warmth)
+	_grade_material.set_shader_parameter("dusk_factor", clampf(dusk_f, 0.0, 1.0))
+	_grade_cloud_applied = _cloud_dim
 
 func _on_clock_changed(minutes: int) -> void:
 	_apply_clock_tint(minutes)
@@ -754,7 +802,7 @@ func _on_weather_changed(new_weather: String) -> void:
 
 
 func _sync_season_shader() -> void:
-	if _season_material == null:
+	if _season_material == null or not _season_shader_live:
 		return
 	var day_sun := 1.0
 	var m := GameState.clock_minutes
@@ -764,6 +812,25 @@ func _sync_season_shader() -> void:
 		day_sun = clampf(0.45 + float(m - 360) / 160.0, 0.45, 1.0)
 	var sun_dapple_val := clampf(day_sun * (1.0 - _wetness * 0.85 - _cloud_dim * 0.55 - _snow_frost * 0.50), 0.05, 1.0)
 	_season_material.set_shader_parameter("anim_time", _anim_time)
+	# Eight of the nine uniforms are identical on any frame where no season/weather
+	# value moved; re-writing them re-dirtied the material (and re-uploaded its
+	# parameters for every canvas sharing it) for nothing.
+	if (
+		absf(_season_applied_weights.x - _season_weights.x) < 0.001
+		and absf(_season_applied_weights.y - _season_weights.y) < 0.001
+		and absf(_season_applied_weights.z - _season_weights.z) < 0.001
+		and absf(_season_applied_weights.w - _season_weights.w) < 0.001
+		and absf(_season_applied_wet - _wetness) < 0.001
+		and absf(_season_applied_cloud - _cloud_dim) < 0.001
+		and absf(_season_applied_snow - _snow_frost) < 0.001
+		and absf(_season_applied_dapple - sun_dapple_val) < 0.001
+	):
+		return
+	_season_applied_weights = _season_weights
+	_season_applied_wet = _wetness
+	_season_applied_cloud = _cloud_dim
+	_season_applied_snow = _snow_frost
+	_season_applied_dapple = sun_dapple_val
 	_season_material.set_shader_parameter("w_spring", _season_weights.x)
 	_season_material.set_shader_parameter("w_summer", _season_weights.y)
 	_season_material.set_shader_parameter("w_autumn", _season_weights.z)

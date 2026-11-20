@@ -66,6 +66,7 @@ func _run_verification() -> void:
 	await _test_backpack_modal_guards()
 	await _test_machine_guards()
 	await _test_farm_plot_guards()
+	await _test_farm_harvest_repeat_guard()
 	await _test_quest_schema_fallbacks()
 	_test_economy_quest_guards()
 	_test_recipe_data_guards()
@@ -92,13 +93,17 @@ func _run_verification() -> void:
 	await _test_title_continue_error()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
+	await _test_dialogue_runtime_walk()
+	await _test_story_credit_guards()
 	_test_ui_instantiation()
 	_test_remote_player_poses()
 	await _test_remote_and_slime_guards()
 	await _test_tool_ownership()
 	_test_audio_system()
 	await _test_audio_regressions()
+	await _test_audio_lifecycle_guards()
 	await _test_weather_fx_guards()
+	await _test_world_daynight_guards()
 	_test_shader_guards()
 	_test_four_seasons_system()
 	_test_villagers_and_story_arc()
@@ -113,6 +118,7 @@ func _run_verification() -> void:
 	await _test_fishing_minigame_guards()
 	_test_security_limits_match_docs()
 	_test_network_snapshot_guards()
+	_test_mp_day_transition_guards()
 	_test_project_bootable()
 	_test_valid_node_table()
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
@@ -2611,7 +2617,8 @@ func _test_day_ui_guards() -> void:
 	var box := (load("res://scenes/ui/dialogue_box.tscn") as PackedScene).instantiate()
 	root.add_child(box)
 	await process_frame
-	var choices_box: VBoxContainer = box.get_node("RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox/ChoicesBox")
+	# The box now nests the rows in a ChoicesScroll when a page needs to scroll.
+	var choices_box: VBoxContainer = box.get("choices_box") as VBoxContainer
 	var picks: Array = []
 	box.choice_selected.connect(func(index: int) -> void: picks.append(index))
 	var first_choices: Array[String] = ["甲", "乙"]
@@ -2874,11 +2881,16 @@ func _test_network_snapshot_guards() -> void:
 	(nm.get("peers_by_id") as Dictionary)[1] = ns_rec.call("ddddeeee0000ffff00000000000004", "探针2")
 	(nm.get("sleep_ready_peers") as Dictionary).clear()
 	day_before_ns = int(gs.current_day)
-	nm.call("rpc_set_sleep_ready", true)
-	nm.call("rpc_set_sleep_ready", true)
+	var day_stamp: int = int(nm.call("_current_day_stamp"))
+	nm.call("rpc_set_sleep_ready", true, day_stamp)
+	nm.call("rpc_set_sleep_ready", true, day_stamp)
 	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 1, "A double ready vote counts once")
 	_assert_eq(int(gs.current_day), day_before_ns, "One ready vote does not advance a 2-player day")
-	nm.call("rpc_set_sleep_ready", false)
+	# A vote stamped for the day that already settled must not satisfy the new day.
+	nm.call("rpc_set_sleep_ready", false, day_stamp)
+	nm.call("rpc_set_sleep_ready", true, day_stamp - 1)
+	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 0, "A stale-day ready vote is dropped")
+	nm.call("rpc_set_sleep_ready", false, day_stamp)
 	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 0, "A not-ready vote withdraws the vote")
 
 	# restore
@@ -4049,6 +4061,1090 @@ func _test_npc_schedule_targets() -> void:
 	yard.queue_free()
 	await process_frame
 	gs.set("auto_day_cycle", saved_auto_cycle)
+	_reset_ui_state()
+
+
+func _test_world_daynight_guards() -> void:
+	_reset_ui_state()
+	# The probe parks the clock at 24:00/21:00 for long frame loops; with the auto
+	# day cycle on, the live yard would tick past 02:00 mid-test, pass the player
+	# out and pause the tree for every later test.
+	var saved_auto_day := bool(gs.get("auto_day_cycle"))
+	gs.set("auto_day_cycle", false)
+	gs.set_weather("clear", false)
+	gs.set_season("spring", false)
+	gs.set_clock(600)
+	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(yard)
+	await process_frame
+	await process_frame
+
+	# 1. Tint curve: no >0.05 RGB step on any 10-minute tick across the whole day.
+	var prev: Color = yard.call("_tint_for_minutes", gs.CLOCK_START_MINUTES)
+	var worst := 0.0
+	var worst_at := 0
+	var minutes: int = gs.CLOCK_START_MINUTES
+	while minutes <= gs.CLOCK_END_MINUTES:
+		var cur: Color = yard.call("_tint_for_minutes", minutes)
+		var d := maxf(absf(cur.r - prev.r), maxf(absf(cur.g - prev.g), absf(cur.b - prev.b)))
+		if d > worst:
+			worst = d
+			worst_at = minutes
+		prev = cur
+		minutes += gs.CLOCK_TICK_MINUTES
+	_assert_true(worst <= 0.05, "Day/night tint steps <=0.05 per clock tick (worst %.3f at %d)" % [worst, worst_at])
+
+	# 2. Applied tint at noon vs midnight.
+	gs.set_clock(720)
+	var noon := (yard.get_node("DayNightTint") as CanvasModulate).color
+	gs.set_clock(1440)
+	var midnight := (yard.get_node("DayNightTint") as CanvasModulate).color
+	_assert_true(noon.r >= 0.95 and noon.g >= 0.95, "Noon tint is near white")
+	_assert_true(midnight.r <= 0.60 and midnight.b >= 0.70, "Midnight tint is dark blue")
+
+	# 3. One CanvasModulate per map even when setup runs twice.
+	yard.call("_setup_day_night")
+	var mods := 0
+	for c in yard.get_children():
+		if c is CanvasModulate:
+			mods += 1
+	_assert_eq(mods, 1, "A second day/night setup does not stack a second CanvasModulate")
+
+	# 4. Lamps: dim by day, lit by night, pulse, and dead sprites are pruned.
+	var w_lights := yard.get_node_or_null("WorldLights") as Node2D
+	var entries: Array = yard.get("_world_lights")
+	var lamp := w_lights.get_child(0) as Sprite2D
+	gs.set_clock(9 * 60)
+	var day_alpha := lamp.modulate.a
+	gs.set_clock(21 * 60)
+	var night_alpha := lamp.modulate.a
+	_assert_true(day_alpha < 0.12 and night_alpha > 0.30, "WorldLights lamps dim by day (%.2f) and lit at night (%.2f)" % [day_alpha, night_alpha])
+	yard.set("_anim_time", float(yard.get("_anim_time")) + 0.35)
+	yard.call("_update_world_lights", 21 * 60)
+	_assert_true(not is_equal_approx(lamp.modulate.a, night_alpha), "WorldLights lamps pulse over time")
+	var dead := Sprite2D.new()
+	w_lights.add_child(dead)
+	entries.append({"node": dead, "color": Color.WHITE, "always_warm": false, "seed": 0.0})
+	var before_dead := entries.size()
+	dead.free()
+	yard.call("_update_world_lights", 21 * 60)
+	_assert_eq(entries.size(), before_dead - 1, "A freed lamp is pruned instead of erroring every frame")
+
+	# 5. Grade stays in bounds and follows weather without waiting for a clock tick.
+	var gmat := yard.get("_grade_material") as ShaderMaterial
+	_assert_true(gmat != null, "Outdoor map has the grade material")
+	var out_of_bounds := 0
+	for m in range(gs.CLOCK_START_MINUTES, gs.CLOCK_END_MINUTES + 1, 60):
+		yard.call("_apply_clock_tint", m)
+		var w := float(gmat.get_shader_parameter("daylight_warmth"))
+		var d := float(gmat.get_shader_parameter("dusk_factor"))
+		if w < 0.0 or w > 1.0 or d < 0.0 or d > 1.0:
+			out_of_bounds += 1
+	_assert_eq(out_of_bounds, 0, "Grade daylight_warmth/dusk_factor stay in [0,1]")
+	gs.set_weather("clear", false)
+	yard.set("_cloud_dim", 0.0)
+	yard.call("_apply_clock_tint", 21 * 60)
+	var warm_clear := float(gmat.get_shader_parameter("daylight_warmth"))
+	gs.set_weather("thunderstorm", false)
+	for i in range(180):
+		await process_frame
+	var warm_storm := float(gmat.get_shader_parameter("daylight_warmth"))
+	_assert_true(warm_storm < warm_clear - 0.03, "Storms dim the grade without a clock tick (%.3f -> %.3f)" % [warm_clear, warm_storm])
+	gs.set_weather("clear", false)
+	for i in range(180):
+		await process_frame
+	var warm_back := float(gmat.get_shader_parameter("daylight_warmth"))
+	_assert_true(absf(warm_back - warm_clear) < 0.03, "Grade recovers when the storm clears (%.3f)" % warm_back)
+
+	# 6. Steady-state season uniforms are not rewritten; a real change still lands.
+	var smat := yard.get("_season_material") as ShaderMaterial
+	yard.set("_wetness", 0.0)
+	yard.set("_target_wetness", 0.0)
+	yard.set("_cloud_dim", 0.0)
+	yard.set("_target_cloud_dim", 0.0)
+	yard.set("_snow_frost", 0.0)
+	yard.set("_target_snow_frost", 0.0)
+	yard.call("_sync_season_shader")
+	smat.set_shader_parameter("wetness", 0.7777)
+	yard.call("_sync_season_shader")
+	_assert_true(is_equal_approx(float(smat.get_shader_parameter("wetness")), 0.7777), "Unchanged season uniforms are not rewritten")
+	gs.set_clock(20 * 60)
+	yard.call("_sync_season_shader")
+	_assert_true(float(smat.get_shader_parameter("wetness")) < 0.01, "A real uniform change rewrites the whole season block")
+	yard.queue_free()
+	await process_frame
+
+	# 7. Indoor maps never write the unused seasonal shader.
+	var indoor := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(indoor)
+	await process_frame
+	_assert_true(not bool(indoor.get("_season_shader_live")), "Indoor maps skip the seasonal shader")
+	var imat := indoor.get("_season_material") as ShaderMaterial
+	imat.set_shader_parameter("sun_dapple", 0.4242)
+	indoor.call("_sync_season_shader")
+	_assert_true(is_equal_approx(float(imat.get_shader_parameter("sun_dapple")), 0.4242), "Indoor map skips unused seasonal uniform writes")
+	indoor.queue_free()
+	# The yard itself must not outlive this test: its world keeps processing the
+	# clock and its _unhandled_input would eat Esc before the next test's modal.
+	# (It can already be gone if a teammate freed root's scratch nodes.)
+	if is_instance_valid(yard):
+		yard.queue_free()
+	await process_frame
+	await process_frame
+	gs.set("auto_day_cycle", saved_auto_day)
+	gs.set_clock(gs.CLOCK_START_MINUTES)
+	_reset_ui_state()
+
+
+func _test_dialogue_runtime_walk() -> void:
+	# Drive every authored story node through the real DialogueManager:
+	#  1. each page advances, choices pay exactly once, chains terminate
+	#  2. Esc / force_close pay nothing and report the root id exactly once
+	#  3. a choice that became unaffordable after the page was drawn cannot run
+	#  4. stories requested while paused/hidden queue or drop without stranding
+	var src := FileAccess.get_file_as_string("res://scripts/utils/story_data.gd")
+	var ids: Array[String] = _story_ids_from_source(src)
+	_assert_true(ids.size() >= 94, "story_data exposes its full node table (%d ids)" % ids.size())
+
+	var stats := {"visits": 0, "picks": 0}
+	for id in ids:
+		_dlg_walk(id, [], stats)
+	_assert_true(int(stats["visits"]) >= 160, "walk replayed every authored node and its chains (%d visits)" % int(stats["visits"]))
+	_assert_true(int(stats["picks"]) >= 70, "walk picked every affordable choice (%d picks)" % int(stats["picks"]))
+	print("[dialogue walk] %d visits, %d choices" % [int(stats["visits"]), int(stats["picks"])])
+
+	# A story queued behind a paused modal shows up on unpause; one requested
+	# while another story is active is dropped without emitting anything.
+	_dlg_reset()
+	paused = true
+	var started: Array = []
+	var started_cb := func(sid: String) -> void:
+		started.append(sid)
+	var finished: Array = []
+	var finished_cb := func(sid: String) -> void:
+		finished.append(sid)
+	dm.dialogue_started.connect(started_cb)
+	dm.dialogue_finished.connect(finished_cb)
+	dm.start_story("intro_arrival")
+	_assert_true(dm.is_active, "a story requested while paused becomes active")
+	_assert_true(not dm._box.visible, "a paused story keeps the box hidden behind the modal")
+	dm.start_story("companion_station_first")
+	_assert_eq(started.size(), 1, "a story requested on top of an active one never emits dialogue_started")
+	paused = false
+	await process_frame
+	await process_frame
+	_assert_true(dm._box.visible, "the queued story draws once the tree unpauses")
+	_assert_eq(str(dm._current_story_id), "intro_arrival", "the queued story is still the first one")
+	dm.force_close()
+	dm.dialogue_started.disconnect(started_cb)
+	dm.dialogue_finished.disconnect(finished_cb)
+	_assert_eq(finished.size(), 1, "closing the queued story emits dialogue_finished once")
+	_assert_true(not dm.is_active and not dm._box.visible, "closing the queued story clears the manager and the box")
+	_assert_true(not dm._waiting_for_unpause, "closing the queued story clears _waiting_for_unpause")
+
+	# A story that closes while a modal owns the tree releases its wait, and the
+	# next story queued behind the same modal appears when it unpauses.
+	_dlg_reset()
+	paused = true
+	dm.start_story("intro_arrival")
+	dm.force_close()
+	dm.start_story("companion_station_first")
+	_assert_true(dm.is_active and not dm._box.visible, "the next paused story queues behind the modal")
+	paused = false
+	await process_frame
+	await process_frame
+	_assert_eq(str(dm._current_story_id), "companion_station_first", "the second queued story shows after unpause")
+	dm.force_close()
+
+	# Sleeping through a bed choice opens the day summary (tree paused) and the
+	# reward page must wait for it instead of drawing underneath.
+	_dlg_reset()
+	var bed_run: Dictionary = _dlg_replay("facility_bed", [])
+	_assert_true(bool(bed_run["ok"]) and bool(bed_run["choosing"]), "the bed reaches its choice page")
+	if bool(bed_run["ok"]) and bool(bed_run["choosing"]):
+		paused = true
+		dm._on_box_choice_selected(0)
+		_assert_true(dm.is_active, "the bed story stays active across the sleep")
+		_assert_true(dm._waiting_for_unpause, "the follow-up page waits while the day summary owns the tree")
+		_assert_true(not dm._box.visible, "the follow-up page never draws under the day summary")
+		paused = false
+		await process_frame
+		await process_frame
+		_assert_true(dm._box.visible, "the bed follow-up page appears once the summary closes")
+		dm.force_close()
+		_assert_true(not dm._waiting_for_unpause, "closing the bed follow-up clears its unpause wait")
+
+	# Hidden box + no active dialogue: starting a story must show it.
+	_dlg_reset()
+	dm._ensure_box()
+	dm._box.hide_box()
+	dm.start_story("intro_arrival")
+	_assert_true(dm._box.visible, "a story started while the box was hidden shows it again")
+	dm.force_close()
+
+	# Affordability re-check: the page was drawn while the player could pay, the
+	# purse is emptied afterwards, and the stale choice must not run.
+	_dlg_reset()
+	var run: Dictionary = _dlg_replay("npc_city_grocer_hub", [])
+	_assert_true(bool(run["ok"]) and bool(run["choosing"]), "city grocer reaches its choice page")
+	if bool(run["ok"]) and bool(run["choosing"]):
+		var drawn: int = dm._page_choices.size()
+		_assert_true(drawn >= 3, "city grocer draws its full price list while rich")
+		var before: Dictionary = _dlg_snapshot()
+		gs.coins = 0
+		dm._on_box_choice_selected(0)
+		_assert_true(dm._page_choices.size() < drawn, "an unaffordable choice disappears from the list")
+		_assert_eq(int(gs.coins), 0, "an unaffordable choice never spends coins")
+		for raw_choice in dm._page_choices:
+			_assert_true(int((raw_choice as Dictionary).get("spend_coins", 0)) <= int(gs.coins),
+				"every listed choice is still affordable")
+		dm._on_box_choice_selected(999)
+		_assert_true(dm.is_active, "an out-of-range choice index is ignored")
+		dm.force_close()
+		before["coins"] = 0
+		_dlg_assert_unchanged("grocer affordability flip", before, _dlg_snapshot())
+
+	# Item-based affordability: the anvil page was drawn with a full bag, then the
+	# ore is gone. The badge that vanished must never be crafted by its old index.
+	_dlg_reset()
+	run = _dlg_replay("facility_anvil", [])
+	_assert_true(bool(run["ok"]) and bool(run["choosing"]), "anvil reaches its choice page")
+	if bool(run["ok"]) and bool(run["choosing"]):
+		_assert_eq(dm._page_choices.size(), 4, "anvil offers three crafts and a way out while rich")
+		for res_id in ["wood", "iron_ore", "crystal_gem", "gold_ore"]:
+			gs.inventory[res_id] = 0
+		var wood_before: int = gs.get_item_count("wood")
+		dm._on_box_choice_selected(0)
+		_assert_eq(gs.get_item_count("artisan_toolset"), int((run["base"] as Dictionary)["items"].get("artisan_toolset", 0)),
+			"the badge whose ore vanished mid-page cannot be crafted by a stale index")
+		_assert_eq(gs.get_item_count("starlight_lantern"), int((run["base"] as Dictionary)["items"].get("starlight_lantern", 0)),
+			"the lantern whose gems vanished mid-page cannot be crafted")
+		_assert_eq(gs.get_item_count("town_crate_gift"), int((run["base"] as Dictionary)["items"].get("town_crate_gift", 0)),
+			"the crate whose wood vanished mid-page cannot be crafted")
+		_assert_eq(gs.get_item_count("wood"), wood_before, "no wood is spent by a refused craft")
+		_assert_eq(dm._page_choices.size(), 1, "only the way out stays affordable")
+		dm.force_close()
+
+	# Chains: node effects + set_flags of the follow-up node pay once, and the
+	# dialogue terminates instead of bouncing.
+	_dlg_reset()
+	var base: Dictionary = _dlg_snapshot()
+	dm.start_story("companion_station_first")
+	var node_a: Dictionary = dm._current_node.duplicate(true)
+	dm._box.call("_finish_typing")
+	dm._on_box_advance_requested()
+	dm._box.call("_finish_typing")
+	_assert_eq(dm._page_choices.size(), 2, "station meeting offers two replies")
+	var picked: Dictionary = (dm._page_choices[0] as Dictionary).duplicate(true)
+	dm._on_box_choice_selected(0)
+	var node_b: Dictionary = dm._current_node.duplicate(true)
+	_assert_eq(str(dm._current_story_id), "companion_station_reply_warm", "the choice loads its chained node")
+	dm._box.call("_finish_typing")
+	dm._on_box_advance_requested()
+	dm._box.call("_finish_typing")
+	dm._on_box_advance_requested()
+	_assert_true(not dm.is_active, "the chained node terminates the dialogue")
+	_dlg_assert_ledger("chain station->warm", _dlg_expected(base, [
+		{"node": node_a, "choice": picked},
+		{"node": node_b, "choice": {}},
+	], "companion_station_first"), _dlg_snapshot())
+	_dlg_reset()
+
+
+func _dlg_reset() -> void:
+	paused = false
+	gs.clear_open_modals()
+	dm.force_close()
+	dm._waiting_for_unpause = false
+	gs.reset_new_game("对话审查", "boy", "spring")
+	gs.coins = 5000
+	for key in gs.ITEM_NAMES.keys():
+		gs.inventory[str(key)] = 50
+	gs.heart_events_seen.clear()
+
+
+func _dlg_snapshot() -> Dictionary:
+	return {
+		"coins": int(gs.coins),
+		"affection": int(gs.affection),
+		"items": gs.inventory.duplicate(true),
+		"flags": gs.story_flags.duplicate(true),
+		"tools": gs.owned_tools.duplicate(),
+		"friendship": gs.npc_friendship.duplicate(true),
+		"day": int(gs.current_day),
+	}
+
+
+func _dlg_npc_id(node: Dictionary, root: String) -> String:
+	# Reuse the product's own routing instead of duplicating its NPC table.
+	var saved := str(dm._current_root_id)
+	dm._current_root_id = root
+	var npc := str(dm._story_npc_id(node))
+	dm._current_root_id = saved
+	return npc
+
+
+func _dlg_apply(state: Dictionary, d: Dictionary, root: String) -> void:
+	if d.has("spend_coins"):
+		state["coins"] = int(state["coins"]) - int(d["spend_coins"])
+	if d.has("add_coins"):
+		state["coins"] = int(state["coins"]) + int(d["add_coins"])
+	if d.has("consume_item"):
+		var req: Dictionary = d["consume_item"]
+		var have := int((state["items"] as Dictionary).get(str(req["id"]), 0))
+		(state["items"] as Dictionary)[str(req["id"])] = have - int(req.get("amount", 1))
+	if d.has("consume_items"):
+		for raw in (d["consume_items"] as Array):
+			if typeof(raw) == TYPE_DICTIONARY:
+				var req2: Dictionary = raw
+				var have2 := int((state["items"] as Dictionary).get(str(req2["id"]), 0))
+				(state["items"] as Dictionary)[str(req2["id"])] = have2 - int(req2.get("amount", 1))
+	if d.has("give_item"):
+		var gift: Dictionary = d["give_item"]
+		var have3 := int((state["items"] as Dictionary).get(str(gift["id"]), 0))
+		(state["items"] as Dictionary)[str(gift["id"])] = have3 + int(gift.get("amount", 1))
+	if d.has("give_items"):
+		for raw in (d["give_items"] as Array):
+			if typeof(raw) == TYPE_DICTIONARY:
+				var g2: Dictionary = raw
+				var have4 := int((state["items"] as Dictionary).get(str(g2["id"]), 0))
+				(state["items"] as Dictionary)[str(g2["id"])] = have4 + int(g2.get("amount", 1))
+	if d.has("affection_delta") and int(d["affection_delta"]) != 0:
+		var delta := int(d["affection_delta"])
+		var target := _dlg_npc_id(d, root)
+		if target == "companion":
+			state["affection"] = int(state["affection"]) + delta
+		var fr: Dictionary = state["friendship"]
+		fr[target] = int(fr.get(target, 0)) + delta * 25
+	if d.has("add_npc_friendship") and typeof(d["add_npc_friendship"]) == TYPE_DICTIONARY:
+		var fe: Dictionary = d["add_npc_friendship"]
+		var target2 := str(fe.get("npc_id", "companion"))
+		var fr2: Dictionary = state["friendship"]
+		fr2[target2] = int(fr2.get(target2, 0)) + int(fe.get("points", 0))
+	if d.has("give_tool"):
+		(state["tools"] as Array).append(str(d["give_tool"]))
+	if bool(d.get("sell_surplus", false)):
+		state["unpredictable"] = true
+	if bool(d.get("sleep_next_day", false)):
+		state["day"] = int(state["day"]) + 1
+	var flags: Dictionary = d.get("set_flags", {})
+	for key in flags.keys():
+		(state["flags"] as Dictionary)[str(key)] = flags[key]
+
+
+func _dlg_expected(base: Dictionary, trace: Array, root: String) -> Dictionary:
+	var state := {
+		"coins": int(base["coins"]),
+		"affection": int(base["affection"]),
+		"items": (base["items"] as Dictionary).duplicate(true),
+		"flags": (base["flags"] as Dictionary).duplicate(true),
+		"tools": (base["tools"] as Array).duplicate(),
+		"friendship": (base["friendship"] as Dictionary).duplicate(true),
+		"day": int(base["day"]),
+		"unpredictable": false,
+	}
+	for entry in trace:
+		_dlg_apply(state, (entry as Dictionary)["node"], root)
+		var choice: Dictionary = (entry as Dictionary)["choice"]
+		if not choice.is_empty():
+			_dlg_apply(state, choice, root)
+	return state
+
+
+func _dlg_assert_ledger(label: String, expected: Dictionary, actual: Dictionary) -> void:
+	if bool(expected["unpredictable"]):
+		return
+	_assert_eq(int(actual["coins"]), int(expected["coins"]), label + ": coins paid exactly once")
+	_assert_eq(int(actual["affection"]), int(expected["affection"]), label + ": affection paid exactly once")
+	_assert_eq(int(actual["day"]), int(expected["day"]), label + ": sleep advances exactly one day")
+	var expected_items: Dictionary = expected["items"]
+	var actual_items: Dictionary = actual["items"]
+	for key in expected_items.keys():
+		_assert_eq(int(actual_items.get(key, 0)), int(expected_items[key]), "%s: item %s paid exactly once" % [label, str(key)])
+	var expected_flags: Dictionary = expected["flags"]
+	var actual_flags: Dictionary = actual["flags"]
+	for key in expected_flags.keys():
+		_assert_eq(actual_flags.get(key, null), expected_flags[key], "%s: flag %s paid exactly once" % [label, str(key)])
+	for raw_tool in (expected["tools"] as Array):
+		_assert_true(str(raw_tool) in (actual["tools"] as Array), "%s: tool %s granted" % [label, str(raw_tool)])
+	var expected_friendship: Dictionary = expected["friendship"]
+	var actual_friendship: Dictionary = actual["friendship"]
+	for key in expected_friendship.keys():
+		_assert_eq(int(actual_friendship.get(key, 0)), int(expected_friendship[key]),
+			"%s: friendship with %s paid exactly once" % [label, str(key)])
+	for key in actual_items.keys():
+		if expected_items.has(key):
+			continue
+		_assert_eq(int(actual_items[key]), 0, "%s: no unexpected item %s" % [label, str(key)])
+
+
+func _dlg_assert_unchanged(label: String, before: Dictionary, after: Dictionary) -> void:
+	var expected := (before as Dictionary).duplicate(true)
+	expected["unpredictable"] = false
+	_dlg_assert_ledger(label, expected, after)
+
+
+func _dlg_advance_current(node_id: String, root: String) -> Dictionary:
+	# Click through the pages of the node the manager is already showing. A story
+	# that ends here must emit dialogue_finished exactly once with the root id.
+	var emitted: Array = []
+	var cb := func(sid: String) -> void:
+		emitted.append(sid)
+	dm.dialogue_finished.connect(cb)
+	var node_copy: Dictionary = dm._current_node.duplicate(true)
+	_assert_eq(str(dm._current_story_id), node_id, "DialogueManager shows %s" % node_id)
+	var guard := 0
+	while dm.is_active and guard < 64:
+		guard += 1
+		_assert_true(dm._box != null and is_instance_valid(dm._box), node_id + ": the box exists")
+		if dm._box == null or not is_instance_valid(dm._box):
+			break
+		_assert_true(dm._box.visible, "%s: the box is visible while the dialogue is active" % node_id)
+		dm._box.call("_finish_typing")
+		if not dm._page_choices.is_empty():
+			dm.dialogue_finished.disconnect(cb)
+			return {"ok": true, "node": node_copy, "choosing": true}
+		dm._on_box_advance_requested()
+	if dm.is_active:
+		dm.dialogue_finished.disconnect(cb)
+		_assert_true(false, "%s: dialogue left stuck after 64 advances" % node_id)
+		return {"ok": false}
+	dm.dialogue_finished.disconnect(cb)
+	_assert_eq(emitted.size(), 1, "%s: dialogue_finished fires exactly once" % node_id)
+	if emitted.size() == 1:
+		_assert_eq(str(emitted[0]), root, "%s: dialogue_finished reports the root story id" % node_id)
+	_assert_true(not dm._box.visible, "%s: the box is released after the last page" % node_id)
+	_assert_true(not dm._waiting_for_unpause, "%s: no unpause wait is left behind" % node_id)
+	return {"ok": true, "node": node_copy, "choosing": false}
+
+
+func _dlg_advance_first(story_id: String, root: String) -> Dictionary:
+	if dm.is_active:
+		dm.force_close()
+	dm.start_story(story_id)
+	if not dm.is_active:
+		_assert_true(false, "%s: start_story activates the dialogue" % story_id)
+		return {"ok": false}
+	return _dlg_advance_current(story_id, root)
+
+
+func _dlg_replay(root: String, path: Array) -> Dictionary:
+	# Replays a recorded branch from a clean state; returns the exact node
+	# dictionaries the runtime used (builders branch on GameState).
+	_dlg_reset()
+	var base: Dictionary = _dlg_snapshot()
+	var trace: Array = []
+	var cur := root
+	var res := _dlg_advance_first(cur, root)
+	for entry in path:
+		if not bool(res.get("ok", false)):
+			return res
+		trace.append({"node": res["node"], "choice": {}})
+		var idx := int((entry as Dictionary)["index"])
+		_assert_true(idx >= 0 and idx < dm._page_choices.size(),
+			"%s: replayed choice %d exists" % [cur, idx])
+		if idx < 0 or idx >= dm._page_choices.size():
+			return {"ok": false}
+		var choice: Dictionary = (dm._page_choices[idx] as Dictionary).duplicate(true)
+		_assert_true(dm._is_choice_affordable(choice), "%s: replayed choice %d is affordable" % [cur, idx])
+		(trace[trace.size() - 1] as Dictionary)["choice"] = choice
+		dm._on_box_choice_selected(idx)
+		cur = str((entry as Dictionary)["next"])
+		if cur.is_empty():
+			return {"ok": true, "base": base, "trace": trace, "choosing": false, "cur": cur}
+		res = _dlg_advance_current(cur, root)
+	if not bool(res.get("ok", false)):
+		return res
+	trace.append({"node": res["node"], "choice": {}})
+	var out := {"ok": true, "base": base, "trace": trace, "choosing": bool(res["choosing"]), "cur": cur}
+	if bool(res["choosing"]):
+		out["choices"] = dm._page_choices.duplicate(true)
+	return out
+
+
+func _dlg_walk(root: String, path: Array, stats: Dictionary) -> void:
+	if path.size() > 6:
+		_assert_true(false, "%s: choice chain deeper than 6" % root)
+		return
+	var run: Dictionary = _dlg_replay(root, path)
+	if not bool(run.get("ok", false)):
+		return
+	var label := root + str(path)
+	var trace: Array = run["trace"]
+	stats["visits"] = int(stats["visits"]) + 1
+	if bool(run["choosing"]):
+		var available: Array = run["choices"]
+		_assert_true(not available.is_empty(), label + ": a choice page always has an affordable choice")
+		# Aborting on the choice page must not pay the node's own effects.
+		var before: Dictionary = _dlg_snapshot()
+		dm.force_close()
+		_dlg_assert_unchanged(label + " abort at choice", before, _dlg_snapshot())
+		_assert_true(not dm.is_active and not dm._box.visible, label + ": abort clears the manager and the box")
+		for i in range(available.size()):
+			var choice: Dictionary = available[i]
+			var next_path: Array = path.duplicate(true)
+			next_path.append({"index": i, "next": str(choice.get("next_id", ""))})
+			stats["picks"] = int(stats["picks"]) + 1
+			_dlg_walk(root, next_path, stats)
+		return
+	_dlg_assert_ledger(label, _dlg_expected(run["base"], trace, root), _dlg_snapshot())
+
+
+func _test_dialogue_box_guards() -> void:
+	# The real window is 1280x720; headless reports a square viewport, so the panel
+	# budget is only meaningful at the shipped height. Restore it afterwards.
+	var original_view: Vector2 = root.get_visible_rect().size
+	root.size = Vector2i(1280, 720)
+	_dlg_reset()
+	await process_frame
+	await process_frame
+	var box: CanvasLayer = dm._ensure_box()
+	# typing can be skipped with one click
+	box.display_page("旁白", "", "这是一段用来测试打字机的旁白文本。", [] as Array[String])
+	_assert_true(box._is_typing, "display_page starts the typewriter")
+	_assert_true(bool(box.call("_handle_advance")), "the first click during typing is consumed")
+	_assert_true(not box._is_typing and box.body_label.visible_characters == -1, "the click reveals the whole page")
+	# swapping pages mid-type restarts the effect and never leaks the old options
+	box.display_page("旁白", "", "第一页第一页第一页", ["甲", "乙"] as Array[String])
+	await process_frame
+	box._char_accum = 3.0
+	box._process(0.1)
+	_assert_true(box.body_label.visible_characters > 0, "typing reveals characters over time")
+	box.display_page("旁白", "", "第二页", [] as Array[String])
+	_assert_eq(box.body_label.visible_characters, 0, "a page change mid-type restarts the reveal")
+	_assert_true(box._is_typing, "a page change mid-type keeps typing")
+	box.call("_finish_typing")
+	_assert_true(not box.choices_box.visible, "the previous page's options are dropped on a page change")
+	# Esc during typing leaves the conversation (it does not just skip the text)
+	_dlg_reset()
+	dm.start_story("intro_arrival")
+	_assert_true(dm._box._is_typing, "a story starts typing its first page")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	dm._box.call("_input", esc)
+	_assert_true(not dm.is_active, "Esc during typing ends the dialogue")
+	_assert_true(not dm._box.visible, "Esc during typing releases the box")
+	# zero-character pages finish immediately, with and without options
+	box.display_page("旁白", "", "", [] as Array[String])
+	box._process(0.016)
+	_assert_true(not box._is_typing, "a zero-character page finishes typing at once")
+	_assert_true(box.continue_hint.visible, "a zero-character page shows the continue hint")
+	box.display_page("旁白", "", "", ["甲", "乙"] as Array[String])
+	box._process(0.016)
+	await process_frame
+	await process_frame
+	_assert_true(not box._is_typing, "a zero-character page with options still finishes typing")
+	_assert_eq(box.choices_box.get_child_count(), 2, "a zero-character page still builds its option buttons")
+	# every authored choice page must stay inside the 380px panel
+	var sd := load("res://scripts/utils/story_data.gd")
+	var ids: Array[String] = _story_ids_from_source(FileAccess.get_file_as_string("res://scripts/utils/story_data.gd"))
+	_dlg_reset()
+	gs.clock_minutes = 21 * 60
+	var worst := ""
+	var worst_overflow := -99999.0
+	var widest := 0
+	for id in ids:
+		var node: Dictionary = sd.get_story(id)
+		var choices: Array = node.get("choices", [])
+		if choices.is_empty():
+			continue
+		widest = maxi(widest, choices.size())
+		var pages: Array = node.get("pages", [])
+		var page: Dictionary = pages[pages.size() - 1] if not pages.is_empty() else {}
+		var labels: Array[String] = []
+		for raw_choice in choices:
+			labels.append(gs.format_story_text(str((raw_choice as Dictionary).get("text", ""))))
+		box.display_page("旁白", "", gs.format_story_text(str(page.get("text", ""))), labels)
+		box.call("_finish_typing")
+		await process_frame
+		await process_frame
+		await process_frame
+		await _dlg_assert_choices_inside(id, box, choices.size())
+		var panel_end: float = box.panel.get_global_rect().end.y
+		var list_end: float = box.choices_box.get_global_rect().end.y
+		if box._choices_scroll != null and is_instance_valid(box._choices_scroll):
+			list_end = box._choices_scroll.get_global_rect().end.y
+		if panel_end - list_end > worst_overflow:
+			worst_overflow = panel_end - list_end
+			worst = "%s (%d choices)" % [id, choices.size()]
+	_assert_true(widest >= 11, "the companion can offer eleven choices at once (%d)" % widest)
+	print("[dialogue layout] tightest page: %s, %.1fpx inside the panel" % [worst, worst_overflow])
+	box.hide_box()
+	root.size = Vector2i(original_view)
+	await process_frame
+	_dlg_reset()
+
+
+func _dlg_assert_choices_inside(label: String, box: CanvasLayer, count: int) -> void:
+	var panel_rect: Rect2 = box.panel.get_global_rect()
+	var scroll: ScrollContainer = box._choices_scroll
+	var visible_rect: Rect2 = box.choices_box.get_global_rect()
+	var clipped := false
+	if scroll != null and is_instance_valid(scroll):
+		visible_rect = scroll.get_global_rect()
+		clipped = true
+	_assert_true(visible_rect.end.y <= panel_rect.end.y + 0.5,
+		"%s: the option list stays inside the dialogue panel (%.1fpx past)" % [label, visible_rect.end.y - panel_rect.end.y])
+	_assert_eq(box.choices_box.get_child_count(), count, "%s: every choice gets a button" % label)
+	if box.choices_box.get_child_count() != count:
+		return
+	var last_btn: Control = box.choices_box.get_child(box.choices_box.get_child_count() - 1) as Control
+	_assert_true((last_btn as Button).pressed.get_connections().size() > 0,
+		label + ": the last choice button is wired to a handler")
+	_assert_true((last_btn as Button).disabled == false, label + ": the last choice button is clickable")
+	var needed: float = box.choices_box.get_combined_minimum_size().y
+	if clipped and needed > visible_rect.size.y + 0.5:
+		_assert_true(scroll.get_v_scroll_bar().visible, label + ": an overflowing list shows a scrollbar")
+		scroll.scroll_vertical = 1 << 20
+		await process_frame
+		await process_frame
+		_assert_true(last_btn.get_global_rect().end.y <= visible_rect.end.y + 1.0,
+			"%s: the last choice is reachable by scrolling" % label)
+	else:
+		_assert_true(last_btn.get_global_rect().end.y <= panel_rect.end.y + 0.5,
+			"%s: the last choice stays inside the panel" % label)
+
+
+func _test_farm_harvest_repeat_guard() -> void:
+	_reset_ui_state()
+	gs.reset_new_game("收获连按", "boy", "spring", "sunny")
+	gs.add_item("carrot_seed", 3)
+	var pid := "verify_harvest_repeat"
+	var plot_scene := load("res://scenes/entities/farm_plot.tscn") as PackedScene
+
+	# Direct interact double tap: harvest once, do not re-sow with the earned seed.
+	var plot := plot_scene.instantiate() as Node2D
+	plot.set("plot_id", pid)
+	plot.set("crop_id", "carrot")
+	root.add_child(plot)
+	await process_frame
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	plot.call("interact", null)
+	plot.call("interact", null)
+	_assert_eq(gs.get_item_count("carrot"), 1, "Double harvest yields exactly one carrot")
+	_assert_eq(gs.get_item_count("carrot_seed"), 4, "Double harvest keeps the earned seed")
+	_assert_true(not gs.farm_plots.has(pid), "Double harvest leaves the bed empty instead of re-sowing it")
+	plot.queue_free()
+	await process_frame
+
+	# Tool swings land through apply_tool_hit; the same one-action rule applies.
+	var swing_plot := plot_scene.instantiate() as Node2D
+	swing_plot.set("plot_id", pid)
+	swing_plot.set("crop_id", "carrot")
+	root.add_child(swing_plot)
+	await process_frame
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	swing_plot.call("apply_tool_hit", null, "harvest")
+	swing_plot.call("apply_tool_hit", null, "harvest")
+	_assert_eq(gs.get_item_count("carrot"), 2, "Double tool swing harvests exactly one more")
+	_assert_true(not gs.farm_plots.has(pid), "Double tool swing does not re-sow the bed")
+	swing_plot.queue_free()
+	await process_frame
+
+	# The lock is short: a deliberate second press still sows.
+	var guard_plot := plot_scene.instantiate() as Node2D
+	guard_plot.set("plot_id", pid)
+	guard_plot.set("crop_id", "carrot")
+	root.add_child(guard_plot)
+	await process_frame
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	guard_plot.call("interact", null)
+	await create_timer(0.5).timeout
+	while Time.get_ticks_msec() <= int(guard_plot.get("_next_action_ms")):
+		await process_frame
+	guard_plot.call("interact", null)
+	_assert_true(gs.farm_plots.has(pid), "A deliberate press after the guard re-sows the bed")
+	guard_plot.queue_free()
+	await process_frame
+
+	# MP client: one harvest request per tap; the follow-up must not become "sow".
+	gs.reset_new_game("联机收获", "boy", "spring", "sunny")
+	var mp_plot := plot_scene.instantiate() as Node2D
+	mp_plot.set("plot_id", pid)
+	mp_plot.set("crop_id", "carrot")
+	root.add_child(mp_plot)
+	await process_frame
+	gs.farm_plots[pid] = {"crop": "carrot", "stage": gs.FARM_MAX_STAGE, "growth": 0.0, "watered": false}
+	var nm := root.get_node("NetworkManager")
+	nm.set("mode", 1)
+	nm.set("client_welcome_received", false)
+	var first: Dictionary = mp_plot.call("_execute_farm_action", null)
+	var second: Dictionary = mp_plot.call("_execute_farm_action", null)
+	nm.set("mode", 0)
+	_assert_eq(str(first.get("tool", "")), "harvest", "MP client asks the server for a harvest")
+	_assert_true(not bool(second.get("acted", true)), "MP client blocks the same-frame follow-up request")
+	mp_plot.queue_free()
+	gs.farm_plots.erase(pid)
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_audio_lifecycle_guards() -> void:
+	# Crossfades, ambient beds and the SFX pool are tween/cache driven; these
+	# guards pin the states a player can hear. Audio is not audible headless, so
+	# every check reads playing/stream/volume_db instead.
+	var prev_season: String = gs.current_season
+	var prev_weather: String = gs.current_weather
+	var was_paused := paused
+	paused = false
+	gs.set_season("spring", false)
+	gs.set_weather("sunny", false)
+	am.stop_all()
+	var bgm_a := am.get_node("BGMPlayerA") as AudioStreamPlayer
+	var bgm_b := am.get_node("BGMPlayerB") as AudioStreamPlayer
+	var water := am.get_node("AmbientWater") as AudioStreamPlayer
+
+	# 1) valley -> cottage -> valley inside the 0.6 s fade: the returning track
+	#    resumes, ends up alone, and the outgoing voice stops at the fade floor.
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	var meadow: AudioStreamPlayer = bgm_a if bgm_a.playing else bgm_b
+	var outgoing: AudioStreamPlayer = bgm_b if meadow == bgm_a else bgm_a
+	var pos_before := meadow.get_playback_position()
+	am.play_bgm("cottage")
+	await create_timer(0.2).timeout
+	am.play_bgm("meadow")
+	await create_timer(0.9).timeout
+	_assert_true(meadow.playing and not outgoing.playing, "A->B->A leaves exactly one BGM voice")
+	_assert_true(is_equal_approx(meadow.volume_db, 0.0), "A->B->A restores the BGM to 0 dB (%.2f)" % meadow.volume_db)
+	_assert_true(is_equal_approx(outgoing.volume_db, -38.0), "the outgoing BGM voice parks at the fade floor (%.2f)" % outgoing.volume_db)
+	_assert_true(meadow.get_playback_position() > pos_before, "A->B->A keeps the running playback (%.2f -> %.2f)" % [pos_before, meadow.get_playback_position()])
+
+	# 2) Unknown/empty ids must not disturb the running track.
+	var id_before := str(am.get("_current_bgm_id"))
+	var pos_after := meadow.get_playback_position()
+	am.play_bgm("")
+	am.play_bgm("no_such_track")
+	await create_timer(0.2).timeout
+	_assert_true(meadow.playing and meadow.get_playback_position() > pos_after, "unknown/empty bgm ids keep the current track playing")
+	_assert_true(str(am.get("_current_bgm_id")) == id_before, "unknown/empty bgm ids leave the current id untouched")
+
+	# 3) Re-applying the scene while an outdoor bed fades out must keep that fade
+	#    and its stop callback; rebuilding the -40 dB tween left the water bed
+	#    audible in the mine at almost full volume.
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	_assert_true(water.playing and absf(water.volume_db + 2.0) < 0.1, "valley water bed sits at -2 dB before entering the mine")
+	am.set_scene_audio("mine")
+	var fade_tween: Tween = am.get("_water_tween")
+	for i in range(40):
+		am.set_scene_audio("mine")
+		await create_timer(1.0 / 60.0).timeout
+	_assert_true(am.get("_water_tween") == fade_tween, "re-applying an already-fading ambient bed keeps its tween")
+	await create_timer(0.7).timeout
+	_assert_true(not water.playing, "the outdoor water bed stops indoors despite repeated re-applies (vol=%.2f)" % water.volume_db)
+
+	# 4) Off -> on inside the fade restores the bed to its scene target.
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	am.set_scene_audio("mine")
+	await create_timer(0.2).timeout
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	_assert_true(water.playing and absf(water.volume_db + 2.0) < 0.15, "off->on inside a fade restores the water bed to -2 dB (%.2f)" % water.volume_db)
+
+	# 5) Pause: voices and their fades keep running, and an SFX fired during the
+	#    pause starts now instead of bursting in on resume.
+	var bgm_now: AudioStreamPlayer = bgm_a if bgm_a.playing else bgm_b
+	var bgm_pos := bgm_now.get_playback_position()
+	for pl in am.get("_sfx_pool"):
+		(pl as AudioStreamPlayer).stop()
+	paused = true
+	am.play_sfx("thunder_rumble")
+	var sfx := (am.get("_sfx_pool") as Array)[0] as AudioStreamPlayer
+	var sfx_pos := sfx.get_playback_position()
+	await create_timer(0.35).timeout
+	var sfx_after := sfx.get_playback_position()
+	var bgm_after := bgm_now.get_playback_position()
+	paused = false
+	_assert_true(bgm_after > bgm_pos + 0.2, "BGM keeps playing under pause (%.2f -> %.2f)" % [bgm_pos, bgm_after])
+	_assert_true(sfx.playing and sfx_after > sfx_pos + 0.2, "SFX fired during pause starts immediately (%.2f -> %.2f)" % [sfx_pos, sfx_after])
+
+	# 6) Footstep surfaces map to their own sample, and stop_all silences every
+	#    voice while the scene audio can still rebuild afterwards.
+	var surfaces := {"grass": "sfx_step_grass.wav", "dirt": "sfx_step_dirt.wav", "snow": "sfx_step_snow.wav", "wood_stone": "sfx_step_wood_stone.wav"}
+	for surface in surfaces.keys():
+		for pl in am.get("_sfx_pool"):
+			(pl as AudioStreamPlayer).stop()
+		am.play_footstep(str(surface))
+		var played := ""
+		for pl in am.get("_sfx_pool"):
+			if (pl as AudioStreamPlayer).playing:
+				played = (pl as AudioStreamPlayer).stream.resource_path.get_file()
+				break
+		_assert_eq(played, str(surfaces[surface]), "footstep(%s) plays %s" % [surface, surfaces[surface]])
+	am.stop_all()
+	_assert_true(not bgm_a.playing and not bgm_b.playing and not water.playing, "stop_all silences every audio voice")
+	am.set_scene_audio("stream_valley")
+	await create_timer(0.9).timeout
+	_assert_true(water.playing and absf(water.volume_db + 2.0) < 0.15, "scene audio rebuilds after stop_all (%.2f)" % water.volume_db)
+
+	am.stop_all()
+	gs.set_season(prev_season, false)
+	gs.set_weather(prev_weather, false)
+	paused = was_paused
+
+
+func _test_mp_day_transition_guards() -> void:
+	# Round 79: the server->client day payload must land every authoritative
+	# field while leaving locally-owned state alone, a new day must not inherit
+	# an open dialogue, a client must never tick the authoritative clock, and a
+	# sleep vote cast for the day that just ended must never satisfy the new
+	# day's barrier (a one-player server used to skip a whole day the moment the
+	# 2 AM settle and a late vote met).
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	var old_mode: int = int(nm.get("mode"))
+	var old_dir: String = str(nm.get("server_save_dir"))
+	var old_guard: int = int(nm.get("_sleep_vote_guard_until_msec"))
+	var old_peers: Dictionary = (nm.get("peers_by_id") as Dictionary).duplicate(true)
+	var old_zones: Dictionary = (nm.get("peer_zones") as Dictionary).duplicate(true)
+	var old_live: Dictionary = (nm.get("peer_live_state") as Dictionary).duplicate(true)
+	var old_votes: Dictionary = (nm.get("sleep_ready_peers") as Dictionary).duplicate(true)
+	var old_alive: Dictionary = (nm.get("_alive_peers") as Dictionary).duplicate(true)
+	var world_before: Dictionary = sm.call("serialize_world_state") as Dictionary
+	var keep_coins := int(gs.coins)
+	var keep_energy := float(gs.energy)
+	var keep_health := float(gs.health)
+	var keep_times := int(gs.times_passed_out)
+	var keep_total := int(gs.total_shipped_gold)
+	var keep_inventory: Dictionary = (gs.inventory as Dictionary).duplicate(true)
+	var keep_skills: Dictionary = (gs.skills as Dictionary).duplicate(true)
+	var keep_hotbar: Array[String] = (gs.hotbar_ids as Array[String]).duplicate()
+	var keep_active: Array[Dictionary] = (gs.active_quests as Array[Dictionary]).duplicate(true)
+	var keep_available: Array[Dictionary] = (gs.available_quests as Array[Dictionary]).duplicate(true)
+	var keep_ship: Dictionary = (gs.shipping_bin as Dictionary).duplicate(true)
+	var keep_report: Dictionary = (gs.last_shipping_report as Dictionary).duplicate(true)
+	var scratch := "user://verify_mp_day"
+	_ds_wipe(ProjectSettings.globalize_path(scratch))
+
+	# --- Client apply: authoritative fields land, personal fields stay.
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var day_next := 1 + (int(gs.current_day) % int(gs.DAYS_PER_SEASON))
+	var world: Dictionary = sm.call("serialize_world_state") as Dictionary
+	world["current_day"] = day_next
+	world["clock_minutes"] = int(gs.CLOCK_START_MINUTES)
+	world["current_weather"] = "rainy"
+	var personal := {
+		"coins": 777, "total_shipped_gold": 123, "times_passed_out": 2,
+		"shipping_bin": {}, "energy": 200.0, "health": 90.0,
+		"npc_gifts_today": {}, "animals_cared_today": {},
+		"available_quests": [{"id": "day_probe_q", "type": "harvest", "target": 3, "goal": 3, "progress": 0, "status": "available"}],
+	}
+	var report := {
+		"day": "probe", "items": [{"id": "carrot", "name": "胡萝卜", "count": 2, "price": 8, "total": 16}],
+		"total": 16, "count": 2, "slept": true, "pass_out": false, "gold_lost": 0,
+	}
+	gs.coins = 5
+	gs.energy = 3.0
+	gs.health = 4.0
+	gs.inventory = {"carrot": 9}
+	var local_hotbar: Array[String] = ["carrot", "wood", "", ""]
+	gs.hotbar_ids = local_hotbar
+	gs.skills["farming"] = 42
+	var local_active: Array[Dictionary] = [{"id": "local_active", "type": "mine", "target": 2, "progress": 1, "status": "active"}]
+	gs.active_quests = local_active
+	gs.shipping_bin = {"wood": 3}
+	var day_emits: Array = []
+	var on_day := func(rep: Dictionary) -> void: day_emits.append(rep)
+	gs.day_started.connect(on_day)
+	nm.call("rpc_day_started", world, personal, report)
+	gs.day_started.disconnect(on_day)
+	_assert_eq(int(gs.current_day), day_next, "MP day apply sets the server day")
+	_assert_eq(int(gs.clock_minutes), int(gs.CLOCK_START_MINUTES), "MP day apply takes the server clock")
+	_assert_true(str(gs.current_weather) == "rainy", "MP day apply takes the server weather")
+	_assert_eq(int(gs.coins), 777, "MP day apply takes the server coins")
+	_assert_eq(int(gs.total_shipped_gold), 123, "MP day apply takes total_shipped_gold")
+	_assert_eq(int(gs.times_passed_out), 2, "MP day apply takes times_passed_out")
+	_assert_true(is_equal_approx(float(gs.energy), 200.0) and is_equal_approx(float(gs.health), 90.0),
+		"MP day apply takes the server energy and health")
+	_assert_true((gs.shipping_bin as Dictionary).is_empty(), "MP day apply clears the settled shipping bin")
+	_assert_eq(int((gs.inventory as Dictionary).get("carrot", -1)), 9, "MP day apply leaves the inventory alone")
+	_assert_eq(int((gs.skills as Dictionary).get("farming", -1)), 42, "MP day apply leaves the skills alone")
+	_assert_eq(str((gs.hotbar_ids as Array)[0]), "carrot", "MP day apply leaves the hotbar alone")
+	_assert_eq(str((gs.active_quests as Array)[0].get("id", "")), "local_active", "MP day apply leaves active quests alone")
+	_assert_true((gs.available_quests as Array).size() == 1 and str((gs.available_quests as Array)[0].get("id", "")) == "day_probe_q",
+		"MP day apply replaces available quests with the server's new-day list")
+	_assert_eq(int((gs.last_shipping_report as Dictionary).get("total", -1)), 16,
+		"MP day apply stores the server report total")
+	_assert_eq(int((gs.last_shipping_report as Dictionary).get("gold_lost", -1)), 0,
+		"MP day apply stores the server report gold_lost")
+	_assert_eq(day_emits.size(), 1, "MP day apply emits day_started exactly once")
+	var emitted := day_emits[0] as Dictionary
+	_assert_true(not bool(emitted.get("pass_out", true)) and int(emitted.get("gold_lost", -1)) == 0
+		and (emitted.get("items", []) as Array).size() == 1,
+		"day_started forwards the server report (items/pass_out/gold_lost)")
+
+	# --- An open dialogue must not survive into the new day.
+	dm.call("force_close")
+	dm.call("show_monologue", "测试对白")
+	_assert_true(bool(dm.get("is_active")), "Dialogue is open before the new day arrives")
+	var world2: Dictionary = world.duplicate(true)
+	world2["clock_minutes"] = int(gs.CLOCK_START_MINUTES) + 10
+	nm.call("rpc_day_started", world2, personal, report)
+	_assert_true(not bool(dm.get("is_active")), "MP day apply closes the dialogue left over from the old day")
+
+	# --- A client must never advance the authoritative clock on its own.
+	# The yard's own _process is driven once with a delta that crosses a whole
+	# clock tick; on a client the authoritative clock must stay put.
+	var sc := root.get_node("SceneManager")
+	sc.set("is_transitioning", false)
+	dm.call("force_close")
+	gs.clock_minutes = int(gs.CLOCK_START_MINUTES) + 300
+	gs._clock_tick_accum = float(gs.REAL_SECONDS_PER_CLOCK_TICK) - 0.5
+	var client_yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(client_yard)
+	client_yard.call("_process", 1.0)
+	_assert_eq(int(gs.clock_minutes), int(gs.CLOCK_START_MINUTES) + 300,
+		"A client never advances the server clock on its own")
+	root.remove_child(client_yard)
+	client_yard.free()
+	gs._clock_tick_accum = 0.0
+
+	# --- Sleep votes across the roll: stale days never satisfy the barrier.
+	nm.set("mode", 2) # NetworkManager.NetMode.DEDICATED_SERVER
+	nm.set("server_save_dir", scratch)
+	(nm.get("peers_by_id") as Dictionary).clear()
+	(nm.get("peer_zones") as Dictionary).clear()
+	(nm.get("peer_live_state") as Dictionary).clear()
+	(nm.get("_alive_peers") as Dictionary).clear()
+	(nm.get("sleep_ready_peers") as Dictionary).clear()
+	var rec: Dictionary = {
+		"player_uid": "aaaabbbbccccddddeeeeffff00000790", "auth_token": "0123456789abcdef0123456789abcdef",
+		"player_name": "日结探针", "coins": 40, "inventory": {"carrot": 5},
+		"energy": 50.0, "health": 20.0, "max_energy": 270.0, "max_health": 100.0,
+		"skills": {"farming": 1}, "owned_tools": ["seed"], "hotbar_ids": ["", "", "", ""],
+		"active_quests": [], "available_quests": [], "shipping_bin": {}, "active_tool": "seed",
+	}
+	# Two peers is enough for the barrier; _alive_peers stays empty so the
+	# broadcast helpers do not try to send while offline (test log stays clean).
+	for pid in [0, 1]:
+		(nm.get("peers_by_id") as Dictionary)[pid] = rec.duplicate(true)
+	var day_before := int(gs.current_day)
+	nm.call("server_trigger_new_day", false)
+	var after_roll := int(gs.current_day)
+	_assert_eq(after_roll, day_before + 1, "A forced settle advances the day exactly once")
+	var stamp := int(gs.current_year) * 10000 + maxi(0, gs.SEASONS.find(gs.current_season)) * 100 + after_roll
+	_assert_eq(int(nm.call("_current_day_stamp")), stamp, "The day stamp encodes the new year/season/day")
+	# A legacy one-argument vote (old client) delivered right after the settle.
+	nm.call("rpc_set_sleep_ready", true)
+	_assert_true((nm.get("sleep_ready_peers") as Dictionary).is_empty(),
+		"A legacy sleep vote inside the roll window is dropped")
+	# A vote stamped for the new day is accepted; the other peer has not voted,
+	# so this cannot end the day here.
+	nm.call("rpc_set_sleep_ready", true, stamp)
+	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 1,
+		"A sleep vote stamped for the current day is accepted")
+	nm.call("rpc_set_sleep_ready", false, stamp)
+	_assert_true((nm.get("sleep_ready_peers") as Dictionary).is_empty(), "A withdrawal clears the sleep vote")
+	# After the window an old-day stamp is still refused.
+	nm.set("_sleep_vote_guard_until_msec", 0)
+	nm.call("rpc_set_sleep_ready", true, stamp - 1)
+	_assert_true((nm.get("sleep_ready_peers") as Dictionary).is_empty(),
+		"A sleep vote stamped for the previous day is dropped after the roll window")
+	_assert_eq(int(gs.current_day), after_roll, "A stale sleep vote never rolls the day a second time")
+	# Disconnect cleanup: a ready peer that drops leaves the barrier.
+	nm.call("rpc_set_sleep_ready", true, stamp)
+	nm.call("rpc_set_sleep_ready", true, stamp)
+	_assert_eq((nm.get("sleep_ready_peers") as Dictionary).size(), 1, "A repeated ready vote counts once")
+	nm.call("_on_peer_disconnected", 0)
+	_assert_true(not (nm.get("peers_by_id") as Dictionary).has(0)
+		and (nm.get("sleep_ready_peers") as Dictionary).is_empty(),
+		"A disconnecting ready peer is removed from the sleep barrier")
+	_assert_eq(int(gs.current_day), after_roll, "A disconnect never rolls the day for the remaining non-voters")
+
+	# --- Restore everything this test touched.
+	nm.set("mode", old_mode)
+	nm.set("server_save_dir", old_dir)
+	nm.set("_sleep_vote_guard_until_msec", old_guard)
+	(nm.get("peers_by_id") as Dictionary).clear()
+	for k in old_peers.keys():
+		(nm.get("peers_by_id") as Dictionary)[k] = old_peers[k]
+	(nm.get("peer_zones") as Dictionary).clear()
+	for k in old_zones.keys():
+		(nm.get("peer_zones") as Dictionary)[k] = old_zones[k]
+	(nm.get("peer_live_state") as Dictionary).clear()
+	for k in old_live.keys():
+		(nm.get("peer_live_state") as Dictionary)[k] = old_live[k]
+	(nm.get("sleep_ready_peers") as Dictionary).clear()
+	for k in old_votes.keys():
+		(nm.get("sleep_ready_peers") as Dictionary)[k] = old_votes[k]
+	(nm.get("_alive_peers") as Dictionary).clear()
+	for k in old_alive.keys():
+		(nm.get("_alive_peers") as Dictionary)[k] = old_alive[k]
+	sm.call("apply_world_state", world_before, false)
+	gs.coins = keep_coins
+	gs.energy = keep_energy
+	gs.health = keep_health
+	gs.times_passed_out = keep_times
+	gs.total_shipped_gold = keep_total
+	gs.inventory = keep_inventory
+	gs.skills = keep_skills
+	gs.hotbar_ids = keep_hotbar
+	gs.active_quests = keep_active
+	gs.available_quests = keep_available
+	gs.shipping_bin = keep_ship
+	gs.last_shipping_report = keep_report
+	_ds_wipe(ProjectSettings.globalize_path(scratch))
+	_reset_ui_state()
+
+
+func _test_story_credit_guards() -> void:
+	# Two content credits that the runtime walk cannot see because they depend on
+	# the interactable/latch order: the anvil must credit the blacksmith (it is
+	# its own interactable, so the old affection_delta fell back to the companion),
+	# and aborting a scenic bench must not consume its one-shot +1.
+	_reset_ui_state()
+	gs.reset_new_game("署名守卫", "boy", "spring", "sunny")
+	var sd := load("res://scripts/utils/story_data.gd")
+	gs.add_item("wood", 2)
+	gs.add_item("iron_ore", 2)
+	var anvil: Dictionary = sd.get_story("facility_anvil")
+	var craft_choice: Dictionary = (anvil.get("choices", []) as Array)[0]
+	var comp_before := int(gs.get_npc_friendship("companion"))
+	var smith_before := int(gs.get_npc_friendship("blacksmith"))
+	var aff_before := int(gs.affection)
+	dm.apply_choice_effects(craft_choice)
+	_assert_eq(int(gs.get_npc_friendship("blacksmith")) - smith_before, 25,
+		"Forging at the anvil credits the blacksmith with 25 friendship")
+	_assert_eq(int(gs.get_npc_friendship("companion")), comp_before,
+		"Forging at the anvil no longer credits the companion")
+	_assert_eq(int(gs.affection), aff_before, "Forging at the anvil does not touch the companion affection counter")
+	_assert_eq(gs.get_item_count("artisan_toolset"), 1, "The forge still hands over the badge")
+
+	# A bench vignette is one-shot through its own close node, not a pre-latch.
+	gs.reset_new_game("长椅守卫", "boy", "spring", "sunny")
+	var bench := (load("res://scenes/entities/bench.tscn") as PackedScene).instantiate()
+	bench.set("custom_story_id", "bench_woods_glade")
+	root.add_child(bench)
+	await process_frame
+	var aff_b := int(gs.affection)
+	bench.call("interact", null)
+	await process_frame
+	_assert_true(bool(dm.get("is_active")), "Sitting on the bench starts its vignette")
+	_assert_true(not bool(gs.get_flag("seen_bench_woods_glade", false)),
+		"The bench does not latch its seen flag before the story finishes")
+	dm.force_close()
+	await process_frame
+	_assert_true(not bool(gs.get_flag("seen_bench_woods_glade", false)),
+		"Aborting the bench leaves the vignette replayable")
+	_assert_eq(int(gs.affection), aff_b, "Aborting the bench pays no affection")
+	bench.call("interact", null)
+	await process_frame
+	var guard := 0
+	while bool(dm.get("is_active")) and guard < 20:
+		dm.call("_on_box_advance_requested")
+		await process_frame
+		guard += 1
+	_assert_true(bool(gs.get_flag("seen_bench_woods_glade", false)),
+		"Completing the bench sets its one-shot flag")
+	_assert_eq(int(gs.affection) - aff_b, 1, "Completing the bench pays its +1 affection")
+	bench.call("interact", null)
+	await process_frame
+	_assert_true(not bool(dm.get("is_active")), "A seen bench only shows the sit toast")
+	bench.queue_free()
+	await process_frame
 	_reset_ui_state()
 
 

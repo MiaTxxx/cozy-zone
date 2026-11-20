@@ -12,6 +12,7 @@ var _char_accum: float = 0.0
 var _pending_choices: Array[String] = []
 var _voice_kind: String = "narrator"
 var _prev_shown_chars: int = 0
+var _choices_scroll: ScrollContainer = null
 
 @onready var root_control: Control = $RootControl
 @onready var panel: NinePatchRect = $RootControl/BottomMargin/Panel
@@ -25,7 +26,67 @@ var _prev_shown_chars: int = 0
 
 func _ready() -> void:
 	panel.gui_input.connect(_on_panel_gui_input)
+	_wrap_choices_in_scroll()
 	hide_box()
+
+
+func _wrap_choices_in_scroll() -> void:
+	# The companion might offer eleven gifts/chats at once (full bag, evening).
+	# Eleven rows ran ~58 px past the 380 px panel, so the bottom options were
+	# drawn outside the dialogue box on top of the HUD. The list scrolls once it
+	# no longer fits; with few choices the container is only as tall as the rows,
+	# so every other page keeps its exact old geometry.
+	if _choices_scroll != null and is_instance_valid(_choices_scroll):
+		return
+	var parent := choices_box.get_parent()
+	if parent == null:
+		return
+	var index := choices_box.get_index()
+	_choices_scroll = ScrollContainer.new()
+	_choices_scroll.name = "ChoicesScroll"
+	_choices_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_choices_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_choices_scroll.follow_focus = true
+	_choices_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(_choices_scroll)
+	parent.move_child(_choices_scroll, index)
+	parent.remove_child(choices_box)
+	_choices_scroll.add_child(choices_box)
+	choices_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _choices_budget() -> float:
+	# Space the choice list may use: whatever the panel leaves after the speaker,
+	# the body text and the separator gaps are laid out.
+	if _choices_scroll == null or not is_instance_valid(_choices_scroll):
+		return 0.0
+	var content := choices_box.get_parent().get_parent() as Control
+	if content == null:
+		return 0.0
+	var used := 0.0
+	var visible_count := 0
+	for child in content.get_children():
+		var ctrl := child as Control
+		if ctrl == null or not ctrl.visible:
+			continue
+		visible_count += 1
+		if ctrl != _choices_scroll:
+			used += ctrl.get_combined_minimum_size().y
+	used += float(content.get_theme_constant("separation")) * maxf(0.0, float(visible_count - 1))
+	# Never collapse the list to nothing: a page whose body text alone overflows
+	# the panel still keeps a scrollable two-row window instead of hiding every
+	# option behind a zero-height container.
+	return maxf(72.0, content.size.y - used)
+
+
+func _fit_choices_to_panel() -> void:
+	if _choices_scroll == null or not is_instance_valid(_choices_scroll):
+		return
+	if not visible or not choices_box.visible:
+		_choices_scroll.custom_minimum_size.y = 0.0
+		return
+	var needed := choices_box.get_combined_minimum_size().y
+	_choices_scroll.custom_minimum_size.y = minf(needed, _choices_budget())
 
 
 func hide_box() -> void:
@@ -33,6 +94,8 @@ func hide_box() -> void:
 	_is_typing = false
 	_pending_choices.clear()
 	_clear_choices()
+	if _choices_scroll != null and is_instance_valid(_choices_scroll):
+		_choices_scroll.custom_minimum_size.y = 0.0
 
 
 func display_page(speaker: String, portrait_path: String, text: String, choices: Array[String], voice_kind: String = "narrator") -> void:
@@ -49,6 +112,8 @@ func display_page(speaker: String, portrait_path: String, text: String, choices:
 	_clear_choices()
 	choices_box.visible = false
 	continue_hint.visible = false
+	if _choices_scroll != null and is_instance_valid(_choices_scroll):
+		_choices_scroll.custom_minimum_size.y = 0.0
 
 	if not portrait_path.is_empty() and ResourceLoader.exists(portrait_path):
 		portrait_rect.texture = load(portrait_path) as Texture2D
@@ -99,6 +164,10 @@ func _populate_choices() -> void:
 	_clear_choices()
 	choices_box.visible = true
 	continue_hint.visible = false
+	if _choices_scroll != null and is_instance_valid(_choices_scroll):
+		# The previous page may have been scrolled to the bottom; a fresh list
+		# must open at its first row.
+		_choices_scroll.scroll_vertical = 0
 	var dense := _pending_choices.size() >= 4
 	choices_box.add_theme_constant_override("separation", 4 if dense else 6)
 	for i in range(_pending_choices.size()):
@@ -111,6 +180,8 @@ func _populate_choices() -> void:
 		choices_box.add_child(btn)
 		if i == 0:
 			_grab_focus_if_current.call_deferred(btn)
+	# The rows only have their final minimum sizes once they are children.
+	_fit_choices_to_panel.call_deferred()
 
 
 func _grab_focus_if_current(btn: Button) -> void:
