@@ -353,6 +353,24 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H12":
+		# The ski record is shared world state: a client's run must reach the
+		# server (it used to live only in the client's memory until a day roll
+		# wiped it). The day roll also flushes world.json, so the suite can read it.
+		_gs.record_ski_time(12.5)
+		_nm.push_local_personal_snapshot()
+		await _wait(1.0)
+		_report["local_best"] = float(_gs.get("best_ski_time"))
+		_nm.request_sleep_ready(true)
+		var ski_waited := 0.0
+		while not _day_received and ski_waited < 12.0:
+			await _wait(0.2)
+			ski_waited += 0.2
+		_report["day_rolled"] = _day_received
+		await _wait(1.5)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

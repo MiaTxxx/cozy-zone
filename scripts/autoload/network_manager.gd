@@ -2596,6 +2596,12 @@ func req_player_action(action_type: String, payload: Dictionary) -> void:
 				rec["active_quests"] = _sanitize_quest_list(payload["active_quests"] as Array)
 			if payload.has("available_quests") and typeof(payload["available_quests"]) == TYPE_ARRAY:
 				rec["available_quests"] = _sanitize_quest_list(payload["available_quests"] as Array)
+			if payload.has("best_ski_time") and typeof(payload["best_ski_time"]) in [TYPE_INT, TYPE_FLOAT]:
+				# Shared world record: only ever improves, and only within a
+				# plausible course time (the ski run is 10-120 s).
+				var claim := clampf(float(payload["best_ski_time"]), 5.0, 3600.0)
+				if GameState.best_ski_time <= 0.0 or claim < GameState.best_ski_time:
+					GameState.best_ski_time = claim
 			if payload.has("affection") and typeof(payload["affection"]) in [TYPE_INT, TYPE_FLOAT]:
 				var cur_aff := int(rec.get("affection", 0))
 				var want_aff := maxi(0, int(payload["affection"]))
@@ -2623,6 +2629,7 @@ func push_local_personal_snapshot() -> void:
 		"coins": GameState.coins,
 		"inventory": GameState.inventory.duplicate(true),
 		"energy": GameState.energy,
+		"best_ski_time": GameState.best_ski_time,
 		"health": GameState.health,
 		"hotbar_ids": GameState.hotbar_ids.duplicate(),
 		"owned_tools": GameState.owned_tools.duplicate(),

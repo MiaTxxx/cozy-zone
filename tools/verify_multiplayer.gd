@@ -156,6 +156,15 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# A parse error in the test client would otherwise show up as 20+ "client did
+	# not connect" failures after minutes of 60 s waits.
+	var client_script: Variant = load("res://tools/mp_test_client.gd")
+	_assert_true(client_script != null, "tools/mp_test_client.gd compiles")
+	if client_script == null:
+		push_error("mp_test_client.gd failed to compile; fix it before running this suite")
+		quit(1)
+		return
+
 	print("[VerifyMP] starting dedicated server on udp/%d" % SERVER_PORT)
 	_spawn_server()
 	await _wait(5.0)
@@ -497,6 +506,17 @@ func _run() -> void:
 	_assert_true(cd0 > 0.0, "the gather started a cooldown (%.1f)" % cd0)
 	_assert_true(bool(h11.get("scene_loaded", false)), "the world scene drives the client tick")
 	_assert_true(cd1 <= cd0 - 2.0, "the client cooldown ticks down (%.1f -> %.1f)" % [cd0, cd1])
+
+	# --- the shared ski record survives the trip ---------------------------
+	print("[VerifyMP] testing the ski record sync")
+	_spawn_client("H12", "beefeeee00000000000000000000000e", "7".repeat(64), SERVER_PASSWORD, false, "滑雪者", true)
+	var h12 := await _read_report("H12")
+	_assert_true(bool(h12.get("connected", false)), "ski client connected")
+	_assert_true(bool(h12.get("day_rolled", false)), "the sleep vote rolled the day")
+	await _wait(1.0)
+	var world_ski := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	var best := float(world_ski.get("best_ski_time", -1.0))
+	_assert_true(best > 0.0 and best <= 3600.0, "the client's ski record reached the server (%.2f)" % best)
 
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
