@@ -529,6 +529,31 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("Z"):
+		# Zone soak: same 15 Hz stream as S, but the client reports a real zone so
+		# the server's per-zone fan-out paths (state/swing/cooldown) are exercised.
+		_nm.notify_zone_entered("cottage_yard", Vector2(240.0, 190.0), -1)
+		await _wait(0.3)
+		var z_elapsed := 0.0
+		var z_req := 0
+		var z_swing := 0
+		while z_elapsed < _soak_seconds:
+			var tz := z_elapsed
+			var pz := Vector2(240.0 + sin(tz * 2.0) * 40.0, 190.0 + cos(tz * 1.7) * 30.0)
+			_nm.send_player_state(pz, 0, 1, 0)
+			if int(tz * 2.0) != z_req:
+				z_req = int(tz * 2.0)
+				_nm.send_gather_complete(SOAK_NODE_IDS[z_req % SOAK_NODE_IDS.size()], "tree", "tree_01", "wood", 1, 5.0)
+			if int(tz * 4.0) != z_swing:
+				z_swing = int(tz * 4.0)
+				_nm.send_tool_swing("axe", Vector2.RIGHT)
+			await _wait(1.0 / 15.0)
+			z_elapsed += 1.0 / 15.0
+		_report["soak_seconds"] = z_elapsed
+		_report["zone"] = str(_nm.current_zone_key)
+		_write_report()
+		return
+
 	if _role.begins_with("S"):
 		# Soak role: keep streaming 15 Hz movement + periodic shared-state requests
 		# so the parent can sample the dedicated server's RSS/CPU under load.
