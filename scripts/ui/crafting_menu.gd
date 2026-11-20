@@ -1,12 +1,12 @@
 extends CanvasLayer
 
-# Every craft rebuilds the rows in place, so the second click of a double click
-# lands on the fresh button and pays for a second item the player never asked
-# for. One gesture must cost exactly one recipe.
-# The lock is keyed to the recipe under the cursor: every row keeps its recipe
-# for the whole session, so a fast click on another recipe used to be swallowed
-# (no materials spent, no toast, nothing happened).
+# A double click on 制作 fires "pressed" twice; one gesture must cost exactly one
+# recipe. The lock is keyed to the recipe under the cursor: every row keeps its
+# recipe for the whole session, so a fast click on another recipe is not
+# swallowed (no materials spent, no toast, nothing happened).
 const CRAFT_LOCK_MSEC := 300
+# Focus key for the header's close button; every other key is a recipe id.
+const FOCUS_CLOSE := "#close"
 
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
@@ -23,6 +23,13 @@ var _paused_world := false
 # modal key, blocking every overlay for the rest of the session.
 var _modal_open := false
 var _tree: SceneTree = null
+# One row per recipe, built once and then updated in place. Rebuilding the list
+# on every GameState.state_changed destroyed the button under a mouse that was
+# already down — online the server pushes deltas (another player's flower,
+# crop, machine) while you click — so the release hit a freed node and the
+# press was silently lost. It also threw away the scroll position on each sync.
+var _row_labels: Array[Label] = []
+var _row_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -56,6 +63,7 @@ func open_shop() -> void:
 	_last_craft_id = ""
 	_last_craft_msec = Time.get_ticks_msec() - CRAFT_LOCK_MSEC
 	_refresh()
+	_focus_action("")
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
 
@@ -94,15 +102,18 @@ func _cost_text(recipe: Dictionary) -> String:
 	return "  ".join(parts)
 
 
-func _refresh() -> void:
-	if rows == null:
-		return
-	coin_label.text = "金币 %d" % GameState.coins
-	for child in rows.get_children():
-		# The craft button is still emitting "pressed" when GameState's signals
-		# land back here; free() would be refused mid-signal and leak rows.
-		rows.remove_child(child)
-		child.queue_free()
+func _row_text(recipe: Dictionary, recipe_id: String) -> String:
+	return "%s\n%s   ·   %s   已造 x%d" % [
+		str(recipe.get("name", recipe_id)),
+		str(recipe.get("desc", "")),
+		_cost_text(recipe),
+		GameState.get_item_count(recipe_id),
+	]
+
+
+func _build_rows() -> void:
+	_row_labels.clear()
+	_row_buttons.clear()
 	for raw in GameState.CRAFT_RECIPES:
 		var recipe: Dictionary = raw
 		var recipe_id := str(recipe.get("id", ""))
@@ -122,29 +133,90 @@ func _refresh() -> void:
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_font_size_override("font_size", 14)
 		lbl.add_theme_color_override("font_color", Color(0.3, 0.22, 0.14, 1))
-		lbl.text = "%s\n%s   ·   %s   已造 x%d" % [
-			str(recipe.get("name", recipe_id)),
-			str(recipe.get("desc", "")),
-			_cost_text(recipe),
-			GameState.get_item_count(recipe_id),
-		]
+		lbl.text = _row_text(recipe, recipe_id)
 		row.add_child(lbl)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(104, 40)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "制作"
 		btn.disabled = not GameState.can_craft_recipe(recipe_id)
+		# Every row used to be FOCUS_NONE with no focus grab on open, so a
+		# keyboard/gamepad player could open the workshop and craft nothing.
+		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
 		btn.pressed.connect(_on_craft.bind(recipe_id))
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row))
+		_row_labels.append(lbl)
+		_row_buttons.append(btn)
+
+
+func _refresh() -> void:
+	if rows == null:
+		return
+	var focused_action := _focused_action()
+	if _row_buttons.size() != GameState.CRAFT_RECIPES.size():
+		for child in rows.get_children():
+			rows.remove_child(child)
+			child.queue_free()
+		_build_rows()
+	coin_label.text = "金币 %d" % GameState.coins
+	for i in range(GameState.CRAFT_RECIPES.size()):
+		var recipe: Dictionary = GameState.CRAFT_RECIPES[i]
+		var recipe_id := str(recipe.get("id", ""))
+		_row_labels[i].text = _row_text(recipe, recipe_id)
+		_row_buttons[i].disabled = not GameState.can_craft_recipe(recipe_id)
+		_row_buttons[i].focus_mode = Control.FOCUS_NONE if _row_buttons[i].disabled else Control.FOCUS_ALL
 	status_label.text = "制作出的设备与礼盒会进入背包；设备选中后点“放置设备”摆到庭院里。"
+	# The focused row may just have become unaffordable (focus_mode NONE drops
+	# the focus owner): hand focus to another row or the close button so the
+	# keyboard/gamepad player is never stranded without a cursor.
+	_focus_action(focused_action)
+
+
+# Which actionable control owns focus right now, so a refresh that disables the
+# row under the cursor can move focus instead of dropping it.
+func _focused_action() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	if owner == close_btn:
+		return FOCUS_CLOSE
+	for i in range(mini(_row_buttons.size(), GameState.CRAFT_RECIPES.size())):
+		if _row_buttons[i] == owner:
+			return str((GameState.CRAFT_RECIPES[i] as Dictionary).get("id", ""))
+	return ""
+
+
+func _focus_action(preferred: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target: Button = null
+	if preferred == FOCUS_CLOSE:
+		target = close_btn
+	elif not preferred.is_empty():
+		for i in range(mini(_row_buttons.size(), GameState.CRAFT_RECIPES.size())):
+			if str((GameState.CRAFT_RECIPES[i] as Dictionary).get("id", "")) == preferred:
+				target = _row_buttons[i]
+				break
+	if target == null or target.disabled or target.focus_mode == Control.FOCUS_NONE:
+		target = null
+		for cand in _row_buttons:
+			if cand != null and is_instance_valid(cand) and not cand.disabled and cand.focus_mode != Control.FOCUS_NONE:
+				target = cand
+				break
+	if target == null and close_btn.focus_mode != Control.FOCUS_NONE:
+		target = close_btn
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
 
 
 func _on_craft(recipe_id: String) -> void:
 	if recipe_id == _last_craft_id and Time.get_ticks_msec() - _last_craft_msec < CRAFT_LOCK_MSEC:
-		# Second click of the same gesture on the same recipe: the row was
-		# rebuilt under the cursor and must not charge a second set of材料.
+		# Second press of the same gesture on the same recipe: one click must
+		# not charge a second set of 材料.
 		return
 	var acted := false
 	if NetworkManager.is_client():

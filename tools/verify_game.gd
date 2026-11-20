@@ -96,6 +96,14 @@ func _run_verification() -> void:
 	await _test_arrival_story_hooks()
 	await _test_title_continue_error()
 	await _test_title_frontend_guards()
+	await _test_mp_new_day_ladder_guards()
+	await _test_cooking_guards()
+	await _test_community_center_guards()
+	await _test_crafting_guards()
+	await _test_shop_focus_guards()
+	await _test_craft_panel_focus_guards()
+	await _test_vehicle_portal_guards()
+	await _test_sit_and_sign_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -5858,6 +5866,706 @@ func _test_title_frontend_guards() -> void:
 		_assert_true(ts.get_viewport().gui_get_focus_owner() == new_story,
 			"Focus moves off the disabled Continue after a load failure")
 	ts.queue_free()
+	await process_frame
+	_reset_ui_state()
+
+
+func _test_mp_new_day_ladder_guards() -> void:
+	# A co-op new day cleared gather cooldowns and mine floors but not the revealed
+	# ladders, so the server's world sync kept broadcasting yesterday's ladder
+	# spots and the mine could be descended all day without breaking a rock.
+	# Single-player _begin_new_day() has always cleared them.
+	_reset_ui_state()
+	var nm_day := root.get_node("NetworkManager")
+	var saved_dir := str(nm_day.get("server_save_dir"))
+	var saved_mode := int(nm_day.get("mode"))
+	nm_day.set("server_save_dir", "user://verify_mp_day_ladders")
+	gs.reset_new_game("联机日切", "boy", "spring", "sunny")
+	gs.mine_floor = 4
+	gs.record_mine_ladder(4, Vector2(321.0, 96.0))
+	_assert_eq(gs.mine_ladders.size(), 1, "MP day test seeds one revealed ladder")
+	nm_day.set("mode", 2) # NetworkManager.NetMode.DEDICATED_SERVER
+	nm_day.call("server_trigger_new_day", false)
+	_assert_true(gs.mine_ladders.is_empty(), "An MP new day clears the revealed ladders like single player")
+	_assert_eq(gs.current_day, 2, "The MP new day still advances the calendar")
+	nm_day.set("mode", saved_mode)
+	nm_day.set("server_save_dir", saved_dir)
+	for path in ["user://verify_mp_day_ladders/world.json", "user://verify_mp_day_ladders/players", "user://verify_mp_day_ladders"]:
+		if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(path)):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	gs.reset_new_game("联机日切后", "boy", "spring", "sunny")
+	_reset_ui_state()
+	await process_frame
+
+
+func _test_cooking_guards() -> void:
+	# Online the dedicated server answers a cook with an inventory delta only;
+	# the client applier (NetworkManager.rpc_sync_player_delta) raises
+	# inventory_changed and never state_changed, so a pot wired to state_changed
+	# alone kept the pre-cook 持有 count and left 烹饪 clickable with an empty
+	# bag -- every extra click bounced off the server with 食材不足.
+	_reset_ui_state()
+	gs.reset_new_game("灶台守卫", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("egg", 1)
+	gs.add_item("milk", 1)
+	var pot := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot)
+	await process_frame
+	pot.call("open_shop")
+	await process_frame
+	var rows: Node = pot.get_node("Root/Panel/Margin/VBox/Scroll/Rows")
+	var idx := -1
+	for i in range(gs.COOK_RECIPES.size()):
+		if str((gs.COOK_RECIPES[i] as Dictionary).get("id", "")) == "fried_egg":
+			idx = i
+	_assert_true(idx >= 0, "COOK_RECIPES still offers fried_egg")
+	var hbox: Node = rows.get_child(idx).get_child(0)
+	var lbl := hbox.get_child(0) as Label
+	var btn := hbox.get_child(hbox.get_child_count() - 1) as Button
+	_assert_true(lbl != null and btn != null, "The cooking row keeps its label and 烹饪 button")
+	_assert_true(not btn.disabled, "The pot offers 烹饪 while the bag holds egg + milk")
+	# Exactly the payload NetworkManager.rpc_sync_player_delta() applies for a
+	# cook: the cost leaves the bag, one dish arrives, no state_changed is sent.
+	gs.inventory["egg"] = 0
+	gs.inventory["milk"] = 0
+	gs.inventory["fried_egg"] = 1
+	gs.inventory_changed.emit("egg", 0)
+	gs.inventory_changed.emit("milk", 0)
+	gs.inventory_changed.emit("fried_egg", 1)
+	await process_frame
+	hbox = rows.get_child(idx).get_child(0)
+	lbl = hbox.get_child(0) as Label
+	btn = hbox.get_child(hbox.get_child_count() - 1) as Button
+	_assert_true("持有 x1" in lbl.text, "An online inventory delta refreshes the cooked-dish count")
+	_assert_true(btn.disabled, "An online inventory delta disables 烹饪 once the ingredients are gone")
+	pot.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the pot restores the clock")
+	_reset_ui_state()
+
+
+func _test_community_center_guards() -> void:
+	# The center's rows are pure action buttons and all of them were authored
+	# FOCUS_NONE with nothing grabbing focus when the panel opened: a keyboard
+	# or gamepad player opened the center and could not submit a bundle at all,
+	# and the rebuild every submit triggers freed the button under the cursor.
+	# Focus must land inside the panel, survive the rebuild, move with the
+	# D-pad, and fall back to the close button when nothing is ready.
+	var nm_cc := root.get_node("NetworkManager")
+	nm_cc.call("disconnect_from_server")
+	nm_cc.set("mode", 0)
+	_reset_ui_state()
+	await process_frame
+
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	gs.reset_new_game("社区中心焦点", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.bundles_completed.clear()
+	var mining_def: Dictionary = gs.get_bundle_def("mining")
+	var mining_req: Dictionary = mining_def.get("requires", {})
+	for raw_id in mining_req.keys():
+		gs.add_item(str(raw_id), int(mining_req[raw_id]))
+	var center := (load("res://scenes/ui/community_center.tscn") as PackedScene).instantiate()
+	root.add_child(center)
+	await process_frame
+	center.call("open_shop")
+	await process_frame
+
+	var open_focus := root.gui_get_focus_owner()
+	_assert_true(open_focus != null and center.is_ancestor_of(open_focus),
+		"Opening the community center focuses a control a gamepad can operate")
+	var coins_before_submit: int = gs.coins
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_true("mining" in gs.bundles_completed, "Joypad A submits the ready bundle")
+	_assert_true(gs.coins == coins_before_submit + int(mining_def["coins"]),
+		"Joypad submit pays the announced coins once")
+	var rebuilt_focus := root.gui_get_focus_owner()
+	_assert_true(rebuilt_focus != null and center.is_ancestor_of(rebuilt_focus),
+		"Focus stays inside the panel after the submit rebuilds the rows")
+	center.call("_close")
+	await process_frame
+	_reset_ui_state()
+
+	# Two ready bundles: the D-pad must walk between the submit buttons.
+	gs.reset_new_game("社区中心焦点", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.bundles_completed.clear()
+	for bundle_id in ["spring_crops", "mining"]:
+		var bundle_req: Dictionary = gs.get_bundle_def(str(bundle_id)).get("requires", {})
+		for raw_id in bundle_req.keys():
+			gs.add_item(str(raw_id), int(bundle_req[raw_id]))
+	var center_two := (load("res://scenes/ui/community_center.tscn") as PackedScene).instantiate()
+	root.add_child(center_two)
+	await process_frame
+	center_two.call("open_shop")
+	await process_frame
+	var first_focus := root.gui_get_focus_owner()
+	joy.call(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	var second_focus := root.gui_get_focus_owner()
+	_assert_true(first_focus != null and second_focus != null and second_focus != first_focus
+		and center_two.is_ancestor_of(second_focus),
+		"D-pad down moves focus to the next submit button")
+	center_two.call("_close")
+	await process_frame
+	_reset_ui_state()
+
+	# Nothing ready: focus must still land somewhere, so a controller can leave.
+	gs.reset_new_game("社区中心焦点", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.bundles_completed.clear()
+	var center_empty := (load("res://scenes/ui/community_center.tscn") as PackedScene).instantiate()
+	root.add_child(center_empty)
+	await process_frame
+	center_empty.call("open_shop")
+	await process_frame
+	var empty_close := center_empty.get_node("Root/Panel/Margin/VBox/Header/CloseButton") as Button
+	_assert_true(root.gui_get_focus_owner() == empty_close,
+		"With no ready bundle the close button takes focus")
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_true(not is_instance_valid(center_empty) or not center_empty.visible,
+		"Joypad A on the focused close button closes the panel")
+	_reset_ui_state()
+
+
+func _test_crafting_guards() -> void:
+	# The recipe rows used to be rebuilt on every GameState.state_changed. Online
+	# the server pushes deltas (another player's flower / crop / machine) all the
+	# time, so a delta landing between mouse-down and mouse-up freed the button
+	# being pressed: the release hit a dead node and the craft was silently
+	# swallowed. Rows are now built once and updated in place.
+	_reset_ui_state()
+	gs.reset_new_game("工坊回归", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("rock", 60)
+	gs.add_item("wood", 30)
+	# Headless boots a 64x64 window; the menu is a centred 660x480 panel, so the
+	# craft buttons need the real logical canvas before a click can reach them.
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var menu := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu.call("open_shop")
+	await process_frame
+	await process_frame
+	var rows_node: Node = menu.get_node("Root/Panel/Margin/VBox/Scroll/Rows")
+	_assert_eq(rows_node.get_child_count(), gs.CRAFT_RECIPES.size(),
+		"Crafting menu builds one row per recipe")
+	var first_recipe: Dictionary = gs.CRAFT_RECIPES[0]
+	var first_id := str(first_recipe.get("id", ""))
+	var box: Node = rows_node.get_child(0).get_child(0)
+	var btn := box.get_child(box.get_child_count() - 1) as Button
+	var lbl: Label = null
+	for child in box.get_children():
+		if child is Label:
+			lbl = child as Label
+			break
+	_assert_true(btn != null and lbl != null, "Crafting row has a label and a craft button")
+	_assert_true(not btn.disabled, "The row of an affordable recipe is enabled")
+	var btn_id := btn.get_instance_id()
+	var center: Vector2 = btn.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = center
+	motion.global_position = center
+	root.push_input(motion)
+	await process_frame
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = center
+	down.global_position = center
+	root.push_input(down)
+	await process_frame
+	# Another player's sync lands while the mouse is still held down.
+	gs.add_item("wildflower", 1)
+	await process_frame
+	var live_box: Node = rows_node.get_child(0).get_child(0)
+	var live_btn := live_box.get_child(live_box.get_child_count() - 1) as Button
+	_assert_eq(live_btn.get_instance_id(), btn_id,
+		"A background state change keeps the pressed craft button alive")
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = center
+	up.global_position = center
+	root.push_input(up)
+	await process_frame
+	_assert_eq(gs.get_item_count(first_id), 1,
+		"A click held across a background state change still crafts exactly one item")
+	var rock_need := int((first_recipe.get("cost", {}) as Dictionary).get("rock", 0))
+	_assert_true(is_instance_valid(lbl) and lbl.text.contains("%d/%d" % [gs.get_item_count("rock"), rock_need]),
+		"An in-place refresh updates the printed ingredient counts")
+	_assert_true(is_instance_valid(lbl) and lbl.text.contains("已造 x1"),
+		"An in-place refresh updates the crafted counter")
+	# The 300ms per-recipe gesture lock must have expired before the next real
+	# click, exactly like a player's next press.
+	await create_timer(0.35).timeout
+	var press_box: Node = rows_node.get_child(0).get_child(0)
+	var press_btn := press_box.get_child(press_box.get_child_count() - 1) as Button
+	press_btn.pressed.emit()
+	await process_frame
+	_assert_eq(gs.get_item_count(first_id), 2, "A single press crafts one item")
+	var again_box: Node = rows_node.get_child(0).get_child(0)
+	var again_btn := again_box.get_child(again_box.get_child_count() - 1) as Button
+	again_btn.pressed.emit()
+	await process_frame
+	_assert_eq(gs.get_item_count(first_id), 2,
+		"A double press on one recipe still costs one set of materials")
+	var keg_before: int = gs.get_item_count("keg")
+	menu.call("_on_craft", "keg")
+	await process_frame
+	_assert_eq(gs.get_item_count("keg"), keg_before,
+		"An unaffordable recipe spends nothing even on a stale press")
+	var last_index: int = gs.CRAFT_RECIPES.size() - 1
+	var last_id := str((gs.CRAFT_RECIPES[last_index] as Dictionary).get("id", ""))
+	var last_box: Node = rows_node.get_child(last_index).get_child(0)
+	var last_btn := last_box.get_child(last_box.get_child_count() - 1) as Button
+	_assert_true(not last_btn.disabled, "The gift box row starts affordable")
+	gs.consume_item("wood", gs.get_item_count("wood"))
+	await process_frame
+	var spent_box: Node = rows_node.get_child(last_index).get_child(0)
+	var spent_btn := spent_box.get_child(spent_box.get_child_count() - 1) as Button
+	_assert_true(spent_btn.disabled == (not gs.can_craft_recipe(last_id)),
+		"A row re-evaluates its ingredients when the bag changes")
+	menu.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the crafting menu restores the clock")
+	root.size = saved_window
+	_reset_ui_state()
+
+
+func _test_shop_focus_guards() -> void:
+	# The seed shop, the smithy and the mine elevator built every row FOCUS_NONE
+	# and grabbed no focus on open: a keyboard/gamepad player could open each
+	# panel and buy, upgrade or travel nowhere at all.
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("商店焦点", "boy", "spring", "sunny")
+	gs.coins = 500
+	var seed_shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate()
+	root.add_child(seed_shop)
+	await process_frame
+	seed_shop.call("open_shop")
+	await process_frame
+	var seed_focus := root.gui_get_focus_owner()
+	_assert_true(seed_focus != null and seed_shop.is_ancestor_of(seed_focus),
+		"The seed shop focuses a control a gamepad can operate")
+	var seeds_before: int = gs.get_item_count("carrot_seed")
+	var coins_before: int = gs.coins
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_true(gs.get_item_count("carrot_seed") == seeds_before + 1, "Joypad A buys a seed packet")
+	_assert_true(gs.coins < coins_before, "The joypad purchase charges its price")
+	var seed_focus_after := root.gui_get_focus_owner()
+	_assert_true(seed_focus_after != null and seed_shop.is_ancestor_of(seed_focus_after),
+		"Focus stays inside the seed shop after the purchase rebuilds the grid")
+	seed_shop.call("_close")
+	await process_frame
+
+	_reset_ui_state()
+	gs.reset_new_game("铁匠焦点", "boy", "spring", "sunny")
+	gs.coins = 500
+	var tool_shop := (load("res://scenes/ui/tool_shop.tscn") as PackedScene).instantiate()
+	root.add_child(tool_shop)
+	await process_frame
+	tool_shop.call("open_shop")
+	await process_frame
+	var tool_focus := root.gui_get_focus_owner()
+	_assert_true(tool_focus != null and tool_shop.is_ancestor_of(tool_focus),
+		"The smithy focuses a control a gamepad can operate")
+	coins_before = gs.coins
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_true(gs.has_tool("axe"), "Joypad A buys the focused tool")
+	_assert_true(gs.coins < coins_before, "The joypad tool purchase charges its price")
+	var tool_focus_after := root.gui_get_focus_owner()
+	_assert_true(tool_focus_after != null and tool_shop.is_ancestor_of(tool_focus_after),
+		"Focus stays inside the smithy after the purchase rebuilds the rows")
+	tool_shop.call("_close")
+	await process_frame
+
+	_reset_ui_state()
+	gs.mine_deepest = 11
+	var elevator := (load("res://scenes/ui/mine_elevator_ui.tscn") as PackedScene).instantiate()
+	root.add_child(elevator)
+	await process_frame
+	elevator.call("open_shop")
+	await process_frame
+	var elev_focus := root.gui_get_focus_owner()
+	_assert_true(elev_focus != null and elevator.is_ancestor_of(elev_focus),
+		"The mine elevator focuses a floor a gamepad can pick")
+	joy.call(JOY_BUTTON_DPAD_RIGHT)
+	await process_frame
+	var elev_moved := root.gui_get_focus_owner()
+	_assert_true(elev_moved != null and elev_moved != elev_focus and elevator.is_ancestor_of(elev_moved),
+		"D-pad right moves focus to the next elevator floor")
+	elevator.call("_close")
+	await process_frame
+	root.size = saved_window
+	_reset_ui_state()
+
+
+func _test_craft_panel_focus_guards() -> void:
+	# The workshop and the cooking pot also built every row FOCUS_NONE and
+	# grabbed no focus on open: a gamepad/keyboard player could not craft or
+	# cook at all, and the pot's rebuild after a cook freed the focused button.
+	var saved_window := root.size
+	root.size = Vector2i(1280, 720)
+	var joy := func(button_index: int) -> void:
+		var down := InputEventJoypadButton.new()
+		down.button_index = button_index
+		down.pressed = true
+		down.device = 0
+		Input.parse_input_event(down)
+		var up := InputEventJoypadButton.new()
+		up.button_index = button_index
+		up.pressed = false
+		up.device = 0
+		Input.parse_input_event(up)
+
+	_reset_ui_state()
+	gs.reset_new_game("面板焦点", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("rock", 60)
+	gs.add_item("wood", 30)
+	gs.add_item("egg", 2)
+	gs.add_item("milk", 2)
+	var craft := (load("res://scenes/ui/crafting_menu.tscn") as PackedScene).instantiate()
+	root.add_child(craft)
+	await process_frame
+	craft.call("open_shop")
+	await process_frame
+	var craft_focus := root.gui_get_focus_owner()
+	_assert_true(craft_focus != null and craft.is_ancestor_of(craft_focus),
+		"The workshop focuses a control a gamepad can operate")
+	var first_id := str((gs.CRAFT_RECIPES[0] as Dictionary).get("id", ""))
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_item_count(first_id), 1, "Joypad A crafts the focused recipe")
+	var craft_focus_after := root.gui_get_focus_owner()
+	_assert_true(craft_focus_after != null and craft.is_ancestor_of(craft_focus_after),
+		"Focus stays inside the workshop after crafting")
+	craft.call("_close")
+	await process_frame
+
+	_reset_ui_state()
+	gs.reset_new_game("面板焦点", "boy", "spring", "sunny")
+	gs.inventory.clear()
+	gs.inventory_order.clear()
+	gs.add_item("egg", 2)
+	gs.add_item("milk", 2)
+	var pot := (load("res://scenes/ui/cooking_pot.tscn") as PackedScene).instantiate()
+	root.add_child(pot)
+	await process_frame
+	pot.call("open_shop")
+	await process_frame
+	var pot_focus := root.gui_get_focus_owner()
+	_assert_true(pot_focus != null and pot.is_ancestor_of(pot_focus),
+		"The cooking pot focuses a control a gamepad can operate")
+	joy.call(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	_assert_eq(gs.get_item_count("fried_egg"), 1, "Joypad A cooks the focused dish")
+	_assert_eq(gs.get_item_count("egg"), 1, "The joypad cook spends exactly one set of ingredients")
+	var pot_focus_after := root.gui_get_focus_owner()
+	_assert_true(pot_focus_after != null and pot.is_ancestor_of(pot_focus_after),
+		"Focus stays inside the pot after the cook rebuilds the rows")
+	pot.call("_close")
+	await process_frame
+	root.size = saved_window
+	_reset_ui_state()
+
+
+func _test_vehicle_portal_guards() -> void:
+	# A doorway must not travel a player who cannot walk: sitting/lying/rowing
+	# players have collision_mask 0 and only get moved by a seat/boat tween, so a
+	# portal firing for them drags them out of a rest they never ended (and skips
+	# exit_seat(), the only place that clears the MP sleep-ready vote).
+	var scene_mgr := root.get_node("SceneManager")
+	_reset_ui_state()
+	gs.set_flag("intro_seen", true)
+	scene_mgr.call("transition_to", "cottage_yard", "FromValley")
+	var t0 := Time.get_ticks_msec()
+	while bool(scene_mgr.get("is_transitioning")) and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	await process_frame
+	var world := current_scene
+	var player := world.get_node_or_null("YSortRoot/Player") as CharacterBody2D
+	player.global_position = Vector2(240, 200)
+	var portal := (load("res://scenes/entities/portal_zone.tscn") as PackedScene).instantiate() as Area2D
+	portal.set("target_scene_id", "stream_valley")
+	portal.set("target_spawn_name", "DefaultSpawn")
+	portal.global_position = Vector2(240, 300)
+	world.get_node("Portals").add_child(portal)
+	var changes: Array[String] = []
+	var counter := func(sid: String) -> void: changes.append(sid)
+	scene_mgr.scene_changed.connect(counter)
+
+	# 1. Seated: the doorway slides onto the player instead of the player walking in.
+	player.call("enter_seat", player.global_position, "down", null, false)
+	await create_timer(0.25).timeout
+	_assert_true(bool(player.get("is_sitting")), "Probe player sits down")
+	changes.clear()
+	portal.global_position = player.global_position
+	await create_timer(0.5).timeout
+	_assert_eq(changes.size(), 0, "A doorway does not travel a seated player")
+	_assert_true(not bool(scene_mgr.get("is_transitioning")), "A seated doorway entry starts no transition")
+	_assert_eq(gs.current_scene_id, "cottage_yard", "A seated player stays in the map they sat down in")
+
+	# 2. Lying in bed takes the same rule.
+	player.call("exit_seat", true)
+	await create_timer(0.15).timeout
+	player.call("enter_seat", player.global_position, "down", null, true)
+	await create_timer(0.25).timeout
+	_assert_true(bool(player.get("is_lying_in_bed")), "Probe player lies in bed")
+	changes.clear()
+	await create_timer(0.5).timeout
+	_assert_eq(changes.size(), 0, "A doorway does not travel a player lying in bed")
+
+	# 3. Standing back up leaves a working door (the guard is a state check, not a latch).
+	player.call("exit_seat", true)
+	await create_timer(0.15).timeout
+	player.global_position = Vector2(240, 250)
+	await physics_frame
+	await physics_frame
+	player.global_position = Vector2(240, 201)
+	await physics_frame
+	t0 = Time.get_ticks_msec()
+	while changes.is_empty() and Time.get_ticks_msec() - t0 < 3000:
+		await physics_frame
+	_assert_eq(changes.size(), 1, "A standing player still enters the doorway")
+	t0 = Time.get_ticks_msec()
+	while bool(scene_mgr.get("is_transitioning")) and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	_assert_eq(gs.current_scene_id, "stream_valley", "A standing player lands in the doorway's map")
+
+	# 4. city_vehicle still yields to a pedestrian in its path and resumes afterwards.
+	scene_mgr.call("transition_to", "tiny_city", "DefaultSpawn")
+	t0 = Time.get_ticks_msec()
+	while bool(scene_mgr.get("is_transitioning")) and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	await process_frame
+	var city := current_scene
+	var city_player := city.get_node_or_null("YSortRoot/Player") as CharacterBody2D
+	var van := city.get_node_or_null("YSortRoot/CityShuttleVan") as Node2D
+	_assert_true(city_player != null and van != null, "tiny_city has a player and a shuttle van")
+	if city_player != null and van != null:
+		city_player.global_position = Vector2(296, 260)
+		await create_timer(0.4).timeout
+		var van_before: Vector2 = van.global_position
+		await create_timer(0.5).timeout
+		_assert_true(van_before.distance_to(van.global_position) > 5.0, "The shuttle drives with the road clear")
+		city_player.global_position = van.global_position + Vector2(18, 0)
+		await create_timer(0.3).timeout
+		van_before = van.global_position
+		await create_timer(0.5).timeout
+		_assert_true(van_before.distance_to(van.global_position) < 1.0, "The shuttle yields to a pedestrian ahead of it")
+		city_player.global_position = Vector2(296, 260)
+		van_before = van.global_position
+		await create_timer(0.5).timeout
+		_assert_true(van_before.distance_to(van.global_position) > 5.0, "The shuttle resumes once the road is clear")
+	if scene_mgr.scene_changed.is_connected(counter):
+		scene_mgr.scene_changed.disconnect(counter)
+	_reset_ui_state()
+	scene_mgr.set("is_transitioning", false)
+	unload_current_scene()
+	await process_frame
+	await process_frame
+
+
+func _test_sit_and_sign_guards() -> void:
+	# A bench vignette must only run for a seat the player actually took. The bench
+	# used to start its story (and pay its one-shot) even when enter_seat refused
+	# because the player was skiing: SkiBench (464,328) sits inside the slalom area
+	# (finish y=368), the prompt still advertises a sit, and E then froze the racer
+	# mid-slope while burning bench_tiny_ski's +1.
+	_reset_ui_state()
+	if bool(dm.get("is_active")):
+		dm.force_close()
+	gs.reset_new_game("长椅坐姿守卫", "boy", "winter", "sunny")
+	var prev_scene_id := str(gs.current_scene_id)
+	gs.current_scene_id = "tiny_ski"
+	var ski_map := (load("res://scenes/world/tiny_ski.tscn") as PackedScene).instantiate()
+	root.add_child(ski_map)
+	await process_frame
+	await physics_frame
+	var sp := ski_map.get_node("YSortRoot/Player") as CharacterBody2D
+	var slalom := ski_map.get_node("YSortRoot/SkiSlalomController") as Node2D
+	var ski_bench := ski_map.get_node("YSortRoot/SkiBench") as Node2D
+	var ski_press := func() -> void:
+		var ev := InputEventAction.new()
+		ev.action = "interact"
+		ev.pressed = true
+		sp.call("_unhandled_input", ev)
+	slalom.call("start_race", sp)
+	await physics_frame
+	_assert_true(bool(sp.get("is_skiing")), "Probe layout: the slalom race puts the player on skis")
+	sp.global_position = ski_bench.global_position + Vector2(0, -14)
+	await physics_frame
+	sp.call("_refresh_interactable")
+	_assert_true(sp.get("_active_target") == ski_bench, "A racer standing by the ski bench is offered the bench")
+	var aff_before := int(gs.affection)
+	var toasts: Array[String] = []
+	var on_toast := func(msg: String) -> void: toasts.append(msg)
+	gs.toast_requested.connect(on_toast)
+	ski_press.call()
+	await process_frame
+	gs.toast_requested.disconnect(on_toast)
+	_assert_true(not bool(dm.get("is_active")), "E on a bench while skiing does not open the sit vignette")
+	_assert_true(not bool(sp.get("is_sitting")), "The bench never seats a player who is skiing")
+	_assert_eq(int(gs.affection), aff_before, "No bench affection is paid for a seat that never happened")
+	_assert_true(not bool(gs.get_flag("seen_bench_tiny_ski", false)), "Skiing past the bench does not burn its one-shot")
+	_assert_true(not toasts.is_empty() and "没法坐下" in str(toasts[0]),
+		"The refused sit answers the press instead of dropping it")
+	# The same bench must still seat (and pay) a player who is on foot.
+	sp.set("is_skiing", false)
+	slalom.set("race_active", false)
+	await create_timer(0.25).timeout
+	sp.global_position = ski_bench.global_position + Vector2(0, 14)
+	sp.set("facing", Vector2.UP)
+	sp.set("facing_dir_name", "up")
+	sp.call("_update_finder_position")
+	for _i in range(3):
+		await physics_frame
+	sp.call("_refresh_interactable")
+	ski_press.call()
+	await process_frame
+	_assert_true(bool(sp.get("is_sitting")), "The bench still seats a player who is on foot")
+	_assert_true(bool(dm.get("is_active")) and str(dm.get("_current_root_id")) == "bench_tiny_ski",
+		"A normal sit still plays the bench vignette")
+	var drain := 0
+	while bool(dm.get("is_active")) and drain < 20:
+		dm.call("_on_box_advance_requested")
+		await process_frame
+		drain += 1
+	_assert_eq(int(gs.affection), aff_before + 1, "A real sit still pays the bench's +1")
+	_assert_true(bool(gs.get_flag("seen_bench_tiny_ski", false)), "A real sit latches the one-shot")
+	# Standing must hand back the body state the seat took over.
+	await create_timer(0.25).timeout
+	ski_press.call()
+	await create_timer(0.35).timeout
+	_assert_true(not bool(sp.get("is_sitting")), "E stands the player back up off the bench")
+	_assert_eq(int(sp.get("collision_mask")), 1, "Standing off the bench restores world collision")
+	_assert_eq(int(sp.get("z_index")), 0, "Standing off the bench restores y-sort")
+	_assert_true(sp.global_position.distance_to(ski_bench.global_position + Vector2(0, 14)) < 1.5,
+		"Standing returns the player to the pre-sit spot")
+	ski_map.queue_free()
+	await process_frame
+	gs.current_scene_id = prev_scene_id
+
+	# A sign: one dialogue per press, its own text per instance, and no reopen from
+	# the press that closed it (the player is blocked then, so the box sees E).
+	var sign_world := Node2D.new()
+	root.add_child(sign_world)
+	var sp2 := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	sign_world.add_child(sp2)
+	var sign_a := (load("res://scenes/entities/signpost.tscn") as PackedScene).instantiate()
+	sign_world.add_child(sign_a)
+	sign_a.global_position = Vector2(0, 30)
+	sign_a.set("sign_text", "第一块牌子")
+	var sign_b := (load("res://scenes/entities/signpost.tscn") as PackedScene).instantiate()
+	sign_world.add_child(sign_b)
+	sign_b.global_position = Vector2(0, 120)
+	sign_b.set("sign_text", "第二块牌子")
+	await process_frame
+	sp2.global_position = Vector2(0, 16)
+	sp2.set("facing", Vector2.DOWN)
+	sp2.set("facing_dir_name", "down")
+	sp2.call("_update_finder_position")
+	for _i in range(3):
+		await physics_frame
+	sp2.call("_refresh_interactable")
+	_assert_true(sp2.get("_active_target") == sign_a, "The nearby sign is the sign E will read")
+	await create_timer(0.25).timeout
+	var starts: Array[String] = []
+	var on_start := func(id: String) -> void: starts.append(id)
+	dm.dialogue_started.connect(on_start)
+	var sign_press := func() -> void:
+		var ev := InputEventAction.new()
+		ev.action = "interact"
+		ev.pressed = true
+		sp2.call("_unhandled_input", ev)
+	sign_press.call()
+	await process_frame
+	_assert_eq(starts.size(), 1, "One sign E press starts exactly one dialogue")
+	_assert_true(bool(dm.get("is_active")) and str(dm.get("_current_root_id")) == "monologue",
+		"The sign opens its monologue")
+	var page_a: Dictionary = ((dm.get("_current_node") as Dictionary).get("pages", []) as Array)[0]
+	_assert_eq(str(page_a.get("text", "")), "第一块牌子", "A sign shows its own instance text")
+	dm.get("_box").call("_finish_typing")
+	dm.call("_on_box_advance_requested")
+	await process_frame
+	_assert_eq(starts.size(), 1, "Closing the sign does not start a second dialogue")
+	_assert_true(not bool(dm.get("is_active")), "The closing press does not re-open the sign")
+	gs.set_modal_open("sit_guard_modal", true)
+	await create_timer(0.22).timeout
+	sign_press.call()
+	await process_frame
+	_assert_eq(starts.size(), 1, "E while a modal is open does not read the sign")
+	gs.set_modal_open("sit_guard_modal", false)
+	await create_timer(0.22).timeout
+	sign_press.call()
+	await process_frame
+	_assert_eq(starts.size(), 2, "Re-reading the sign starts exactly one new dialogue")
+	dm.force_close()
+	await process_frame
+	dm.dialogue_started.disconnect(on_start)
+	# The second sign keeps its own text instead of reusing the first one's.
+	sp2.global_position = Vector2(0, 106)
+	sp2.set("facing", Vector2.DOWN)
+	sp2.set("facing_dir_name", "down")
+	sp2.call("_update_finder_position")
+	for _i in range(3):
+		await physics_frame
+	sp2.call("_refresh_interactable")
+	_assert_true(sp2.get("_active_target") == sign_b, "The second sign is targeted after moving")
+	await create_timer(0.25).timeout
+	sign_press.call()
+	await process_frame
+	var page_b: Dictionary = ((dm.get("_current_node") as Dictionary).get("pages", []) as Array)[0]
+	_assert_eq(str(page_b.get("text", "")), "第二块牌子", "Each sign keeps its own text")
+	dm.force_close()
+	await process_frame
+	sign_world.queue_free()
 	await process_frame
 	_reset_ui_state()
 

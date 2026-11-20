@@ -4,6 +4,8 @@ extends CanvasLayer
 # it put dead buttons in the grid: a save with mine_deepest = 5000 built 1001
 # buttons and "第 5000 层" actually landed on 999.
 const MAX_MINE_FLOOR := 999
+# Focus key for the header's close button; every other key is a floor number.
+const FOCUS_CLOSE := "#close"
 
 @onready var grid: GridContainer = $Root/Panel/Margin/VBox/Scroll/Grid
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
@@ -11,6 +13,9 @@ const MAX_MINE_FLOOR := 999
 
 var _tree: SceneTree = null
 var _picked: bool = false
+# The floor buttons were authored FOCUS_NONE and nothing grabbed focus on open,
+# so a keyboard/gamepad player could open the elevator and travel nowhere.
+var _floor_buttons: Dictionary = {}   # floor number -> Button
 # Only restore the pause we set ourselves; never release a pause owned elsewhere.
 var _paused_tree: bool = false
 # Same for the modal key: a server drop flips the client to single player while
@@ -52,13 +57,53 @@ func open_shop() -> void:
 		f += 5
 	if not floors.has(deepest):
 		floors.append(deepest)
+	_floor_buttons.clear()
 	for floor_num in floors:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(120, 46)
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
 		btn.text = "第 %d 层" % floor_num
 		btn.pressed.connect(_on_pick.bind(floor_num))
+		_floor_buttons[floor_num] = btn
 		grid.add_child(btn)
+	_focus_action("")
+
+
+# Which actionable control owns focus right now: the close button or a floor.
+func _focused_action() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	if owner == close_btn:
+		return FOCUS_CLOSE
+	for raw_floor in _floor_buttons.keys():
+		if _floor_buttons[raw_floor] == owner:
+			return str(raw_floor)
+	return ""
+
+
+func _focus_action(preferred: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target: Button = null
+	if preferred == FOCUS_CLOSE:
+		target = close_btn
+	elif not preferred.is_empty():
+		target = _floor_buttons.get(int(preferred), null) as Button
+	if target == null or target.disabled or target.focus_mode == Control.FOCUS_NONE:
+		target = null
+		for raw_floor in _floor_buttons.keys():
+			var cand: Button = _floor_buttons[raw_floor] as Button
+			if cand != null and not cand.disabled and cand.focus_mode != Control.FOCUS_NONE:
+				target = cand
+				break
+	if target == null and close_btn.focus_mode != Control.FOCUS_NONE:
+		target = close_btn
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
 
 
 func _release_modal() -> void:

@@ -78,7 +78,7 @@ text = "矿洞升降梯"
 [node name="CloseButton" type="Button" parent="Root/Panel/Margin/VBox/Header"]
 custom_minimum_size = Vector2(78, 34)
 layout_mode = 2
-focus_mode = 0
+focus_mode = 2
 text = "关闭"
 
 [node name="InfoLabel" type="Label" parent="Root/Panel/Margin/VBox"]

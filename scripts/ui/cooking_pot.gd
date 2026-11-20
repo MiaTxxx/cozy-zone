@@ -7,6 +7,8 @@ extends CanvasLayer
 # the whole session, so a fast click on another dish used to be swallowed (no
 # ingredients consumed, no toast, nothing happened).
 const COOK_LOCK_MSEC := 300
+# Focus key for the header's close button; every other key is a dish id.
+const FOCUS_CLOSE := "#close"
 
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
 @onready var close_btn: Button = $Root/Panel/Margin/VBox/Header/CloseButton
@@ -15,6 +17,9 @@ const COOK_LOCK_MSEC := 300
 
 var _last_cook_id := ""
 var _last_cook_msec := -COOK_LOCK_MSEC
+# Every row was FOCUS_NONE and nothing grabbed focus on open, so a keyboard or
+# gamepad player could open the pot and cook nothing at all.
+var _cook_buttons: Dictionary = {}   # recipe_id -> Button
 # Only we may undo the pause we set: closing a stacked pot must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -30,10 +35,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_tree = get_tree()
 	close_btn.pressed.connect(_close)
-	GameState.state_changed.connect(func() -> void:
-		if visible:
-			_refresh()
-	)
+	GameState.state_changed.connect(_refresh_if_open)
+	# Offline cooking spends ingredients locally and raises state_changed, but
+	# online the dedicated server answers with an inventory delta, and the client
+	# applier only raises inventory_changed. Without this the pot kept the
+	# pre-cook "持有 x0" and left the "烹饪" button clickable with an empty bag,
+	# so every further click bounced off the server with 食材不足.
+	GameState.inventory_changed.connect(func(_item_id: String, _count: int) -> void: _refresh_if_open())
 
 
 func open_shop() -> void:
@@ -56,6 +64,7 @@ func open_shop() -> void:
 	_last_cook_id = ""
 	_last_cook_msec = Time.get_ticks_msec() - COOK_LOCK_MSEC
 	_refresh()
+	_focus_action("")
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
 
@@ -84,15 +93,22 @@ func _exit_tree() -> void:
 		if is_instance_valid(_tree):
 			_tree.paused = false
 
+func _refresh_if_open() -> void:
+	if visible:
+		_refresh()
+
+
 func _refresh() -> void:
 	if rows == null:
 		return
+	var focused_action := _focused_action()
 	coin_label.text = "金币 %d" % GameState.coins
 	for child in rows.get_children():
 		# The cook button is still emitting "pressed" when GameState's signals
 		# land back here; free() would be refused mid-signal and leak rows.
 		rows.remove_child(child)
 		child.queue_free()
+	_cook_buttons.clear()
 	for raw in GameState.COOK_RECIPES:
 		var recipe: Dictionary = raw
 		var recipe_id := str(recipe.get("id", ""))
@@ -114,13 +130,56 @@ func _refresh() -> void:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(96, 40)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "烹饪"
 		btn.disabled = not GameState.can_cook_recipe(recipe_id)
+		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
 		btn.pressed.connect(_on_cook.bind(recipe_id))
+		_cook_buttons[recipe_id] = btn
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row))
 	status_label.text = "料理可在背包中选中食用，恢复体力后继续干活。按 B / Esc 关闭。"
+	if not focused_action.is_empty():
+		_focus_action(focused_action)
+
+
+# Which actionable control owns focus right now, so the rebuild that a cook
+# (or a synced inventory delta) triggers can hand focus to its replacement
+# instead of dropping a keyboard/gamepad player on a freed button.
+func _focused_action() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	if owner == close_btn:
+		return FOCUS_CLOSE
+	for raw_id in _cook_buttons.keys():
+		if _cook_buttons[raw_id] == owner:
+			return str(raw_id)
+	return ""
+
+
+func _focus_action(preferred: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target: Button = null
+	if preferred == FOCUS_CLOSE:
+		target = close_btn
+	elif not preferred.is_empty():
+		target = _cook_buttons.get(preferred, null) as Button
+	if target == null or target.disabled or target.focus_mode == Control.FOCUS_NONE:
+		target = null
+		for raw in GameState.COOK_RECIPES:
+			var recipe: Dictionary = raw
+			var cand: Button = _cook_buttons.get(str(recipe.get("id", "")), null) as Button
+			if cand != null and not cand.disabled and cand.focus_mode != Control.FOCUS_NONE:
+				target = cand
+				break
+	if target == null and close_btn.focus_mode != Control.FOCUS_NONE:
+		target = close_btn
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
 
 
 func _on_cook(recipe_id: String) -> void:

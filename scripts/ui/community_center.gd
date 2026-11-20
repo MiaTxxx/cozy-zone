@@ -4,6 +4,8 @@ extends CanvasLayer
 # click lands on the fresh button and fires a second submission (a duplicate
 # RPC online, a refused submit locally). One gesture must be one submission.
 const SUBMIT_LOCK_MSEC := 300
+# Focus key for the header's close button; every other key is a bundle id.
+const FOCUS_CLOSE := "#close"
 
 @onready var rows: VBoxContainer = $Root/Panel/Margin/VBox/Scroll/Rows
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
@@ -13,6 +15,12 @@ const SUBMIT_LOCK_MSEC := 300
 
 var _last_submit_id := ""
 var _last_submit_msec := -SUBMIT_LOCK_MSEC
+# Every row is authored FOCUS_NONE, so a keyboard/gamepad player could open the
+# center and then had nothing that would take focus or fire: bundles were
+# submit-only with a mouse. Keep the actionable buttons focusable, remember
+# which one the player was on, and re-seat focus after the rebuild every submit
+# and sync triggers (the old button is freed under the focus owner).
+var _submit_buttons: Dictionary = {}   # bundle_id -> Button
 # Only we may undo the pause we set: closing a stacked center must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -54,6 +62,7 @@ func open_shop() -> void:
 	_last_submit_id = ""
 	_last_submit_msec = Time.get_ticks_msec() - SUBMIT_LOCK_MSEC
 	_refresh()
+	_focus_action("")
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
 
@@ -85,8 +94,10 @@ func _exit_tree() -> void:
 func _refresh() -> void:
 	if rows == null:
 		return
+	var focused_action := _focused_action()
 	coin_label.text = "金币 %d" % GameState.coins
 	summary_label.text = GameState.get_bundle_summary()
+	_submit_buttons.clear()
 	for child in rows.get_children():
 		# A submit button in these rows is still emitting "pressed" while
 		# GameState replays its signals into this refresh.
@@ -135,13 +146,56 @@ func _refresh() -> void:
 		row.add_child(reward)
 		var submit := Button.new()
 		submit.custom_minimum_size = Vector2(108, 32)
-		submit.focus_mode = Control.FOCUS_NONE
 		submit.text = "已完成" if completed else "提交收集包"
 		submit.disabled = completed or not GameState.is_bundle_ready(bundle_id)
+		submit.focus_mode = Control.FOCUS_NONE if submit.disabled else Control.FOCUS_ALL
 		submit.pressed.connect(_on_submit.bind(bundle_id))
+		_submit_buttons[bundle_id] = submit
 		row.add_child(submit)
 		box.add_child(row)
 		rows.add_child(UiThemeHelper.wrap_row_card(box))
+	if not focused_action.is_empty():
+		_focus_action(focused_action)
+
+
+# Which actionable control owns focus right now, so the rebuild that a submit
+# (or a synced state change) triggers can hand focus to its replacement instead
+# of dropping a keyboard/gamepad player on a freed button.
+func _focused_action() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	if owner == close_btn:
+		return FOCUS_CLOSE
+	for raw_id in _submit_buttons.keys():
+		if _submit_buttons[raw_id] == owner:
+			return str(raw_id)
+	return ""
+
+
+func _focus_action(preferred: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target: Button = null
+	if preferred == FOCUS_CLOSE:
+		target = close_btn
+	elif not preferred.is_empty():
+		target = _submit_buttons.get(preferred, null) as Button
+	if target == null or target.disabled or target.focus_mode == Control.FOCUS_NONE:
+		target = null
+		for raw in GameState.BUNDLE_DEFS:
+			var def: Dictionary = raw
+			var cand: Button = _submit_buttons.get(str(def.get("id", "")), null) as Button
+			if cand != null and not cand.disabled and cand.focus_mode != Control.FOCUS_NONE:
+				target = cand
+				break
+	if target == null and close_btn.focus_mode != Control.FOCUS_NONE:
+		target = close_btn
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
 
 
 func _on_submit(bundle_id: String) -> void:

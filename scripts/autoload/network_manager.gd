@@ -2971,6 +2971,10 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 	GameState.clock_minutes = GameState.CLOCK_START_MINUTES
 	GameState._clock_tick_accum = 0.0
 	GameState.gather_cooldowns.clear()
+	# Single-player _begin_new_day() clears the revealed ladders; without this the
+	# world sync kept broadcasting yesterday's ladder spots, so a co-op day never
+	# re-hid them and the mine could be descended without breaking any rock.
+	GameState.mine_ladders.clear()
 	mine_floors.clear()
 	GameState.daily_luck = GameState._roll_daily_luck()
 	GameState._day_timer = 0.0

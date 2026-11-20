@@ -9,9 +9,16 @@ const TOOL_IDS: Array[String] = ["axe", "pickaxe", "water", "rod", "shovel", "sw
 # for the whole session (only 购买 flips to 升级), so a fast click on another
 # tool is a different trade and used to be swallowed silently.
 const ACTION_LOCK_MSEC := 300
+# Focus key for the header's close button and the craft action; every other key
+# is a tool id, so a gamepad player can reach the whole panel.
+const FOCUS_CLOSE := "#close"
+const FOCUS_CRAFT := "#craft"
 
 var _last_action_id := ""
 var _last_action_msec := -ACTION_LOCK_MSEC
+# Every row was FOCUS_NONE and nothing grabbed focus on open, so a keyboard or
+# gamepad player could open the smithy and neither buy nor upgrade anything.
+var _action_buttons: Dictionary = {}   # tool_id -> Button
 # Only we may undo the pause we set: closing a stacked shop must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -63,6 +70,7 @@ func open_shop() -> void:
 	# used to overwrite the result line it had just written.
 	status_label.text = "铁匠阿锻：带够矿石与金币就能把工具升到铱制。升级立即生效。"
 	_refresh()
+	_focus_action("")
 	AudioManager.play_sfx("dialogue_open", 1.0, 1.06, -3.0)
 
 
@@ -132,6 +140,7 @@ func _effect_text(tool_id: String) -> String:
 func _refresh() -> void:
 	if rows == null:
 		return
+	var focused_action := _focused_action()
 	coin_label.text = "金币 %d" % GameState.coins
 	for child in rows.get_children():
 		# GameState emits coins_changed/inventory_changed in the middle of the
@@ -140,6 +149,7 @@ func _refresh() -> void:
 		# frame ended (12 rows for 6 tools); detach now, delete at frame end.
 		rows.remove_child(child)
 		child.queue_free()
+	_action_buttons.clear()
 	for tool_id in TOOL_IDS:
 		var owned := GameState.has_tool(tool_id)
 		var info: Dictionary = GameState.get_tool_upgrade_info(tool_id)
@@ -161,7 +171,6 @@ func _refresh() -> void:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(250, 38)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 13)
 		if not owned:
 			var price := GameState.get_tool_price(tool_id)
@@ -184,12 +193,62 @@ func _refresh() -> void:
 			if not bool(info.get("ok", false)):
 				btn.tooltip_text = str(info.get("reason", ""))
 			btn.pressed.connect(_on_upgrade.bind(tool_id))
+		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
+		_action_buttons[tool_id] = btn
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row, 12, 6))
 	craft_btn.disabled = GameState.get_item_count("wood") < 2 or GameState.get_item_count("iron_ore") < 2
+	craft_btn.focus_mode = Control.FOCUS_NONE if craft_btn.disabled else Control.FOCUS_ALL
 	craft_btn.text = "锻造工匠徽章（木材2 + 铁矿2）  持有木材%d / 铁矿%d" % [
 		GameState.get_item_count("wood"), GameState.get_item_count("iron_ore")
 	]
+	if not focused_action.is_empty():
+		_focus_action(focused_action)
+
+
+# Which actionable control owns focus right now, so the rebuild that a trade
+# (or a synced coin change) triggers can hand focus to its replacement instead
+# of dropping a keyboard/gamepad player on a freed button.
+func _focused_action() -> String:
+	if not visible or not is_inside_tree():
+		return ""
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		return ""
+	if owner == close_btn:
+		return FOCUS_CLOSE
+	if owner == craft_btn:
+		return FOCUS_CRAFT
+	for raw_id in _action_buttons.keys():
+		if _action_buttons[raw_id] == owner:
+			return str(raw_id)
+	return ""
+
+
+func _focus_action(preferred: String) -> void:
+	if not visible or not is_inside_tree():
+		return
+	var target: Button = null
+	if preferred == FOCUS_CLOSE:
+		target = close_btn
+	elif preferred == FOCUS_CRAFT:
+		target = craft_btn
+	elif not preferred.is_empty():
+		target = _action_buttons.get(preferred, null) as Button
+	if target == null or target.disabled or target.focus_mode == Control.FOCUS_NONE:
+		target = null
+		for tool_id in TOOL_IDS:
+			var cand: Button = _action_buttons.get(tool_id, null) as Button
+			if cand != null and not cand.disabled and cand.focus_mode != Control.FOCUS_NONE:
+				target = cand
+				break
+	if target == null and not craft_btn.disabled and craft_btn.focus_mode != Control.FOCUS_NONE:
+		target = craft_btn
+	if target == null and close_btn.focus_mode != Control.FOCUS_NONE:
+		target = close_btn
+	if target == null or target == get_viewport().gui_get_focus_owner():
+		return
+	target.grab_focus()
 
 
 func _on_craft() -> void:

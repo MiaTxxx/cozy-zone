@@ -16,6 +16,13 @@ func interact(player_node: Node2D) -> void:
 
 	if player_node != null and player_node.has_method("enter_seat"):
 		player_node.call("enter_seat", global_position + Vector2(0, -2.5), "down", self, false)
+		# enter_seat refuses while boating/skiing. The sit toast and the vignette
+		# below must not run for a seat the player never took: a racer skiing past
+		# the bench would otherwise play (and pay the one-shot of) a sit story
+		# while still on the slope, burning the vignette for a real visit.
+		if not bool(player_node.get("is_sitting")):
+			GameState.toast_requested.emit("现在没法坐下歇息")
+			return
 
 	if not custom_story_id.is_empty():
 		var seen_key := "seen_" + custom_story_id
