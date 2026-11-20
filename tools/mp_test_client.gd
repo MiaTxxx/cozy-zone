@@ -191,6 +191,30 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("V"):
+		# Move-trust probe: one accepted step, then a candidate jump.
+		var jump := _arg("jump", "300,200")
+		var parts := jump.split(",")
+		var target := Vector2(float(parts[0]), float(parts[1])) if parts.size() == 2 else Vector2(300, 200)
+		await _wait(0.3)
+		_nm.send_player_state(Vector2(250.0, 190.0), 0, 1, 0)
+		await _wait(0.35)
+		_nm.send_player_state(target, 0, 1, 0)
+		await _wait(0.4)
+		_report["sent_target"] = [target.x, target.y]
+		_write_report()
+		return
+
+	if _role.begins_with("Q"):
+		# Mine-floor probe: announce a floor, then report and disconnect.
+		await _wait(0.5)
+		_nm.notify_zone_entered("mine", Vector2(120.0, 120.0), int(_arg("mine-floor", "3")))
+		await _wait(1.5)
+		_report["mine_floor_local"] = int(_gs.get("mine_floor"))
+		_report["zone"] = str(_nm.get("current_zone_key"))
+		_write_report()
+		return
+
 	if _role.begins_with("M"):
 		# Mine-zone probe: hop to a floor and report who was visible there.
 		# Names are accumulated (joined signal + polling) so a peer that leaves

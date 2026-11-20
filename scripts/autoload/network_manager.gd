@@ -22,6 +22,11 @@ const MAX_PICKED_FLOWERS := 4000
 const MAX_OPENED_CHESTS := 4000
 const MAX_PLACED_MACHINES := 400
 const MAX_FLOOR_ENTRIES := 2000
+# Movement is client-reported; the fastest legitimate speed is the ski slope
+# (~124 px/s) plus downhill, so anything far beyond that is a teleport.
+const MAX_TRUSTED_SPEED := 260.0
+const MOVE_CHECK_SLACK := 1.8
+const MOVE_CHECK_MIN_DT := 0.2
 const IDENTITY_PATH := "user://player_identity.json"
 const CLIENT_CFG_PATH := "user://mp_client.cfg"
 const DEDICATED_SCENE_PATH := "res://scenes/net/dedicated_server.tscn"
@@ -109,6 +114,8 @@ var peers_by_id: Dictionary = {}          # peer_id -> PlayerRecord Dictionary
 var peer_by_uid: Dictionary = {}          # player_uid -> peer_id
 var name_owner: Dictionary = {}           # display_name.to_lower() -> player_uid
 var _grant_times: Dictionary = {}         # peer_id -> Array[int] msec of recent grants
+var _last_state_ms: Dictionary = {}       # peer_id -> msec of the last accepted state packet
+var _speed_warn_ms: Dictionary = {}       # peer_id -> msec of the last movement warning
 var peer_zones: Dictionary = {}           # peer_id -> zone_key
 var peer_live_state: Dictionary = {}      # peer_id -> {pos, dir_idx, anim_idx, state_bits}
 var peer_last_chat_ms: Dictionary = {}    # peer_id -> int msec
@@ -487,6 +494,8 @@ func stop_dedicated_server() -> void:
 	_rejected_peers.clear()
 	name_owner.clear()
 	_grant_times.clear()
+	_last_state_ms.clear()
+	_speed_warn_ms.clear()
 	_alive_peers.clear()
 	mode = NetMode.SINGLEPLAYER
 	Engine.max_fps = 0
@@ -570,6 +579,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_alive_peers.erase(peer_id)
 	_rejected_peers.erase(peer_id)
 	peer_last_chat_ms.erase(peer_id)
+	_last_state_ms.erase(peer_id)
+	_speed_warn_ms.erase(peer_id)
 	var peer_prefix := "%d:" % peer_id
 	for bucket_key in _grant_times.keys():
 		if str(bucket_key).begins_with(peer_prefix):
@@ -775,6 +786,15 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	if not SceneManager.SCENES.has(init_scene):
 		init_scene = "cottage_yard"
 		record["current_scene_id"] = init_scene
+	if init_scene == "mine":
+		# Same one-ladder-at-a-time rule as rpc_enter_zone: a record that claims a
+		# deeper floor than this world has reached (world reset, hand-edited save)
+		# is pulled back instead of spawning into a non-existent zone.
+		var rec_floor := clampi(int(record.get("mine_floor", 1)), 1, MAX_MINE_FLOOR_NUM)
+		var allowed_floor := mini(rec_floor, GameState.mine_deepest + 1)
+		if allowed_floor != rec_floor:
+			record["mine_floor"] = allowed_floor
+			profile_changed = true
 	var init_zone := get_zone_key(init_scene, int(record.get("mine_floor", 1)))
 	peer_zones[sender_id] = init_zone
 	var pd: Dictionary = record.get("player_pos", {"x": 240.0, "y": 190.0})
@@ -930,13 +950,24 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 	rec["current_scene_id"] = scene_id
 	rec["player_pos"] = {"x": spawn_pos.x, "y": spawn_pos.y}
 	rec["use_saved_pos"] = true
+	var mine_fl := -1
 	if scene_id == "mine":
-		var fl := maxi(1, floor_num)
-		if fl > GameState.mine_deepest:
-			GameState.mine_deepest = mini(fl, MAX_MINE_FLOOR_NUM)
+		# One ladder at a time: a floor may only be entered if it is at most one
+		# below the deepest floor reached so far, which blocks "jump to 999".
+		mine_fl = clampi(floor_num, 1, MAX_MINE_FLOOR_NUM)
+		var allowed := mini(mine_fl, GameState.mine_deepest + 1)
+		if allowed != mine_fl:
+			print("[Server] Mine floor %d clamped to %d for peer %d" % [mine_fl, allowed, sender_id])
+			mine_fl = allowed
+			zone_key = get_zone_key("mine", mine_fl)
+		rec["mine_floor"] = mine_fl
+		if mine_fl > GameState.mine_deepest:
+			GameState.mine_deepest = mine_fl
 	var live: Dictionary = peer_live_state.get(sender_id, {})
 	live["pos"] = spawn_pos
 	peer_live_state[sender_id] = live
+	# A zone change legitimately moves the player; restart the teleport baseline.
+	_last_state_ms[sender_id] = Time.get_ticks_msec()
 
 	if old_zone != zone_key and not old_zone.is_empty():
 		_broadcast_zone_peer_left(old_zone, sender_id)
@@ -944,9 +975,8 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 	var snapshot := _collect_zone_peers_snapshot(zone_key, sender_id)
 	rpc_zone_snapshot.rpc_id(sender_id, zone_key, snapshot)
 	_broadcast_zone_peer_joined(zone_key, sender_id)
-	if scene_id == "mine":
-		var fl := maxi(1, floor_num)
-		rpc_sync_mine_floor.rpc_id(sender_id, fl, _get_or_create_mine_floor(fl))
+	if scene_id == "mine" and mine_fl > 0:
+		rpc_sync_mine_floor.rpc_id(sender_id, mine_fl, _get_or_create_mine_floor(mine_fl))
 
 
 @rpc("authority", "reliable")
@@ -1002,6 +1032,23 @@ func rpc_player_state(pos: Vector2, dir_idx: int, anim_idx: int, state_bits: int
 	var sender_id := multiplayer.get_remote_sender_id()
 	if not peers_by_id.has(sender_id) or _rejected_peers.has(sender_id):
 		return
+	# Teleport guard: keep the last trusted position when a packet jumps further
+	# than any legitimate speed allows. Direction/animation still update, so the
+	# peer keeps animating where the server believes it stands.
+	var now_ms := Time.get_ticks_msec()
+	var prev_ms := int(_last_state_ms.get(sender_id, 0))
+	_last_state_ms[sender_id] = now_ms
+	var prev_state: Dictionary = peer_live_state.get(sender_id, {})
+	if not prev_state.is_empty() and prev_ms > 0:
+		var prev_pos: Vector2 = prev_state.get("pos", pos)
+		var dt := maxf(float(now_ms - prev_ms) / 1000.0, MOVE_CHECK_MIN_DT)
+		var max_step := MAX_TRUSTED_SPEED * dt * MOVE_CHECK_SLACK
+		var jumped := prev_pos.distance_to(pos)
+		if jumped > max_step:
+			if now_ms - int(_speed_warn_ms.get(sender_id, 0)) > 1000:
+				_speed_warn_ms[sender_id] = now_ms
+				print("[Server] Movement rejected for peer %d (%.0f px in %.2fs, limit %.0f)" % [sender_id, jumped, dt, max_step])
+			pos = prev_pos
 	peer_live_state[sender_id] = {
 		"pos": pos,
 		"dir_idx": dir_idx,
