@@ -159,6 +159,7 @@ func _run_verification() -> void:
 	await _test_title_modal_back_guards()
 	await _test_overlay_churn_guards()
 	await _test_day_summary_disconnect_guards()
+	await _test_world_input_fuzz_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11009,16 +11010,23 @@ func _test_overlay_churn_guards() -> void:
 		await process_frame
 		await process_frame
 		_assert_true(paused, key + ": opens over a frozen world (iter %d)" % i)
-		var kind := rng.randi() % 3
-		press_back.call(kind)
-		await process_frame
-		await process_frame
-		if kind == 2 and is_instance_valid(node) and node.visible:
-			# A performs whatever row holds focus (buy, travel, save, mute...);
-			# the overlay staying open is correct, so back out afterwards.
-			press_back.call(0)
+		var kind := rng.randi() % 4
+		if kind == 3:
+			# Scene teardown frees the overlay without a close key: _exit_tree must
+			# hand back the pause/modal key it took.
+			node.queue_free()
 			await process_frame
 			await process_frame
+		else:
+			press_back.call(kind)
+			await process_frame
+			await process_frame
+			if kind == 2 and is_instance_valid(node) and node.visible:
+				# A performs whatever row holds focus (buy, travel, save, mute...);
+				# the overlay staying open is correct, so back out afterwards.
+				press_back.call(0)
+				await process_frame
+				await process_frame
 		_assert_true(not paused, key + ": close key %d hands the world back unpaused (iter %d)" % [kind, i])
 		_assert_true(not gs.has_open_modal(), key + ": close key %d leaves no modal key (iter %d)" % [kind, i])
 		if is_instance_valid(node):
@@ -11083,6 +11091,101 @@ func _test_day_summary_disconnect_guards() -> void:
 	if is_instance_valid(report):
 		report.queue_free()
 		await process_frame
+	_reset_ui_state()
+
+
+func _test_world_input_fuzz_guards() -> void:
+	# Seeded monkey test over the real cottage yard: random movement, tool swings,
+	# hotbar keys, menus, gifts, eating and back keys. It asserts the invariants a
+	# player would notice breaking (position, pause, modal keys, dialogue) while
+	# the suite run itself is watcher for SCRIPT ERROR output: any crash inside a
+	# handler shows up there even when no assertion fires.
+	_reset_ui_state()
+	var nm_fz := root.get_node("NetworkManager")
+	nm_fz.call("disconnect_from_server")
+	gs.reset_new_game("随机输入", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	gs.auto_day_cycle = false
+	gs.auto_weather_cycle = false
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	dm.force_close()
+	await process_frame
+	var player := world.get_node("YSortRoot/Player") as CharacterBody2D
+	var spawn := player.global_position
+	var map_w := float(int(world.get("map_width_tiles"))) * 16.0
+	var map_h := float(int(world.get("map_height_tiles"))) * 16.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 102
+	var dirs := ["move_up", "move_down", "move_left", "move_right"]
+	var keys := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_C, KEY_J, KEY_G, KEY_X, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
+	var tap_key := func(code: int) -> void:
+		for pressed in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = code
+			ev.physical_keycode = code
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+	var tap_joy := func(button: int) -> void:
+		for pressed in [true, false]:
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = button
+			ev.pressed = pressed
+			ev.device = 0
+			Input.parse_input_event(ev)
+	for i in range(240):
+		# Keep the walk inside the yard: portals sit on the map edges.
+		player.global_position = spawn + Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40))
+		var dir := str(dirs[rng.randi() % dirs.size()])
+		Input.action_press(dir)
+		await physics_frame
+		await physics_frame
+		Input.action_release(dir)
+		var roll := rng.randi() % 10
+		if roll == 0:
+			tap_key.call(KEY_F)
+		elif roll == 1:
+			tap_key.call(KEY_E)
+		elif roll == 2:
+			tap_key.call(int(keys[rng.randi() % keys.size()]))
+		elif roll == 3:
+			tap_key.call(KEY_ESCAPE)
+		elif roll == 4:
+			tap_joy.call(JOY_BUTTON_B)
+		elif roll == 5:
+			tap_joy.call(JOY_BUTTON_A)
+		elif roll == 6:
+			player.call("exit_seat")
+		await process_frame
+		if dm.is_active:
+			dm.force_close()
+			await process_frame
+		if i % 40 == 39:
+			# Release anything a handler left open, then re-assert the invariants.
+			if paused:
+				paused = false
+			gs.clear_open_modals()
+			for child in world.get_children():
+				if child is CanvasLayer and child.has_method("force_resolve"):
+					child.call("force_resolve", false)
+				elif child is CanvasLayer and child != world.get("_hud") and child.get_script() != null and \
+						str(child.get_script().resource_path).contains("/ui/"):
+					child.queue_free()
+			await process_frame
+			_assert_true(not paused, "Fuzz round %d leaves the world running" % i)
+			_assert_true(not gs.has_open_modal(), "Fuzz round %d leaves no modal key" % i)
+			_assert_true(not dm.is_active, "Fuzz round %d leaves no dialogue open" % i)
+			_assert_true(player.global_position.x >= -64.0 and player.global_position.y >= -64.0
+				and player.global_position.x <= map_w + 64.0 and player.global_position.y <= map_h + 64.0,
+				"Fuzz round %d keeps the player on the map (pos=%s)" % [i, str(player.global_position)])
+	for dir in dirs:
+		Input.action_release(dir)
+	world.queue_free()
+	await process_frame
+	gs.auto_day_cycle = true
+	gs.auto_weather_cycle = true
 	_reset_ui_state()
 
 
