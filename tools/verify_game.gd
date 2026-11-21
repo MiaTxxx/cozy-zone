@@ -11828,6 +11828,35 @@ func _test_overlay_layer_guards() -> void:
 		_assert_true(chat.get_parent() == hud.get_node("Root") and chat.get_index() > belt.get_index(),
 			"The chat panel draws after the toolbelt inside the HUD layer")
 
+	# Dialogue choices apply their effects while the next page loads, so those
+	# toasts must clear the dialogue panel instead of covering its text.
+	var dlg := (load("res://scenes/ui/dialogue_box.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(dlg)
+	dlg.visible = true
+	await process_frame
+	var dlg_panel := dlg.get_node("RootControl/BottomMargin/Panel") as Control
+	var dm_hud := root.get_node("DialogueManager")
+	var was_active := bool(dm_hud.get("is_active"))
+	dm_hud.set("is_active", true)
+	hud.call("_play_toast", "获得金币 (+35)")
+	await create_timer(0.25).timeout
+	var lifted := (hud.get_node("ToastLayer/ToastPill") as Control).get_global_rect()
+	_assert_true(lifted.end.y <= dlg_panel.get_global_rect().position.y + 0.5,
+		"Dialogue-time toast sits above the dialogue panel (toast=%s panel=%s)" % [str(lifted), str(dlg_panel.get_global_rect())])
+	dm_hud.set("is_active", false)
+	var toast_tween := hud.get("_toast_tween") as Tween
+	if toast_tween != null and toast_tween.is_valid():
+		toast_tween.kill()
+	hud.set("_toast_tween", null)
+	hud.call("_play_toast", "普通提示")
+	await create_timer(0.25).timeout
+	var normal := (hud.get_node("ToastLayer/ToastPill") as Control).get_global_rect()
+	_assert_true(normal.end.y > lifted.end.y,
+		"Normal toasts return to the lower lane (normal=%s lifted=%s)" % [str(normal), str(lifted)])
+	dlg.queue_free()
+	dm_hud.set("is_active", was_active)
+	await process_frame
+
 	# Back to single player: the shop must take the tree pause (not a modal key).
 	nm.set("mode", 0)
 	# A toast emitted while a shop Dim is up must be painted above it AND keep

@@ -17,6 +17,13 @@ const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 # fade (100); inside the HUD layer (20) a modal's Dim painted straight over them.
 const TOAST_HOLD_SEC := 1.5
 const TOAST_QUEUE_MAX := 3
+# Default lane sits above the hotbar; while a dialogue page owns the bottom
+# third, a toast would cover the line the player is reading (choice effects
+# grant items/coins while the next page loads). Lift it above the dialogue.
+const TOAST_TOP_DEFAULT := -204.0
+const TOAST_BOTTOM_DEFAULT := -132.0
+const TOAST_TOP_DIALOGUE := -480.0
+const TOAST_BOTTOM_DIALOGUE := -408.0
 # The chat log lives for the whole visit and is never closed, so a rolling
 # window keeps an evening of chatter from growing it without bound.
 const MP_CHAT_MAX_PARAGRAPHS := 40
@@ -466,6 +473,9 @@ func show_toast(msg: String) -> void:
 
 
 func _play_toast(msg: String) -> void:
+	var over_dialogue := DialogueManager.is_active
+	toast_pill.offset_top = TOAST_TOP_DIALOGUE if over_dialogue else TOAST_TOP_DEFAULT
+	toast_pill.offset_bottom = TOAST_BOTTOM_DIALOGUE if over_dialogue else TOAST_BOTTOM_DEFAULT
 	toast_label.text = msg
 	if _toast_tween != null and _toast_tween.is_running():
 		_toast_tween.kill()
