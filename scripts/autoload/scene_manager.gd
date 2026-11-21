@@ -77,6 +77,35 @@ func _ready() -> void:
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade_layer.add_child(_fade_rect)
 
+	# Closing the window (X / Alt+F4) bypassed the game entirely: the last
+	# sleep/手动保存 could be hours back. Save the live world position on a real
+	# close request, then quit; the title screen has nothing to save.
+	get_tree().auto_accept_quit = false
+	var root_window := get_tree().root
+	if root_window != null and not root_window.close_requested.is_connected(_on_window_close_requested):
+		root_window.close_requested.connect(_on_window_close_requested)
+
+
+func _on_window_close_requested() -> void:
+	save_world_before_quit()
+	get_tree().quit()
+
+
+# Returns true when a running single-player world was saved. Multiplayer is
+# server-owned (the server flushes on disconnect/30 s), and the title/menus have
+# no world to save, so both are no-ops.
+func save_world_before_quit(path: String = "") -> bool:
+	if NetworkManager.is_multiplayer():
+		return false
+	var scene := get_tree().current_scene
+	if scene == null or not scene.scene_file_path.begins_with("res://scenes/world/"):
+		return false
+	var player := scene.get_node_or_null("YSortRoot/Player") as Node2D
+	if player == null:
+		return false
+	var target := path if not path.is_empty() else SaveManager.SAVE_PATH
+	return SaveManager.save_game(player.global_position, target)
+
 
 func get_scene_title(scene_id: String) -> String:
 	if SCENES.has(scene_id):

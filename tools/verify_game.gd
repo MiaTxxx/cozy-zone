@@ -168,6 +168,7 @@ func _run_verification() -> void:
 	await _test_mp_death_settle_guard()
 	await _test_long_season_cycle_guards()
 	await _test_overlay_layer_guards()
+	await _test_close_save_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11887,6 +11888,58 @@ func _test_overlay_layer_guards() -> void:
 	nm.call("disconnect_from_server")
 	nm.set("mode", 0)
 	root.size = saved_size
+	_reset_ui_state()
+
+
+func _test_close_save_guards() -> void:
+	# Closing the window used to bypass the game entirely: a player who built
+	# for an hour without sleeping lost everything. A real close request now
+	# saves the live single-player world position first; multiplayer is owned by
+	# the server and the title/menus have nothing to save.
+	_reset_ui_state()
+	var nm_close := root.get_node("NetworkManager")
+	nm_close.call("disconnect_from_server")
+	var scene_mgr := root.get_node("SceneManager")
+	var save_path := "user://verify_close_save.json"
+	var client_path := "user://verify_close_save_mp.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(client_path))
+	scene_mgr.call("transition_to", "cottage_yard", "DefaultSpawn", false)
+	var guard := 0
+	while bool(scene_mgr.get("is_transitioning")) and guard < 600:
+		guard += 1
+		await process_frame
+	await process_frame
+	_assert_true(current_scene != null and current_scene.scene_file_path == "res://scenes/world/cottage_yard.tscn",
+		"The close-save probe reaches the yard")
+	if current_scene == null:
+		_reset_ui_state()
+		return
+	var player := current_scene.get_node("YSortRoot/Player") as Node2D
+	player.global_position = Vector2(321.0, 123.0)
+	_assert_true(bool(scene_mgr.call("save_world_before_quit", save_path)),
+		"A single-player close request saves the running world")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
+	var data: Dictionary = parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	_assert_eq(str(data.get("current_scene_id", "")), "cottage_yard", "The close save names the live map")
+	var pos: Dictionary = data.get("player_pos", {})
+	_assert_true(absf(float(pos.get("x", 0.0)) - 321.0) < 0.01 and absf(float(pos.get("y", 0.0)) - 123.0) < 0.01,
+		"The close save stores the live player position (got %s)" % str(pos))
+	nm_close.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	_assert_true(not bool(scene_mgr.call("save_world_before_quit", client_path)),
+		"A co-op client does not fork a local save on close")
+	_assert_true(not FileAccess.file_exists(client_path), "A co-op close leaves no local save file")
+	nm_close.set("mode", 0)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(client_path))
+	# Leave no live scene behind: a lingering TitleScreen would consume Esc in
+	# later overlay tests (the title opens settings on Esc).
+	var leftover := current_scene
+	if leftover != null:
+		leftover.queue_free()
+		await process_frame
+	await process_frame
+	_assert_true(current_scene == null, "The close-save probe leaves no live scene")
 	_reset_ui_state()
 
 
