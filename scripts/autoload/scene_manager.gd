@@ -87,8 +87,23 @@ func _ready() -> void:
 
 
 func _on_window_close_requested() -> void:
-	save_world_before_quit()
+	shutdown_for_quit()
 	get_tree().quit()
+
+
+# Clean shutdown for a real window close. A UDP client that just exits stays
+# "online" on the server until its ENet timeout: friends see a ghost in the
+# online count, and the sleep vote waits for a player who is gone. Closing the
+# peer makes the server save and broadcast the leave immediately. A dedicated
+# server flushes before stopping; single player saves its world.
+func shutdown_for_quit() -> void:
+	if NetworkManager.is_client():
+		NetworkManager.disconnect_from_server()
+		return
+	if NetworkManager.is_dedicated_server():
+		NetworkManager.stop_dedicated_server()
+		return
+	save_world_before_quit()
 
 
 # Returns true when a running single-player world was saved. Multiplayer is

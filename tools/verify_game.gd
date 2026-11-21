@@ -11929,7 +11929,11 @@ func _test_close_save_guards() -> void:
 	_assert_true(not bool(scene_mgr.call("save_world_before_quit", client_path)),
 		"A co-op client does not fork a local save on close")
 	_assert_true(not FileAccess.file_exists(client_path), "A co-op close leaves no local save file")
-	nm_close.set("mode", 0)
+	# A real close on a client must close the peer, not let the server keep a
+	# ghost online until the ENet timeout (that ghost also blocks the sleep vote).
+	scene_mgr.call("shutdown_for_quit")
+	_assert_eq(int(nm_close.get("mode")), 0, "A co-op close disconnects the client cleanly")
+	_assert_true(not FileAccess.file_exists(client_path), "A clean co-op close still writes no local save")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(client_path))
 	# Leave no live scene behind: a lingering TitleScreen would consume Esc in
