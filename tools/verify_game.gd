@@ -13500,8 +13500,12 @@ func _test_sunnyside_farmstead() -> void:
 	# 2. Farmstead scene layout
 	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
 	root.add_child(yard)
-	_assert_eq(int(yard.get("map_width_tiles")), 44, "cottage_yard is 44 tiles wide")
-	_assert_eq(int(yard.get("map_height_tiles")), 22, "cottage_yard keeps 22 tiles height")
+	_assert_eq(int(yard.get("map_width_tiles")), 56, "cottage_yard is 56 tiles wide")
+	_assert_eq(int(yard.get("map_height_tiles")), 30, "cottage_yard is 30 tiles tall")
+	var east_gate := (yard.get_node("DecorLayer") as TileMapLayer).get_cell_source_id(Vector2i(43, 11))
+	_assert_eq(east_gate, -1, "The east farm fence has a path gate")
+	_assert_true((yard.get_node("YSortRoot").get_node_or_null("VillagerGrandma") != null), "The expanded yard keeps its villagers")
+	_assert_eq((yard.get_node("Portals/ToWindmillMarket") as Node2D).position, Vector2(21.5 * 16.0, 29.5 * 16.0), "The south market portal moved to the new edge")
 	for node_name in [
 		"FarmerNPC", "FarmPlotCarrot", "FarmPlotCabbage", "FarmPlotPumpkin", "FarmPlotSunflower",
 		"FarmChickenA", "FarmChickenB", "FarmDuck", "FarmSheep", "FarmCow", "FarmSign",

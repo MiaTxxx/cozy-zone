@@ -1023,8 +1023,8 @@ func _build_stream_valley() -> void:
 
 
 func _build_cottage_yard() -> void:
-	var w := 44
-	var h := 22
+	var w := 56
+	var h := 30
 	var m := _create_base_map("cottage_yard", w, h, false)
 	var root: Node2D = m["root"]
 	var ground: TileMapLayer = m["ground"]
@@ -1032,10 +1032,10 @@ func _build_cottage_yard() -> void:
 	var ysort: Node2D = m["ysort"]
 
 	# Dirt path from west portal through the farm gate + north hill trail + south market trail
-	_paint_dirt_rect(ground, 0, 11, 43, 12)
+	_paint_dirt_rect(ground, 0, 11, 55, 12)
 	_paint_dirt_rect(ground, 19, 9, 21, 12)
 	_paint_dirt_rect(ground, 24, 0, 25, 11)
-	_paint_dirt_rect(ground, 21, 13, 22, 21)
+	_paint_dirt_rect(ground, 21, 13, 22, 29)
 	_paint_dirt_rect(ground, 18, 9, 22, 10)
 	_apply_dirt_edges(ground, w, h)
 	ground.set_cell(Vector2i(20, 8), 0, T_PLAT_STONE)
@@ -1094,7 +1094,11 @@ func _build_cottage_yard() -> void:
 		decor.set_cell(Vector2i(x, 7), 0, T_FENCE_H)
 		decor.set_cell(Vector2i(x, 19), 0, T_FENCE_H)
 	for y in range(7, 20):
+		if y == 11 or y == 12:
+			continue
 		decor.set_cell(Vector2i(43, y), 0, T_FENCE_V)
+	decor.set_cell(Vector2i(43, 10), 0, T_FENCE_POST)
+	decor.set_cell(Vector2i(43, 13), 0, T_FENCE_POST)
 	# Southeast animal paddock (x = 33..42, y = 14..19) with a north gate
 	for x in range(33, 43):
 		if x != 37 and x != 38:
@@ -1178,16 +1182,29 @@ func _build_cottage_yard() -> void:
 	_add_flower(ysort, root, "yard_flower_1", Vector2(14.5, 15.0))
 	_add_flower(ysort, root, "yard_flower_2", Vector2(28.5, 13.5))
 
+	# Eastern and southern meadow expansion: open grass beyond the old farm
+	# fence and market gate, with only decorative flora (no new gather ids).
+	for x in [46, 48, 51, 53, 55]:
+		ground.set_cell(Vector2i(x, 9), 0, T_GRASS_TUFT)
+		ground.set_cell(Vector2i(x, 16), 0, T_GRASS_TUFT)
+	for pos in [Vector2i(47, 10), Vector2i(50, 13), Vector2i(53, 9), Vector2i(54, 18),
+			Vector2i(45, 22), Vector2i(51, 25), Vector2i(30, 26), Vector2i(38, 27)]:
+		decor.set_cell(pos, 0, T_PINK_FLW if (pos.x + pos.y) % 2 == 0 else T_BLUE_FLW)
+	_add_bush(ysort, root, 2, Vector2(47.0, 17.0))
+	_add_bush(ysort, root, 3, Vector2(50.0, 7.5))
+	_add_bush(ysort, root, 4, Vector2(50.0, 25.0))
+	_add_bush(ysort, root, 5, Vector2(32.0, 26.0))
+
 	_add_spawn(m["spawns"], root, "DefaultSpawn", Vector2(13.0 * 16.0, 12.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromValley", Vector2(2.5 * 16.0, 12.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromHill", Vector2(24.5 * 16.0, 2.5 * 16.0))
-	_add_spawn(m["spawns"], root, "FromMarket", Vector2(21.5 * 16.0, 19.5 * 16.0))
+	_add_spawn(m["spawns"], root, "FromMarket", Vector2(21.5 * 16.0, 27.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromInterior", Vector2(20.5 * 16.0, 9.8 * 16.0))
 	_add_spawn(m["spawns"], root, "FromInteriorFarm", Vector2(31.8 * 16.0, 11.2 * 16.0))
 
 	_add_portal(m["portals"], root, "ToStreamValley", Vector2(0.5 * 16.0, 12.0 * 16.0), "stream_valley", "FromYard")
 	_add_portal(m["portals"], root, "ToStarlightHill", Vector2(24.5 * 16.0, 0.5 * 16.0), "starlight_hill", "FromYard", Vector2(56, 16))
-	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(21.5 * 16.0, 21.5 * 16.0), "windmill_market", "FromYard", Vector2(56, 16))
+	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(21.5 * 16.0, 29.5 * 16.0), "windmill_market", "FromYard", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToCottageInterior", Vector2(20.5 * 16.0, 8.5 * 16.0), "cottage_interior", "FromYard", Vector2(28, 12))
 	_add_portal(m["portals"], root, "ToCottageSunroom", Vector2(30.8 * 16.0, 8.5 * 16.0), "cottage_interior", "FromFarm", Vector2(20, 16))
 
