@@ -671,6 +671,18 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "S5":
+		# Hold one connection with a known unsaved change, so a same-uid login
+		# can prove it took over the live record rather than a stale disk copy.
+		_nm.notify_zone_entered("whispering_woods", Vector2(120, 120), -1)
+		await _wait(0.6)
+		_nm.send_gather_complete("whispering_woods_cherry_1", "tree", "tree_01", "wood", 1, 30.0)
+		await _wait(1.0)
+		_report["wood_before_kick"] = int((_gs.get("inventory") as Dictionary).get("wood", 0))
+		await _wait(10.0)
+		_write_report()
+		return
+
 	if _role.begins_with("S"):
 		# Soak role: keep streaming 15 Hz movement + periodic shared-state requests
 		# so the parent can sample the dedicated server's RSS/CPU under load.

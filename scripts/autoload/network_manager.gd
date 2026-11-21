@@ -476,11 +476,43 @@ func _sync_live_pos_into_record(peer_id: int, rec: Dictionary) -> void:
 
 
 
+# Invisible codepoints would let two players show the same name while owning
+# different keys: "小明" and "小\u200b明" look identical in chat and above the
+# avatar. Control/bidi/zero-width characters are dropped, not replaced, before
+# uniqueness is checked.
+func _is_invisible_name_codepoint(code: int) -> bool:
+	return (
+		code == 0x00AD
+		or code == 0x200B or code == 0x200C or code == 0x200D
+		or code == 0x200E or code == 0x200F
+		or (code >= 0x202A and code <= 0x202E)
+		or (code >= 0x2060 and code <= 0x2064)
+		or (code >= 0x2066 and code <= 0x2069)
+		or code == 0xFEFF
+		or (code >= 0xE0000 and code <= 0xE007F)
+	)
+
+
+func _strip_invisible_name(raw: String) -> String:
+	var out := ""
+	for i in range(raw.length()):
+		var code := raw.unicode_at(i)
+		if code == 0x09 or code == 0x0A or code == 0x0D:
+			out += " "
+		elif code < 0x20 or (code >= 0x7F and code <= 0x9F):
+			continue
+		elif _is_invisible_name_codepoint(code):
+			continue
+		else:
+			out += String.chr(code)
+	out = out.strip_edges()
+	if out.length() > MAX_DISPLAY_NAME_LEN:
+		out = out.substr(0, MAX_DISPLAY_NAME_LEN)
+	return out
+
+
 func _sanitize_display_name(raw: String) -> String:
-	var cleaned := raw.replace("\n", " ").replace("\r", " ").replace("\t", " ").replace("#", "")
-	cleaned = cleaned.strip_edges()
-	if cleaned.length() > MAX_DISPLAY_NAME_LEN:
-		cleaned = cleaned.substr(0, MAX_DISPLAY_NAME_LEN)
+	var cleaned := _strip_invisible_name(raw).replace("#", "").strip_edges()
 	if cleaned.is_empty():
 		return FALLBACK_DISPLAY_NAME
 	return cleaned
@@ -508,7 +540,9 @@ func _claim_name(candidate: String, uid: String) -> bool:
 # final name still matches the lobby field's max_length.
 func _allocate_unique_name(desired: String, uid: String) -> Dictionary:
 	_release_name_for_uid(uid)
-	var base := desired.substr(0, MAX_DISPLAY_NAME_LEN)
+	var base := _strip_invisible_name(desired)
+	if base.is_empty():
+		base = FALLBACK_DISPLAY_NAME
 	if _claim_name(base, uid):
 		return {"name": base, "collided": false}
 	for i in range(2, NAME_SUFFIX_LIMIT + 1):
@@ -536,9 +570,9 @@ func _rebuild_name_index() -> void:
 		var rec := SaveManager.load_mp_player(server_save_dir, uid)
 		if rec.is_empty():
 			continue
-		# Stored names are already final (they may legitimately end in "#2"), so
-		# they are indexed verbatim instead of going through _sanitize_display_name.
-		var stored_name := str(rec.get("player_name", "")).strip_edges()
+		# Stored names are final and may legitimately end in "#2", so only
+		# invisible characters are removed here; "#" is not stripped.
+		var stored_name := _strip_invisible_name(str(rec.get("player_name", "")))
 		if stored_name.is_empty():
 			stored_name = FALLBACK_DISPLAY_NAME
 		var key := stored_name.to_lower()
@@ -974,13 +1008,32 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		_schedule_disconnect_peer(sender_id)
 		return
 
+	# Authenticate before the duplicate-login eviction below: a hello naming a
+	# connected uid with a wrong token must be rejected without disconnecting
+	# the legitimate session.
+	var record := SaveManager.load_mp_player(server_save_dir, clean_uid)
+	if not record.is_empty():
+		var stored_token := _safe_text(record.get("auth_token", ""), 128)
+		if not stored_token.is_empty() and stored_token != clean_token:
+			rpc_reject.rpc_id(sender_id, "身份令牌校验失败，无法使用此存档")
+			_schedule_disconnect_peer(sender_id)
+			return
+
 	# Duplicate login protection (顶号保护): gracefully save & kick old peer
 	if peer_by_uid.has(clean_uid):
 		var old_pid := int(peer_by_uid[clean_uid])
+		# A replayed hello from the same peer updates profile/name on the live
+		# record; replacing it with the pre-kick disk copy would drop progress
+		# accumulated since the last flush.
+		if old_pid == sender_id and peers_by_id.has(sender_id):
+			record = peers_by_id[sender_id] as Dictionary
 		if old_pid != sender_id and peers_by_id.has(old_pid):
 			var old_rec: Dictionary = peers_by_id[old_pid]
 			_sync_live_pos_into_record(old_pid, old_rec)
 			SaveManager.save_mp_player(server_save_dir, old_rec)
+			# Use the just-saved live record for the new session instead of the
+			# copy loaded before the kick, which may be up to one flush old.
+			record = old_rec
 			var old_zone := str(peer_zones.get(old_pid, ""))
 			peers_by_id.erase(old_pid)
 			peer_zones.erase(old_pid)
@@ -999,19 +1052,13 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		_schedule_disconnect_peer(sender_id)
 		return
 
-	# Load or create PlayerRecord
-	var record := SaveManager.load_mp_player(server_save_dir, clean_uid)
+	# The record was authenticated above; create one for a new identity.
 	var profile_changed := false
 	if record.is_empty():
 		record = SaveManager.create_default_player_record(clean_uid, clean_token, profile)
 		record["player_name"] = _sanitize_display_name(str(record.get("player_name", "")))
 		SaveManager.save_mp_player(server_save_dir, record)
 	else:
-		var stored_token := _safe_text(record.get("auth_token", ""), 128)
-		if not stored_token.is_empty() and stored_token != clean_token:
-			rpc_reject.rpc_id(sender_id, "身份令牌校验失败，无法使用此存档")
-			_schedule_disconnect_peer(sender_id)
-			return
 		# Allow updating display name/appearance from login form if provided explicitly
 		if profile.has("update_profile") and _safe_bool(profile["update_profile"]):
 			var stored_display_name := _safe_text(record.get("player_name", ""), MAX_DISPLAY_NAME_LEN)

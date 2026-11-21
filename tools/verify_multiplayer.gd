@@ -326,6 +326,49 @@ func _run() -> void:
 	var n5 := await _read_report("N5")
 	_assert_eq(str(n5.get("server_name", "")), "小明", "Relogin with the same identity keeps its own name")
 
+	# --- a wrong token must not evict the legitimate owner ------------------
+	# The duplicate-login kick used to run before the auth token was checked:
+	# knowing a uid was enough to disconnect its owner, then get rejected.
+	var uid_owner := "8888aaaa9999bbbb0000cccc1111dddd"
+	var token_owner := "8".repeat(64)
+	_spawn_client("S4", uid_owner, token_owner, SERVER_PASSWORD, false, "原主", true, "", false, 12)
+	await _wait(2.5)
+	_spawn_client("N12", uid_owner, "0".repeat(64), SERVER_PASSWORD, false, "冒充者", true)
+	var n12 := await _read_report("N12")
+	_assert_true(not bool(n12.get("connected", true)), "A wrong auth token is rejected")
+	_assert_true(str(n12.get("fail_reason", "")).contains("身份令牌"), "The rejection names the token check")
+	var s4 := await _read_report("S4")
+	_assert_true(bool(s4.get("connected", false)), "A wrong-token hello leaves the owner connected")
+	_assert_eq(str(s4.get("server_name", "")), "原主", "The owner keeps the reserved name")
+
+	# --- zero-width characters must not bypass name uniqueness -------------
+	# "零\u200b宽" renders as "零宽"; without stripping it, it would be a second,
+	# visually identical name instead of a #2 collision.
+	var uid_z1 := "aaaabbbbccccddddeeeeffff00001111"
+	var uid_z2 := "bbbbccccddddeeeeffff000011112222"
+	_spawn_client("N13", uid_z1, "9".repeat(64), SERVER_PASSWORD, false, "零宽", true)
+	var n13 := await _read_report("N13")
+	_assert_eq(str(n13.get("server_name", "")), "零宽", "The plain name is accepted first")
+	_spawn_client("N14", uid_z2, "a".repeat(64), SERVER_PASSWORD, false, "零\u200b宽", true)
+	var n14 := await _read_report("N14")
+	_assert_eq(str(n14.get("server_name", "")), "零宽#2", "Zero-width chars are stripped before uniqueness")
+
+	# --- a correct-token takeover keeps the old session's unsaved state ----
+	# The new login used to load players/<uid>.json before kicking the old peer,
+	# so progress since the last 30 s flush was overwritten by that stale copy.
+	var uid_take := "ccccdddd1111eeee2222ffff3333aaaa"
+	var token_take := "b".repeat(64)
+	_spawn_client("S5", uid_take, token_take, SERVER_PASSWORD, false, "顶号主", true)
+	await _wait(2.5)
+	_spawn_client("N15", uid_take, token_take, SERVER_PASSWORD, false, "新设备", true)
+	var n15 := await _read_report("N15")
+	_assert_true(bool(n15.get("connected", false)), "The same uid with the right token takes over")
+	_assert_eq(str(n15.get("server_name", "")), "新设备", "The takeover applies the requested name")
+	_assert_true(int(n15.get("wood", 0)) >= 1, "The takeover sees the old session's unsaved gather")
+	var s5 := await _read_report("S5")
+	_assert_true(not bool(s5.get("connected", true)), "The old session is disconnected")
+	_assert_true(str(s5.get("fail_reason", "")).contains("其他设备"), "The old session is told it was replaced")
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.
