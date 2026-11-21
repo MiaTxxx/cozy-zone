@@ -10944,10 +10944,28 @@ func _test_title_modal_back_guards() -> void:
 	title.call("_open_settings_modal")
 	await process_frame
 	_assert_true(settings_modal.visible, "Settings opens from the title")
+	# The menu stays visible behind the dimmer; its signs used to stay in the
+	# focus chain, so D-pad Down from the modal's bottom-most button escaped onto
+	# the hidden menu and Enter there re-opened settings or quit the game.
+	var menu_settings_btn := title.get_node("MainMenuLayer/MenuSignRow/SettingsSignButton") as Button
+	_assert_eq(menu_settings_btn.focus_mode, Control.FOCUS_NONE,
+		"Main menu signs leave the focus chain while settings is open")
+	for _step in range(4):
+		var down := InputEventAction.new()
+		down.action = "ui_down"
+		down.pressed = true
+		Input.parse_input_event(down)
+		await process_frame
+		await process_frame
+		var trap_focus := root.gui_get_focus_owner()
+		_assert_true(trap_focus == null or settings_modal.is_ancestor_of(trap_focus),
+			"D-pad down keeps focus inside settings (step %d)" % _step)
 	press_joy_b.call()
 	await process_frame
 	await process_frame
 	_assert_true(not settings_modal.visible, "Gamepad B closes the settings modal")
+	_assert_true(menu_settings_btn.focus_mode != Control.FOCUS_NONE,
+		"Closing settings puts the main menu signs back in the focus chain")
 	title.call("open_creation_modal")
 	await process_frame
 	_assert_true(creation_modal.visible, "The creator opens from the title")

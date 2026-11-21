@@ -238,6 +238,12 @@ func _collect_buttons(node: Node) -> Array[Control]:
 	return found
 
 
+func _set_main_menu_focus_enabled(enabled: bool) -> void:
+	for node in _collect_buttons(main_menu_layer):
+		var button := node as BaseButton
+		button.focus_mode = Control.FOCUS_ALL if (enabled and not button.disabled) else Control.FOCUS_NONE
+
+
 func _focus_entry(node: Control) -> void:
 	if node != null and is_instance_valid(node) and node.is_inside_tree() and node.is_visible_in_tree():
 		node.grab_focus()
@@ -521,6 +527,11 @@ func _refresh_audio_ui() -> void:
 func _open_settings_modal() -> void:
 	_refresh_audio_ui()
 	_remember_focus(settings_sign_btn)
+	# The menu stays visible behind the dimmer, so its signs were still in the
+	# focus chain: pressing D-pad Down from the close button (the bottom-most
+	# control of the modal) moved the cursor onto the hidden menu behind it,
+	# and Enter there re-opened settings or quit the game. Trap focus inside.
+	_set_main_menu_focus_enabled(false)
 	settings_modal.visible = true
 	AudioManager.play_sfx("ui_click")
 	_focus_entry(close_settings_btn)
@@ -529,6 +540,7 @@ func _open_settings_modal() -> void:
 func _close_settings_modal() -> void:
 	if settings_modal.visible:
 		settings_modal.visible = false
+		_set_main_menu_focus_enabled(true)
 		AudioManager.play_sfx("ui_cancel")
 		_restore_focus()
 
