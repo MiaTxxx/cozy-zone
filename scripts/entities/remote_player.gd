@@ -105,6 +105,9 @@ func apply_zoom_scale(camera_zoom: float) -> void:
 		_center_name_label()
 	if chat_bubble != null:
 		chat_bubble.scale = Vector2(inv, inv)
+		# The centring offset depends on the counter-scale: a resize/zoom change
+		# must re-centre the bubble, not keep the offset computed at the old zoom.
+		_fit_chat_bubble()
 
 
 func _fit_name_label() -> void:

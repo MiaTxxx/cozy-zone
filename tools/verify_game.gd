@@ -11625,6 +11625,14 @@ func _test_mp_chat_bubble_guards() -> void:
 	rp.call("show_chat_bubble", "晚安")
 	await process_frame
 	_assert_true(absf(lbl.position.x + lbl.size.x * lbl.scale.x * 0.5) <= 1.0, "Short chat bubble is centred too")
+	# A live resize re-applies the counter-scale; the bubble must re-centre at the
+	# new scale instead of keeping an offset computed for the old zoom.
+	rp.call("show_chat_bubble", long_cjk)
+	await process_frame
+	rp.call("apply_zoom_scale", 4.0)
+	await process_frame
+	_assert_true(absf(lbl.position.x + lbl.size.x * lbl.scale.x * 0.5) <= 1.0,
+		"Chat bubble re-centres after a zoom change (x=%.1f w=%.1f s=%.3f)" % [lbl.position.x, lbl.size.x, lbl.scale.x])
 	rp.queue_free()
 	await process_frame
 	_reset_ui_state()
