@@ -161,6 +161,7 @@ func _run_verification() -> void:
 	await _test_day_summary_disconnect_guards()
 	await _test_world_input_fuzz_guards()
 	await _test_keypad_enter_interact_guards()
+	await _test_disabled_button_contrast_guard()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11284,6 +11285,53 @@ func _test_keypad_enter_interact_guards() -> void:
 	world.queue_free()
 	await process_frame
 	_reset_ui_state()
+
+
+func _rel_luminance(c: Vector3) -> float:
+	var f := func(v: float) -> float:
+		return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * f.call(c.x) + 0.7152 * f.call(c.y) + 0.0722 * f.call(c.z)
+
+
+func _contrast_ratio(a: Vector3, b: Vector3) -> float:
+	var l1 := _rel_luminance(a)
+	var l2 := _rel_luminance(b)
+	return (maxf(l1, l2) + 0.05) / (minf(l1, l2) + 0.05)
+
+
+func _test_disabled_button_contrast_guard() -> void:
+	# A disabled button still has to say why (an unaffordable price, a locked
+	# tool). The theme's near-white disabled font sat on the muted gray wood
+	# texture at 1.8:1, so at 18 coins every tool-shop row was disabled and
+	# unreadable. Keep the label at WCAG large-text contrast (4.5:1) or better.
+	var theme_res := load("res://resources/default_theme.tres") as Theme
+	_assert_true(theme_res != null, "The default theme loads")
+	if theme_res == null:
+		return
+	var font_col := theme_res.get_color("font_disabled_color", "Button")
+	var sb := theme_res.get_stylebox("disabled", "Button") as StyleBoxTexture
+	_assert_true(sb != null and sb.texture != null, "The disabled button carries a texture style")
+	if sb == null or sb.texture == null:
+		return
+	var img := sb.texture.get_image()
+	_assert_true(img != null and img.get_width() > 4 and img.get_height() > 4, "The disabled texture has pixels")
+	if img == null or img.get_width() <= 4:
+		return
+	var x0 := img.get_width() / 4
+	var x1 := img.get_width() * 3 / 4
+	var y0 := img.get_height() / 4
+	var y1 := img.get_height() * 3 / 4
+	var acc := Vector3.ZERO
+	var samples := 0
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			var c := img.get_pixel(x, y)
+			acc += Vector3(c.r, c.g, c.b)
+			samples += 1
+	_assert_true(samples > 0, "Disabled texture sampling covers the button face")
+	var bg := acc / maxf(1.0, float(samples))
+	var ratio := _contrast_ratio(Vector3(font_col.r, font_col.g, font_col.b), bg)
+	_assert_true(ratio >= 4.5, "Disabled button label keeps >=4.5:1 contrast (got %.2f)" % ratio)
 
 
 func _test_pause_menu_guards() -> void:
