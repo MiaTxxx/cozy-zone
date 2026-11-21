@@ -16,6 +16,7 @@ var _password: String = ""
 var _load_world: bool = false
 var _display_name: String = ""
 var _update_profile: bool = true
+var _name_for_new_only: bool = false
 var _hair_style: String = "curlyhair"
 var _soak_seconds: float = 20.0
 # Real scene node ids: the server validates ids against res://resources/valid_nodes.json.
@@ -137,6 +138,7 @@ func _run() -> void:
 	_load_world = _arg("load-world", "0") == "1"
 	_display_name = _arg("name", "测试%s" % _role)
 	_update_profile = _arg("update-profile", "1") == "1"
+	_name_for_new_only = _arg("name-for-new-only", "0") == "1"
 	_hair_style = _arg("hair", "curlyhair")
 	_soak_seconds = float(_arg("soak", "20"))
 	_spam_hellos = _arg("spam-hellos", "0") == "1"
@@ -160,6 +162,7 @@ func _run() -> void:
 	var identity := {"player_uid": _uid, "auth_token": _token}
 	var profile := {
 		"player_name": _display_name,
+		"player_name_for_new_only": _name_for_new_only,
 		"player_gender": "boy" if _role == "A" else "girl",
 		"player_outfit_style": "classic",
 		"player_hair_style": _hair_style,

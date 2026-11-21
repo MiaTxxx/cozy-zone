@@ -78,7 +78,7 @@ func _spawn_server(max_players: int = 16) -> void:
 	_server_pid = OS.create_process(_exe, args)
 
 
-func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0) -> int:
+func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0, name_for_new_only: bool = false) -> int:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
 		"--path", _project_dir,
@@ -100,6 +100,8 @@ func _spawn_client(role: String, uid: String, token: String, password: String, l
 		args.append("--spam-hellos=1")
 	if soak > 0:
 		args.append("--soak=%d" % soak)
+	if name_for_new_only:
+		args.append("--name-for-new-only=1")
 	return OS.create_process(_exe, args)
 
 
@@ -368,6 +370,25 @@ func _run() -> void:
 	var s5 := await _read_report("S5")
 	_assert_true(not bool(s5.get("connected", true)), "The old session is disconnected")
 	_assert_true(str(s5.get("fail_reason", "")).contains("其他设备"), "The old session is told it was replaced")
+
+	# --- a lobby name is a new-record hint on a legacy identity ------------
+	# A pre-upgrade identity carries no cached name. The client still sends the
+	# lobby name, flagged new-record-only, so a new server record gets it while
+	# an appearance-only edit must not rename an existing record.
+	var uid_hint := "dddd1111eeee2222ffff3333aaaa4444"
+	var token_hint := "c".repeat(64)
+	_spawn_client("N16", uid_hint, token_hint, SERVER_PASSWORD, false, "旧身份名", false, "", false, 0, true)
+	var n16 := await _read_report("N16")
+	_assert_eq(str(n16.get("server_name", "")), "旧身份名", "A new record uses the carried lobby name")
+	_spawn_client("N17", uid_hint, token_hint, SERVER_PASSWORD, false, "别改名", true, "longhair", false, 0, true)
+	var n17 := await _read_report("N17")
+	_assert_eq(str(n17.get("server_name", "")), "旧身份名", "A new-record-only name does not rename an existing player")
+	await _wait(0.8)
+	var rec_hint := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join(uid_hint + ".json"))
+	_assert_eq(str(rec_hint.get("player_hair_style", "")), "longhair", "The appearance edit in that hello still applied")
+	_spawn_client("N18", uid_hint, token_hint, SERVER_PASSWORD, false, "真改名", true)
+	var n18 := await _read_report("N18")
+	_assert_eq(str(n18.get("server_name", "")), "真改名", "An explicit name edit still renames")
 
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be

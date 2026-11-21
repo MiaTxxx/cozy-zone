@@ -12249,6 +12249,29 @@ func _test_lobby_guards() -> void:
 	_assert_true(not str(nm_mp.get("pending_lobby_notice")).is_empty(), "A late connect failure is kept as the next lobby notice")
 	nm_mp.set("pending_lobby_notice", "")
 	nm_mp.call("disconnect_from_server")
+
+	# A pre-upgrade identity has no cached name. Its hello must still carry the
+	# lobby name as a new-record hint, without turning an appearance edit into a
+	# rename. Build the same profile the connect button sends.
+	var probe = (load("res://scripts/ui/title_screen.gd") as GDScript).new()
+	probe.set("_mp_gender", "boy")
+	probe.set("_mp_outfit_style", "classic")
+	probe.set("_mp_hair_style", "curlyhair")
+	probe.set("_mp_baseline", {"name": "旧默认", "gender": "boy", "outfit": "classic", "hair": "curlyhair"})
+	var legacy_ident := {"display_name": "", "legacy": true}
+	var p_legacy: Dictionary = probe.call("_build_mp_connect_profile", "旧默认", legacy_ident, false)
+	_assert_eq(str(p_legacy.get("player_name", "")), "旧默认", "A legacy hello still carries the lobby name")
+	_assert_true(bool(p_legacy.get("player_name_for_new_only", false)), "The unedited legacy name is only a new-record hint")
+	_assert_true(not bool(p_legacy.get("update_profile", true)), "An unchanged legacy profile requests no update")
+	probe.set("_mp_gender", "girl")
+	var p_look: Dictionary = probe.call("_build_mp_connect_profile", "旧默认", legacy_ident, false)
+	_assert_true(bool(p_look.get("update_profile", false)), "An appearance edit still requests a profile update")
+	_assert_true(bool(p_look.get("player_name_for_new_only", false)), "The unchanged name stays a hint during an appearance edit")
+	var p_edit: Dictionary = probe.call("_build_mp_connect_profile", "新名字", legacy_ident, true)
+	_assert_eq(str(p_edit.get("player_name", "")), "新名字", "An edited lobby name rides in the profile")
+	_assert_true(not bool(p_edit.get("player_name_for_new_only", true)), "An edited name is a real update request")
+	probe.free()
+
 	lobby_ts.queue_free()
 	await process_frame
 	if cfg_backup_existed:

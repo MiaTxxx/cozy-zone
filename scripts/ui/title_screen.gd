@@ -806,6 +806,22 @@ func _on_mp_reveal_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 
 
+# The name always rides along so a server with no record for this uid can
+# create the player with the lobby name. On an existing record the server only
+# applies it when it is an explicit edit; `player_name_for_new_only` keeps a
+# pre-upgrade identity (no cached name) from renaming itself on an appearance
+# change while still naming a brand-new record correctly.
+func _build_mp_connect_profile(clean_name: String, ident: Dictionary, name_pushed: bool) -> Dictionary:
+	return {
+		"player_name": clean_name,
+		"player_name_for_new_only": not name_pushed,
+		"player_gender": _mp_gender,
+		"player_outfit_style": _mp_outfit_style,
+		"player_hair_style": _mp_hair_style,
+		"update_profile": _mp_profile_changed(clean_name, ident),
+	}
+
+
 func _on_mp_connect_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	# Guard the handler itself, not just the button: a second entry while the
@@ -843,16 +859,7 @@ func _on_mp_connect_pressed() -> void:
 		mp_status_label.text = "名字不能包含 #（服务器用它区分重名）"
 		mp_name_input.grab_focus()
 		return
-	var profile := {
-		"player_gender": _mp_gender,
-		"player_outfit_style": _mp_outfit_style,
-		"player_hair_style": _mp_hair_style,
-		"update_profile": _mp_profile_changed(clean_name, ident),
-	}
-	# Push the name only when it can actually move: a cached name is left alone as
-	# long as the box wasn't edited, and a pre-upgrade identity is never guessed at.
-	if name_pushed:
-		profile["player_name"] = clean_name
+	var profile := _build_mp_connect_profile(clean_name, ident, name_pushed)
 	_mp_requested_name = clean_name
 	_mp_welcome_handled = false
 	_mp_last_host = host

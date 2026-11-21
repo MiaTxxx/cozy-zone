@@ -1063,9 +1063,12 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		if profile.has("update_profile") and _safe_bool(profile["update_profile"]):
 			var stored_display_name := _safe_text(record.get("player_name", ""), MAX_DISPLAY_NAME_LEN)
 			var req_name := _safe_text(profile.get("player_name", ""), MAX_DISPLAY_NAME_LEN)
+			# A pre-upgrade client carries the lobby name only to name a brand-new
+			# record; on an existing record it is not a rename request.
+			var name_for_new_only := _safe_bool(profile.get("player_name_for_new_only", false))
 			# Re-sending the name the record already has is a no-op: sanitizing it
 			# would turn a legitimate "小明#2" back into "小明2".
-			if not req_name.is_empty() and req_name != stored_display_name:
+			if not name_for_new_only and not req_name.is_empty() and req_name != stored_display_name:
 				var sanitized_name := _sanitize_display_name(req_name)
 				if sanitized_name != stored_display_name:
 					record["player_name"] = sanitized_name
