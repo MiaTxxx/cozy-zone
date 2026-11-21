@@ -2062,6 +2062,13 @@ func _test_hud_surface_guards() -> void:
 
 	# 4. Client chat: click-through while idle, and it yields to a dialogue.
 	nm_hud.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	var dirty_chat := "a\u202Eb\u200bc\td\n"
+	var clean_chat := str(nm_hud.call("_sanitize_chat_text", dirty_chat))
+	_assert_eq(clean_chat, "abc d", "Chat strips bidi/zero-width controls and keeps one line")
+	var chat_consts: Dictionary = (nm_hud.get_script() as GDScript).get_script_constant_map()
+	var chat_cap := int(chat_consts.get("MAX_CHAT_LEN", 120))
+	_assert_eq(str(nm_hud.call("_sanitize_chat_text", "y".repeat(300))).length(), chat_cap, "Chat still caps its length")
+	_assert_eq(str(nm_hud.call("_sanitize_chat_text", "\u200b".repeat(100000) + "hi")), "", "A wall of invisible chat chars is bounded")
 	var chat_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
 	root.add_child(chat_hud)
 	await process_frame

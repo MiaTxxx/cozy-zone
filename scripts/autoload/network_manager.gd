@@ -477,10 +477,10 @@ func _sync_live_pos_into_record(peer_id: int, rec: Dictionary) -> void:
 
 
 # Invisible codepoints would let two players show the same name while owning
-# different keys: "小明" and "小\u200b明" look identical in chat and above the
-# avatar. Control/bidi/zero-width characters are dropped, not replaced, before
-# uniqueness is checked.
-func _is_invisible_name_codepoint(code: int) -> bool:
+# different keys ("小明" and "小\u200b明"), and bidi overrides can reverse or
+# hide chat text. Control/bidi/zero-width characters are dropped before names
+# are compared or a chat line is rendered.
+func _is_invisible_codepoint(code: int) -> bool:
 	return (
 		code == 0x00AD
 		or code == 0x200B or code == 0x200C or code == 0x200D
@@ -493,22 +493,33 @@ func _is_invisible_name_codepoint(code: int) -> bool:
 	)
 
 
-func _strip_invisible_name(raw: String) -> String:
+func _strip_invisible_text(raw: String, max_len: int) -> String:
 	var out := ""
-	for i in range(raw.length()):
+	# A modified client can send a huge string of invisible codepoints; cap the
+	# scan (not just the result) so sanitizing stays O(limit).
+	var scan_len := raw.length()
+	if max_len > 0:
+		scan_len = mini(scan_len, max_len * 8)
+	for i in range(scan_len):
 		var code := raw.unicode_at(i)
 		if code == 0x09 or code == 0x0A or code == 0x0D:
 			out += " "
 		elif code < 0x20 or (code >= 0x7F and code <= 0x9F):
 			continue
-		elif _is_invisible_name_codepoint(code):
+		elif _is_invisible_codepoint(code):
 			continue
 		else:
 			out += String.chr(code)
+			if max_len > 0 and out.length() >= max_len:
+				break
 	out = out.strip_edges()
-	if out.length() > MAX_DISPLAY_NAME_LEN:
-		out = out.substr(0, MAX_DISPLAY_NAME_LEN)
+	if max_len > 0 and out.length() > max_len:
+		out = out.substr(0, max_len)
 	return out
+
+
+func _strip_invisible_name(raw: String) -> String:
+	return _strip_invisible_text(raw, MAX_DISPLAY_NAME_LEN)
 
 
 func _sanitize_display_name(raw: String) -> String:
@@ -1513,17 +1524,20 @@ func send_chat_message(raw_text: String) -> bool:
 
 
 # Keeps one line on one line: the chat log is a RichTextLabel that prefixes
-# "name: ", so an embedded \n or \r from a modified client forges extra lines
-# (and the remaining C0 controls mangle the log's bbcode layout).
+# "name: ", so an embedded \n or \r from a modified client forges extra lines;
+# bidi overrides and zero-width joiners can reverse or hide what a line says.
 func _sanitize_chat_text(raw_text: String) -> String:
-	var text := raw_text.replace("\n", " ").replace("\r", " ").replace("\t", " ")
-	if text.length() > MAX_CHAT_LEN:
-		text = text.substr(0, MAX_CHAT_LEN)
-	var kept := ""
-	for i in range(text.length()):
-		var code := text.unicode_at(i)
-		kept += " " if (code < 32 or code == 127) else text[i]
-	return kept.strip_edges()
+	# C0/C1/DEL stay visible as spaces (the chat log's layout depends on word
+	# boundaries); bidi overrides and zero-width characters are dropped.
+	var scan_len := mini(raw_text.length(), MAX_CHAT_LEN * 8)
+	var spaced := ""
+	for i in range(scan_len):
+		var code := raw_text.unicode_at(i)
+		if code < 32 or (code >= 0x7F and code <= 0x9F):
+			spaced += " "
+		else:
+			spaced += raw_text[i]
+	return _strip_invisible_text(spaced, MAX_CHAT_LEN)
 
 
 @rpc("any_peer", "reliable")
