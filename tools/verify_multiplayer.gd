@@ -419,6 +419,18 @@ func _run() -> void:
 	var alias_path := _abs_user(SAVE_DIR).path_join("players").path_join(uid_alias.replace(".", "") + ".json")
 	_assert_true(not FileAccess.file_exists(alias_path), "A refused uid alias writes no record")
 
+	# --- blank glyphs must not make a visual duplicate name ----------------
+	# U+3164 HANGUL FILLER / U+2800 BRAILLE PATTERN BLANK render as blanks. If
+	# they survive, "空白" and "\u3164空白" look alike while owning distinct keys.
+	var uid_blank1 := "f1aaaa2222bbbb3333cccc4444dddd"
+	var uid_blank2 := "f2aaaa2222bbbb3333cccc4444dddd"
+	_spawn_client("N21", uid_blank1, "f".repeat(64), SERVER_PASSWORD, false, "空白", true)
+	var n21 := await _read_report("N21")
+	_assert_eq(str(n21.get("server_name", "")), "空白", "The plain 空白 name is accepted")
+	_spawn_client("N22", uid_blank2, "a".repeat(64), SERVER_PASSWORD, false, "\u3164\u2800空白", true)
+	var n22 := await _read_report("N22")
+	_assert_eq(str(n22.get("server_name", "")), "空白#2", "Blank glyphs are stripped before uniqueness")
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.

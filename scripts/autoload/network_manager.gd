@@ -478,16 +478,21 @@ func _sync_live_pos_into_record(peer_id: int, rec: Dictionary) -> void:
 
 # Invisible codepoints would let two players show the same name while owning
 # different keys ("小明" and "小\u200b明"), and bidi overrides can reverse or
-# hide chat text. Control/bidi/zero-width characters are dropped before names
-# are compared or a chat line is rendered.
+# hide chat text. Blank glyphs (Hangul fillers, braille blank) get the same
+# treatment. These characters are dropped before names are compared or a chat
+# line is rendered.
 func _is_invisible_codepoint(code: int) -> bool:
 	return (
 		code == 0x00AD
+		or code == 0x115F or code == 0x1160
+		or code == 0x17B4 or code == 0x17B5
+		or code == 0x180E
 		or code == 0x200B or code == 0x200C or code == 0x200D
 		or code == 0x200E or code == 0x200F
 		or (code >= 0x202A and code <= 0x202E)
 		or (code >= 0x2060 and code <= 0x2064)
 		or (code >= 0x2066 and code <= 0x2069)
+		or code == 0x2800 or code == 0x3164 or code == 0xFFA0
 		or code == 0xFEFF
 		or (code >= 0xE0000 and code <= 0xE007F)
 	)
