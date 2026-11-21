@@ -721,6 +721,23 @@ func _run() -> void:
 	var q_rec_after := _read_json(q_dir.path_join(uid_r + ".json"))
 	_assert_eq(int(q_rec_after.get("coins", -1)), 130, "the paid wallet is persisted on the server")
 
+	# --- a co-op ski run persists its reward immediately --------------------
+	# finish_race() used to rely on a later dialogue/quest snapshot to upload the
+	# 18 coins and the shared best time; quitting right after a run lost both.
+	print("[VerifyMP] testing immediate ski reward sync")
+	var uid_t := "ski000000000000000000000000000001"
+	var tok_t := "d".repeat(64)
+	_spawn_client("T1", uid_t, tok_t, SERVER_PASSWORD, false, "滑雪者", true)
+	var t1 := await _read_report("T1")
+	_assert_true(bool(t1.get("connected", false)), "the ski client connected")
+	_assert_eq(int(t1.get("coins_after", -1)), 68, "the ski run paid its 18 coins")
+	_assert_true(float(t1.get("best_time", 0.0)) > 5.0, "the ski run recorded a plausible best time")
+	await _wait(0.8)
+	var t_rec := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join(uid_t + ".json"))
+	_assert_eq(int(t_rec.get("coins", -1)), 68, "the ski reward reached the server record")
+	var t_world := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	_assert_true(float(t_world.get("best_ski_time", 0.0)) > 5.0, "the ski best time reached world.json")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

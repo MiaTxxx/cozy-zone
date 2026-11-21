@@ -506,6 +506,22 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "T1":
+		# A co-op ski run must upload its coins/best immediately: it used to wait
+		# for some later dialogue/quest snapshot, losing both on a disconnect.
+		change_scene_to_file("res://scenes/world/tiny_ski.tscn")
+		await _wait(1.5)
+		var ctrl = current_scene.get_node("YSortRoot/SkiSlalomController")
+		var p = current_scene.get_node("YSortRoot/Player")
+		ctrl.call("start_race", p)
+		await _wait(0.3)
+		ctrl.call("finish_race", p)
+		await _wait(1.2)
+		_report["coins_after"] = int(_gs.coins)
+		_report["best_time"] = float(_gs.get("best_ski_time"))
+		_write_report()
+		return
+
 	if _role == "Q1":
 		# Clean window-close path: SceneManager.shutdown_for_quit() must close the
 		# peer so the server removes this player immediately instead of waiting

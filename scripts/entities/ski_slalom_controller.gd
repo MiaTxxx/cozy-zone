@@ -232,6 +232,11 @@ func finish_race(player_node: Node2D = null) -> float:
 		GameState.add_coins(18)
 		GameState.set_flag("ski_reward_day", today_key)
 		paid = true
+	if NetworkManager.is_client():
+		# The coins and the shared best time are client-side until a snapshot is
+		# uploaded. Co-op used to rely on the player triggering a dialogue/quest
+		# snapshot later; closing the game right after a run lost both.
+		NetworkManager.push_local_personal_snapshot()
 	AudioManager.play_sfx("affection_up", 1.02, 1.1)
 	var rec_tag := "（新纪录！）" if is_new_best else ""
 	var pay_tag := " · 金币 (+18)" if paid else " · 今日奖励已领，刷新纪录仍可获得"
