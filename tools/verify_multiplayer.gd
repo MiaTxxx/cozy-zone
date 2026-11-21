@@ -662,6 +662,7 @@ func _run() -> void:
 	_assert_eq(int(k1.get("coins_before", -1)), 50, "a fresh co-op wallet starts at 50 coins")
 	_assert_eq(int(k1.get("coins_after", -1)), 45, "the server deducts the 10% capped defeat loss")
 	_assert_eq(int(round(float(k1.get("health_after", 0.0)))), 60, "the server revives at 60% health")
+	await _wait(0.8)
 	var rec_k := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join(uid_k + ".json"))
 	_assert_eq(int(rec_k.get("coins", -1)), 45, "the defeat loss is persisted on the server record")
 
@@ -695,10 +696,10 @@ func _run() -> void:
 		"coins": 50, "times_passed_out": 0, "total_shipped_gold": 0,
 		"shipping_bin": {}, "inventory": {"wood": 0},
 		"max_energy": 270.0, "max_health": 100.0,
-		"current_scene_id": "cottage_yard", "player_pos": {"x": 240.0, "y": 190.0},
+		"current_scene_id": "whispering_woods", "player_pos": {"x": 240.0, "y": 190.0},
 		"active_quests": [{
 			"id": "q_seed_chop", "title": "木料补给", "type": "chop",
-			"status": "active", "target": 1, "goal": 1, "progress": 0,
+			"status": "active", "target": 2, "goal": 2, "progress": 0,
 			"reward_coins": 80, "reward": 80,
 			"reward_item": "wood", "reward_amount": 5,
 		}],
@@ -714,9 +715,10 @@ func _run() -> void:
 	_assert_true(bool(r1.get("connected", false)), "the quest-payout client connected")
 	_assert_eq(str(r1.get("quest_before", "")), "active", "the seeded quest starts active")
 	_assert_eq(int(r1.get("coins_before", -1)), 50, "the seeded wallet starts at 50")
-	_assert_eq(str(r1.get("quest_after", "")), "completed", "the gather completes the server quest")
+	_assert_eq(int(r1.get("quest_progress_mid", -1)), 1, "the server echoes in-progress quest progress")
+	_assert_eq(str(r1.get("quest_after", "")), "completed", "the second gather completes the server quest")
 	_assert_eq(int(r1.get("coins_after", -1)), 130, "the server pays the 80-coin quest reward once")
-	_assert_eq(int(r1.get("wood_after", -1)), 6, "the gather plus the 5-wood reward reached the client")
+	_assert_eq(int(r1.get("wood_after", -1)), 7, "the two gathers plus the 5-wood reward reached the client")
 	await _wait(0.8)
 	var q_rec_after := _read_json(q_dir.path_join(uid_r + ".json"))
 	_assert_eq(int(q_rec_after.get("coins", -1)), 130, "the paid wallet is persisted on the server")

@@ -493,11 +493,19 @@ func _run() -> void:
 		# A pre-seeded active chop quest (reward 80) must be paid by the server
 		# when this gather completes it. The client only sends the gather; the
 		# reward must arrive in the server's full delta.
-		await _wait(0.6)
+		var welcome_wait := 0.0
+		while not bool(_nm.get("client_welcome_received")) and welcome_wait < 5.0:
+			await _wait(0.1)
+			welcome_wait += 0.1
+		await _wait(0.2)
 		_report["coins_before"] = int(_gs.coins)
 		var q_before: Array = _gs.get("active_quests")
 		_report["quest_before"] = str((q_before[0] as Dictionary).get("status", "")) if not q_before.is_empty() else ""
-		_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 1, 30.0)
+		_nm.send_gather_complete("whispering_woods_cherry_1", "tree", "tree_01", "wood", 1, 30.0)
+		await _wait(0.6)
+		var q_mid: Array = _gs.get("active_quests")
+		_report["quest_progress_mid"] = int((q_mid[0] as Dictionary).get("progress", -1)) if not q_mid.is_empty() else -1
+		_nm.send_gather_complete("whispering_woods_cherry_2", "tree", "tree_01", "wood", 1, 30.0)
 		await _wait(1.4)
 		_report["coins_after"] = int(_gs.coins)
 		var q_after: Array = _gs.get("active_quests")

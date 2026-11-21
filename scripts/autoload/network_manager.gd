@@ -1679,6 +1679,23 @@ func _rec_advance_quests(rec: Dictionary, qtype: String, amount: int = 1) -> Arr
 	return completed
 
 
+func _quest_progress_snapshot(rec: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for raw in (rec.get("active_quests", []) as Array):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var q := raw as Dictionary
+		var qid := str(q.get("id", ""))
+		if qid.is_empty():
+			continue
+		out[qid] = {
+			"progress": _safe_int(q.get("progress", 0)),
+			"goal": maxi(1, _safe_int(q.get("goal", q.get("target", 1)), 1)),
+			"status": str(q.get("status", "active")),
+		}
+	return out
+
+
 func _settle_quest_completions(sender_id: int, rec: Dictionary, completed: Array) -> void:
 	if completed.is_empty() or not peers_by_id.has(sender_id):
 		return
@@ -1779,6 +1796,29 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 			if GameState.tool_levels.has(tid):
 				GameState.tool_levels[tid] = int(tl[tk])
 		GameState.tool_changed.emit(GameState.active_tool)
+	if delta.has("quest_progress") and typeof(delta["quest_progress"]) == TYPE_DICTIONARY:
+		# Merge by id: a client-local quest that the server has not seen yet
+		# (accepted this frame, snapshot still in flight) must not be replaced by
+		# the server's list; only the ids it names are patched.
+		var progress_map := delta["quest_progress"] as Dictionary
+		for raw_qid in progress_map.keys():
+			var qid := str(raw_qid)
+			var patch: Variant = progress_map[raw_qid]
+			if typeof(patch) != TYPE_DICTIONARY:
+				continue
+			for raw_q in GameState.active_quests:
+				if typeof(raw_q) != TYPE_DICTIONARY:
+					continue
+				var q := raw_q as Dictionary
+				if str(q.get("id", "")) != qid:
+					continue
+				if (patch as Dictionary).has("progress"):
+					q["progress"] = _safe_int((patch as Dictionary)["progress"], int(q.get("progress", 0)))
+				if (patch as Dictionary).has("goal"):
+					q["goal"] = maxi(1, _safe_int((patch as Dictionary)["goal"], int(q.get("goal", 1))))
+				if (patch as Dictionary).has("status"):
+					q["status"] = str((patch as Dictionary)["status"])
+				break
 	if delta.has("active_quests") and typeof(delta["active_quests"]) == TYPE_ARRAY:
 		GameState.active_quests.clear()
 		for q in (delta["active_quests"] as Array):
@@ -1905,6 +1945,7 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 				produce_item: _rec_get_item(rec, produce_item),
 				seed_item: _rec_get_item(rec, seed_item),
 			},
+			"quest_progress": _quest_progress_snapshot(rec),
 		}, "收获：%s ×1%s（留种 ×1）" % [crop_name, quality_tag])
 		return
 
@@ -2005,6 +2046,7 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 		sync_gather_cooldown.rpc_id(int(pid), node_id, cd)
 	_send_player_delta(sender_id, {
 		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
+		"quest_progress": _quest_progress_snapshot(rec),
 	}, "获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), amt])
 
 
@@ -2391,6 +2433,7 @@ func req_ship_item(item_id: String, count: int) -> void:
 	_send_player_delta(sender_id, {
 		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
 		"shipping_bin": sbin,
+		"quest_progress": _quest_progress_snapshot(rec),
 	}, "已将 %s ×%d 放入你的出货箱，明早结算" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), move_count])
 
 
@@ -2429,6 +2472,7 @@ func req_ship_all() -> void:
 		_send_player_delta(sender_id, {
 			"inventory_items": inv_delta,
 			"shipping_bin": sbin,
+			"quest_progress": _quest_progress_snapshot(rec),
 		}, "已将 %d 件物产放入你的出货箱，明早结算（预计 %d 金币）" % [moved, est])
 	else:
 		_send_player_delta(sender_id, {}, "背包里没有可出货的农产、矿石或山货")
@@ -2535,6 +2579,7 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 			sync_mine_rock_broken.rpc_id(int(pid), fl, rock_id, ladder_pos)
 	_send_player_delta(sender_id, {
 		"inventory_items": {reward_id: _rec_get_item(rec, reward_id)},
+		"quest_progress": _quest_progress_snapshot(rec),
 	}, "采矿获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(reward_id, reward_id)), amt])
 
 
@@ -2850,6 +2895,7 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 				"inventory_items": {gift_id: _rec_get_item(rec, gift_id)},
 				"npc_friendship": friends.duplicate(true),
 				"npc_gifts_today": gifts.duplicate(true),
+				"quest_progress": _quest_progress_snapshot(rec),
 			}, "把%s送给%s：友情 +%d%s" % [
 				str(GameState.ITEM_NAMES.get(gift_id, gift_id)),
 				GameState.get_npc_name(npc_id),
