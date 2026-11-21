@@ -219,46 +219,6 @@ theme_override_font_sizes/font_size = 20
 text = "林间小站"
 horizontal_alignment = 1
 vertical_alignment = 1
-[node name="ToastPill" type="NinePatchRect" parent="Root"]
-texture_filter = 1
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -280.0
-offset_top = -204.0
-offset_right = 280.0
-offset_bottom = -132.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-texture = ExtResource("2")
-patch_margin_left = 12
-patch_margin_top = 12
-patch_margin_right = 14
-patch_margin_bottom = 14
-
-[node name="ToastLabel" type="Label" parent="Root/ToastPill"]
-texture_filter = 2
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = 12.0
-offset_right = -20.0
-offset_bottom = -14.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(0.18, 0.30, 0.11, 1)
-theme_override_font_sizes/font_size = 15
-text = "采摘了山野花 (+1)"
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 3
-
 [node name="ClockPanel" type="NinePatchRect" parent="Root"]
 texture_filter = 1
 layout_mode = 1
@@ -670,3 +630,46 @@ stretch_mode = 5
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
+
+[node name="ToastLayer" type="CanvasLayer" parent="."]
+layer = 90
+
+[node name="ToastPill" type="NinePatchRect" parent="ToastLayer"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -204.0
+offset_right = 280.0
+offset_bottom = -132.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 14
+patch_margin_bottom = 14
+
+[node name="ToastLabel" type="Label" parent="ToastLayer/ToastPill"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 12.0
+offset_right = -20.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.18, 0.30, 0.11, 1)
+theme_override_font_sizes/font_size = 15
+text = "采摘了山野花 (+1)"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3

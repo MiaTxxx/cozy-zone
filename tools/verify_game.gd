@@ -167,6 +167,7 @@ func _run_verification() -> void:
 	await _test_mp_chat_bubble_guards()
 	await _test_mp_death_settle_guard()
 	await _test_long_season_cycle_guards()
+	await _test_overlay_layer_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -2099,8 +2100,8 @@ func _test_hud_guards() -> void:
 	var toast_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate() as CanvasLayer
 	root.add_child(toast_hud)
 	await process_frame
-	var toast_lbl := toast_hud.get_node("Root/ToastPill/ToastLabel") as Label
-	var toast_bg := toast_hud.get_node("Root/ToastPill") as NinePatchRect
+	var toast_lbl := toast_hud.get_node("ToastLayer/ToastPill/ToastLabel") as Label
+	var toast_bg := toast_hud.get_node("ToastLayer/ToastPill") as NinePatchRect
 	gs.toast_requested.emit("甲")
 	gs.toast_requested.emit("乙")
 	gs.toast_requested.emit("丙")
@@ -3111,6 +3112,7 @@ func _test_save_persistence_guards() -> void:
 
 	# 3-cycle persistence through real JSON: no key may change value or type.
 	gs.reset_new_game("往返", "girl", "autumn")
+	gs.daily_luck = 0.05  # a rolled luck float can stringify differently after JSON parse
 	gs.current_year = 3
 	gs.current_day = 11
 	gs.current_weather = "rainy"
@@ -3914,8 +3916,8 @@ func _test_ui_layout_guards() -> void:
 	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate()
 	root.add_child(hud)
 	await process_frame
-	var toast_pill: Control = hud.get_node("Root/ToastPill")
-	var toast_label: Label = hud.get_node("Root/ToastPill/ToastLabel")
+	var toast_pill: Control = hud.get_node("ToastLayer/ToastPill")
+	var toast_label: Label = hud.get_node("ToastLayer/ToastPill/ToastLabel")
 	toast_label.text = "社区中心全部收集包完成！奖励 2000 金币 + 精锻工匠徽章，小镇焕然一新！"
 	await process_frame
 	_assert_true(toast_label.get_line_count() <= 2,
@@ -9342,7 +9344,7 @@ func _test_hud_layout_720_guards() -> void:
 	# render at 1280x800. SubViewports give those two logical sizes without
 	# resizing the real window out from under the rest of the suite.
 	nm_hud.set("mode", 1) # NetworkManager.NetMode.CLIENT: chat log + sleep bar exist
-	var panels := ["Root/TopLeftCard", "Root/AreaBanner", "Root/ToastPill", "Root/ClockPanel",
+	var panels := ["Root/TopLeftCard", "Root/AreaBanner", "ToastLayer/ToastPill", "Root/ClockPanel",
 		"Root/TopRightBar", "Root/ToolBeltBg", "Root/ActionRow", "Root/ActiveToolBanner",
 		"Root/VitalityDock", "Root/SleepVoteBar", "Root/MPChatPanel"]
 	for logical in [Vector2i(1280, 720), Vector2i(1280, 800)]:
@@ -9382,15 +9384,15 @@ func _test_hud_layout_720_guards() -> void:
 			_assert_true(sr.size.x > 1.0 and sr.end.y <= win.end.y - 8.0,
 				"Hotbar slot %s is not cut off at the bottom of %s" % [slot.name, logical])
 		# Toast pill: centered, fully on screen, and clear of the tool banner.
-		_assert_true(rects["Root/ToastPill"].position.x >= 8.0 and rects["Root/ToastPill"].end.x <= win.end.x - 8.0,
+		_assert_true(rects["ToastLayer/ToastPill"].position.x >= 8.0 and rects["ToastLayer/ToastPill"].end.x <= win.end.x - 8.0,
 			"Toast pill is fully on screen at %s" % logical)
-		_assert_true(not _hud_overlaps(rects["Root/ToastPill"], rects["Root/ActiveToolBanner"]),
+		_assert_true(not _hud_overlaps(rects["ToastLayer/ToastPill"], rects["Root/ActiveToolBanner"]),
 			"Toast pill clears the tool banner at %s" % logical)
 		# Sleep vote bar: the bottom-center stack is hotbar / tool banner / toast,
 		# so a vote banner placed in the tool banner lane drew over its text.
 		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/ActiveToolBanner"]),
 			"Sleep vote bar does not overlap the tool banner at %s (%s)" % [logical, rects["Root/SleepVoteBar"].intersection(rects["Root/ActiveToolBanner"])])
-		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/ToastPill"]),
+		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["ToastLayer/ToastPill"]),
 			"Sleep vote bar does not overlap the toast pill at %s" % logical)
 		_assert_true(not _hud_overlaps(rects["Root/SleepVoteBar"], rects["Root/MPChatPanel"]),
 			"Sleep vote bar does not overlap the chat log at %s" % logical)
@@ -11733,6 +11735,129 @@ func _test_long_season_cycle_guards() -> void:
 	for gift in gifts.keys():
 		_assert_eq(gs.get_item_count(str(gift)), int(gifts[gift]),
 			"Every claimed festival gift is in the bag: " + str(gift))
+	_reset_ui_state()
+
+
+func _test_overlay_layer_guards() -> void:
+	# Z-order contract for every screen-owning CanvasLayer:
+	#   world grade (14) < weather (15) < HUD (20) < dialogue (50)
+	#   < shops/backpack/journal/elevator (58) < pause + fishing (60)
+	#   < day summary (61) < toasts (90) < scene fade (100)
+	# A full-screen Dim paints over everything in a lower layer, so a toast left
+	# in the HUD layer is invisible behind a shop/pause/day-summary panel.
+	var saved_size := root.size
+	root.size = Vector2i(1280, 720)
+	_reset_ui_state()
+	var nm := root.get_node("NetworkManager")
+	nm.call("disconnect_from_server")
+	nm.set("mode", 0)
+
+	var shops := [
+		"res://scenes/ui/seed_shop.tscn",
+		"res://scenes/ui/tool_shop.tscn",
+		"res://scenes/ui/community_center.tscn",
+		"res://scenes/ui/crafting_menu.tscn",
+		"res://scenes/ui/cooking_pot.tscn",
+		"res://scenes/ui/quest_board.tscn",
+		"res://scenes/ui/mine_elevator_ui.tscn",
+		"res://scenes/ui/backpack_modal.tscn",
+	]
+	var all_paths: Array = shops.duplicate()
+	all_paths.append_array([
+		"res://scenes/ui/dialogue_box.tscn",
+		"res://scenes/ui/pause_menu.tscn",
+		"res://scenes/ui/fishing_minigame.tscn",
+		"res://scenes/ui/day_summary.tscn",
+	])
+	var layers := {}
+	var highest_overlay := 0
+	for path in all_paths:
+		var packed := load(str(path)) as PackedScene
+		_assert_true(packed != null, "Overlay scene loads for the layer map: %s" % str(path))
+		if packed == null:
+			continue
+		var node := packed.instantiate() as CanvasLayer
+		layers[str(path)] = node.layer
+		highest_overlay = maxi(highest_overlay, int(node.layer))
+		node.free()
+
+	var hud_packed := load("res://scenes/ui/hud.tscn") as PackedScene
+	var hud := hud_packed.instantiate() as CanvasLayer
+	var hud_layer := hud.layer
+	var toast_layer := hud.get_node_or_null("ToastLayer") as CanvasLayer
+	var toast_layer_value := -1 if toast_layer == null else toast_layer.layer
+	_assert_true(toast_layer != null, "The HUD owns a dedicated toast CanvasLayer")
+	_assert_true(hud.get_node_or_null("Root/ToastPill") == null,
+		"The toast pill no longer shares the HUD's own layer")
+	_assert_true(toast_layer != null and toast_layer.get_node_or_null("ToastPill") != null,
+		"The toast pill lives inside the toast layer")
+	for path in layers:
+		_assert_true(hud_layer < int(layers[path]),
+			"HUD layer %d sits under %s (layer %d)" % [hud_layer, str(path).get_file(), int(layers[path])])
+	_assert_true(toast_layer_value > highest_overlay,
+		"Toast layer %d paints above every overlay (highest %d)" % [toast_layer_value, highest_overlay])
+	_assert_true(int(layers["res://scenes/ui/day_summary.tscn"]) > int(layers["res://scenes/ui/seed_shop.tscn"]),
+		"Day summary draws above the shop family")
+	_assert_true(int(layers["res://scenes/ui/day_summary.tscn"]) >= int(layers["res://scenes/ui/pause_menu.tscn"]),
+		"Day summary draws above the pause menu")
+
+	var scene_mgr := root.get_node("SceneManager")
+	var fade := scene_mgr.get("_fade_layer") as CanvasLayer
+	_assert_true(fade != null, "SceneManager builds its fade layer")
+	if fade != null:
+		_assert_true(fade.layer > toast_layer_value,
+			"Scene fade layer %d covers the toast layer %d" % [fade.layer, toast_layer_value])
+		_assert_true(fade.layer > highest_overlay,
+			"Scene fade layer %d covers every overlay (highest %d)" % [fade.layer, highest_overlay])
+
+	# Chat shares the HUD layer but must be added after (and clear of) the belt.
+	nm.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	var chat := hud.get("_mp_chat_panel") as Control
+	var belt := hud.get_node_or_null("Root/ToolBeltBg") as Control
+	var banner := hud.get_node_or_null("Root/ActiveToolBanner") as Control
+	_assert_true(chat != null, "A client HUD builds the MP chat panel")
+	if chat != null and belt != null and banner != null:
+		var chat_rect := chat.get_global_rect()
+		_assert_true(not chat_rect.intersects(belt.get_global_rect()),
+			"The chat panel stays clear of the toolbelt (chat=%s belt=%s)" % [str(chat_rect), str(belt.get_global_rect())])
+		_assert_true(not chat_rect.intersects(banner.get_global_rect()),
+			"The chat panel stays clear of the active-tool banner (chat=%s banner=%s)" % [str(chat_rect), str(banner.get_global_rect())])
+		_assert_true(chat.get_parent() == hud.get_node("Root") and chat.get_index() > belt.get_index(),
+			"The chat panel draws after the toolbelt inside the HUD layer")
+
+	# Back to single player: the shop must take the tree pause (not a modal key).
+	nm.set("mode", 0)
+	# A toast emitted while a shop Dim is up must be painted above it AND keep
+	# animating: the shop pauses the tree in single player, and a tween bound to
+	# the pausable HUD froze at alpha 0 until the panel closed.
+	var shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	_assert_true(paused, "The seed shop pauses the tree in single player")
+	hud.call("show_toast", "layer probe")
+	await create_timer(0.3).timeout
+	var toast_pill := hud.get_node_or_null("ToastLayer/ToastPill") as Control
+	_assert_true(toast_pill != null and toast_pill.modulate.a > 0.5,
+		"The toast pill fades in while the shop keeps the tree paused (alpha=%.2f)" % (0.0 if toast_pill == null else toast_pill.modulate.a))
+	if toast_pill != null:
+		_assert_true(int(shop.layer) < toast_layer_value,
+			"An open shop (layer %d) cannot paint over the toast (layer %d)" % [shop.layer, toast_layer_value])
+	shop.call("_close")
+	await process_frame
+	_assert_true(not paused, "Closing the shop resumes the tree after the toast probe")
+	# Seed shop._close() queue_frees itself; calling free() again corrupts the heap.
+	if is_instance_valid(shop):
+		shop.free()
+	hud.free()
+	await process_frame
+	nm.call("disconnect_from_server")
+	nm.set("mode", 0)
+	root.size = saved_size
 	_reset_ui_state()
 
 

@@ -10,6 +10,11 @@ const INDICATOR_TEX := preload("res://assets/ui/sunnyside/indicator.png")
 const SKI_FONT_ATLAS := preload("res://assets/sprites/ski/ski_font_atlas.png")
 const STATUS_ICON_ATLAS := preload("res://assets/ui/hud_status_icons.png")
 const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
+# Toasts are the one HUD surface that must stay readable while a full-screen
+# overlay is up: "金币不够" from a shop, the save/energy notices from the pause
+# menu, the bag's "吃下…" line. They live in their own CanvasLayer (ToastLayer
+# in hud.tscn, layer 90) above every overlay (<= 61) and below SceneManager's
+# fade (100); inside the HUD layer (20) a modal's Dim painted straight over them.
 const TOAST_HOLD_SEC := 1.5
 const TOAST_QUEUE_MAX := 3
 # The chat log lives for the whole visit and is never closed, so a rolling
@@ -38,8 +43,8 @@ var _quest_actionable: bool = false
 @onready var quest_label: Label = $Root/TopLeftCard/Margin/VBox/QuestLabel
 @onready var area_banner: NinePatchRect = $Root/AreaBanner
 @onready var area_banner_label: Label = $Root/AreaBanner/AreaBannerLabel
-@onready var toast_pill: NinePatchRect = $Root/ToastPill
-@onready var toast_label: Label = $Root/ToastPill/ToastLabel
+@onready var toast_pill: NinePatchRect = $ToastLayer/ToastPill
+@onready var toast_label: Label = $ToastLayer/ToastPill/ToastLabel
 @onready var quest_btn: Button = $Root/TopRightBar/QuestButton
 @onready var backpack_btn: Button = $Root/TopRightBar/BackpackButton
 @onready var settings_btn: Button = $Root/TopRightBar/SettingsButton
@@ -466,6 +471,11 @@ func _play_toast(msg: String) -> void:
 		_toast_tween.kill()
 	toast_pill.modulate.a = 0.0
 	_toast_tween = create_tween()
+	# A shop/pause/day-summary panel pauses the tree; the HUD is a pausable node,
+	# so a bound tween would freeze at alpha 0 and the notice ("金币不够") only
+	# appeared after closing the very panel it explains. Let the toast tween run
+	# through pause; the toast layer (90) already draws above every overlay.
+	_toast_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_toast_tween.tween_property(toast_pill, "modulate:a", 1.0, 0.2)
 	_toast_tween.tween_interval(TOAST_HOLD_SEC)
 	_toast_tween.tween_property(toast_pill, "modulate:a", 0.0, 0.4)
