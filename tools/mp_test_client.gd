@@ -522,6 +522,33 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H26":
+		var joins: Array[int] = [0]
+		_nm.remote_peer_joined.connect(func(_pid: int, _state: Dictionary) -> void:
+			joins[0] += 1)
+		await _wait(4.0)
+		_report["join_events"] = joins[0]
+		_write_report()
+		return
+
+	if _role == "H27":
+		await _wait(0.5)
+		var consts: Dictionary = _nm.get_script().get_script_constant_map()
+		var proto := int(consts.get("PROTOCOL_VERSION", 1))
+		for i in range(30):
+			_nm.rpc_id(1, "rpc_hello", proto, _password, _uid, _token, {
+				"player_name": "重放%d" % i,
+				"player_gender": "girl",
+				"player_outfit_style": "classic",
+				"player_hair_style": "curlyhair",
+				"update_profile": true,
+			})
+			await _wait(0.03)
+		await _wait(0.8)
+		_report["sent_hellos"] = 30
+		_write_report()
+		return
+
 	if _role.begins_with("K"):
 		# Co-op defeat: the server must settle the 10%% loss on its wallet and
 		# echo the revived health, instead of the client deducting locally.

@@ -461,6 +461,20 @@ func _run() -> void:
 	_assert_true(sleep_events >= 1 and sleep_events <= 15,
 		"Sleep vote broadcasts are rate-limited (events=%d)" % sleep_events)
 
+	# --- hello replay floods the zone with joins/world snapshots ------------
+	# Every replayed hello resends the full welcome and rebroadcasts the join.
+	var uid_hello_obs := "1616aaaa3838bbbb5a5acccc7c7cdddd"
+	var uid_hello_flood := "1717aaaa3939bbbb5b5bcccc7d7deeee"
+	_spawn_client("H26", uid_hello_obs, "5".repeat(64), SERVER_PASSWORD, false, "握手观察", true)
+	await _wait(1.5)
+	_spawn_client("H27", uid_hello_flood, "6".repeat(64), SERVER_PASSWORD, false, "握手洪泛", true)
+	var h27 := await _read_report("H27")
+	_assert_eq(int(h27.get("sent_hellos", 0)), 30, "The flood client sent thirty replayed hellos")
+	var h26 := await _read_report("H26")
+	var join_events := int(h26.get("join_events", -1))
+	_assert_true(join_events >= 1 and join_events <= 10,
+		"Hello replays are rate-limited (joins=%d)" % join_events)
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.
@@ -513,6 +527,8 @@ func _run() -> void:
 	_spawn_client("N10", "aaaa2222bbbb3333cccc4444dddd5555", "1010101010101010101010101010101010101010101010101010101010101010", SERVER_PASSWORD, false, "甲", true, "", true)
 	var n10 := await _read_report("N10")
 	_assert_eq(str(n10.get("server_name", "")), "己", "Replayed handshake keeps the last name")
+	# The client quits right after writing its report; let the disconnect save land.
+	await _wait(0.8)
 	var rec_n10 := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("aaaa2222bbbb3333cccc4444dddd5555.json"))
 	_assert_eq(str(rec_n10.get("player_name", "")), "己", "Replayed handshake persisted the last name")
 	_spawn_client("N11", "bbbb3333cccc4444dddd5555eeee6666", "2020202020202020202020202020202020202020202020202020202020202020", SERVER_PASSWORD, false, "甲", true)

@@ -1053,6 +1053,12 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		_schedule_disconnect_peer(sender_id)
 		return
 
+	# A replayed hello resends the full world/player welcome and rebroadcasts the
+	# zone join. Allow normal retries (the spammed-hello regression uses six) but
+	# cap a modified client at eight per ten seconds.
+	if peers_by_id.has(sender_id) and not _allow_grant(sender_id, "hello_replay", 8):
+		return
+
 	# Authenticate before the duplicate-login eviction below: a hello naming a
 	# connected uid with a wrong token must be rejected without disconnecting
 	# the legitimate session.
