@@ -502,7 +502,9 @@ func _strip_invisible_text(raw: String, max_len: int) -> String:
 		scan_len = mini(scan_len, max_len * 8)
 	for i in range(scan_len):
 		var code := raw.unicode_at(i)
-		if code == 0x09 or code == 0x0A or code == 0x0D:
+		if code == 0x09 or code == 0x0A or code == 0x0D or code == 0x2028 or code == 0x2029:
+			# U+2028/U+2029 are Unicode line/paragraph separators: they are not
+			# C0 controls but still break a Label or chat line into two.
 			out += " "
 		elif code < 0x20 or (code >= 0x7F and code <= 0x9F):
 			continue

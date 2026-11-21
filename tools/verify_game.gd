@@ -2065,6 +2065,9 @@ func _test_hud_surface_guards() -> void:
 	var dirty_chat := "a\u202Eb\u200bc\td\n"
 	var clean_chat := str(nm_hud.call("_sanitize_chat_text", dirty_chat))
 	_assert_eq(clean_chat, "abc d", "Chat strips bidi/zero-width controls and keeps one line")
+	_assert_eq(str(nm_hud.call("_sanitize_chat_text", "a\u2028b\u2029c")), "a b c", "Unicode line separators do not forge chat lines")
+	var sep_name := str(nm_hud.call("_sanitize_display_name", "小\u2028明"))
+	_assert_true(not ("\u2028" in sep_name) and not ("\u2029" in sep_name), "Names also drop Unicode line separators")
 	var chat_consts: Dictionary = (nm_hud.get_script() as GDScript).get_script_constant_map()
 	var chat_cap := int(chat_consts.get("MAX_CHAT_LEN", 120))
 	_assert_eq(str(nm_hud.call("_sanitize_chat_text", "y".repeat(300))).length(), chat_cap, "Chat still caps its length")
