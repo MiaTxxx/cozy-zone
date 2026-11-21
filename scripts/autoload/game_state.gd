@@ -1228,6 +1228,14 @@ func heal_health(amount: float) -> float:
 
 
 func handle_player_death() -> int:
+	if NetworkManager.is_client():
+		# The server owns coins; deducting locally would only be undone by the
+		# next delta. Let the server settle the loss and toast, revive locally.
+		NetworkManager.send_player_action("player_died", {})
+		health = maxf(1.0, max_health * 0.6)
+		health_changed.emit(health, max_health)
+		state_changed.emit()
+		return 0
 	var loss := mini(PASS_OUT_GOLD_CAP, int(round(float(coins) * 0.10)))
 	if loss > 0:
 		coins = maxi(0, coins - loss)

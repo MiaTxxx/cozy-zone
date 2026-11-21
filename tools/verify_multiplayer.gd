@@ -649,6 +649,22 @@ func _run() -> void:
 	var world_dc_after := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
 	_assert_eq(int(world_dc_after.get("current_day", 0)), day_before_dc + 1, "world.json records exactly one day roll")
 
+	# --- co-op defeat settles on the server wallet --------------------------
+	# The client used to deduct coins locally and toast a loss the server never
+	# applied; the next delta restored the wallet. Now the server pays the 10%%
+	# capped loss, revives at 60% health and echoes both.
+	print("[VerifyMP] testing co-op defeat settlement")
+	var uid_k := "defeat000000000000000000000000001"
+	var tok_k := "f".repeat(64)
+	_spawn_client("K1", uid_k, tok_k, SERVER_PASSWORD, false, "阵亡者", true)
+	var k1 := await _read_report("K1")
+	_assert_true(bool(k1.get("connected", false)), "the defeat client connected")
+	_assert_eq(int(k1.get("coins_before", -1)), 50, "a fresh co-op wallet starts at 50 coins")
+	_assert_eq(int(k1.get("coins_after", -1)), 45, "the server deducts the 10% capped defeat loss")
+	_assert_eq(int(round(float(k1.get("health_after", 0.0)))), 60, "the server revives at 60% health")
+	var rec_k := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join(uid_k + ".json"))
+	_assert_eq(int(rec_k.get("coins", -1)), 45, "the defeat loss is persisted on the server record")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

@@ -476,6 +476,19 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role.begins_with("K"):
+		# Co-op defeat: the server must settle the 10%% loss on its wallet and
+		# echo the revived health, instead of the client deducting locally.
+		await _wait(0.5)
+		_report["coins_before"] = int(_gs.coins)
+		_report["health_before"] = float(_gs.health)
+		_nm.send_player_action("player_died", {})
+		await _wait(1.0)
+		_report["coins_after"] = int(_gs.coins)
+		_report["health_after"] = float(_gs.health)
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

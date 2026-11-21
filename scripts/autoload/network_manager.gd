@@ -1587,6 +1587,18 @@ func _rec_consume_item(rec: Dictionary, item_id: String, amount: int) -> bool:
 	return true
 
 
+func _settle_player_death(rec: Dictionary) -> Dictionary:
+	var coins_now := _safe_int(rec.get("coins", 0))
+	var loss := mini(GameState.PASS_OUT_GOLD_CAP, int(round(float(coins_now) * 0.10)))
+	if loss > 0:
+		_rec_spend_coins(rec, loss)
+	var max_h := _safe_float(rec.get("max_health", GameState.MAX_HEALTH), GameState.MAX_HEALTH)
+	if max_h <= 0.0:
+		max_h = GameState.MAX_HEALTH
+	rec["health"] = maxf(1.0, max_h * 0.6)
+	return {"loss": loss, "coins": int(rec.get("coins", 0)), "health": float(rec["health"])}
+
+
 func _rec_add_coins(rec: Dictionary, amount: int) -> void:
 	if amount <= 0:
 		return
@@ -2618,6 +2630,14 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 				"affection": int(rec["affection"]),
 				"npc_friendship": (friends as Dictionary).duplicate(true),
 			}, "%s快乐！获得祭典礼物：%s ×1 · 好感 +2" % [str(fest.get("name", "祭典")), str(GameState.ITEM_NAMES.get(gift, gift))])
+		"player_died":
+			# Defeat is reported by the client that took the hits; settle the
+			# penalty on the authoritative wallet and echo the revived health.
+			var death := _settle_player_death(rec)
+			_send_player_delta(sender_id, {
+				"coins": int(rec.get("coins", 0)),
+				"health": float(rec.get("health", GameState.MAX_HEALTH)),
+			}, "你被击倒了……损失 %d 金币，被送回小屋庭院" % int(death["loss"]))
 		"buy_seed":
 			var seed_id := str(payload.get("seed_id", ""))
 			if not GameState.SEED_PRICES.has(seed_id):

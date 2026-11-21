@@ -165,6 +165,7 @@ func _run_verification() -> void:
 	await _test_disabled_button_contrast_guard()
 	await _test_slider_focus_affordance_guard()
 	await _test_mp_chat_bubble_guards()
+	await _test_mp_death_settle_guard()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11648,6 +11649,45 @@ func _test_mp_chat_bubble_guards() -> void:
 		"Chat bubble re-centres after a zoom change (x=%.1f w=%.1f s=%.3f)" % [lbl.position.x, lbl.size.x, lbl.scale.x])
 	rp.queue_free()
 	await process_frame
+	_reset_ui_state()
+
+
+func _test_mp_death_settle_guard() -> void:
+	# Co-op defeat was settled only on the client: it deducted coins locally and
+	# toasted a loss, but the server wallet never changed (the next delta restored
+	# it). The server now settles the 10% capped loss; the client defers and only
+	# revives locally.
+	_reset_ui_state()
+	var old_coins := int(gs.coins)
+	var old_health := float(gs.health)
+	var nm_death := root.get_node("NetworkManager")
+	nm_death.call("disconnect_from_server")
+	var rec := {"coins": 100, "max_health": 100.0, "health": 100.0}
+	var settled: Dictionary = nm_death.call("_settle_player_death", rec)
+	_assert_eq(int(settled.get("loss", -1)), 10, "A 100-coin defeat loses 10 coins")
+	_assert_eq(int(rec.get("coins", -1)), 90, "The server wallet pays the defeat loss")
+	_assert_eq(int(round(float(rec.get("health", 0.0)))), 60, "The server revives at 60% health")
+	var poor := {"coins": 3, "max_health": 100.0, "health": 100.0}
+	var poor_res: Dictionary = nm_death.call("_settle_player_death", poor)
+	_assert_eq(int(poor_res.get("loss", -1)), 0, "A 3-coin defeat loses nothing")
+	_assert_eq(int(poor.get("coins", -1)), 3, "A poor wallet is not driven negative")
+	var huge := {"coins": 1000000000, "max_health": "oops", "health": 100.0}
+	var huge_res: Dictionary = nm_death.call("_settle_player_death", huge)
+	_assert_eq(int(huge_res.get("loss", -1)), int(gs.PASS_OUT_GOLD_CAP), "The defeat loss is capped")
+	_assert_eq(int(round(float(huge.get("health", 0.0)))), 60, "A malformed max_health falls back to 100")
+	# Client branch: no local deduction, no local toast; the server delta owns it.
+	nm_death.set("mode", 1)  # NetworkManager.NetMode.CLIENT
+	nm_death.set("client_welcome_received", false)
+	gs.coins = 100
+	gs.health = 1.0
+	var toasts: Array[String] = []
+	gs.toast_requested.connect(func(t: String) -> void: toasts.append(t))
+	var client_loss := int(gs.handle_player_death())
+	_assert_eq(client_loss, 0, "A co-op client reports the defeat instead of deducting")
+	_assert_eq(int(gs.coins), 100, "A co-op client keeps its coins until the server answers")
+	_assert_true(toasts.is_empty(), "A co-op client does not toast a loss the server never applied")
+	_assert_eq(int(round(gs.health)), 60, "The co-op client still revives at 60% health locally")
+	nm_death.set("mode", 0)
 	_reset_ui_state()
 
 
