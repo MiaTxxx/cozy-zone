@@ -1003,6 +1003,11 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
+	# A peer already scheduled for disconnect (bad token, duplicate login, full
+	# server) must not be able to re-handshake in the 0.15 s grace window and
+	# kick the session that just replaced it.
+	if _rejected_peers.has(sender_id):
+		return
 	if protocol_version != PROTOCOL_VERSION:
 		rpc_reject.rpc_id(sender_id, "协议版本不匹配（服务端 v%d，客户端 v%d）" % [PROTOCOL_VERSION, protocol_version])
 		_schedule_disconnect_peer(sender_id)
@@ -1016,6 +1021,14 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	# Bounds keep a malformed client from minting 400-char filenames under players/.
 	if clean_uid.length() < 8 or clean_uid.length() > 64 or clean_token.length() < 16 or clean_token.length() > 128:
 		rpc_reject.rpc_id(sender_id, "玩家身份凭证无效")
+		_schedule_disconnect_peer(sender_id)
+		return
+
+	# One transport connection owns one player_uid. Without this, a connected
+	# client could replay hello with fresh uids and mint an unbounded stream of
+	# players/<uid>.json records, leaving stale peer_by_uid entries behind.
+	if peers_by_id.has(sender_id) and int(peer_by_uid.get(clean_uid, -1)) != sender_id:
+		rpc_reject.rpc_id(sender_id, "不能在同一连接上切换玩家身份")
 		_schedule_disconnect_peer(sender_id)
 		return
 

@@ -545,6 +545,29 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "N19":
+		# A connected peer may replay hello for its own uid but must not switch
+		# to a fresh uid, which would mint another players/<uid>.json per call.
+		await _wait(0.3)
+		_report["connected_before"] = _connected
+		_report["original_name"] = str(_gs.get("player_name"))
+		var consts: Dictionary = _nm.get_script().get_script_constant_map()
+		var proto := int(consts.get("PROTOCOL_VERSION", 1))
+		var alt_uid: String = ("d" if not _uid.begins_with("d") else "e") + _uid.substr(1)
+		_report["alt_uid"] = alt_uid
+		_nm.rpc_id(1, "rpc_hello", proto, _password, alt_uid, _token, {
+			"player_name": "换号",
+			"player_gender": "girl",
+			"player_outfit_style": "classic",
+			"player_hair_style": "curlyhair",
+			"update_profile": true,
+		})
+		await _wait(1.5)
+		_report["connected_after"] = _connected
+		_report["name_after"] = str(_gs.get("player_name"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)
@@ -786,6 +809,11 @@ func _on_connected(welcome: Dictionary) -> void:
 func _on_failed(reason: String) -> void:
 	_report["fail_reason"] = reason
 	_connected = false
+	# The reject path quits before a role coroutine can append its post-attack
+	# fields, so the uid-switch probe records them here.
+	if _role == "N19":
+		_report["connected_after"] = false
+		_report["name_after"] = str(_gs.get("player_name")) if _gs != null else ""
 	_write_report()
 
 

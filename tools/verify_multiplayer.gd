@@ -390,6 +390,24 @@ func _run() -> void:
 	var n18 := await _read_report("N18")
 	_assert_eq(str(n18.get("server_name", "")), "真改名", "An explicit name edit still renames")
 
+	# --- one connection cannot mint records under fresh uids ----------------
+	# Replaying hello with a different uid used to create another player file and
+	# leave peer_by_uid pointing at this transport for both identities.
+	var uid_bind := "eeee2222ffff3333aaaa4444bbbb5555"
+	var token_bind := "d".repeat(64)
+	_spawn_client("N19", uid_bind, token_bind, SERVER_PASSWORD, false, "原号", true)
+	# The reject handler writes the post-attack fields itself; wait until that
+	# report lands before asserting on connected_after/name_after.
+	await _wait(2.2)
+	var n19 := await _read_report("N19")
+	_assert_true(bool(n19.get("connected_before", false)), "The uid-switch probe joined as 原号")
+	_assert_true(not bool(n19.get("connected_after", true)), "Switching uid on one connection is rejected")
+	_assert_true(str(n19.get("fail_reason", "")).contains("身份"), "The rejection names the identity switch")
+	_assert_eq(str(n19.get("name_after", "")), "原号", "The rejected switch leaves the original identity in place")
+	var alt_uid := str(n19.get("alt_uid", ""))
+	var alt_path := _abs_user(SAVE_DIR).path_join("players").path_join(alt_uid + ".json")
+	_assert_true(not FileAccess.file_exists(alt_path), "A rejected uid switch writes no new player record")
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.
