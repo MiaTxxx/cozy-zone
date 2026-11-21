@@ -503,6 +503,25 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H24":
+		var sleep_votes: Array[int] = [0]
+		_nm.sleep_votes_changed.connect(func(_ready: int, _total: int) -> void:
+			sleep_votes[0] += 1)
+		await _wait(4.5)
+		_report["sleep_vote_events"] = sleep_votes[0]
+		_write_report()
+		return
+
+	if _role == "H25":
+		await _wait(0.5)
+		for i in range(30):
+			_nm.request_sleep_ready(i % 2 == 0)
+			await _wait(0.03)
+		await _wait(0.8)
+		_report["sent_sleep_votes"] = 30
+		_write_report()
+		return
+
 	if _role.begins_with("K"):
 		# Co-op defeat: the server must settle the 10%% loss on its wallet and
 		# echo the revived health, instead of the client deducting locally.

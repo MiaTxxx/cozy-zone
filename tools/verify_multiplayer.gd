@@ -446,6 +446,21 @@ func _run() -> void:
 	_assert_true(appearance_events >= 1 and appearance_events <= 10,
 		"Appearance broadcasts are rate-limited (events=%d)" % appearance_events)
 
+	# --- sleep votes are deduplicated and rate-limited ---------------------
+	# Toggling ready true/false used to broadcast a reliable vote update to every
+	# peer at packet rate.
+	var uid_sleep_obs := "1414aaaa3636bbbb5858cccc7a7adddd"
+	var uid_sleep_flood := "1515aaaa3737bbbb5959cccc7b7beeee"
+	_spawn_client("H24", uid_sleep_obs, "3".repeat(64), SERVER_PASSWORD, false, "睡眠观察", true)
+	await _wait(1.5)
+	_spawn_client("H25", uid_sleep_flood, "4".repeat(64), SERVER_PASSWORD, false, "睡眠洪泛", true)
+	var h25 := await _read_report("H25")
+	_assert_eq(int(h25.get("sent_sleep_votes", 0)), 30, "The flood client sent thirty sleep votes")
+	var h24 := await _read_report("H24")
+	var sleep_events := int(h24.get("sleep_vote_events", -1))
+	_assert_true(sleep_events >= 1 and sleep_events <= 15,
+		"Sleep vote broadcasts are rate-limited (events=%d)" % sleep_events)
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.

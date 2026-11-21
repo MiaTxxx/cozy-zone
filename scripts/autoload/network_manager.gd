@@ -3216,6 +3216,13 @@ func rpc_set_sleep_ready(is_ready: bool, day_stamp: int = -1) -> void:
 				return
 		elif Time.get_ticks_msec() < _sleep_vote_guard_until_msec:
 			return
+	# A repeated vote is a no-op, and a modified client can otherwise toggle the
+	# ready flag at packet rate, broadcasting a reliable update to every peer.
+	if sleep_ready_peers.has(sender_id) == is_ready:
+		return
+	if not _allow_grant(sender_id, "sleep_vote", 10):
+		return
+	if is_ready:
 		sleep_ready_peers[sender_id] = true
 	else:
 		sleep_ready_peers.erase(sender_id)
