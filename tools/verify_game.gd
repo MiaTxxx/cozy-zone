@@ -1098,6 +1098,19 @@ func _test_mine_floor_guards() -> void:
 			nid = ""
 		first_pos[nid if not nid.is_empty() else nm] = (child as Node2D).position
 	_assert_true(first_pos.has("mine_1_rock_5"), "Floor 1 generates rock 5")
+	# Sampling happens first: slimes wander once physics runs, and their positions
+	# are what the no-reshuffle comparison below measures.
+	# Procedural rocks/slimes must never bury the spawn: the generator keeps a
+	# 64 px clearance, and a regression there would eject the player through the
+	# chamber wall before they see the floor.
+	for _i in range(3):
+		await physics_frame
+	var mine_player := first.get_node("YSortRoot/Player") as Node2D
+	_assert_true(mine_player.global_position.distance_to(Vector2(208, 96)) < 2.0,
+		"Floor 1 leaves the player at DefaultSpawn (got %s)" % str(mine_player.global_position))
+	_assert_true(mine_player.global_position.x >= 0.0 and mine_player.global_position.y >= 0.0
+		and mine_player.global_position.x <= 26 * 16 and mine_player.global_position.y <= 18 * 16,
+		"Floor 1 keeps the player inside the chamber (got %s)" % str(mine_player.global_position))
 	gs.set_gather_cooldown("mine_1_rock_5", 9999.0)
 	first.queue_free()
 	await process_frame
