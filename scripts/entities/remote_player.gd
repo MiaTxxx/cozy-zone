@@ -7,6 +7,8 @@ const DIR_NAMES: Array[String] = ["down", "up", "left", "right"]
 const INTERP_DURATION := 0.10
 # NameLabel's design box: offset_left -36 .. offset_right 180 in remote_player.tscn.
 const NAME_LABEL_WIDTH := 216.0
+# ChatBubble design box (offset_left -56 .. offset_right 280).
+const CHAT_BUBBLE_MAX_W := 336.0
 
 var peer_id: int = -1
 var display_name: String = "旅人"
@@ -138,6 +140,20 @@ func _center_name_label() -> void:
 	name_label.position.x = -name_label.size.x * name_label.scale.x * 0.5
 
 
+func _fit_chat_bubble() -> void:
+	if chat_bubble == null:
+		return
+	var font := chat_bubble.get_theme_font("font")
+	var font_size := chat_bubble.get_theme_font_size("font_size")
+	var width := CHAT_BUBBLE_MAX_W
+	if font != null:
+		width = minf(CHAT_BUBBLE_MAX_W, font.get_string_size(chat_bubble.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	chat_bubble.size = Vector2(width, chat_bubble.size.y)
+	# The Label is counter-scaled (1/zoom) so its drawn width is `width` SCREEN px;
+	# centre that drawn box on the speaker instead of leaving it anchored at the
+	# scene left offset (and do not offset by the unscaled local width).
+	chat_bubble.position.x = -width * chat_bubble.scale.x * 0.5
+
 func apply_appearance(p_gender: String, p_outfit: String, p_hair: String) -> void:
 	gender = "girl" if p_gender == "girl" else "boy"
 	outfit_style = "sunnyside" if p_outfit == "sunnyside" else "classic"
@@ -249,7 +265,20 @@ func show_chat_bubble(text: String) -> void:
 	var clipped := text.replace("\r", " ").replace("\n", " ").replace("\t", " ").strip_edges()
 	if clipped.length() > 36:
 		clipped = clipped.substr(0, 35) + "…"
+	# The 36-char cap was counted, not measured: 36 CJK glyphs are ~680 design
+	# px wide, so the Label grew from its 336 px box and drew a line running far
+	# to the right of the speaker. Trim by rendered width, then centre the box.
+	var font := chat_bubble.get_theme_font("font")
+	var font_size := chat_bubble.get_theme_font_size("font_size")
+	if font != null:
+		var trimmed := false
+		while clipped.length() > 1 and font.get_string_size(clipped, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > CHAT_BUBBLE_MAX_W - 26.0:
+			clipped = clipped.substr(0, clipped.length() - 1)
+			trimmed = true
+		if trimmed:
+			clipped += "…"
 	chat_bubble.text = clipped
+	_fit_chat_bubble()
 	chat_bubble.visible = true
 	chat_bubble.modulate.a = 1.0
 	_chat_hide_timer = 4.0

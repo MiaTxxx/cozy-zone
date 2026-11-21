@@ -164,6 +164,7 @@ func _run_verification() -> void:
 	await _test_keypad_enter_interact_guards()
 	await _test_disabled_button_contrast_guard()
 	await _test_slider_focus_affordance_guard()
+	await _test_mp_chat_bubble_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11585,6 +11586,48 @@ func _test_slider_focus_affordance_guard() -> void:
 	var slider := HSlider.new()
 	_assert_true(slider.focus_mode == Control.FOCUS_ALL, "Sliders stay reachable by keyboard/gamepad focus")
 	slider.free()
+
+
+func _test_mp_chat_bubble_guards() -> void:
+	# Remote chat used a character cap (36) instead of a width cap: 36 CJK
+	# glyphs measure ~680 design px in the 336 px ChatBubble box, so the Label
+	# grew and drew a long line skewed to the right of the speaker (and much
+	# wider on zoomed-in maps). The box must fit the rendered width and stay
+	# centred on the actor.
+	_reset_ui_state()
+	var rp := (load("res://scenes/entities/remote_player.tscn") as PackedScene).instantiate()
+	root.add_child(rp)
+	await process_frame
+	rp.call("setup", 99, {"player_name": "气泡同伴", "pos": Vector2.ZERO})
+	var long_cjk := "这是一条很长很长的联机聊天消息用来测试气泡是否会把文字画到屏幕外面去呀"
+	rp.call("show_chat_bubble", long_cjk)
+	await process_frame
+	var lbl := rp.get_node("ChatBubble") as Label
+	var font := lbl.get_theme_font("font")
+	var fs := lbl.get_theme_font_size("font_size")
+	_assert_true(lbl.visible, "A chat bubble shows on a fresh message")
+	_assert_true(lbl.size.x <= 336.5, "CJK chat bubble stays in its 336 px box (got %.1f)" % lbl.size.x)
+	if font != null:
+		var tw := font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_assert_true(tw <= lbl.size.x + 1.0, "Chat text fits the fitted box (text=%.1f box=%.1f)" % [tw, lbl.size.x])
+	_assert_true(absf(lbl.position.x + lbl.size.x * lbl.scale.x * 0.5) <= 1.0,
+		"Chat bubble is centred on the speaker (x=%.1f w=%.1f s=%.3f)" % [lbl.position.x, lbl.size.x, lbl.scale.x])
+	_assert_true(lbl.text.ends_with("…"), "Truncated chat text ends with an ellipsis")
+	var long_ascii := "This is a deliberately long chatter line that should not run off the actor"
+	rp.call("show_chat_bubble", long_ascii)
+	await process_frame
+	_assert_true(lbl.size.x <= 336.5, "ASCII chat bubble stays in its 336 px box (got %.1f)" % lbl.size.x)
+	if font != null:
+		var tw2 := font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_assert_true(tw2 <= lbl.size.x + 1.0, "ASCII chat text fits the fitted box (text=%.1f box=%.1f)" % [tw2, lbl.size.x])
+	_assert_true(absf(lbl.position.x + lbl.size.x * lbl.scale.x * 0.5) <= 1.0, "ASCII chat bubble stays centred")
+	# A short message still centres instead of keeping the scene's -56 left anchor.
+	rp.call("show_chat_bubble", "晚安")
+	await process_frame
+	_assert_true(absf(lbl.position.x + lbl.size.x * lbl.scale.x * 0.5) <= 1.0, "Short chat bubble is centred too")
+	rp.queue_free()
+	await process_frame
+	_reset_ui_state()
 
 
 func _test_pause_menu_guards() -> void:
