@@ -10567,6 +10567,27 @@ func _test_camera_bounds_guards() -> void:
 		"Resized live view fits the ground (span=%s)" % str(rs_span))
 	rs.queue_free()
 	await process_frame
+
+	# 4:3 (1024x768) has a TALLER canvas (1280x960): the vertical fit is what
+	# keeps the 13-tile room from showing void above/below its floor.
+	root.size = Vector2i(1024, 768)
+	await process_frame
+	await process_frame
+	var tall_canvas := root.get_visible_rect().size
+	_assert_true(tall_canvas.y > 900.0, "4:3 canvas is taller than the design viewport (got %s)" % str(tall_canvas))
+	var tall := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(tall)
+	await process_frame
+	await physics_frame
+	var tall_player := tall.get_node("YSortRoot/Player") as CharacterBody2D
+	var tall_cam := tall_player.get_node("Camera2D") as Camera2D
+	var tall_span := tall_canvas / tall_cam.zoom
+	_assert_true(tall_span.x <= 18 * 16 + 0.5 and tall_span.y <= 13 * 16 + 0.5,
+		"4:3 cottage view fits the 288x208 ground (span=%s zoom=%.3f)" % [str(tall_span), tall_cam.zoom.x])
+	_assert_true(tall_cam.zoom.x >= 960.0 / 208.0 - 0.01,
+		"4:3 vertical span fits at zoom >= %.2f (got %.3f)" % [960.0 / 208.0, tall_cam.zoom.x])
+	tall.queue_free()
+	await process_frame
 	root.size = saved_window
 	await process_frame
 	_reset_ui_state()
