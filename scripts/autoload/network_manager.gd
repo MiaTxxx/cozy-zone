@@ -1494,6 +1494,15 @@ func rpc_tool_swing(tool_id: String, facing: Vector2) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if not peers_by_id.has(sender_id):
 		return
+	# Only known tools are relayed, and a modified client cannot flood every
+	# nearby client with tween churn: normal use is bounded by the 0.32 s action
+	# lock, so 40 per 10 s leaves headroom.
+	if not (tool_id in GameState.TOOL_ORDER):
+		return
+	if not facing.is_finite():
+		facing = Vector2.RIGHT
+	if not _allow_grant(sender_id, "tool_swing", 40):
+		return
 	var zkey := str(peer_zones.get(sender_id, ""))
 	for pid in peer_zones.keys():
 		if int(pid) != sender_id and str(peer_zones[pid]) == zkey:

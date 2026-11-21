@@ -475,6 +475,21 @@ func _run() -> void:
 	_assert_true(join_events >= 1 and join_events <= 10,
 		"Hello replays are rate-limited (joins=%d)" % join_events)
 
+	# --- tool swing floods are bounded -------------------------------------
+	# A client could relay an arbitrary tool id to every nearby player at packet
+	# rate, making each observer create/kill a swing tween.
+	var uid_swing_obs := "1818aaaa3a3abbbb5c5ccccc7e7edddd"
+	var uid_swing_flood := "1919aaaa3b3bbbbb5d5dcccc7f7feeee"
+	_spawn_client("H28", uid_swing_obs, "7".repeat(64), SERVER_PASSWORD, false, "挥砍观察", true)
+	await _wait(1.5)
+	_spawn_client("H29", uid_swing_flood, "8".repeat(64), SERVER_PASSWORD, false, "挥砍洪泛", true)
+	var h29 := await _read_report("H29")
+	_assert_eq(int(h29.get("sent_tool_swings", 0)), 200, "The flood client sent two hundred swings")
+	var h28 := await _read_report("H28")
+	var swing_events := int(h28.get("tool_swing_events", -1))
+	_assert_true(swing_events >= 1 and swing_events <= 45,
+		"Tool swing relay is rate-limited (events=%d)" % swing_events)
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.

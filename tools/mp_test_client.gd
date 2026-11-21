@@ -549,6 +549,25 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H28":
+		var swings: Array[int] = [0]
+		_nm.remote_peer_tool_swung.connect(func(_pid: int, _tool: String, _facing: Vector2) -> void:
+			swings[0] += 1)
+		await _wait(4.0)
+		_report["tool_swing_events"] = swings[0]
+		_write_report()
+		return
+
+	if _role == "H29":
+		await _wait(0.5)
+		for i in range(200):
+			_nm.send_tool_swing("axe", Vector2.RIGHT)
+			await _wait(0.01)
+		await _wait(0.8)
+		_report["sent_tool_swings"] = 200
+		_write_report()
+		return
+
 	if _role.begins_with("K"):
 		# Co-op defeat: the server must settle the 10%% loss on its wallet and
 		# echo the revived health, instead of the client deducting locally.
