@@ -158,6 +158,7 @@ func _run_verification() -> void:
 	await _test_overlay_close_parity_guards()
 	await _test_title_modal_back_guards()
 	await _test_overlay_churn_guards()
+	await _test_stacked_overlays_guards()
 	await _test_day_summary_disconnect_guards()
 	await _test_world_input_fuzz_guards()
 	await _test_keypad_enter_interact_guards()
@@ -11332,6 +11333,119 @@ func _test_disabled_button_contrast_guard() -> void:
 	var bg := acc / maxf(1.0, float(samples))
 	var ratio := _contrast_ratio(Vector3(font_col.r, font_col.g, font_col.b), bg)
 	_assert_true(ratio >= 4.5, "Disabled button label keeps >=4.5:1 contrast (got %.2f)" % ratio)
+
+
+func _test_stacked_overlays_guards() -> void:
+	# Overlays can legitimately stack: the morning report can open while a shop is
+	# up (2 AM timeout, a co-op day roll), and the pause menu can open over the
+	# report. Each must release only the freeze it took: the first close must not
+	# resume the world underneath the second, and neither may leave a stale pause
+	# or modal key behind.
+	_reset_ui_state()
+	var nm_st := root.get_node("NetworkManager")
+	nm_st.call("disconnect_from_server")
+	gs.reset_new_game("叠层守卫", "boy", "spring", "sunny")
+	gs.set_flag("intro_seen", true)
+	dm.force_close()
+	var world := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+	if dm.is_active:
+		dm.force_close()
+		await process_frame
+	var report := {"items": [], "count": 0, "total": 0}
+	# a) shop then report, close shop first: the report still owns the pause.
+	var shop := (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	var ds := (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(ds)
+	await process_frame
+	ds.call("show_report", report, "春 1日", "周一")
+	await process_frame
+	_assert_true(paused and shop.visible and ds.visible, "Shop and report stack over one frozen world")
+	shop.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(paused, "Closing the shop under a report does not resume the world")
+	_assert_true(ds.visible, "The report survives the shop closing")
+	ds.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(not paused, "Closing the report afterwards resumes the world")
+	_assert_true(not gs.has_open_modal(), "Single-player stacking leaves no modal key")
+
+	# b) reverse order: report then shop, close report first, shop still owns it.
+	shop = (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	ds = (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(ds)
+	await process_frame
+	ds.call("show_report", report, "春 1日", "周一")
+	await process_frame
+	ds.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(paused and shop.visible, "Closing the report under a shop keeps the shop's pause")
+	shop.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(not paused, "The shop still releases its own pause afterwards")
+
+	# c) pause menu over the report: the menu refuses to claim a second pause.
+	ds = (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(ds)
+	await process_frame
+	ds.call("show_report", report, "春 1日", "周一")
+	await process_frame
+	var menu := (load("res://scenes/ui/pause_menu.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(menu)
+	await process_frame
+	menu.call("open_menu")
+	await process_frame
+	_assert_true(paused and menu.visible and ds.visible, "Pause menu stacks over the report")
+	menu.call("close_menu")
+	await process_frame
+	await process_frame
+	_assert_true(paused, "Closing the pause menu does not resume the world under the report")
+	ds.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(not paused, "The report still releases the last pause")
+
+	# d) Online: both hold their own modal key; closing one keeps the other's.
+	nm_st.set("mode", 2)
+	gs.clear_open_modals()
+	shop = (load("res://scenes/ui/seed_shop.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(shop)
+	await process_frame
+	shop.call("open_shop")
+	await process_frame
+	ds = (load("res://scenes/ui/day_summary.tscn") as PackedScene).instantiate() as CanvasLayer
+	world.add_child(ds)
+	await process_frame
+	ds.call("show_report", report, "春 1日", "周一")
+	await process_frame
+	_assert_true(gs.has_open_modal(), "Online stacked overlays hold a modal key")
+	shop.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(gs.has_open_modal(), "Closing one online overlay keeps the other's modal key")
+	ds.call("_close")
+	await process_frame
+	await process_frame
+	_assert_true(not gs.has_open_modal(), "Closing both online overlays clears every key")
+	nm_st.set("mode", 0)
+	gs.clear_open_modals()
+	world.queue_free()
+	await process_frame
+	_reset_ui_state()
 
 
 func _test_pause_menu_guards() -> void:

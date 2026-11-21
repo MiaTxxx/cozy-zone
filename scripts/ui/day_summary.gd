@@ -95,6 +95,18 @@ func show_report(report: Dictionary, date_text: String, weekday: String) -> void
 	continue_btn.grab_focus()
 
 
+func _process(_delta: float) -> void:
+	# This report may be shown while another overlay (a shop, the pause menu,
+	# the fishing minigame) already owns the only single-player pause, so it did
+	# not claim one. If that owner closes while the report is still on screen,
+	# the tree resumes underneath it and the player can walk behind the panel.
+	# Re-take the pause and own it from then on.
+	if not visible or _modal_open or NetworkManager.is_multiplayer():
+		return
+	if not _tree.paused:
+		_paused_world = true
+		_tree.paused = true
+
 func _close() -> void:
 	if not visible:
 		return
