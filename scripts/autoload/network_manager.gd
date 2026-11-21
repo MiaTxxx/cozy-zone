@@ -1497,7 +1497,8 @@ func rpc_tool_swing(tool_id: String, facing: Vector2) -> void:
 	# Only known tools are relayed, and a modified client cannot flood every
 	# nearby client with tween churn: normal use is bounded by the 0.32 s action
 	# lock, so 40 per 10 s leaves headroom.
-	if not (tool_id in GameState.TOOL_ORDER):
+	if not (tool_id in GameState.TOOL_ORDER) and tool_id != "hammer":
+		# "hammer" is the rock/machine animation id, not a purchasable tool.
 		return
 	if not facing.is_finite():
 		facing = Vector2.RIGHT

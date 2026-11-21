@@ -2857,6 +2857,20 @@ func _test_network_snapshot_guards() -> void:
 	(nm.get("peers_by_id") as Dictionary).clear()
 	(nm.get("peers_by_id") as Dictionary)[0] = ns_peer
 	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("rpc_tool_swing", "hammer", Vector2.RIGHT)
+	var hammer_key := ""
+	for k in (nm.get("_grant_times") as Dictionary).keys():
+		if str(k).ends_with(":tool_swing"):
+			hammer_key = str(k)
+	_assert_true(not hammer_key.is_empty(), "Hammer swings are accepted for relay")
+	(nm.get("_grant_times") as Dictionary).clear()
+	nm.call("rpc_tool_swing", "not_a_tool", Vector2.RIGHT)
+	var bogus_swing := false
+	for k in (nm.get("_grant_times") as Dictionary).keys():
+		if str(k).ends_with(":tool_swing"):
+			bogus_swing = true
+	_assert_true(not bogus_swing, "Unknown tool ids are dropped before relay")
+	(nm.get("_grant_times") as Dictionary).clear()
 	nm.call("req_player_action", "sync_personal_snapshot", {
 		"inventory": {"carrot": {"junk": 1}, "wood": [2]},
 		"skills": {"farming": {"junk": 1}},
