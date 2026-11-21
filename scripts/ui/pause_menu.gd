@@ -313,6 +313,10 @@ func _on_return_title_pressed() -> void:
 		DialogueManager.force_close()
 	if was_mp:
 		NetworkManager.disconnect_from_server()
+	else:
+		# Same rule as closing the window: leaving the world for the title must
+		# not silently drop everything since the last sleep/manual save.
+		SceneManager.save_world_before_quit()
 	SceneManager.return_to_title()
 
 func _unhandled_input(event: InputEvent) -> void:
