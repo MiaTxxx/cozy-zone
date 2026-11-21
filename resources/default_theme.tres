@@ -114,6 +114,26 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slider_focus"]
+content_margin_left = 4.0
+content_margin_top = 6.0
+content_margin_right = 4.0
+content_margin_bottom = 6.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.96, 0.72, 0.26, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_edit_focus"]
 content_margin_left = 10.0
 content_margin_top = 6.0
@@ -220,6 +240,7 @@ HSeparator/styles/separator = SubResource("StyleBoxLine_hsep")
 HSlider/styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
 HSlider/styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill_hl")
 HSlider/styles/slider = SubResource("StyleBoxFlat_slider_bg")
+HSlider/styles/focus = SubResource("StyleBoxFlat_slider_focus")
 Label/colors/font_color = Color(0.22, 0.12, 0.07, 1)
 LineEdit/colors/caret_color = Color(0.25, 0.15, 0.1, 1)
 LineEdit/colors/font_color = Color(0.22, 0.12, 0.07, 1)

@@ -163,6 +163,7 @@ func _run_verification() -> void:
 	await _test_world_input_fuzz_guards()
 	await _test_keypad_enter_interact_guards()
 	await _test_disabled_button_contrast_guard()
+	await _test_slider_focus_affordance_guard()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11464,6 +11465,28 @@ func _test_stacked_overlays_guards() -> void:
 	world.queue_free()
 	await process_frame
 	_reset_ui_state()
+
+
+func _test_slider_focus_affordance_guard() -> void:
+	# Keyboard/gamepad players reach the two volume sliders with the D-pad, but
+	# the theme had no HSlider focus style: the focused slider looked identical
+	# to the idle one, so the player could not tell which slider Left/Right was
+	# about to change. Keep a visible focus ring defined for the slider.
+	var theme_res := load("res://resources/default_theme.tres") as Theme
+	_assert_true(theme_res != null, "The default theme loads")
+	if theme_res == null:
+		return
+	var focus_sb := theme_res.get_stylebox("focus", "HSlider") as StyleBoxFlat
+	_assert_true(focus_sb != null, "The slider defines a focus style")
+	if focus_sb == null:
+		return
+	var ring := mini(mini(focus_sb.border_width_left, focus_sb.border_width_top),
+		mini(focus_sb.border_width_right, focus_sb.border_width_bottom))
+	_assert_true(ring >= 2, "The slider focus ring is at least 2 px (got %d)" % ring)
+	_assert_true(focus_sb.border_color.a > 0.9, "The slider focus ring is opaque")
+	var slider := HSlider.new()
+	_assert_true(slider.focus_mode == Control.FOCUS_ALL, "Sliders stay reachable by keyboard/gamepad focus")
+	slider.free()
 
 
 func _test_pause_menu_guards() -> void:
