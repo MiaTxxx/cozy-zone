@@ -790,12 +790,16 @@ func get_tool_unlock_hint(tool_id: String) -> String:
 
 
 func set_player_appearance(style: String, hair: String = player_hair_style) -> void:
-	player_outfit_style = "sunnyside" if style == "sunnyside" else "classic"
-	if hair in SUNNYSIDE_HAIRS:
-		player_hair_style = hair
+	var next_style := "sunnyside" if style == "sunnyside" else "classic"
+	var next_hair := hair if hair in SUNNYSIDE_HAIRS else player_hair_style
+	var changed := next_style != player_outfit_style or next_hair != player_hair_style
+	player_outfit_style = next_style
+	player_hair_style = next_hair
 	outfit_changed.emit()
 	state_changed.emit()
-	if NetworkManager.is_client():
+	# Re-selecting the current outfit/hair is common in the wardrobe UI; it must
+	# not broadcast a no-op reliable RPC to every nearby player.
+	if changed and NetworkManager.is_client():
 		NetworkManager.send_appearance_change(player_gender, player_outfit_style, player_hair_style)
 
 

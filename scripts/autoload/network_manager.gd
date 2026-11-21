@@ -1518,6 +1518,17 @@ func rpc_change_appearance(gender: String, outfit: String, hair: String) -> void
 	var g := "girl" if gender == "girl" else "boy"
 	var o := "sunnyside" if outfit == "sunnyside" else "classic"
 	var h := hair if (hair in GameState.SUNNYSIDE_HAIRS) else str(rec.get("player_hair_style", "curlyhair"))
+	if (
+		g == str(rec.get("player_gender", ""))
+		and o == str(rec.get("player_outfit_style", ""))
+		and h == str(rec.get("player_hair_style", ""))
+	):
+		return
+	# A modified client can toggle two looks at packet rate; every accepted call
+	# is a reliable broadcast to the whole zone. Ten per 10 s is far above any
+	# real wardrobe interaction.
+	if not _allow_grant(sender_id, "appearance", 10):
+		return
 	rec["player_gender"] = g
 	rec["player_outfit_style"] = o
 	rec["player_hair_style"] = h

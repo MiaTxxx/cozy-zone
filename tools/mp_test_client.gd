@@ -479,6 +479,30 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "H20":
+		# Toggle two complete looks at packet rate; the server must not relay all
+		# thirty reliable appearance broadcasts to the zone.
+		await _wait(0.5)
+		for i in range(30):
+			if i % 2 == 0:
+				_nm.send_appearance_change("girl", "sunnyside", "longhair")
+			else:
+				_nm.send_appearance_change("boy", "classic", "curlyhair")
+			await _wait(0.03)
+		await _wait(0.8)
+		_report["sent_appearance"] = 30
+		_write_report()
+		return
+
+	if _role == "H21":
+		var appearance_events: Array[int] = [0]
+		_nm.remote_peer_appearance_changed.connect(func(_pid: int, _g: String, _o: String, _h: String) -> void:
+			appearance_events[0] += 1)
+		await _wait(4.0)
+		_report["appearance_events"] = appearance_events[0]
+		_write_report()
+		return
+
 	if _role.begins_with("K"):
 		# Co-op defeat: the server must settle the 10%% loss on its wallet and
 		# echo the revived health, instead of the client deducting locally.

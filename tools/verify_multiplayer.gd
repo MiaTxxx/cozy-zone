@@ -431,6 +431,21 @@ func _run() -> void:
 	var n22 := await _read_report("N22")
 	_assert_eq(str(n22.get("server_name", "")), "空白#2", "Blank glyphs are stripped before uniqueness")
 
+	# --- appearance RPC flood is bounded -----------------------------------
+	# Every accepted call became a reliable broadcast to the whole zone; two
+	# alternating looks were enough to send thirty packets per second.
+	var uid_obs := "1212aaaa3434bbbb5656cccc7878dddd"
+	var uid_flood := "1313aaaa3535bbbb5757cccc7979eeee"
+	_spawn_client("H21", uid_obs, "1".repeat(64), SERVER_PASSWORD, false, "外观观察", true)
+	await _wait(1.0)
+	_spawn_client("H20", uid_flood, "2".repeat(64), SERVER_PASSWORD, false, "外观洪泛", true)
+	var h20 := await _read_report("H20")
+	_assert_eq(int(h20.get("sent_appearance", 0)), 30, "The flood client sent thirty appearance requests")
+	var h21 := await _read_report("H21")
+	var appearance_events := int(h21.get("appearance_events", -1))
+	_assert_true(appearance_events >= 1 and appearance_events <= 10,
+		"Appearance broadcasts are rate-limited (events=%d)" % appearance_events)
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.
