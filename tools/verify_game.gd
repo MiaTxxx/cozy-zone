@@ -10970,6 +10970,16 @@ func _test_title_modal_back_guards() -> void:
 	title.call("open_creation_modal")
 	await process_frame
 	_assert_true(creation_modal.visible, "The creator opens from the title")
+	for _step in range(6):
+		var c_down := InputEventAction.new()
+		c_down.action = "ui_down"
+		c_down.pressed = true
+		Input.parse_input_event(c_down)
+		await process_frame
+		await process_frame
+		var c_focus := root.gui_get_focus_owner()
+		_assert_true(c_focus == null or creation_modal.is_ancestor_of(c_focus),
+			"Creator keeps focus inside the modal (step %d)" % _step)
 	press_joy_b.call()
 	await process_frame
 	await process_frame
@@ -10977,6 +10987,16 @@ func _test_title_modal_back_guards() -> void:
 	title.call("open_multiplayer_modal")
 	await process_frame
 	_assert_true(lobby_modal.visible, "The lobby opens from the title")
+	for _step in range(6):
+		var l_down := InputEventAction.new()
+		l_down.action = "ui_down"
+		l_down.pressed = true
+		Input.parse_input_event(l_down)
+		await process_frame
+		await process_frame
+		var l_focus := root.gui_get_focus_owner()
+		_assert_true(l_focus == null or lobby_modal.is_ancestor_of(l_focus),
+			"Lobby keeps focus inside the modal (step %d)" % _step)
 	press_joy_b.call()
 	await process_frame
 	await process_frame
