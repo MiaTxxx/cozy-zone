@@ -166,6 +166,7 @@ func _run_verification() -> void:
 	await _test_slider_focus_affordance_guard()
 	await _test_mp_chat_bubble_guards()
 	await _test_mp_death_settle_guard()
+	await _test_long_season_cycle_guards()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11688,6 +11689,50 @@ func _test_mp_death_settle_guard() -> void:
 	_assert_true(toasts.is_empty(), "A co-op client does not toast a loss the server never applied")
 	_assert_eq(int(round(gs.health)), 60, "The co-op client still revives at 60% health locally")
 	nm_death.set("mode", 0)
+	_reset_ui_state()
+
+
+func _test_long_season_cycle_guards() -> void:
+	# Four full seasons plus a bit: day/year/week rollovers, yearly festival
+	# claims and per-day resets used to be exercised one day at a time only.
+	# This soaks the calendar for 132 days and claims every festival on the way,
+	# including the second year's spring festival.
+	_reset_ui_state()
+	var nm_cycle := root.get_node("NetworkManager")
+	nm_cycle.call("disconnect_from_server")
+	gs.reset_new_game("季节长跑", "boy", "spring", "sunny")
+	gs.auto_day_cycle = false
+	gs.auto_weather_cycle = true
+	gs.auto_season_cycle = true
+	var claims := 0
+	var gifts: Dictionary = {}
+	var seen_keys: Dictionary = {}
+	for _i in range(132):
+		_assert_true(gs.current_day >= 1 and gs.current_day <= 28,
+			"Day stays in 1..28 (got %d at year %d)" % [gs.current_day, gs.current_year])
+		_assert_true(gs.current_season in gs.SEASONS, "Season stays valid (got %s)" % gs.current_season)
+		_assert_true(not gs.get_weekday_name().is_empty(), "Weekday label is never empty")
+		_assert_true(int(gs.coins) >= 0, "Coins never go negative")
+		if gs.is_festival_today():
+			var res: Dictionary = gs.claim_festival_gift()
+			if bool(res.get("ok", false)) and str(res.get("reason", "")) != "sent":
+				claims += 1
+				var gift := str(res.get("gift", ""))
+				gifts[gift] = int(gifts.get(gift, 0)) + 1
+				var fkey := "%d_%s_%d" % [gs.current_year, gs.current_season, gs.current_day]
+				_assert_true(not seen_keys.has(fkey), "A festival day is claimed once: " + fkey)
+				seen_keys[fkey] = true
+		gs.sleep_to_next_day()
+	# 132 rolls from Year 1 Spring 1 land on Year 2 Spring 21: every Year 1
+	# festival (4) plus Year 2's spring festival (1) were claimable.
+	_assert_eq(int(gs.current_year), 2, "132 days advance into Year 2")
+	_assert_eq(gs.current_season, "spring", "132 days land back in spring")
+	_assert_eq(gs.current_day, 21, "132 days land on Spring 21")
+	_assert_eq(claims, 5, "Five festival gifts were claimable across the two years")
+	_assert_eq(gs.festival_claims.size(), 5, "Festival claims are keyed per year/season/day")
+	for gift in gifts.keys():
+		_assert_eq(gs.get_item_count(str(gift)), int(gifts[gift]),
+			"Every claimed festival gift is in the bag: " + str(gift))
 	_reset_ui_state()
 
 
