@@ -10650,6 +10650,21 @@ func _test_craft_cook_input_guards() -> void:
 	var craft_focus: Control = root.gui_get_focus_owner()
 	_assert_true(craft_focus != null and craft.is_ancestor_of(craft_focus),
 		"The workshop still focuses a control on open")
+	# The longest recipe (furnace) used to wrap its single cost line mid-label:
+	# "已" ended the line and "造 x0" sat alone on the next, against the card
+	# border. Every recipe now spells its three lines out explicitly.
+	var craft_rows: Array = craft.get("_row_labels")
+	_assert_eq(craft_rows.size(), gs.CRAFT_RECIPES.size(), "The workshop builds one label per recipe")
+	for raw_row in craft_rows:
+		var row_lbl := raw_row as Label
+		_assert_true(row_lbl != null, "Each recipe row has a text label")
+		if row_lbl == null:
+			continue
+		var row_lines := row_lbl.text.split("\n")
+		_assert_eq(row_lines.size(), 3, "Recipe %s uses three explicit lines" % row_lbl.text.get_slice("\n", 0))
+		if row_lines.size() == 3:
+			_assert_true(str(row_lines[2]).begins_with("已造 x"),
+				"Recipe %s keeps 已造 whole on its own line" % row_lbl.text.get_slice("\n", 0))
 	tap.call(JOY_BUTTON_B)
 	await process_frame
 	await process_frame

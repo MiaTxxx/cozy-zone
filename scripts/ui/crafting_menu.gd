@@ -103,11 +103,18 @@ func _cost_text(recipe: Dictionary) -> String:
 
 
 func _row_text(recipe: Dictionary, recipe_id: String) -> String:
-	return "%s\n%s   ·   %s   已造 x%d" % [
+	# Three explicit lines: the old two-part text wrapped the longest recipe
+	# mid-label ("已" at the end of the cost line, "造 x0" alone on the next),
+	# leaving a broken fragment on the card border. Keeping the made-count
+	# first on its own line makes every row read the same way.
+	var costs := _cost_text(recipe)
+	var made_line := "已造 x%d" % GameState.get_item_count(recipe_id)
+	if not costs.is_empty():
+		made_line += " · " + costs
+	return "%s\n%s\n%s" % [
 		str(recipe.get("name", recipe_id)),
 		str(recipe.get("desc", "")),
-		_cost_text(recipe),
-		GameState.get_item_count(recipe_id),
+		made_line,
 	]
 
 
