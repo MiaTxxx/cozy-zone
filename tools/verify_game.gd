@@ -169,6 +169,7 @@ func _run_verification() -> void:
 	await _test_long_season_cycle_guards()
 	await _test_overlay_layer_guards()
 	await _test_close_save_guards()
+	await _test_mp_quest_payout_guard()
 	await _test_lobby_guards()
 	await _test_dialogue_exits()
 	await _test_dialogue_runtime_walk()
@@ -11944,6 +11945,57 @@ func _test_close_save_guards() -> void:
 		await process_frame
 	await process_frame
 	_assert_true(current_scene == null, "The close-save probe leaves no live scene")
+	_reset_ui_state()
+
+
+func _test_mp_quest_payout_guard() -> void:
+	# Co-op quest rewards used to be paid by the client only: shipping quests are
+	# completed by a server action, so they never paid there, and a local
+	# completion could be lost if the socket dropped before the next snapshot.
+	# The server now pays once on completion and pushes a full authoritative
+	# delta; the client only advances progress/status locally.
+	_reset_ui_state()
+	var nm_q := root.get_node("NetworkManager")
+	nm_q.call("disconnect_from_server")
+	var rec := {
+		"coins": 10,
+		"inventory": {},
+		"active_quests": [{
+			"id": "q_pay", "title": "收成检查", "type": "harvest",
+			"status": "active", "target": 2, "goal": 2, "progress": 0,
+			"reward_coins": 70, "reward": 70,
+			"reward_item": "carrot", "reward_amount": 1,
+		}],
+	}
+	var done: Array = nm_q.call("_rec_advance_quests", rec, "harvest", 1)
+	_assert_eq(done.size(), 0, "A partly finished server quest pays nothing yet")
+	done = nm_q.call("_rec_advance_quests", rec, "harvest", 1)
+	_assert_eq(done.size(), 1, "Completing a server quest returns it exactly once")
+	_assert_eq(int(rec.get("coins", -1)), 80, "The server wallet pays the quest coins")
+	_assert_eq(int((rec.get("inventory", {}) as Dictionary).get("carrot", 0)), 1, "The server grants the quest item")
+	var q0: Dictionary = (rec.get("active_quests", []) as Array)[0]
+	_assert_eq(str(q0.get("status", "")), "completed", "The server marks the quest completed")
+	done = nm_q.call("_rec_advance_quests", rec, "harvest", 1)
+	_assert_eq(done.size(), 0, "A completed server quest never pays twice")
+	_assert_eq(int(rec.get("coins", -1)), 80, "The wallet stays at one payout")
+
+	# Client side: progress/status update locally, no local coins/toast.
+	nm_q.set("mode", 1) # NetworkManager.NetMode.CLIENT
+	gs.reset_new_game("联机委托", "boy", "spring", "sunny")
+	gs.active_quests.clear()
+	gs.active_quests.append({
+		"id": "q_client", "title": "本地检查", "type": "harvest",
+		"status": "active", "target": 1, "progress": 0,
+		"reward_coins": 70, "reward_item": "carrot", "reward_amount": 1,
+	})
+	var coins_before := int(gs.coins)
+	var toasts_q: Array[String] = []
+	gs.toast_requested.connect(func(t: String) -> void: toasts_q.append(t))
+	gs.advance_quests("harvest", 1)
+	_assert_eq(str((gs.active_quests[0] as Dictionary).get("status", "")), "completed", "The client still shows the quest completed")
+	_assert_eq(int(gs.coins), coins_before, "The co-op client does not pay the reward locally")
+	_assert_true(toasts_q.is_empty(), "The co-op client does not toast a reward the server owns")
+	nm_q.set("mode", 0)
 	_reset_ui_state()
 
 

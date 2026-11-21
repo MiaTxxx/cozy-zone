@@ -1645,9 +1645,10 @@ func _rec_add_skill_xp(rec: Dictionary, skill_id: String, amount: int) -> void:
 	rec["skills"] = skills_d
 
 
-func _rec_advance_quests(rec: Dictionary, qtype: String, amount: int = 1) -> void:
+func _rec_advance_quests(rec: Dictionary, qtype: String, amount: int = 1) -> Array:
+	var completed: Array = []
 	if amount <= 0:
-		return
+		return completed
 	var active: Array = rec.get("active_quests", [])
 	for raw in active:
 		if typeof(raw) != TYPE_DICTIONARY:
@@ -1661,7 +1662,33 @@ func _rec_advance_quests(rec: Dictionary, qtype: String, amount: int = 1) -> voi
 		q["goal"] = goal
 		q["progress"] = mini(goal, _safe_int(q.get("progress", 0)) + amount)
 		if int(q["progress"]) >= goal:
-			q["status"] = "ready"
+			# The server pays the reward when it completes the quest. The client's
+			# local advance_quests() must not pay in co-op (it used to, so a
+			# server-only completion such as shipping never paid at all, and a
+			# local completion could lose the reward if the socket dropped before
+			# the next snapshot).
+			q["status"] = "completed"
+			var coins_reward := maxi(0, _safe_int(q.get("reward_coins", q.get("reward", 0))))
+			if coins_reward > 0:
+				_rec_add_coins(rec, coins_reward)
+			var item_id := str(q.get("reward_item", ""))
+			var item_amount := maxi(0, _safe_int(q.get("reward_amount", 0)))
+			if not item_id.is_empty() and item_amount > 0 and GameState.DEFAULT_INVENTORY.has(item_id):
+				_rec_add_item(rec, item_id, item_amount)
+			completed.append(q.duplicate(true))
+	return completed
+
+
+func _settle_quest_completions(sender_id: int, rec: Dictionary, completed: Array) -> void:
+	if completed.is_empty() or not peers_by_id.has(sender_id):
+		return
+	var titles: Array[String] = []
+	for raw in completed:
+		if typeof(raw) == TYPE_DICTIONARY:
+			titles.append(str((raw as Dictionary).get("title", "委托")))
+	# Full delta so the client gets the authoritative reward coins/items and the
+	# completed quest list; local play already paid before this change.
+	_send_player_delta(sender_id, _rec_full_delta(rec), "委托完成：%s！奖励已发放" % "、".join(titles))
 
 
 func _rec_full_delta(rec: Dictionary) -> Dictionary:
@@ -1870,7 +1897,7 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 		if quality_bonus > 0:
 			_rec_add_coins(rec, quality_bonus)
 		_rec_add_skill_xp(rec, "farming", 2)
-		_rec_advance_quests(rec, "harvest", 1)
+		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "harvest", 1))
 		_broadcast_farm_plot(plot_id, next_plot)
 		_send_player_delta(sender_id, {
 			"coins": int(rec["coins"]),
@@ -1973,7 +2000,7 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	elif kind == "fish_spot":
 		quest_id = "fish"
 	if not quest_id.is_empty():
-		_rec_advance_quests(rec, quest_id, amt)
+		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, quest_id, amt))
 	for pid in peers_by_id.keys():
 		sync_gather_cooldown.rpc_id(int(pid), node_id, cd)
 	_send_player_delta(sender_id, {
@@ -2360,7 +2387,7 @@ func req_ship_item(item_id: String, count: int) -> void:
 	var sbin: Dictionary = rec.get("shipping_bin", {})
 	sbin[item_id] = int(sbin.get(item_id, 0)) + move_count
 	rec["shipping_bin"] = sbin
-	_rec_advance_quests(rec, "ship", move_count)
+	_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "ship", move_count))
 	_send_player_delta(sender_id, {
 		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
 		"shipping_bin": sbin,
@@ -2395,7 +2422,7 @@ func req_ship_all() -> void:
 	rec["inventory"] = inv
 	rec["shipping_bin"] = sbin
 	if moved > 0:
-		_rec_advance_quests(rec, "ship", moved)
+		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "ship", moved))
 		var est := 0
 		for sk in sbin.keys():
 			est += int(sbin[sk]) * int(GameState.ITEM_SELL_PRICES.get(str(sk), 0))
@@ -2471,7 +2498,11 @@ func req_mine_break_rock(floor_num: int, rock_id: String, rock_pos: Vector2, ore
 	_rec_add_item(rec, reward_id, amt)
 	_rec_add_skill_xp(rec, "mining", 2)
 	if reward_id == "rock":
-		_rec_advance_quests(rec, "gather_rock", amt)
+		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "gather_rock", amt))
+	# Mine rocks settle here, not through req_gather_complete (which rejects
+	# mine_ ids): the "碎石样本" quest type "mine" must advance on the server too,
+	# or it would never pay now that co-op completion no longer pays locally.
+	_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "mine", 1))
 
 	var ladder_pos := Vector2.ZERO
 	if not bool(fstate.get("has_ladder", false)):
@@ -2814,7 +2845,7 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			var cap := GameState.FRIENDSHIP_PER_HEART * GameState.FRIENDSHIP_MAX_HEARTS
 			friends[npc_id] = clampi(maxi(0, _safe_int(friends.get(npc_id, 0))) + points, 0, cap)
 			rec["npc_friendship"] = friends
-			_rec_advance_quests(rec, "gift", 1)
+			_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "gift", 1))
 			_send_player_delta(sender_id, {
 				"inventory_items": {gift_id: _rec_get_item(rec, gift_id)},
 				"npc_friendship": friends.duplicate(true),

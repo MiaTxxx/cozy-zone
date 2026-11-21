@@ -682,6 +682,45 @@ func _run() -> void:
 	_assert_eq(int(s3.get("total_online", -1)), 1,
 		"the server removes a cleanly closed client immediately (no ghost)")
 
+	# --- a server-completed quest pays its reward once ----------------------
+	# Co-op completion used to be paid only by the client, so a shipping/gather
+	# quest completed by a server action paid nothing. Seed an active chop quest
+	# into the player's record; one gather should complete it, pay 80 coins and
+	# grant the item through the server's full delta.
+	print("[VerifyMP] testing server-side quest payout")
+	var uid_r := "quest00000000000000000000000000001"
+	var tok_r := "c".repeat(64)
+	var q_rec := {
+		"player_uid": uid_r, "auth_token": tok_r, "player_name": "任务付款",
+		"coins": 50, "times_passed_out": 0, "total_shipped_gold": 0,
+		"shipping_bin": {}, "inventory": {"wood": 0},
+		"max_energy": 270.0, "max_health": 100.0,
+		"current_scene_id": "cottage_yard", "player_pos": {"x": 240.0, "y": 190.0},
+		"active_quests": [{
+			"id": "q_seed_chop", "title": "木料补给", "type": "chop",
+			"status": "active", "target": 1, "goal": 1, "progress": 0,
+			"reward_coins": 80, "reward": 80,
+			"reward_item": "wood", "reward_amount": 5,
+		}],
+	}
+	var q_dir := _abs_user(SAVE_DIR).path_join("players")
+	DirAccess.make_dir_recursive_absolute(q_dir)
+	var q_file := FileAccess.open(q_dir.path_join(uid_r + ".json"), FileAccess.WRITE)
+	if q_file != null:
+		q_file.store_string(JSON.stringify(q_rec))
+		q_file.close()
+	_spawn_client("R1", uid_r, tok_r, SERVER_PASSWORD, false, "任务付款", true)
+	var r1 := await _read_report("R1")
+	_assert_true(bool(r1.get("connected", false)), "the quest-payout client connected")
+	_assert_eq(str(r1.get("quest_before", "")), "active", "the seeded quest starts active")
+	_assert_eq(int(r1.get("coins_before", -1)), 50, "the seeded wallet starts at 50")
+	_assert_eq(str(r1.get("quest_after", "")), "completed", "the gather completes the server quest")
+	_assert_eq(int(r1.get("coins_after", -1)), 130, "the server pays the 80-coin quest reward once")
+	_assert_eq(int(r1.get("wood_after", -1)), 6, "the gather plus the 5-wood reward reached the client")
+	await _wait(0.8)
+	var q_rec_after := _read_json(q_dir.path_join(uid_r + ".json"))
+	_assert_eq(int(q_rec_after.get("coins", -1)), 130, "the paid wallet is persisted on the server")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.

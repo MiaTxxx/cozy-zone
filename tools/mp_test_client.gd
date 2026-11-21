@@ -489,6 +489,23 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "R1":
+		# A pre-seeded active chop quest (reward 80) must be paid by the server
+		# when this gather completes it. The client only sends the gather; the
+		# reward must arrive in the server's full delta.
+		await _wait(0.6)
+		_report["coins_before"] = int(_gs.coins)
+		var q_before: Array = _gs.get("active_quests")
+		_report["quest_before"] = str((q_before[0] as Dictionary).get("status", "")) if not q_before.is_empty() else ""
+		_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 1, 30.0)
+		await _wait(1.4)
+		_report["coins_after"] = int(_gs.coins)
+		var q_after: Array = _gs.get("active_quests")
+		_report["quest_after"] = str((q_after[0] as Dictionary).get("status", "")) if not q_after.is_empty() else ""
+		_report["wood_after"] = int((_gs.get("inventory") as Dictionary).get("wood", 0))
+		_write_report()
+		return
+
 	if _role == "Q1":
 		# Clean window-close path: SceneManager.shutdown_for_quit() must close the
 		# peer so the server removes this player immediately instead of waiting

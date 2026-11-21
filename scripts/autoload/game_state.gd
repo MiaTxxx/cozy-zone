@@ -1662,16 +1662,22 @@ func advance_quests(type: String, amount: int = 1) -> void:
 		q["progress"] = progress
 		if progress >= target:
 			q["status"] = "completed"
-			var coins_reward := int(q.get("reward_coins", q.get("reward", 0)))
-			if coins_reward > 0:
-				add_coins(coins_reward)
-			var item_id := str(q.get("reward_item", ""))
-			var item_amount := int(q.get("reward_amount", 0))
-			if not item_id.is_empty() and item_amount > 0:
-				add_item(item_id, item_amount)
-			toast_requested.emit("委托完成：%s！奖励 %s" % [str(q.get("title", "")), get_quest_reward_text(q)])
-			quest_completed.emit(q)
-			AudioManager.play_sfx("affection_up", 1.0, 1.08)
+			# Co-op: the server advances its own record and pays the reward in
+			# the same action. Paying locally too meant a server-only completion
+			# (shipping) never paid at all, while a local one could be lost if the
+			# socket dropped before the next snapshot. The server's full delta
+			# below is authoritative and triggers the single completion toast.
+			if not NetworkManager.is_client():
+				var coins_reward := int(q.get("reward_coins", q.get("reward", 0)))
+				if coins_reward > 0:
+					add_coins(coins_reward)
+				var item_id := str(q.get("reward_item", ""))
+				var item_amount := int(q.get("reward_amount", 0))
+				if not item_id.is_empty() and item_amount > 0:
+					add_item(item_id, item_amount)
+				toast_requested.emit("委托完成：%s！奖励 %s" % [str(q.get("title", "")), get_quest_reward_text(q)])
+				quest_completed.emit(q)
+				AudioManager.play_sfx("affection_up", 1.0, 1.08)
 	_prioritize_active_quests()
 	state_changed.emit()
 
