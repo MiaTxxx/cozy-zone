@@ -1811,6 +1811,18 @@ func _test_dedicated_server_guards() -> void:
 	srv.call("_process", 30.0)
 	srv.call("_process", 30.0)
 	_assert_true(not FileAccess.file_exists(tmp.path_join("world.json")), "An empty dedicated server does not flush world.json")
+	# An empty server must also freeze the clock and the beds: with no peers the
+	# tick is gated, so a week of idle time cannot dry crops or roll days.
+	var idle_day: int = gs.current_day
+	var idle_clock: int = gs.clock_minutes
+	gs.farm_plots["verify_idle_plot"] = {"crop": "carrot", "stage": 1, "growth": 0.0, "watered": true}
+	srv.call("_process", 780.0)
+	_assert_eq(gs.current_day, idle_day, "An empty dedicated server does not advance the day")
+	_assert_eq(gs.clock_minutes, idle_clock, "An empty dedicated server does not advance the clock")
+	var idle_plot: Dictionary = gs.farm_plots.get("verify_idle_plot", {})
+	_assert_eq(int(idle_plot.get("stage", -1)), 1, "An empty dedicated server does not grow crops")
+	_assert_true(bool(idle_plot.get("watered", false)), "An empty dedicated server does not dry the beds")
+	gs.farm_plots.erase("verify_idle_plot")
 	root.remove_child(srv)
 	srv.free()
 	_ds_wipe(ProjectSettings.globalize_path(tmp))
@@ -1833,6 +1845,7 @@ func _test_dedicated_server_guards() -> void:
 	_assert_true(FileAccess.file_exists(tmp.path_join("players").path_join("abc12345000000000000000000000001.json")),
 		"A corrupt record must not stop later peers from being saved")
 	_assert_true(not (nm.get("peers_by_id") as Dictionary).has(91), "A corrupt non-Dictionary record is dropped")
+	_assert_true(FileAccess.file_exists(tmp.path_join("world.json")), "The 30 s flush writes world.json")
 	root.remove_child(srv)
 	srv.free()
 	_ds_wipe(ProjectSettings.globalize_path(tmp))

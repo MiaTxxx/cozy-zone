@@ -78,7 +78,7 @@ func _spawn_server(max_players: int = 16) -> void:
 	_server_pid = OS.create_process(_exe, args)
 
 
-func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0) -> void:
+func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0) -> int:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
 		"--path", _project_dir,
@@ -100,7 +100,7 @@ func _spawn_client(role: String, uid: String, token: String, password: String, l
 		args.append("--spam-hellos=1")
 	if soak > 0:
 		args.append("--soak=%d" % soak)
-	OS.create_process(_exe, args)
+	return OS.create_process(_exe, args)
 
 
 func _wait_pid_gone(pid: int, limit: float = 12.0) -> void:
@@ -608,6 +608,46 @@ func _run() -> void:
 	var rec_gf := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join("%s.json" % uid_gf))
 	_assert_eq(int((rec_gf.get("inventory", {}) as Dictionary).get("wildflower", -1)), 2, "the server record saved the spent flower")
 	_assert_eq(int((rec_gf.get("npc_friendship", {}) as Dictionary).get("florist", -1)), 80, "the server record saved the friendship")
+
+	# --- a disconnecting sleeper must neither block nor roll the day --------
+	# Two players online; the one who voted for bed is killed abruptly without
+	# the other ever voting. The survivor's bar must fall back to 0/1 (the
+	# departed vote is withdrawn) and the day must NOT advance on its own: a
+	# stale ready flag would satisfy the 1-player barrier and silently roll the
+	# day under the survivor. Then the survivor must be able to end the day
+	# alone, proving the departed peer no longer counts towards the barrier.
+	print("[VerifyMP] testing a sleeping player disconnecting")
+	var day_before_dc := int(_read_json(_abs_user(SAVE_DIR).path_join("world.json")).get("current_day", 0))
+	var uid_dc_leave := "dc111111222233334444555566667777"
+	var tok_dc_leave := "d".repeat(64)
+	var uid_dc_stay := "dc222222333344445555666677778888"
+	var tok_dc_stay := "e".repeat(64)
+	# The survivor never votes; it only soaks long enough to observe the server
+	# drop the departed peer from the online set.
+	_spawn_client("S2", uid_dc_stay, tok_dc_stay, SERVER_PASSWORD, false, "幸存者", true, "", false, 15)
+	await _wait(0.8)
+	# H12 votes ~1.5 s after its welcome; killing it at 4 s leaves the vote in
+	# (server has 1/2) and then removes the peer without a clean disconnect.
+	var sleeper_pid := _spawn_client("H12", uid_dc_leave, tok_dc_leave, SERVER_PASSWORD, false, "先睡者", true)
+	await _wait(4.0)
+	if sleeper_pid > 0:
+		OS.kill(sleeper_pid)
+	var survivor := await _read_report("S2")
+	_assert_true(bool(survivor.get("connected", false)), "the surviving client stayed connected")
+	_assert_eq(int(survivor.get("total_online", -1)), 1, "the departed sleeper left the online set")
+	_assert_eq(int(survivor.get("sleep_ready_count", -1)), 0, "the departed sleeper's ready vote was withdrawn")
+	_assert_true(not bool(survivor.get("day_received", true)), "a sleeping player who disconnects does not roll the day alone")
+	var world_dc := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	_assert_eq(int(world_dc.get("current_day", 0)), day_before_dc, "world.json did not advance on the disconnect")
+
+	# The reconnected/departed identity now stands alone; its vote must settle
+	# the day exactly once, with no ghost peer left in the denominator.
+	_spawn_client("H12", uid_dc_leave, tok_dc_leave, SERVER_PASSWORD, false, "先睡者", true)
+	var solo_day := await _read_report("H12")
+	_assert_true(bool(solo_day.get("day_rolled", false)), "a lone remaining player can still roll the day")
+	_assert_eq(int(solo_day.get("day", 0)), day_before_dc + 1, "the lone vote advanced the day exactly once")
+	var world_dc_after := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
+	_assert_eq(int(world_dc_after.get("current_day", 0)), day_before_dc + 1, "world.json records exactly one day roll")
 
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
