@@ -10556,6 +10556,27 @@ func _test_ui_resolutions_guards() -> void:
 				"Lobby control %s is inside the canvas at %s (rect=%s)" % [ctrl_name, str(window_size), str(lobby_ctrl_rect)])
 			_assert_true(lobby_panel_rect.encloses(lobby_ctrl_rect),
 				"Lobby control %s is inside its panel at %s (rect=%s)" % [ctrl_name, str(window_size), str(lobby_ctrl_rect)])
+		# The creator's content (two 236/409-wide columns plus margins) used to
+		# outgrow its 660 px panel: the stage card and the right-hand buttons drew
+		# over the wooden frame, leaving no inner margin on either side.
+		title.call("_close_multiplayer_modal")
+		title.call("open_creation_modal")
+		await process_frame
+		await process_frame
+		var create_panel := title.get_node("CreationModal/Panel") as Control
+		var create_margin := title.get_node("CreationModal/Panel/Margin") as Control
+		var create_vbox := title.get_node("CreationModal/Panel/Margin/MainVBox") as Control
+		var create_panel_rect := create_panel.get_global_rect()
+		var create_margin_rect := create_margin.get_global_rect()
+		_assert_true(canvas.encloses(create_panel_rect),
+			"Creator panel is inside the canvas at %s (rect=%s)" % [str(window_size), str(create_panel_rect)])
+		_assert_true(create_panel_rect.encloses(create_margin_rect),
+			"Creator content margin is inside its panel at %s (panel=%s margin=%s)" % [str(window_size), str(create_panel_rect), str(create_margin_rect)])
+		var create_inner := create_panel_rect.grow(-16.0)
+		_assert_true(create_inner.encloses(create_vbox.get_global_rect()),
+			"Creator columns keep an inner margin at %s (inner=%s vbox=%s)" % [str(window_size), str(create_inner), str(create_vbox.get_global_rect())])
+		title.call("close_creation_modal")
+		await process_frame
 		title.queue_free()
 		await process_frame
 
