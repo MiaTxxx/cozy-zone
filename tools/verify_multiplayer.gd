@@ -408,6 +408,17 @@ func _run() -> void:
 	var alt_path := _abs_user(SAVE_DIR).path_join("players").path_join(alt_uid + ".json")
 	_assert_true(not FileAccess.file_exists(alt_path), "A rejected uid switch writes no new player record")
 
+	# --- uid spellings that collapse to one filename are refused ------------
+	# "bad.uid…" would be saved as "baduid….json"; a second spelling of the same
+	# record could then bypass peer_by_uid's duplicate-login protection.
+	var uid_alias := "bad.uid" + "0".repeat(24)
+	_spawn_client("N20", uid_alias, "e".repeat(64), SERVER_PASSWORD, false, "别名", true)
+	var n20 := await _read_report("N20")
+	_assert_true(not bool(n20.get("connected", true)), "A non-canonical uid is refused")
+	_assert_true(str(n20.get("fail_reason", "")).contains("身份"), "The refusal names the identity bounds")
+	var alias_path := _abs_user(SAVE_DIR).path_join("players").path_join(uid_alias.replace(".", "") + ".json")
+	_assert_true(not FileAccess.file_exists(alias_path), "A refused uid alias writes no record")
+
 	# --- two simultaneous joins claiming one name ---------------------------
 	# Both handshakes land back to back; whichever wins, the pair must be
 	# exactly {name, name#2} and never the same string twice.

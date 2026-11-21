@@ -529,6 +529,20 @@ func _sanitize_display_name(raw: String) -> String:
 	return cleaned
 
 
+# The uid is also the players/<uid>.json filename and the duplicate-login key.
+# Dots/slashes are stripped by SaveManager's filename sanitizer and uppercase
+# folds to the same file on Windows, so two spellings could address one record
+# while bypassing peer_by_uid. Only canonical lowercase [a-z0-9_-] is allowed.
+func _canonical_player_uid(raw: String) -> String:
+	var lowered := raw.to_lower()
+	for i in range(lowered.length()):
+		var code := lowered.unicode_at(i)
+		var ok := (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code == 95 or code == 45
+		if not ok:
+			return ""
+	return lowered
+
+
 func _release_name_for_uid(uid: String) -> void:
 	for key in name_owner.keys():
 		if str(name_owner[key]) == uid:
@@ -1016,7 +1030,7 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		rpc_reject.rpc_id(sender_id, "房间口令错误")
 		_schedule_disconnect_peer(sender_id)
 		return
-	var clean_uid := player_uid.strip_edges()
+	var clean_uid := _canonical_player_uid(player_uid.strip_edges())
 	var clean_token := auth_token.strip_edges()
 	# Bounds keep a malformed client from minting 400-char filenames under players/.
 	if clean_uid.length() < 8 or clean_uid.length() > 64 or clean_token.length() < 16 or clean_token.length() > 128:
