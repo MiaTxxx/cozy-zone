@@ -489,6 +489,18 @@ func _run() -> void:
 		_write_report()
 		return
 
+	if _role == "Q1":
+		# Clean window-close path: SceneManager.shutdown_for_quit() must close the
+		# peer so the server removes this player immediately instead of waiting
+		# for the ENet timeout (a ghost that also blocks the sleep vote).
+		await _wait(0.5)
+		var sm := root.get_node("SceneManager")
+		sm.call("shutdown_for_quit")
+		await _wait(1.0)
+		_report["clean_quit"] = not bool(_nm.call("is_client"))
+		_write_report()
+		return
+
 	if _role == "C" or _role.begins_with("N"):
 		# Restart-persistence / duplicate-name probe: just load the record and report.
 		await _wait(0.8)

@@ -665,6 +665,23 @@ func _run() -> void:
 	var rec_k := _read_json(_abs_user(SAVE_DIR).path_join("players").path_join(uid_k + ".json"))
 	_assert_eq(int(rec_k.get("coins", -1)), 45, "the defeat loss is persisted on the server record")
 
+	# --- closing the window removes the peer immediately --------------------
+	# The survivor soaks long enough to see the online count after Q1 disconnects.
+	print("[VerifyMP] testing clean window-close disconnect")
+	var uid_q := "quit00000000000000000000000000001"
+	var tok_q := "a".repeat(64)
+	var uid_s := "quit00000000000000000000000000002"
+	var tok_s := "b".repeat(64)
+	_spawn_client("S3", uid_s, tok_s, SERVER_PASSWORD, false, "幸存者", true, "", false, 4)
+	await _wait(0.8)
+	_spawn_client("Q1", uid_q, tok_q, SERVER_PASSWORD, false, "退出者", true)
+	var q1 := await _read_report("Q1")
+	_assert_true(bool(q1.get("connected", false)), "the closing client connected")
+	_assert_true(bool(q1.get("clean_quit", false)), "the closing client left client mode")
+	var s3 := await _read_report("S3")
+	_assert_eq(int(s3.get("total_online", -1)), 1,
+		"the server removes a cleanly closed client immediately (no ghost)")
+
 	# --- a full server answers with a reason -------------------------------
 	# Without headroom the transport would drop the extra client silently and it
 	# would sit in a ~30 s timeout with a vague error.
