@@ -10510,6 +10510,63 @@ func _test_camera_bounds_guards() -> void:
 	_assert_eq(next_cam.limit_bottom, 24 * 16, "Scene replacement rebuilds camera limit_bottom")
 	next.queue_free()
 	await process_frame
+
+	# 21:9 / ultrawide: the stretched canvas is 1706x720, so the same camera
+	# zoom spans more world px. The small cottage room must zoom out enough that
+	# the extra width still lands inside the ground instead of showing void.
+	root.size = Vector2i(2560, 1080)
+	await process_frame
+	await process_frame
+	var uw_canvas := root.get_visible_rect().size
+	_assert_true(uw_canvas.x > 1600.0, "Ultrawide canvas is wider than the design viewport (got %s)" % str(uw_canvas))
+	var uw := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(uw)
+	await process_frame
+	await physics_frame
+	var uw_player := uw.get_node("YSortRoot/Player") as CharacterBody2D
+	var uw_cam := uw_player.get_node("Camera2D") as Camera2D
+	var uw_ground := uw.get_node("GroundLayer") as TileMapLayer
+	var uw_used := uw_ground.get_used_rect()
+	var uw_per := Vector2(uw_ground.tile_set.tile_size) * uw_ground.global_scale
+	var uw_bounds := Rect2(uw_ground.global_position + Vector2(uw_used.position) * uw_per, Vector2(uw_used.size) * uw_per)
+	var uw_span := uw_canvas / uw_cam.zoom
+	_assert_true(uw_span.x <= uw_bounds.size.x + 0.5 and uw_span.y <= uw_bounds.size.y + 0.5,
+		"Ultrawide cottage view %s fits its %s ground at zoom %.3f" % [str(uw_span), str(uw_bounds.size), uw_cam.zoom.x])
+	for corner in [uw_bounds.position + Vector2(8, 8), uw_bounds.end - Vector2(8, 8)]:
+		uw_player.global_position = corner
+		uw_cam.reset_smoothing()
+		await physics_frame
+		await physics_frame
+		var uw_visible := Rect2(uw_cam.get_screen_center_position() - uw_span * 0.5, uw_span)
+		_assert_true(uw_visible.position.x >= uw_bounds.position.x - 0.5 and uw_visible.position.y >= uw_bounds.position.y - 0.5
+			and uw_visible.end.x <= uw_bounds.end.x + 0.5 and uw_visible.end.y <= uw_bounds.end.y + 0.5,
+			"Ultrawide cottage corner %s keeps the view inside the ground (view=%s)" % [str(corner), str(uw_visible)])
+	uw.queue_free()
+	await process_frame
+
+	# Resizing a live window must re-fit the camera, not wait for a map change.
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	await process_frame
+	var rs := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	root.add_child(rs)
+	await process_frame
+	await physics_frame
+	var rs_player := rs.get_node("YSortRoot/Player") as CharacterBody2D
+	var rs_cam := rs_player.get_node("Camera2D") as Camera2D
+	var rs_zoom := rs_cam.zoom.x
+	root.size = Vector2i(2560, 1080)
+	await process_frame
+	await process_frame
+	await process_frame
+	_assert_true(rs_cam.zoom.x > rs_zoom + 0.01,
+		"Resizing wider re-fits the live camera (%.3f -> %.3f)" % [rs_zoom, rs_cam.zoom.x])
+	var rs_span := root.get_visible_rect().size / rs_cam.zoom
+	var rs_bounds := Rect2(Vector2.ZERO, Vector2(18 * 16, 13 * 16))
+	_assert_true(rs_span.x <= rs_bounds.size.x + 0.5 and rs_span.y <= rs_bounds.size.y + 0.5,
+		"Resized live view fits the ground (span=%s)" % str(rs_span))
+	rs.queue_free()
+	await process_frame
 	root.size = saved_window
 	await process_frame
 	_reset_ui_state()

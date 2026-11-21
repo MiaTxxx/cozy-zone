@@ -279,25 +279,28 @@ func _setup_seasonal_world() -> void:
 func _apply_camera_bounds() -> void:
 	# A Camera2D cannot clamp an axis whose visible span is wider than its limit
 	# rect: it centres the view instead and half the void shows on each side
-	# (measured at the 1280x720 design viewport: the 18x13 cottage room at zoom 4
-	# shows 16 px of background past both walls, the 26x18 mine at zoom 3 shows
-	# 5.3 px). Keep the authored zoom while the ground can contain the view and
-	# only raise it as far as needed, so the limits can clamp at every corner.
-	# The authored design viewport is the reference, not the live window: stretch
-	# mode is canvas_items/expand, so a non-16:9 window (or the headless
-	# verifier's square one) would otherwise silently re-zoom every map.
+	# (the 18x13 cottage room at zoom 4 shows 16 px of background past both
+	# walls at 1280x720; on a 21:9 window the same room shows ~48 px per side).
+	# Keep the authored zoom while the ground can contain the LIVE view and only
+	# raise it as far as needed, so the limits can clamp at every corner.
+	# The live canvas is the reference: stretch is canvas_items/expand, so a
+	# wider-than-16:9 window makes the same world px span wider and would show
+	# void unless the zoom follows it. Re-applied on viewport resize.
 	if _player == null:
 		return
 	var cam := _player.get_node_or_null("Camera2D") as Camera2D
 	if cam == null:
 		return
 	var map_size := Vector2(map_width_tiles * TILE_PIXELS, map_height_tiles * TILE_PIXELS)
-	var view := Vector2(
-		float(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
-		float(ProjectSettings.get_setting("display/window/size/viewport_height", 720))
-	)
+	var view := Vector2(1280.0, 720.0)
+	if is_inside_tree():
+		var live := get_viewport().get_visible_rect().size
+		if live.x > 0.0 and live.y > 0.0:
+			view = live
 	if map_size.x <= 0.0 or map_size.y <= 0.0 or view.x <= 0.0 or view.y <= 0.0:
 		return
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
+		get_viewport().size_changed.connect(_on_viewport_size_changed)
 	if _player.has_method("set_camera_limits"):
 		_player.set_camera_limits(0, 0, int(map_size.x), int(map_size.y))
 	var base_zoom := float(camera_zoom) if camera_zoom > 0.0 else cam.zoom.x
@@ -310,6 +313,21 @@ func _apply_camera_bounds() -> void:
 	# own _ready; re-derive it from the zoom the camera actually runs now.
 	if _player.has_method("_apply_camera_scale"):
 		_player.call("_apply_camera_scale")
+
+
+func _on_viewport_size_changed() -> void:
+	if not is_inside_tree():
+		return
+	var before := _camera_zoom()
+	_apply_camera_bounds()
+	var after := _camera_zoom()
+	if not is_equal_approx(before, after):
+		# Name tags, chat bubbles and remote tool props counter-scale against
+		# the camera, so they must follow a resize too.
+		for pid in _remote_players.keys():
+			var remote = _remote_players[pid]
+			if is_instance_valid(remote) and remote.has_method("apply_zoom_scale"):
+				remote.call("apply_zoom_scale", after)
 
 func _camera_zoom() -> float:
 	if _player == null:
