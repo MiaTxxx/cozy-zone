@@ -2,22 +2,22 @@
   // ---------------- Data ----------------
   const HERO_SLIDES = [
     {
-      src: "screenshots/world_cottage_yard.jpg",
+      src: "screenshots/world_cottage_yard.png",
       title: "橡树小屋庭院",
       cap: "橡树小屋庭院（私人农场）：农田、牧场围栏、出货箱与双人共享仓库",
     },
     {
-      src: "screenshots/mp_windmill_stalls.jpg",
+      src: "screenshots/mp_windmill_stalls.png",
       title: "风车集市",
       cap: "风车集市：8 个玩家实体摆摊位、全服交易市场板与每日委托板",
     },
     {
-      src: "screenshots/world_mirror_lake.jpg",
+      src: "screenshots/world_mirror_lake.png",
       title: "镜湖浅滩",
       cap: "镜湖浅滩：多人垂钓点、湖心宝箱、夏夜灯会与钓鱼大赛报名板",
     },
     {
-      src: "screenshots/world_tiny_ski.jpg",
+      src: "screenshots/world_tiny_ski.png",
       title: "云顶滑雪场",
       cap: "云顶滑雪场：索道登顶、红蓝回转旗门计时赛与 Top-20 滑雪排行榜",
     },
@@ -29,7 +29,7 @@
       label: "M1 好友与待领箱",
       title: "唯一好友码 · 三入口名片 · 个人待领箱",
       desc: "以持久化角色身份 player_uid 为主键，自动分配防混淆唯一好友码（CZ-XXXX-XXXX）。改名后好友关系与权限完整保留。",
-      img: "screenshots/mp_social_hub.jpg",
+      img: "screenshots/mp_social_hub.png",
       cap: "联机好友中心：展示我的好友码、在线状态、外观头像名片、快捷串门与个人待领箱入口",
       bullets: [
         "三种加好友入口：输入好友码、点击公共地图远程玩家、或搜索昵称，均先展示完整名片再申请。",
@@ -42,7 +42,7 @@
       label: "M2 私人农场与权限",
       title: "独立私人农场 · 细粒度权限 · 10 秒请离",
       desc: "每位玩家的私人农场独立保存在 farms/<owner_uid>.json，服务端按 peer_farm_owner 严格隔离同图可见性与状态同步。",
-      img: "screenshots/mp_farm_perms.jpg",
+      img: "screenshots/mp_farm_perms.png",
       cap: "私人农场权限面板：访问模式切换、长期通行权、6 项细粒度权限勾选与按好友收获分成规则",
       bullets: [
         "四种访问模式：申请访问（默认）、好友自由访问、仅限邀请、禁止访问（仅暂停通行权，重开自动恢复）。",
@@ -55,7 +55,7 @@
       label: "M2 双人共享仓库",
       title: "独立双人共享仓库 · 三桶溯源 · 自动清算",
       desc: "选择“完全共享”时，农场主人与每位获授权好友各有一个专属仓库（例如小雨与主人的仓库和阿明与主人的仓库严格隔离）。",
-      img: "screenshots/mp_shared_chest.jpg",
+      img: "screenshots/mp_shared_chest.png",
       cap: "独立双人共享仓库：同格物品精确追踪共同收成、主人存入与好友存入三桶来源",
       bullets: [
         "仅主人与对应好友两人可见可存取，第三方好友即使在同一农场也无法窥视或操作。",
@@ -68,7 +68,7 @@
       label: "M5 实体摊位与市场",
       title: "风车集市 8 实体摊位 · 离线寄售 · 全服交易市场",
       desc: "同一批寄售商品在风车集市实体摊位与全服交易市场共用服务端托管库存，卖家离开或下线后依然可以成交。",
-      img: "screenshots/mp_market_board.jpg",
+      img: "screenshots/mp_market_board.png",
       cap: "全服交易市场：支持搜索、按价格/时间排序、标注出货箱基础参考价并支持撤单退回待领箱",
       bullets: [
         "并发购买最后 1 件时由服务端原子结算：仅首位买家成交，次位买家 0 扣款。",
@@ -81,7 +81,7 @@
       label: "M5 防骗面对面交易",
       title: "双向透明核对 · 任意改价重置双方确认",
       desc: "在公共地图点击远程玩家名片即可发起面对面交易，由服务端托管交易会话并保障原子交换。",
-      img: "screenshots/mp_face_trade.jpg",
+      img: "screenshots/mp_face_trade.png",
       cap: "面对面安全交易：双方实时查看彼此金币与物品报价，修改任何项目立即取消双方确认",
       bullets: [
         "双方同时核对对方提供的物品明细与金币金额。",
@@ -92,17 +92,17 @@
   ];
 
   const MAPS = [
-    { name: "橡树小屋庭院", id: "cottage_yard", cat: "private", tag: "私人农场", img: "screenshots/world_cottage_yard.jpg", desc: "联机按人隔离的私人农场庭院，含农田、自由开垦草地、牧场动物、出货箱与双人共享仓库。" },
-    { name: "橡树小屋室内", id: "cottage_interior", cat: "private", tag: "私人室内", img: "screenshots/world_cottage_interior.jpg", desc: "休息日结存档、12 道菜谱料理灶台、电视天气/运势/食谱频道、衣橱换装与室内装修。" },
-    { name: "风车集市", id: "windmill_market", cat: "event", tag: "商业 / 丰收祭", img: "screenshots/mp_windmill_stalls.jpg", desc: "8 个玩家实体摆摊位、全服交易市场板、铁匠铺、种子铺、每日委托板与秋季丰收祭会场。" },
-    { name: "镜湖浅滩", id: "mirror_lake", cat: "event", tag: "水域 / 灯会", img: "screenshots/world_mirror_lake.jpg", desc: "多人个人结算垂钓点、镜湖钓鱼大赛报名板、圆舟湖心寻宝与夏季夏夜灯会会场。" },
-    { name: "林间小站", id: "station_path", cat: "event", tag: "枢纽 / 花祭", img: "screenshots/world_station_path.jpg", desc: "社区中心 6 大收集包实景修复区、矿车快速传送枢纽与春季花祭会场。" },
-    { name: "云顶滑雪场", id: "tiny_ski", cat: "event", tag: "雪山 / 排行榜", img: "screenshots/world_tiny_ski.jpg", desc: "索道缆车登顶、6 道红蓝回转旗门计时赛、雪怪教练与全服 Top-20 持久化滑雪榜。" },
-    { name: "微风松林", id: "whispering_woods", cat: "public", tag: "公共森林", img: "screenshots/world_whispering_woods.jpg", desc: "多人探索、个人木材/蘑菇采集、合作稀有矿脉、清除荆棘与林间木工坊。" },
-    { name: "松林矿洞", id: "mine", cat: "public", tag: "组队副本", img: "screenshots/world_mine.jpg", desc: "土岩/冰晶/熔岩无限矿层、电梯与梯子、服务端权威怪物与每 5 层组队首领独立掉落。" },
-    { name: "溪流花谷", id: "stream_valley", cat: "public", tag: "公共野外", img: "screenshots/world_stream_valley.jpg", desc: "沿河垂钓点、季节野花采集、钓客柳叔与采风画师。" },
-    { name: "星光山丘", id: "starlight_hill", cat: "public", tag: "高地 / 星光夜", img: "screenshots/world_starlight_hill.jpg", desc: "观景高地、水晶矿脉与冬季星光夜祭典会场。" },
-    { name: "晴空微缩小镇", id: "tiny_city", cat: "public", tag: "公共小镇", img: "screenshots/world_tiny_city.jpg", desc: "杂货铺（浓缩咖啡与精选种子）、城乡鲜食快递订单。" },
+    { name: "橡树小屋庭院", id: "cottage_yard", cat: "private", tag: "私人农场", img: "screenshots/world_cottage_yard.png", desc: "联机按人隔离的私人农场庭院，含农田、自由开垦草地、牧场动物、出货箱与双人共享仓库。" },
+    { name: "橡树小屋室内", id: "cottage_interior", cat: "private", tag: "私人室内", img: "screenshots/world_cottage_interior.png", desc: "休息日结存档、12 道菜谱料理灶台、电视天气/运势/食谱频道、衣橱换装与室内装修。" },
+    { name: "风车集市", id: "windmill_market", cat: "event", tag: "商业 / 丰收祭", img: "screenshots/mp_windmill_stalls.png", desc: "8 个玩家实体摆摊位、全服交易市场板、铁匠铺、种子铺、每日委托板与秋季丰收祭会场。" },
+    { name: "镜湖浅滩", id: "mirror_lake", cat: "event", tag: "水域 / 灯会", img: "screenshots/world_mirror_lake.png", desc: "多人个人结算垂钓点、镜湖钓鱼大赛报名板、圆舟湖心寻宝与夏季夏夜灯会会场。" },
+    { name: "林间小站", id: "station_path", cat: "event", tag: "枢纽 / 花祭", img: "screenshots/world_station_path.png", desc: "社区中心 6 大收集包实景修复区、矿车快速传送枢纽与春季花祭会场。" },
+    { name: "云顶滑雪场", id: "tiny_ski", cat: "event", tag: "雪山 / 排行榜", img: "screenshots/world_tiny_ski.png", desc: "索道缆车登顶、6 道红蓝回转旗门计时赛、雪怪教练与全服 Top-20 持久化滑雪榜。" },
+    { name: "微风松林", id: "whispering_woods", cat: "public", tag: "公共森林", img: "screenshots/world_whispering_woods.png", desc: "多人探索、个人木材/蘑菇采集、合作稀有矿脉、清除荆棘与林间木工坊。" },
+    { name: "松林矿洞", id: "mine", cat: "public", tag: "组队副本", img: "screenshots/world_mine.png", desc: "土岩/冰晶/熔岩无限矿层、电梯与梯子、服务端权威怪物与每 5 层组队首领独立掉落。" },
+    { name: "溪流花谷", id: "stream_valley", cat: "public", tag: "公共野外", img: "screenshots/world_stream_valley.png", desc: "沿河垂钓点、季节野花采集、钓客柳叔与采风画师。" },
+    { name: "星光山丘", id: "starlight_hill", cat: "public", tag: "高地 / 星光夜", img: "screenshots/world_starlight_hill.png", desc: "观景高地、水晶矿脉与冬季星光夜祭典会场。" },
+    { name: "晴空微缩小镇", id: "tiny_city", cat: "public", tag: "公共小镇", img: "screenshots/world_tiny_city.png", desc: "杂货铺（浓缩咖啡与精选种子）、城乡鲜食快递订单。" },
   ];
 
   const CROPS = [
@@ -155,22 +155,22 @@
   ];
 
   const GALLERY = [
-    { src: "screenshots/world_cottage_yard.jpg", cat: "world", cap: "橡树小屋庭院：私人农场、牧场围栏、出货箱与双人共享仓库" },
-    { src: "screenshots/world_cottage_interior.jpg", cat: "world", cap: "橡树小屋室内：料理灶台、电视机、衣橱换装与卧室休息" },
-    { src: "screenshots/mp_windmill_stalls.jpg", cat: "world", cap: "风车集市：8 个玩家实体摆摊位与全服交易市场板" },
-    { src: "screenshots/world_mirror_lake.jpg", cat: "world", cap: "镜湖浅滩：多人垂钓点、湖心宝箱与钓鱼大赛报名板" },
-    { src: "screenshots/world_station_path.jpg", cat: "world", cap: "林间小站：社区中心修复区与春季花祭会场" },
-    { src: "screenshots/world_whispering_woods.jpg", cat: "world", cap: "微风松林：多人探索、林木采集与合作稀有矿脉" },
-    { src: "screenshots/world_mine.jpg", cat: "world", cap: "松林矿洞：无限矿层、权威怪物与每 5 层首领挑战" },
-    { src: "screenshots/world_stream_valley.jpg", cat: "world", cap: "溪流花谷：沿河垂钓、野花采集与溪畔写生" },
-    { src: "screenshots/world_starlight_hill.jpg", cat: "world", cap: "星光山丘：秋日高地观景与冬季星光夜会场" },
-    { src: "screenshots/world_tiny_city.jpg", cat: "world", cap: "晴空微缩小镇：杂货铺咖啡与城乡快递订单" },
-    { src: "screenshots/world_tiny_ski.jpg", cat: "world", cap: "云顶滑雪场：雪怪教练、红蓝回转旗门与雪山赛道" },
-    { src: "screenshots/mp_social_hub.jpg", cat: "mp", cap: "M1 联机好友与串门中心（唯一好友码 + 名片检索）" },
-    { src: "screenshots/mp_farm_perms.jpg", cat: "mp", cap: "M2 私人农场权限、访问模式、10 秒请离与收获分成" },
-    { src: "screenshots/mp_shared_chest.jpg", cat: "mp", cap: "M2 独立双人共享仓库（共同收成 / 主人存入 / 好友存入）" },
-    { src: "screenshots/mp_market_board.jpg", cat: "mp", cap: "M5 全服交易市场（与实体摊位共用库存 + 出货参考价）" },
-    { src: "screenshots/mp_face_trade.jpg", cat: "mp", cap: "M5 面对面安全交易（改价重置双方确认 + 原子交换）" },
+    { src: "screenshots/world_cottage_yard.png", cat: "world", cap: "橡树小屋庭院：私人农场、牧场围栏、出货箱与双人共享仓库" },
+    { src: "screenshots/world_cottage_interior.png", cat: "world", cap: "橡树小屋室内：料理灶台、电视机、衣橱换装与卧室休息" },
+    { src: "screenshots/mp_windmill_stalls.png", cat: "world", cap: "风车集市：8 个玩家实体摆摊位与全服交易市场板" },
+    { src: "screenshots/world_mirror_lake.png", cat: "world", cap: "镜湖浅滩：多人垂钓点、湖心宝箱与钓鱼大赛报名板" },
+    { src: "screenshots/world_station_path.png", cat: "world", cap: "林间小站：社区中心修复区与春季花祭会场" },
+    { src: "screenshots/world_whispering_woods.png", cat: "world", cap: "微风松林：多人探索、林木采集与合作稀有矿脉" },
+    { src: "screenshots/world_mine.png", cat: "world", cap: "松林矿洞：无限矿层、权威怪物与每 5 层首领挑战" },
+    { src: "screenshots/world_stream_valley.png", cat: "world", cap: "溪流花谷：沿河垂钓、野花采集与溪畔写生" },
+    { src: "screenshots/world_starlight_hill.png", cat: "world", cap: "星光山丘：秋日高地观景与冬季星光夜会场" },
+    { src: "screenshots/world_tiny_city.png", cat: "world", cap: "晴空微缩小镇：杂货铺咖啡与城乡快递订单" },
+    { src: "screenshots/world_tiny_ski.png", cat: "world", cap: "云顶滑雪场：雪怪教练、红蓝回转旗门与雪山赛道" },
+    { src: "screenshots/mp_social_hub.png", cat: "mp", cap: "M1 联机好友与串门中心（唯一好友码 + 名片检索）" },
+    { src: "screenshots/mp_farm_perms.png", cat: "mp", cap: "M2 私人农场权限、访问模式、10 秒请离与收获分成" },
+    { src: "screenshots/mp_shared_chest.png", cat: "mp", cap: "M2 独立双人共享仓库（共同收成 / 主人存入 / 好友存入）" },
+    { src: "screenshots/mp_market_board.png", cat: "mp", cap: "M5 全服交易市场（与实体摊位共用库存 + 出货参考价）" },
+    { src: "screenshots/mp_face_trade.png", cat: "mp", cap: "M5 面对面安全交易（改价重置双方确认 + 原子交换）" },
   ];
 
   // ---------------- Toast & Clipboard ----------------

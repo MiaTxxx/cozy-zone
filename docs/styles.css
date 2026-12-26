@@ -44,6 +44,7 @@ body {
 img {
   max-width: 100%;
   display: block;
+  image-rendering: -webkit-optimize-contrast;
 }
 
 a {
@@ -680,11 +681,6 @@ a:hover {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  transition: transform 0.25s ease;
-}
-
-.map-card:hover .map-thumb-wrap img {
-  transform: scale(1.04);
 }
 
 .map-zoom-badge {
@@ -896,13 +892,13 @@ a:hover {
 }
 
 .lightbox-inner {
-  max-width: min(1120px, 94vw);
+  max-width: min(1440px, 95vw);
   text-align: center;
   position: relative;
 }
 
 .lightbox-inner img {
-  max-height: 78vh;
+  max-height: 84vh;
   margin: 0 auto;
   border-radius: 12px;
   border: 3px solid var(--border-wood);

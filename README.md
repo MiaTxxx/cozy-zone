@@ -27,7 +27,7 @@
   <a href="#-自动化测试与构建">测试与构建</a>
 </p>
 
-<img src="docs/screenshots/world_cottage_yard.jpg" width="92%" alt="Cozy Zone 橡树小屋庭院实机画面" />
+<img src="docs/screenshots/world_cottage_yard.png" width="92%" alt="Cozy Zone 橡树小屋庭院实机画面" />
 
 </div>
 
@@ -49,21 +49,21 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_cottage_yard.jpg" alt="橡树小屋庭院" /><br/>
+      <img src="docs/screenshots/world_cottage_yard.png" alt="橡树小屋庭院" /><br/>
       <sub><b>橡树小屋庭院（私人农场）</b>：农田、牧场围栏、出货箱与双人共享仓库</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_windmill_stalls.jpg" alt="风车集市实体摊位" /><br/>
+      <img src="docs/screenshots/mp_windmill_stalls.png" alt="风车集市实体摊位" /><br/>
       <sub><b>风车集市</b>：8 个玩家实体摆摊位、全服交易市场板与委托板</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_mirror_lake.jpg" alt="镜湖浅滩" /><br/>
+      <img src="docs/screenshots/world_mirror_lake.png" alt="镜湖浅滩" /><br/>
       <sub><b>镜湖浅滩</b>：多人垂钓点、湖心宝箱、夏夜灯会与钓鱼大赛报名板</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_tiny_ski.jpg" alt="云顶滑雪场" /><br/>
+      <img src="docs/screenshots/world_tiny_ski.png" alt="云顶滑雪场" /><br/>
       <sub><b>云顶滑雪场</b>：雪怪教练、红蓝回转旗门与全服 Top-20 滑雪排行榜</sub>
     </td>
   </tr>
@@ -74,27 +74,27 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_social_hub.jpg" alt="好友中心与名片" /><br/>
+      <img src="docs/screenshots/mp_social_hub.png" alt="好友中心与名片" /><br/>
       <sub><b>M1 好友与串门中心</b>：唯一好友码（CZ-XXXX-XXXX）、名片检索与待领箱入口</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_farm_perms.jpg" alt="私人农场权限与收获分成" /><br/>
+      <img src="docs/screenshots/mp_farm_perms.png" alt="私人农场权限与收获分成" /><br/>
       <sub><b>M2 私人农场权限面板</b>：访问模式、6 项细粒度权限、10 秒请离与按好友收获分成</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_shared_chest.jpg" alt="独立双人共享仓库" /><br/>
+      <img src="docs/screenshots/mp_shared_chest.png" alt="独立双人共享仓库" /><br/>
       <sub><b>M2 独立双人共享仓库</b>：同格物品区分共同收成 / 主人存入 / 好友存入，解除前可预览清算</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_market_board.jpg" alt="全服交易市场" /><br/>
+      <img src="docs/screenshots/mp_market_board.png" alt="全服交易市场" /><br/>
       <sub><b>M5 全服交易市场</b>：与实体摊位共用托管库存，标注出货箱基础参考价并支持离线寄售</sub>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <img src="docs/screenshots/mp_face_trade.jpg" width="66%" alt="面对面安全交易" /><br/>
+      <img src="docs/screenshots/mp_face_trade.png" width="66%" alt="面对面安全交易" /><br/>
       <sub><b>M5 面对面防骗交易</b>：双方透明核对金币与物品，任意修改立即重置双方确认状态，双确认原子交换</sub>
     </td>
   </tr>
