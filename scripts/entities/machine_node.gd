@@ -94,6 +94,11 @@ func _process(delta: float) -> void:
 
 
 func get_interaction_prompt() -> String:
+	var rec := GameState.get_machine(uid)
+	if not rec.is_empty():
+		var m_def := GameState.get_machine_def(str(rec.get("machine_id", "")))
+		if str(m_def.get("kind", "")) == "furniture":
+			return "欣赏%s（用镐/斧可收回）" % str(m_def.get("name", "家具"))
 	return GameState.machine_prompt(uid)
 
 
@@ -130,7 +135,19 @@ func interact(player_node: Node2D) -> void:
 	if record.is_empty():
 		return
 	var machine_id := str(record.get("machine_id", ""))
-	if machine_id == "sprinkler" or machine_id == "scarecrow":
+	if machine_id == "wood_chest":
+		var top: Node = self
+		while top.get_parent() != null and top.get_parent() != get_tree().root:
+			top = top.get_parent()
+		var modal := preload("res://scripts/ui/chest_modal.gd").new()
+		top.add_child(modal)
+		modal.call("open_chest", uid)
+		return
+	var m_def := GameState.get_machine_def(machine_id)
+	if str(m_def.get("kind", "")) == "furniture":
+		GameState.toast_requested.emit("温馨家居：%s（用采矿镐/伐木斧挥击可收回行囊）" % str(m_def.get("name", machine_id)))
+		return
+	if machine_id == "sprinkler" or machine_id == "quality_sprinkler" or machine_id == "scarecrow":
 		GameState.toast_requested.emit(GameState.machine_prompt(uid))
 		return
 	if bool(record.get("working", false)):
@@ -157,6 +174,23 @@ func interact(player_node: Node2D) -> void:
 	_sync()
 
 
+func apply_tool_hit(player_node: Node2D, tool_id: String = "") -> void:
+	if tool_id in ["pickaxe", "axe"] and not NetworkManager.is_client():
+		var res := GameState.remove_machine(uid)
+		if bool(res.get("ok", false)):
+			var mid := str(res.get("machine_id", ""))
+			var m_name := str(GameState.ITEM_NAMES.get(mid, mid))
+			AudioManager.play_sfx("axe_chop" if tool_id == "axe" else "rock_break", 0.94, 1.06)
+			if get_parent() != null:
+				ToolVfxHelper.spawn_floating_text(get_parent(), global_position + Vector2(0, -12), "+%s" % m_name, Color(1.0, 0.92, 0.56, 1.0), 12)
+			GameState.toast_requested.emit("已回收：%s" % m_name)
+			queue_free()
+		else:
+			GameState.toast_requested.emit(str(res.get("message", "无法回收")))
+		return
+	interact(player_node)
+
+
 func _load_item_icon(item_id: String) -> Texture2D:
 	var path := GameState.get_item_icon(item_id)
 	if ResourceLoader.exists(path):
@@ -171,49 +205,41 @@ func _on_day_started(_report: Dictionary) -> void:
 	# Farm plots belong to the server in multiplayer: watering them locally marks
 	# the bed wet without telling the server, and that local flag then suppresses
 	# the client's own water action for the whole day, so the crop never grows.
-	if str(record.get("machine_id", "")) == "sprinkler":
+	var smid := str(record.get("machine_id", ""))
+	if smid in ["sprinkler", "quality_sprinkler"]:
+		var radius := 96.0 if smid == "quality_sprinkler" else 56.0
 		if NetworkManager.is_client():
-			# The server has no farm-plot geometry (it never loads the world scenes),
-			# so the client that sees the beds asks it to water the same dry ones.
-			# Without this a co-op sprinkler never watered anything: the client
-			# deliberately skips local watering and the server has no machine node.
-			_water_nearby_plots_via_server()
+			_water_nearby_plots_via_server(radius)
 		else:
-			_water_nearby_plots()
+			_water_nearby_plots(radius)
 	_sync()
 
 
-func _water_nearby_plots_via_server() -> void:
+func _water_nearby_plots_via_server(radius: float = 56.0) -> void:
 	for raw_plot in get_tree().get_nodes_in_group("farm_plots"):
 		if not (raw_plot is Node2D):
 			continue
 		var plot := raw_plot as Node2D
-		if global_position.distance_to(plot.global_position) > 56.0:
+		if global_position.distance_to(plot.global_position) > radius:
 			continue
 		if not plot.has_method("water_by_sprinkler"):
 			continue
-		# Read the bed, never water it here: water_by_sprinkler() flips the local
-		# `watered` flag, so a request the server refuses (or a lost RPC) would
-		# leave this client with a bed that only *looks* wet -- its own water
-		# press is then refused for the rest of the day and the crop stalls.
 		var plot_id := str(plot.get("plot_id"))
 		var local_plot := GameState.get_farm_plot(plot_id)
 		if local_plot.is_empty():
 			continue
-		# Only ask for a dry, still-growing bed; the server's farm action would
-		# otherwise harvest a matured plot instead of watering it.
 		if bool(local_plot.get("watered", false)) or int(local_plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE:
 			continue
-		NetworkManager.send_farm_action(plot_id, "",uid)
+		NetworkManager.send_farm_action(plot_id, "", uid)
 
 
-func _water_nearby_plots() -> int:
+func _water_nearby_plots(radius: float = 56.0) -> int:
 	var watered := 0
 	for raw_plot in get_tree().get_nodes_in_group("farm_plots"):
 		if not (raw_plot is Node2D):
 			continue
 		var plot := raw_plot as Node2D
-		if global_position.distance_to(plot.global_position) > 56.0:
+		if global_position.distance_to(plot.global_position) > radius:
 			continue
 		if plot.has_method("water_by_sprinkler") and bool(plot.call("water_by_sprinkler")):
 			watered += 1

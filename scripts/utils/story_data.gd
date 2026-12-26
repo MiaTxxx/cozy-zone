@@ -786,6 +786,18 @@ static func get_story(story_id: String) -> Dictionary:
 			return _build_companion_heart_4()
 		"companion_heart_6":
 			return _build_companion_heart_6()
+		"companion_heart_8":
+			return _build_companion_heart_8()
+		"companion_wedding":
+			return _build_companion_wedding()
+		"blacksmith_heart_4":
+			return _build_blacksmith_heart_4()
+		"florist_heart_4":
+			return _build_florist_heart_4()
+		"angler_heart_4":
+			return _build_angler_heart_4()
+		"farmer_heart_4":
+			return _build_farmer_heart_4()
 
 		# =====================================================================
 		# 设施与工坊：出货木箱、铁匠铁砧、小屋料理、换装衣橱、床铺、古井、雪人
@@ -996,9 +1008,41 @@ static func get_story(story_id: String) -> Dictionary:
 				"choices": []
 			}
 
+static func _seasonal_weather_greeting(npc_id: String, base_text: String) -> String:
+	var fest := GameState.get_today_festival()
+	if not fest.is_empty():
+		return "今天是%s！%s" % [str(fest.get("name", "祭典")), base_text]
+	var w := GameState.current_weather
+	var s := GameState.current_season
+	var hearts := GameState.get_npc_hearts(npc_id)
+	var prefix := ""
+	if w in ["rainy", "thunderstorm"]:
+		prefix = "听这淅沥沥的雨声，田里的作物都不用浇水啦。"
+	elif w in ["light_snow", "heavy_snow"]:
+		prefix = "雪花飘得真温柔，记得添衣喝口热茶呀。"
+	elif s == "spring":
+		prefix = "春风里满是新芽的味道，真是播撒希望的好时节。"
+	elif s == "summer":
+		prefix = "夏日阳光真热烈，累了就去镜湖边吹吹风。"
+	elif s == "autumn":
+		prefix = "金秋风爽，山谷里的每一株庄稼都沉甸甸的。"
+	elif s == "winter":
+		prefix = "冬日虽然微凉，山谷里的灯火却格外温暖。"
+	var bond := ""
+	if hearts >= 6:
+		bond = "（你现在可是我最信赖的老朋友啦！）"
+	elif hearts >= 3:
+		bond = "（最近经常见到你，真开心！）"
+	return "%s%s\n%s" % [prefix, bond, base_text]
+
+
 static func _build_companion_yard_greet() -> Dictionary:
 	var aff := GameState.affection
 	var greet_text := "欢迎来到橡树小屋庭院，{player_name}！这边的微风带着{season_name}草木的气息，站在这儿心情都会变轻快呢。"
+	if GameState.companion_married:
+		greet_text = "回来啦，亲爱的{player_name}！今天的山谷也格外温柔，无论忙到多晚，小屋的灯都会为你亮着。"
+	elif GameState.companion_dating:
+		greet_text = "{player_name}～看到你走进院子，心跳还是会偷偷加速呢！今天想一起散步还是照顾菜园呀？"
 	if bool(GameState.get_flag("seen_midnight_goodnight", false)) and GameState.clock_minutes < 480:
 		greet_text = "早安，{player_name}！我一醒来就过来找你，准备把昨晚没听完的那半截故事接上呢。"
 	elif aff >= 8:
@@ -1817,6 +1861,11 @@ static func _build_facility_shipping_crate() -> Dictionary:
 			"text": "一键出售背包中多余的农产、矿石与山货换取金币",
 			"sell_surplus": true,
 			"next_id": "facility_crate_sold"
+		},
+		{
+			"text": "放入今日出货箱（明早日结并计入「出货达人」委托）",
+			"ship_surplus": true,
+			"next_id": ""
 		}
 	]
 	if not free_claimed:
@@ -1950,7 +1999,7 @@ static func _build_blacksmith_hub() -> Dictionary:
 			{
 				"speaker": "blacksmith",
 				"portrait": "blacksmith",
-				"text": "嘿，{player_name}！我是看管集市炉台与风车齿轮的铁匠阿锻！要是去微风松林矿洞采到了黑铁矿、金矿或蓝晶，随时借用我身旁的铁砧开锤！"
+				"text": _seasonal_weather_greeting("blacksmith", "嘿，{player_name}！我是看管集市炉台与风车齿轮的铁匠阿锻！要是去微风松林矿洞采到了黑铁矿、金矿或蓝晶，随时借用我身旁的铁砧开锤！")
 			}
 		],
 		"set_flags": {"met_blacksmith": true},
@@ -1973,7 +2022,7 @@ static func _build_angler_hub() -> Dictionary:
 			{
 				"speaker": "angler",
 				"portrait": "angler",
-				"text": "嘘——轻点脚步，溪流花谷和南边镜湖的水波下全是大肥鱼。看见水面上亮晶晶的波光了吗？走过去按 [E] 就能抛竿垂钓，还能在镜湖乘圆舟去湖心寻宝呢！（这是给你的见面礼：鲜鱼×1）"
+				"text": _seasonal_weather_greeting("angler", "嘘——轻点脚步，溪流花谷和南边镜湖的水波下全是大肥鱼。看见水面上亮晶晶的波光了吗？走过去按 [E] 就能抛竿垂钓，还能在镜湖乘圆舟去湖心寻宝呢！（这是给你的见面礼：鲜鱼×1）")
 			}
 		],
 		"set_flags": {"met_angler": true},
@@ -1993,13 +2042,16 @@ static func _build_lumberjack_hub() -> Dictionary:
 			{
 				"speaker": "lumberjack",
 				"portrait": "lumberjack",
-				"text": "哈哈，松林里的空气最养人！我是樵夫阿木，林子里随风轻晃的小松树都能砍伐取材，过一阵子还会重新抽枝长大，放心动手吧！（见面礼：木材×2）"
+				"text": _seasonal_weather_greeting("lumberjack", "哈哈，松林里的空气最养人！我是樵夫兼木匠阿木，林子里的小松树都能砍伐取材。想扩建农舍、建造温室筒仓或挑选家居摆件，随时找我开张木匠工坊！（见面礼：木材×2）")
 			}
 		],
 		"set_flags": {"met_lumberjack": true},
 		"give_tool": "axe",
 		"affection_delta": 1 if not met else 0,
-		"choices": []
+		"choices": [
+			{"text": "打开木匠工坊（房屋扩建 / 农场建筑 / 家具商店）", "open_carpenter": true, "next_id": ""},
+			{"text": "先去林子里逛逛", "next_id": ""}
+		]
 	}
 	if not met:
 		res["give_item"] = {"id": "wood", "amount": 2}
@@ -2030,7 +2082,7 @@ static func _build_goblin_hub() -> Dictionary:
 			{
 				"speaker": "goblin",
 				"portrait": "goblin",
-				"text": "咕噜噜～别怕别怕，我是研究发光菌子的友善蘑菇商咕噜！要是你在林间采到了红菇或蓝菇，我拿私藏的稀有种子和亮金币跟你换！"
+				"text": _seasonal_weather_greeting("goblin", "咕噜噜～别怕别怕，我是研究发光菌子的友善蘑菇商咕噜！要是你在林间采到了红菇或蓝菇，我拿私藏的稀有种子和亮金币跟你换！")
 			}
 		],
 		"set_flags": {"met_goblin": true},
@@ -2061,7 +2113,7 @@ static func _build_skeleton_hub() -> Dictionary:
 			{
 				"speaker": "skeleton",
 				"portrait": "skeleton",
-				"text": "咔咔！欢迎来到松林古矿洞口！我是守矿陪练咔咔，平时一个人在洞口待着可闷啦——要不要拿练习木剑跟我来场无伤友谊切磋？赢了送你蓝晶宝石！"
+				"text": _seasonal_weather_greeting("skeleton", "咔咔！欢迎来到松林古矿洞口！我是守矿陪练咔咔，平时一个人在洞口待着可闷啦——要不要拿练习木剑跟我来场无伤友谊切磋？赢了送你蓝晶宝石！")
 			}
 		],
 		"set_flags": {"met_skeleton": true},
@@ -2113,7 +2165,7 @@ static func _build_city_grocer_hub() -> Dictionary:
 			{
 				"speaker": "city_grocer",
 				"portrait": "city_grocer",
-				"text": "欢迎光临晴空微缩小镇杂货铺！我是店长小城，当前你持有 %d 金币——刚萃好的手冲咖啡和精选菜园种子今天都有现货哦！" % GameState.coins
+				"text": _seasonal_weather_greeting("city_grocer", "欢迎光临晴空微缩小镇杂货铺！我是店长小城，当前你持有 %d 金币——刚萃好的手冲咖啡和精选菜园种子今天都有现货哦！" % GameState.coins)
 			}
 		],
 		"set_flags": {"met_city_grocer": true},
@@ -2168,7 +2220,7 @@ static func _build_city_courier_hub() -> Dictionary:
 			{
 				"speaker": "city_courier",
 				"portrait": "city_courier",
-				"text": page_text
+				"text": _seasonal_weather_greeting("city_courier", page_text)
 			}
 		],
 		"set_flags": {"met_city_courier": true},
@@ -2196,7 +2248,7 @@ static func _build_yeti_hub() -> Dictionary:
 			{
 				"speaker": "yeti",
 				"portrait": "yeti",
-				"text": "呼噜噜～欢迎登上云顶滑雪场！我是这片雪坡的守护教练白团（%s）。穿过 6 道红蓝回转旗门并在 25 秒内冲线，我就把珍藏的雪绒奖章颁给你！" % rec_text
+				"text": _seasonal_weather_greeting("yeti", "呼噜噜～欢迎登上云顶滑雪场！我是这片雪坡的守护教练白团（%s）。穿过 6 道红蓝回转旗门并在 25 秒内冲线，我就把珍藏的雪绒奖章颁给你！" % rec_text)
 			}
 		],
 		"set_flags": {"met_yeti": true},
@@ -2303,4 +2355,69 @@ static func _build_companion_heart_6() -> Dictionary:
 				"next_id": ""
 			}
 		]
+	}
+
+
+static func _build_companion_heart_8() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "narrator", "portrait": "", "text": "星光山丘的微风掠过漫天繁星。{companion_name}轻轻靠在栏杆上，望着山谷里零星亮起的暖灯。"},
+			{"speaker": "companion", "portrait": "companion", "text": "你还记得刚下火车那天吗？那时候我还以为你只会短暂停留。没想到如今，这整片山谷都因为你变得鲜活起来。"},
+			{"speaker": "companion", "portrait": "companion", "text": "……如果有一天你想递给我一束花，或者一枚星光戒指，我一定不会犹豫的。"}
+		],
+		"choices": [
+			{"text": "轻声约定一起看遍未来的四季（友情 +120）", "affection_delta": 10, "add_npc_friendship": {"npc_id": "companion", "points": 120}, "next_id": ""}
+		]
+	}
+
+
+static func _build_companion_wedding() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "narrator", "portrait": "", "text": "钟声在林间小站清脆回响，全村的伙伴们齐聚花树下，为你们撒下漫天金色花瓣。"},
+			{"speaker": "companion", "portrait": "companion", "text": "从今天起，橡树小屋的早茶、晚风、春夏秋冬，我都想与你一同分享。欢迎回家，我最爱的人。"}
+		],
+		"give_item": {"id": "floral_tea", "amount": 2},
+		"choices": []
+	}
+
+
+static func _build_blacksmith_heart_4() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "blacksmith", "portrait": "blacksmith", "text": "哈哈，{player_name}！难得看炉火这么旺，给你瞧瞧我年轻时淬炼的第一块好铁锭。"},
+			{"speaker": "blacksmith", "portrait": "blacksmith", "text": "收下这两块精炼铁锭，别客气！真正的好农夫和好铁匠，都是靠耐心磨出来的。"}
+		],
+		"give_item": {"id": "iron_bar", "amount": 2},
+		"choices": []
+	}
+
+
+static func _build_florist_heart_4() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "florist", "portrait": "florist", "text": "溪谷的风最适合催开野花啦！谢谢你一直这么照顾花草，这束「心意花束」是我亲手扎的，送给你留念或转送心上人都好。"}
+		],
+		"give_item": {"id": "flower_bouquet", "amount": 1},
+		"choices": []
+	}
+
+
+static func _build_angler_heart_4() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "angler", "portrait": "angler", "text": "嘿，小友，你现在可是连镜湖大鲈鱼都敬佩的钓手咯！这几份秘制鱼饵送你，去挑战传说鱼王吧！"}
+		],
+		"give_item": {"id": "bait", "amount": 5},
+		"choices": []
+	}
+
+
+static func _build_farmer_heart_4() -> Dictionary:
+	return {
+		"pages": [
+			{"speaker": "farmer", "portrait": "farmer", "text": "这阵子多亏了你把庭院照顾得生机勃勃！这两袋珍藏的草莓种子送给你，春天种下一定大丰收！"}
+		],
+		"give_item": {"id": "strawberry_seed", "amount": 2},
+		"choices": []
 	}

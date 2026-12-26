@@ -56,6 +56,7 @@ var _glow_tex: Texture2D = null
 var _glow_mat: CanvasItemMaterial = null
 const DAY_SUMMARY_SCENE := preload("res://scenes/ui/day_summary.tscn")
 const MACHINE_SCENE := preload("res://scenes/entities/machine_node.tscn")
+const FARM_PLOT_SCENE := preload("res://scenes/entities/farm_plot.tscn")
 const REMOTE_PLAYER_SCENE := preload("res://scenes/entities/remote_player.tscn")
 var _remote_players_root: Node2D = null
 var _remote_players: Dictionary = {} # peer_id -> Node2D
@@ -66,6 +67,7 @@ func _ready() -> void:
 	AudioManager.set_scene_audio(scene_id)
 	_player = get_node_or_null("YSortRoot/Player") as CharacterBody2D
 	_place_player()
+	_setup_decor_collisions()
 	_install_secret_places()
 
 	_apply_camera_bounds()
@@ -122,8 +124,12 @@ func _ready() -> void:
 	GameState.day_started.connect(_on_day_started)
 	_setup_day_night()
 	_spawn_placed_machines()
+	_spawn_tilled_plots()
 	_setup_community_restoration()
+	_setup_visiting_npcs()
+	_setup_festival_banners()
 	_setup_multiplayer_world()
+	call_deferred("_unstuck_player_if_embedded")
 	call_deferred("_try_heart_event")
 
 	if trigger_intro_if_unseen and not bool(GameState.get_flag("intro_seen", false)):
@@ -159,6 +165,12 @@ const CC_RESTORATION := {
 	],
 	"forage": [
 		{"tex": "res://assets/sprites/props/wildflower_pickable.png", "offset": Vector2(-22, 30), "scale": 1.0},
+	],
+	"artisan": [
+		{"tex": "res://assets/sprites/props/machines/bee_house.png", "offset": Vector2(-72, 6), "scale": 0.9},
+	],
+	"vault": [
+		{"tex": "res://assets/sprites/items/festival_trophy.png", "offset": Vector2(0, 26), "scale": 0.9},
 	],
 }
 
@@ -202,6 +214,77 @@ func _refresh_community_restoration() -> void:
 		spr.visible = GameState.is_bundle_completed(bundle_id)
 
 
+const VISITING_SPOTS := {
+	"station_path": [Vector2(660, 520), Vector2(730, 528), Vector2(580, 505), Vector2(780, 500), Vector2(695, 558), Vector2(615, 555)],
+	"windmill_market": [Vector2(420, 420), Vector2(465, 430), Vector2(510, 425), Vector2(390, 455), Vector2(540, 455)],
+	"mirror_lake": [Vector2(450, 390), Vector2(505, 405), Vector2(380, 415), Vector2(560, 395), Vector2(420, 440)],
+	"stream_valley": [Vector2(440, 390), Vector2(500, 400), Vector2(560, 385)],
+	"starlight_hill": [Vector2(360, 300), Vector2(410, 315), Vector2(460, 300), Vector2(320, 330), Vector2(495, 330), Vector2(405, 348)],
+	"cottage_interior": [Vector2(384, 210)],
+}
+
+
+func _setup_visiting_npcs() -> void:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var existing_ids: Dictionary = {}
+	for ch in ysort.get_children():
+		if ch.has_method("get_npc_id"):
+			existing_ids[str(ch.call("get_npc_id"))] = true
+	var spots: Array = VISITING_SPOTS.get(scene_id, [])
+	var slot_idx := 0
+	var VisitingScript := preload("res://scripts/entities/visiting_npc.gd")
+	for info in GameState.get_npcs_in_scene(scene_id):
+		if not bool(info.get("is_visiting", false)):
+			continue
+		var nid := str(info.get("npc_id", ""))
+		if nid.is_empty() or existing_ids.has(nid):
+			continue
+		if slot_idx >= spots.size():
+			break
+		var v := CharacterBody2D.new()
+		v.set_script(VisitingScript)
+		var is_sp := (scene_id == "cottage_interior" and nid == "companion" and GameState.companion_married)
+		v.name = "SpouseCompanion" if is_sp else ("VisitingNPC_" + nid)
+		v.position = spots[slot_idx] as Vector2
+		v.call("setup", nid, str(info.get("activity", "散步")), is_sp)
+		ysort.add_child(v)
+		existing_ids[nid] = true
+		slot_idx += 1
+
+
+func _setup_festival_banners() -> void:
+	if not GameState.is_festival_today():
+		return
+	var fest := GameState.get_today_festival()
+	if str(fest.get("scene", "")) != scene_id:
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	var bpath := "res://assets/sprites/props/festival_banner.png"
+	if not ResourceLoader.exists(bpath):
+		return
+	var tex := load(bpath) as Texture2D
+	var stall := ysort.get_node_or_null("SpringFestivalStall") as Node2D
+	if stall == null:
+		stall = ysort.get_node_or_null("SummerFestivalStall") as Node2D
+	if stall == null:
+		stall = ysort.get_node_or_null("AutumnFestivalStall") as Node2D
+	if stall == null:
+		stall = ysort.get_node_or_null("WinterFestivalStall") as Node2D
+	var base := stall.position if stall != null else Vector2(400, 320)
+	for off in [Vector2(-46, -28), Vector2(46, -28), Vector2(0, -48)]:
+		var sp := Sprite2D.new()
+		sp.name = "FestivalBanner"
+		sp.texture = tex
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sp.position = base + off
+		sp.z_index = 4
+		ysort.add_child(sp)
+
+
 func _process(delta: float) -> void:
 	_anim_time += delta
 	if _surfaces != null:
@@ -226,6 +309,7 @@ func _process(delta: float) -> void:
 			GameState.tick_gatherables(delta)
 		if not NetworkManager.is_multiplayer():
 			GameState.tick_clock(delta)
+		GameState.tick_buffs(delta)
 
 
 func _setup_seasonal_world() -> void:
@@ -575,6 +659,116 @@ func _spawn_placed_machines() -> void:
 		ysort.add_child(node)
 
 
+func _spawn_tilled_plots() -> void:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for raw_pid in GameState.tilled_plots.keys():
+		var pid := str(raw_pid)
+		var entry: Variant = GameState.tilled_plots[raw_pid]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var rec := entry as Dictionary
+		if str(rec.get("scene_id", "")) != scene_id:
+			continue
+		if ysort.get_node_or_null("FreePlot_" + pid) != null:
+			continue
+		var plot := FARM_PLOT_SCENE.instantiate()
+		plot.name = "FreePlot_" + pid
+		plot.set("plot_id", pid)
+		plot.set("crop_id", "")
+		plot.position = Vector2(float(rec.get("x", 0.0)), float(rec.get("y", 0.0)))
+		ysort.add_child(plot)
+
+
+func can_till_world_pos(world_pos: Vector2) -> Dictionary:
+	if not (scene_id in ["cottage_yard", "windmill_market"]):
+		return {"ok": false, "reason": ""}
+	var sp := GameState.snap_farm_pos(world_pos)
+	var px_w := float(map_width_tiles * TILE_PIXELS)
+	var px_h := float(map_height_tiles * TILE_PIXELS)
+	if sp.x < 32.0 or sp.y < 32.0 or sp.x > px_w - 32.0 or sp.y > px_h - 32.0:
+		return {"ok": false, "reason": "这里太靠近地图边缘了"}
+	var ground := get_node_or_null("GroundLayer") as TileMapLayer
+	if ground != null:
+		var cell := ground.local_to_map(ground.to_local(sp))
+		var c := ground.get_cell_atlas_coords(cell)
+		if c.y == 2 or c.y == 3:
+			return {"ok": false, "reason": "这里不能开垦"}
+		if c in [Vector2i(6, 0), Vector2i(7, 0), Vector2i(6, 1), Vector2i(3, 8), Vector2i(4, 8), Vector2i(5, 8), Vector2i(6, 8), Vector2i(7, 8)]:
+			return {"ok": false, "reason": "石板地面无法开垦"}
+	var decor := get_node_or_null("DecorLayer") as TileMapLayer
+	if decor != null:
+		var dcell := decor.local_to_map(decor.to_local(sp))
+		var dc := decor.get_cell_atlas_coords(dcell)
+		if dc != Vector2i(-1, -1) and dc.y in [3, 4, 5, 8] and not (dc in [Vector2i(0, 4), Vector2i(1, 4), Vector2i(2, 4)]):
+			return {"ok": false, "reason": "这里有栅栏或装饰物"}
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = sp
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	var hits := get_world_2d().direct_space_state.intersect_point(query, 1)
+	if not hits.is_empty():
+		return {"ok": false, "reason": "这里被挡住了"}
+	for raw_plot in get_tree().get_nodes_in_group("farm_plots"):
+		if raw_plot is Node2D and (raw_plot as Node2D).global_position.distance_to(sp) < 24.0:
+			return {"ok": false, "reason": ""}
+	for raw_m in GameState.placed_machines:
+		var m := raw_m as Dictionary
+		if str(m.get("scene_id", "")) == scene_id and sp.distance_to(Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))) < 20.0:
+			return {"ok": false, "reason": "这里有设备"}
+	return {"ok": true, "pos": sp, "plot_id": GameState.make_free_plot_id(scene_id, sp)}
+
+
+func try_till_at(world_pos: Vector2, _player_node: Node2D) -> bool:
+	var check := can_till_world_pos(world_pos)
+	if not bool(check.get("ok", false)):
+		return false
+	var cost := GameState.get_tool_energy_cost("shovel")
+	if not GameState.can_spend_energy(cost):
+		GameState.toast_requested.emit("体力不足，按 [X] 吃点东西再开垦吧")
+		return false
+	var sp: Vector2 = check["pos"]
+	var pid := GameState.till_ground(scene_id, sp)
+	if pid.is_empty():
+		return false
+	GameState.spend_energy(cost)
+	GameState.add_skill_xp("farming", 1)
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		var plot := FARM_PLOT_SCENE.instantiate()
+		plot.name = "FreePlot_" + pid
+		plot.set("plot_id", pid)
+		plot.set("crop_id", "")
+		plot.position = sp
+		ysort.add_child(plot)
+		ToolVfxHelper.spawn_floating_text(ysort, sp + Vector2(0, -10), "开垦新田", Color(0.95, 0.88, 0.56, 1.0), 11)
+	AudioManager.play_sfx("hoe_dig", 0.94, 1.08, -2.0)
+	return true
+
+
+func is_near_water_source(world_pos: Vector2) -> bool:
+	var ground := get_node_or_null("GroundLayer") as TileMapLayer
+	if ground != null:
+		var base_cell := ground.local_to_map(ground.to_local(world_pos))
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if ground.get_cell_atlas_coords(base_cell + Vector2i(dx, dy)).y == 2:
+					return true
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort != null:
+		for child in ysort.get_children():
+			if not (child is Node2D):
+				continue
+			if (child as Node2D).global_position.distance_to(world_pos) > 38.0:
+				continue
+			var k := str(child.get("kind")) if child.get("kind") != null else ""
+			var fsid := str(child.get("facility_story_id")) if child.get("facility_story_id") != null else ""
+			if k == "fish_spot" or fsid in ["facility_well", "facility_trough"]:
+				return true
+	return false
+
+
 
 func _setup_multiplayer_world() -> void:
 	if not NetworkManager.is_client():
@@ -865,8 +1059,11 @@ func _on_day_started(report: Dictionary) -> void:
 	if _day_summary.has_method("show_report"):
 		_day_summary.call("show_report", report, GameState.get_date_text(), GameState.get_weekday_name())
 	if _day_summary.has_signal("closed"):
+		var passed_out_here := bool(report.get("pass_out", false))
 		_day_summary.connect("closed", func() -> void:
 			_day_summary = null
+			if passed_out_here and not NetworkManager.is_multiplayer() and scene_id != "cottage_interior":
+				SceneManager.change_scene("cottage_interior", "FromYard")
 		)
 
 
@@ -940,6 +1137,127 @@ func set_weather_immediate(weather_id: String) -> void:
 	if _weather_fx != null and _weather_fx.has_method("set_immediate_weather"):
 		_weather_fx.set_immediate_weather(GameState.current_weather)
 	AudioManager.set_scene_audio(scene_id)
+func _setup_decor_collisions() -> void:
+	if indoor_scene:
+		return
+	var decor := get_node_or_null("DecorLayer") as TileMapLayer
+	if decor == null or decor.tile_set == null:
+		return
+	if not decor.tile_set.resource_path.ends_with("pastoral_tileset.tres"):
+		return
+	var clear_pts: Array[Dictionary] = []
+	var portals := get_node_or_null("Portals")
+	if portals != null:
+		for ch in portals.get_children():
+			if ch is Node2D:
+				clear_pts.append({"pos": (ch as Node2D).global_position, "rad": 20.0})
+	var spawns := get_node_or_null("Spawns")
+	if spawns != null:
+		for ch in spawns.get_children():
+			if ch is Node2D:
+				clear_pts.append({"pos": (ch as Node2D).global_position, "rad": 16.0})
+	var sh_h := RectangleShape2D.new()
+	sh_h.size = Vector2(16.0, 8.0)
+	var sh_v := RectangleShape2D.new()
+	sh_v.size = Vector2(8.0, 16.0)
+	var sh_wall := RectangleShape2D.new()
+	sh_wall.size = Vector2(16.0, 12.0)
+	var sh_bush := RectangleShape2D.new()
+	sh_bush.size = Vector2(12.0, 10.0)
+	var sh_post := RectangleShape2D.new()
+	sh_post.size = Vector2(8.0, 8.0)
+	var body := StaticBody2D.new()
+	body.name = "DecorFenceColliders"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var added := 0
+	for cell in decor.get_used_cells():
+		var ac := decor.get_cell_atlas_coords(cell)
+		var shape: RectangleShape2D = null
+		var off := Vector2.ZERO
+		if ac in [Vector2i(1, 3), Vector2i(2, 3), Vector2i(4, 3), Vector2i(0, 5), Vector2i(1, 5), Vector2i(5, 5), Vector2i(1, 8), Vector2i(2, 8)]:
+			shape = sh_h
+			off = Vector2(0.0, 2.0)
+		elif ac in [Vector2i(3, 3), Vector2i(5, 3), Vector2i(2, 5), Vector2i(0, 8)]:
+			shape = sh_v
+		elif ac in [Vector2i(6, 3), Vector2i(6, 5)]:
+			shape = sh_wall
+			off = Vector2(0.0, 1.0)
+		elif ac in [Vector2i(7, 3), Vector2i(7, 5), Vector2i(3, 4)]:
+			shape = sh_bush
+			off = Vector2(0.0, 2.0)
+		elif ac in [Vector2i(5, 4), Vector2i(3, 5)]:
+			shape = sh_post
+			off = Vector2(0.0, 2.0)
+		else:
+			continue
+		var wpos := decor.to_global(decor.map_to_local(cell)) + off
+		var blocked := false
+		for cp in clear_pts:
+			if wpos.distance_to(cp["pos"] as Vector2) < float(cp["rad"]):
+				blocked = true
+				break
+		if blocked:
+			continue
+		var cs := CollisionShape2D.new()
+		cs.shape = shape
+		cs.position = wpos
+		body.add_child(cs)
+		added += 1
+	if added > 0:
+		add_child(body)
+	else:
+		body.free()
+
+
+func _unstuck_player_if_embedded() -> void:
+	if _player == null or not is_instance_valid(_player) or not is_inside_tree():
+		return
+	var world := get_world_2d()
+	if world == null:
+		return
+	var space := world.direct_space_state
+	if space == null:
+		return
+	var inner := RectangleShape2D.new()
+	inner.size = Vector2(8.0, 4.0)
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = inner
+	q.collision_mask = 1
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	q.transform = Transform2D(0.0, _player.global_position + Vector2(0.0, 1.0))
+	if space.intersect_shape(q, 1).is_empty():
+		return
+	var full := RectangleShape2D.new()
+	full.size = Vector2(10.0, 6.0)
+	q.shape = full
+	var px_w := float(map_width_tiles * TILE_PIXELS)
+	var px_h := float(map_height_tiles * TILE_PIXELS)
+	var origin := _player.global_position
+	var found := false
+	for r in [6.0, 12.0, 18.0, 24.0, 32.0, 44.0, 56.0]:
+		for i in range(16):
+			var ang := TAU * float(i) / 16.0
+			var cand := origin + Vector2(cos(ang), sin(ang)) * float(r)
+			if cand.x < 16.0 or cand.y < 16.0 or cand.x > px_w - 16.0 or cand.y > px_h - 16.0:
+				continue
+			q.transform = Transform2D(0.0, cand + Vector2(0.0, 1.0))
+			if space.intersect_shape(q, 1).is_empty():
+				_player.global_position = cand
+				found = true
+				break
+		if found:
+			break
+	if not found:
+		var def_sp := get_node_or_null("Spawns/DefaultSpawn") as Node2D
+		if def_sp != null:
+			_player.global_position = def_sp.global_position
+	var cam := _player.get_node_or_null("Camera2D") as Camera2D
+	if cam != null:
+		cam.reset_smoothing()
+
+
 func _install_secret_places() -> void:
 	if _player == null:
 		return
@@ -1017,7 +1335,18 @@ func open_backpack() -> void:
 	if _pause_menu != null and _pause_menu.visible and _pause_menu.has_method("close_menu"):
 		_pause_menu.close_menu()
 	if _backpack_modal != null and _backpack_modal.has_method("open_modal"):
-		_backpack_modal.open_modal()
+		_backpack_modal.open_modal("bag")
+
+
+func open_world_map() -> void:
+	if SceneManager.is_transitioning or DialogueManager.is_active:
+		return
+	if GameState.has_open_modal() and not _controls_any_open_modal():
+		return
+	if _pause_menu != null and _pause_menu.visible and _pause_menu.has_method("close_menu"):
+		_pause_menu.close_menu()
+	if _backpack_modal != null and _backpack_modal.has_method("open_modal"):
+		_backpack_modal.open_modal("map")
 
 
 func toggle_backpack() -> void:

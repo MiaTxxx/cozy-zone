@@ -74,6 +74,10 @@ const NPC_LOVED_GIFTS := {
 	"station_master": ["valley_postcard", "city_coffee"],
 	"skeleton": ["crystal_gem"],
 	"companion": ["wildflower", "honey_pastry", "floral_tea"],
+	"farmer": ["carrot", "sunflower", "honey_pastry"],
+	"city_grocer": ["city_coffee", "wheat", "pumpkin"],
+	"city_courier": ["town_crate_gift", "city_coffee", "valley_postcard"],
+	"yeti": ["ski_medal", "apple_berry", "mushroom_stew"],
 }
 # Completed commissions kept as journal history (oldest dropped first).
 const MAX_QUEST_HISTORY := 24
@@ -86,17 +90,46 @@ const QUEST_TEMPLATES := [
 	{"type": "mine", "title": "碎石样本", "target": 2, "unit": "处矿岩", "coins": 95, "item": "iron_ore", "amount": 2},
 	{"type": "gift", "title": "友情的问候", "target": 1, "unit": "份礼物", "coins": 60, "item": "wildflower", "amount": 2},
 ]
-const MACHINE_ITEMS: Array[String] = ["furnace", "keg", "preserves_jar", "sprinkler", "scarecrow"]
+const MACHINE_ITEMS: Array[String] = [
+	"furnace", "keg", "preserves_jar", "sprinkler", "scarecrow", "wood_chest",
+	"mayo_machine", "cheese_press", "loom", "bee_house", "seed_maker", "quality_sprinkler",
+	"decor_bookshelf", "decor_plant_fern", "decor_fireplace", "decor_plush_bear",
+	"decor_lamp_warm", "decor_rug_floral", "decor_painting_valley", "decor_aquarium",
+]
+const FERTILIZER_DEFS := {
+	"speed_gro": {"name": "生长激素", "price": 12, "desc": "每日35%概率额外加速1阶段"},
+	"retaining_soil": {"name": "保湿土壤", "price": 10, "desc": "次日50%概率保持湿润免浇水"},
+	"quality_fertilizer": {"name": "高级肥料", "price": 15, "desc": "收获银/金质作物概率+25%"},
+}
+const FARM_GRID_SIZE := Vector2(32.0, 24.0)
+const MAX_FREE_TILLED_PLOTS := 180
 const ARTISAN_CROPS: Array[String] = [
 	"carrot", "cabbage", "pumpkin", "sunflower", "beetroot", "cauliflower",
 	"kale", "parsnip", "potato", "radish", "wheat",
+	"strawberry", "garlic", "blueberry", "melon", "tomato", "corn",
+	"cranberry", "eggplant", "yam",
 ]
 const CRAFT_RECIPES := [
-	{"id": "furnace", "name": "熔炉", "cost": {"rock": 20, "wood": 5}, "desc": "把黑铁矿/金矿石熔炼成铁锭、金锭"},
+	{"id": "furnace", "name": "熔炉", "cost": {"rock": 20, "wood": 5}, "desc": "把铜/铁/金/铱矿熔炼成金属锭"},
 	{"id": "keg", "name": "酿造桶", "cost": {"wood": 30, "iron_ore": 5}, "desc": "把作物酿成高价葡萄酒（3天）"},
 	{"id": "preserves_jar", "name": "腌制罐", "cost": {"wood": 20, "rock": 10}, "desc": "把作物腌成果酱（2天）"},
 	{"id": "sprinkler", "name": "洒水器", "cost": {"iron_ore": 2, "crystal_gem": 1}, "desc": "每天清晨自动浇灌附近苗床"},
 	{"id": "scarecrow", "name": "稻草人", "cost": {"wood": 10, "wildflower": 3}, "desc": "守护田园的可爱装饰"},
+	{"id": "wood_chest", "name": "储物木箱", "cost": {"wood": 25}, "desc": "放在庭院或室内，提供 24 格独立储物与快速堆叠"},
+	{"id": "speed_gro", "name": "生长激素", "cost": {"wood": 3, "apple_berry": 2}, "desc": "施于耕地，每日35%概率额外加速1阶段"},
+	{"id": "retaining_soil", "name": "保湿土壤", "cost": {"rock": 4, "wildflower": 2}, "desc": "施于耕地，次日50%概率保持湿润免浇水"},
+	{"id": "quality_fertilizer", "name": "高级肥料", "cost": {"wood": 4, "fish": 1}, "desc": "施于耕地，收获银/金质作物概率+25%"},
+	{"id": "mayo_machine", "name": "蛋黄酱机", "cost": {"wood": 15, "rock": 15, "copper_ore": 2}, "desc": "把鸡蛋加工成蛋黄酱（1天）"},
+	{"id": "cheese_press", "name": "奶酪压机", "cost": {"wood": 25, "rock": 20, "iron_ore": 2}, "desc": "把鲜牛奶压制成奶酪（1天）"},
+	{"id": "loom", "name": "织布机", "cost": {"wood": 30, "wildflower": 5, "iron_ore": 2}, "desc": "把软羊毛织成布匹（1天）"},
+	{"id": "bee_house", "name": "蜂箱", "cost": {"wood": 25, "coal": 4, "iron_ore": 2}, "desc": "非冬季每3天自动产出野蜂蜜"},
+	{"id": "seed_maker", "name": "种子制造机", "cost": {"wood": 20, "coal": 5, "gold_ore": 1}, "desc": "将任意作物转换为2份同种种子"},
+	{"id": "quality_sprinkler", "name": "高级洒水器", "cost": {"iron_bar": 1, "gold_bar": 1, "crystal_gem": 1}, "desc": "清晨自动浇灌大范围（96px）苗床"},
+	{"id": "bait", "name": "鱼饵", "cost": {"wood": 1, "apple_berry": 1}, "desc": "垂钓时自动消耗，加快咬钩并提升宝箱概率"},
+	{"id": "glow_ring", "name": "微光戒指", "cost": {"copper_bar": 2, "crystal_gem": 1}, "desc": "装备后在矿洞中扩大照明范围"},
+	{"id": "ruby_ring", "name": "红宝石戒指", "cost": {"gold_bar": 2, "crystal_gem": 1}, "desc": "装备后战斗攻击力 +15%"},
+	{"id": "leather_boots", "name": "皮革长靴", "cost": {"wool": 4, "wood": 5}, "desc": "装备后防御 +2，移动更轻快"},
+	{"id": "starlight_ring", "name": "星光求婚戒", "cost": {"gold_bar": 2, "crystal_gem": 2, "iridium_bar": 1}, "desc": "在 8 心恋人关系下赠予伙伴，结为相守一生的伴侣"},
 	{"id": "town_crate_gift", "name": "手作木艺礼盒", "cost": {"wood": 3}, "desc": "城乡快递的订单：交给快递站换 35 金币（出货箱只给 20）"},
 ]
 const MACHINE_DEFS := {
@@ -105,6 +138,21 @@ const MACHINE_DEFS := {
 	"preserves_jar": {"name": "腌制罐", "sprite": "res://assets/sprites/props/machines/preserves_jar.png", "kind": "processor"},
 	"sprinkler": {"name": "洒水器", "sprite": "res://assets/sprites/props/machines/sprinkler.png", "kind": "sprinkler"},
 	"scarecrow": {"name": "稻草人", "sprite": "res://assets/sprites/props/machines/scarecrow.png", "kind": "decor"},
+	"wood_chest": {"name": "储物木箱", "sprite": "res://assets/sprites/props/sunnyside/chest_closed.png", "kind": "storage"},
+	"mayo_machine": {"name": "蛋黄酱机", "sprite": "res://assets/sprites/props/machines/mayo_machine.png", "kind": "processor"},
+	"cheese_press": {"name": "奶酪压机", "sprite": "res://assets/sprites/props/machines/cheese_press.png", "kind": "processor"},
+	"loom": {"name": "织布机", "sprite": "res://assets/sprites/props/machines/loom.png", "kind": "processor"},
+	"bee_house": {"name": "蜂箱", "sprite": "res://assets/sprites/props/machines/bee_house.png", "kind": "auto"},
+	"seed_maker": {"name": "种子制造机", "sprite": "res://assets/sprites/props/machines/seed_maker.png", "kind": "processor"},
+	"quality_sprinkler": {"name": "高级洒水器", "sprite": "res://assets/sprites/props/machines/quality_sprinkler.png", "kind": "sprinkler"},
+	"decor_bookshelf": {"name": "橡木书架", "sprite": "res://assets/sprites/interior/furniture/decor_bookshelf.png", "kind": "furniture"},
+	"decor_plant_fern": {"name": "翠蕨盆栽", "sprite": "res://assets/sprites/interior/furniture/decor_plant_fern.png", "kind": "furniture"},
+	"decor_fireplace": {"name": "暖炉壁炉", "sprite": "res://assets/sprites/interior/furniture/decor_fireplace.png", "kind": "furniture"},
+	"decor_plush_bear": {"name": "软绒小熊", "sprite": "res://assets/sprites/interior/furniture/decor_plush_bear.png", "kind": "furniture"},
+	"decor_lamp_warm": {"name": "暖光落地灯", "sprite": "res://assets/sprites/interior/furniture/decor_lamp_warm.png", "kind": "furniture"},
+	"decor_rug_floral": {"name": "碎花织毯", "sprite": "res://assets/sprites/interior/furniture/decor_rug_floral.png", "kind": "furniture"},
+	"decor_painting_valley": {"name": "溪谷油画", "sprite": "res://assets/sprites/interior/furniture/decor_painting_valley.png", "kind": "furniture"},
+	"decor_aquarium": {"name": "迷你鱼缸", "sprite": "res://assets/sprites/interior/furniture/decor_aquarium.png", "kind": "furniture"},
 }
 const FESTIVALS := {
 	"spring": {"day": 13, "name": "春季花祭", "scene": "station_path", "gift": "floral_tea", "desc": "林间小站摆满山花与茶点"},
@@ -112,39 +160,141 @@ const FESTIVALS := {
 	"autumn": {"day": 16, "name": "丰收祭", "scene": "windmill_market", "gift": "farm_basket", "desc": "风车集市堆满新收的麦穗与南瓜"},
 	"winter": {"day": 8, "name": "星光夜", "scene": "starlight_hill", "gift": "starlight_lantern", "desc": "星光山丘的夜空亮起漫天灯火"},
 }
+const STARTER_COOK_RECIPES: Array[String] = ["fried_egg", "mushroom_stew", "honey_pastry", "floral_tea", "triple_espresso", "spicy_eel", "seafoam_pudding", "miners_treat"]
 const COOK_RECIPES := [
 	{"id": "fried_egg", "name": "香煎太阳蛋", "cost": {"egg": 1, "milk": 1}, "energy": 60},
 	{"id": "mushroom_stew", "name": "鲜菇奶香浓汤", "cost": {"mushroom_red": 1, "mushroom_blue": 1, "milk": 1}, "energy": 90},
 	{"id": "honey_pastry", "name": "暖心蜂蜜茶点", "cost": {"wheat": 1, "egg": 1, "apple_berry": 1}, "energy": 45},
 	{"id": "floral_tea", "name": "清香花草茶", "cost": {"wildflower": 2, "wheat": 1}, "energy": 35},
+	{"id": "pumpkin_soup", "name": "金秋南瓜浓汤", "cost": {"pumpkin": 1, "milk": 1}, "energy": 110, "tv_unlock": true},
+	{"id": "glazed_carrot", "name": "蜜汁烤胡萝卜", "cost": {"carrot": 2, "apple_berry": 1}, "energy": 75, "tv_unlock": true},
+	{"id": "fish_chowder", "name": "鲜鱼奶油烩汤", "cost": {"fish": 1, "potato": 1, "milk": 1}, "energy": 125, "tv_unlock": true},
+	{"id": "sunflower_tart", "name": "暖阳葵花果挞", "cost": {"sunflower": 1, "wheat": 1, "egg": 1}, "energy": 95, "tv_unlock": true},
+	{"id": "triple_espresso", "name": "三倍浓缩咖啡", "cost": {"city_coffee": 2}, "energy": 45, "buff": {"speed": 0.25, "duration": 180.0}},
+	{"id": "spicy_eel", "name": "香辣熔岩鳗", "cost": {"lava_eel": 1, "garlic": 1}, "energy": 115, "buff": {"speed": 0.20, "luck": 0.08, "duration": 240.0}},
+	{"id": "seafoam_pudding", "name": "海浪布丁", "cost": {"fish": 2, "milk": 1}, "energy": 95, "buff": {"fishing": 2.0, "duration": 240.0}},
+	{"id": "miners_treat", "name": "矿工能量餐", "cost": {"potato": 2, "milk": 1}, "energy": 105, "buff": {"mining": 2.0, "defense": 2.0, "duration": 240.0}},
 ]
 const BUNDLE_DEFS := [
 	{
 		"id": "spring_crops", "name": "春季作物包", "room": "储藏室",
 		"requires": {"carrot": 1, "cabbage": 1, "cauliflower": 1, "parsnip": 1},
 		"coins": 300, "item": "pumpkin_seed", "amount": 3,
+		"unlock": "greenhouse", "unlock_desc": "解锁四季温室（全图冬季可种植）",
 	},
 	{
 		"id": "mining", "name": "矿工的工具包", "room": "锅炉房",
 		"requires": {"rock": 10, "iron_ore": 5, "crystal_gem": 1},
 		"coins": 500, "item": "gold_ore", "amount": 3,
+		"unlock": "minecart", "unlock_desc": "矿车特快养护（矿石售价与掉落加成）",
 	},
 	{
 		"id": "fishing", "name": "河畔鱼篓", "room": "鱼缸房",
 		"requires": {"fish": 3, "seashell": 2, "starfish": 1},
 		"coins": 400, "item": "crystal_gem", "amount": 1,
+		"unlock": "panning", "unlock_desc": "河岸淘金祝福（渔获售价 +15%）",
 	},
 	{
 		"id": "forage", "name": "森林采集包", "room": "工艺室",
 		"requires": {"wildflower": 5, "mushroom_red": 3, "mushroom_blue": 3, "apple_berry": 3},
 		"coins": 350, "item": "starlight_lantern", "amount": 1,
+		"unlock": "quarry_bridge", "unlock_desc": "古道采石桥修缮（林间采集加成）",
+	},
+	{
+		"id": "artisan", "name": "工艺工坊包", "room": "工坊厅",
+		"requires": {"mayonnaise": 1, "cheese": 1, "wild_honey": 1, "cloth": 1},
+		"coins": 600, "item": "quality_sprinkler", "amount": 2,
+		"unlock": "artisan_bonus", "unlock_desc": "全品类工坊加工售价额外 +10%",
+	},
+	{
+		"id": "vault", "name": "金库筹建包", "room": "金库室",
+		"requires": {"gold_bar": 2, "iridium_bar": 1, "crystal_gem": 2},
+		"coins": 1200, "item": "starlight_ring", "amount": 1,
+		"unlock": "deluxe_valley", "unlock_desc": "豪华家居 8 折 + 全村友情祝福 +50",
 	},
 ]
+const NPC_DISLIKED_GIFTS := {
+	"blacksmith": ["wildflower"],
+	"angler": ["rock", "coal"],
+	"florist": ["rock", "coal", "slime_gel"],
+	"grandma": ["rock", "coal"],
+	"painter": ["rock", "coal"],
+	"lumberjack": ["crystal_gem"],
+	"goblin": ["rock"],
+	"station_master": ["rock", "coal"],
+	"skeleton": ["wildflower"],
+	"companion": ["rock", "coal"],
+	"farmer": ["rock", "coal"],
+	"city_grocer": ["rock", "coal"],
+	"city_courier": ["rock", "coal"],
+	"yeti": ["rock", "coal"],
+}
+const FARMHOUSE_UPGRADES := {
+	2: {"name": "温馨二居农舍", "coins": 500, "cost": {"wood": 30}, "perk": "料理体力恢复 +15% · 解锁更宽敞布置空间"},
+	3: {"name": "阳光庄园宅邸", "coins": 1500, "cost": {"wood": 60, "iron_bar": 10}, "perk": "料理体力恢复 +30% · 冬季作物温室保温"},
+}
+const FARM_BUILDING_DEFS := {
+	"silo": {"name": "牧草筒仓", "coins": 300, "cost": {"wood": 20, "rock": 15}, "perk": "蛋/奶/羊毛售价永久 +25%"},
+	"greenhouse": {"name": "四季温室", "coins": 1200, "cost": {"wood": 40, "iron_bar": 10, "crystal_gem": 3}, "perk": "全图耕地无视季节、冬季照常生长"},
+	"coop_deluxe": {"name": "豪华禽畜棚", "coins": 800, "cost": {"wood": 35, "iron_bar": 5}, "perk": "畜牧加工品售价永久 +20%"},
+}
+const FURNITURE_CATALOG := [
+	{"id": "decor_bookshelf", "price": 120, "desc": "装满故事书的温暖橡木书架"},
+	{"id": "decor_plant_fern", "price": 80, "desc": "四季常青的陶盆蕨类绿植"},
+	{"id": "decor_fireplace", "price": 260, "desc": "柴火噼啪作响的石砌暖炉"},
+	{"id": "decor_plush_bear", "price": 110, "desc": "系着红丝带的软绒抱抱熊"},
+	{"id": "decor_lamp_warm", "price": 140, "desc": "散发琥珀色柔光的黄铜落地灯"},
+	{"id": "decor_rug_floral", "price": 100, "desc": "手作碎花流苏棉麻地毯"},
+	{"id": "decor_painting_valley", "price": 180, "desc": "描绘星谷晴空的装裱油画"},
+	{"id": "decor_aquarium", "price": 240, "desc": "养着珊瑚与小金鱼的迷你鱼缸"},
+]
+const NPC_SCHEDULES := {
+	"florist": {
+		"home": "station_path",
+		"afternoon_scene": "windmill_market", "afternoon_start": 720, "afternoon_end": 1020,
+		"morning_act": "打理花摊", "afternoon_act": "集市卖鲜花", "evening_act": "浇花收摊",
+	},
+	"painter": {
+		"home": "station_path",
+		"morning_scene": "stream_valley", "morning_end": 720,
+		"afternoon_scene": "mirror_lake", "afternoon_start": 720, "afternoon_end": 1020,
+		"morning_act": "溪谷采风", "afternoon_act": "镜湖写生", "evening_act": "灯下调色",
+	},
+	"blacksmith": {
+		"home": "windmill_market",
+		"evening_scene": "station_path", "evening_start": 1050, "evening_end": 1260,
+		"morning_act": "锻造农具", "afternoon_act": "淬火打铁", "evening_act": "社区茶叙",
+	},
+	"angler": {
+		"home": "mirror_lake",
+		"morning_scene": "stream_valley", "morning_end": 720,
+		"morning_act": "溪边晨钓", "afternoon_act": "湖畔垂钓", "evening_act": "收竿看晚霞",
+	},
+	"grandma": {
+		"home": "station_path",
+		"afternoon_scene": "windmill_market", "afternoon_start": 780, "afternoon_end": 1020,
+		"morning_act": "烘焙茶点", "afternoon_act": "集市采购", "evening_act": "庭前摇扇",
+	},
+	"companion": {
+		"home": "cottage_yard",
+		"afternoon_scene": "station_path", "afternoon_start": 780, "afternoon_end": 1020,
+		"morning_act": "打理庭院", "afternoon_act": "散步看风景", "evening_act": "院门等你回家",
+	},
+	"farmer": {"home": "cottage_yard", "morning_act": "照料菜畦", "afternoon_act": "修剪花枝", "evening_act": "收拾农具"},
+	"lumberjack": {"home": "whispering_woods", "morning_act": "巡林伐木", "afternoon_act": "打磨木料", "evening_act": "工坊歇息"},
+	"goblin": {"home": "whispering_woods", "morning_act": "收集荧光菇", "afternoon_act": "摆弄奇货", "evening_act": "数亮晶晶"},
+	"skeleton": {"home": "whispering_woods", "morning_act": "擦拭木剑", "afternoon_act": "守望矿洞", "evening_act": "矿口练剑"},
+	"station_master": {"home": "station_path", "morning_act": "核对车次", "afternoon_act": "看守站台", "evening_act": "点亮站灯"},
+	"city_grocer": {"home": "tiny_city", "morning_act": "冲泡手冲咖啡", "afternoon_act": "招呼小镇顾客", "evening_act": "盘点货架"},
+	"city_courier": {"home": "tiny_city", "morning_act": "分拣快递", "afternoon_act": "骑车派件", "evening_act": "整理邮袋"},
+	"yeti": {"home": "tiny_ski", "morning_act": "平整雪道", "afternoon_act": "巡视旗门", "evening_act": "堆雪人赏星"},
+}
 const NPC_BIRTHDAYS := {
 	"blacksmith": ["spring", 12], "florist": ["spring", 8], "grandma": ["autumn", 3],
 	"painter": ["summer", 20], "angler": ["summer", 5], "lumberjack": ["autumn", 18],
 	"goblin": ["winter", 10], "station_master": ["winter", 22], "skeleton": ["autumn", 24],
-	"companion": ["spring", 21],
+	"companion": ["spring", 21], "farmer": ["spring", 16], "city_grocer": ["summer", 14],
+	"city_courier": ["autumn", 9], "yeti": ["winter", 4],
 }
 const ENERGY_FOOD_RESTORE := {
 	"mushroom_stew": 90,
@@ -155,6 +305,15 @@ const ENERGY_FOOD_RESTORE := {
 	"mushroom_red": 12,
 	"mushroom_blue": 12,
 	"floral_tea": 35,
+	"pumpkin_soup": 110,
+	"glazed_carrot": 75,
+	"fish_chowder": 125,
+	"sunflower_tart": 95,
+	"triple_espresso": 45,
+	"spicy_eel": 115,
+	"seafoam_pudding": 95,
+	"miners_treat": 105,
+	"hot_cocoa": 70,
 }
 const SEASON_DURATION_SEC := float(DAYS_PER_SEASON) * DAY_DURATION_SEC
 const SEASON_META := {
@@ -215,7 +374,6 @@ const DEFAULT_INVENTORY := {
 	"apple_berry": 0,
 	"seashell": 0,
 	"starfish": 0,
-	"well_water": 0,
 	"fried_egg": 0,
 	"mushroom_stew": 0,
 	"artisan_toolset": 0,
@@ -232,6 +390,29 @@ const DEFAULT_INVENTORY := {
 	"gold_bar": 0,
 	"wine": 0,
 	"jelly": 0,
+	"wood_chest": 0,
+	"speed_gro": 0,
+	"retaining_soil": 0,
+	"quality_fertilizer": 0,
+	"pumpkin_soup": 0,
+	"glazed_carrot": 0,
+	"fish_chowder": 0,
+	"sunflower_tart": 0,
+	"triple_espresso": 0, "spicy_eel": 0, "seafoam_pudding": 0, "miners_treat": 0,
+	"river_carp": 0, "sunfish": 0, "catfish": 0, "salmon": 0, "rainbow_trout": 0,
+	"lake_bass": 0, "bullhead": 0, "sturgeon": 0, "walleye": 0, "midnight_carp": 0, "golden_koi": 0,
+	"ghostfish": 0, "ice_pip": 0, "lava_eel": 0,
+	"legend_spring_king": 0, "legend_crimson_fin": 0, "legend_autumn_emperor": 0, "legend_glacier_leviathan": 0,
+	"bait": 0,
+	"copper_ore": 0, "coal": 0, "iridium_ore": 0, "copper_bar": 0, "iridium_bar": 0, "geode": 0, "omni_geode": 0,
+	"glow_ring": 0, "magnet_ring": 0, "ruby_ring": 0, "vampire_ring": 0, "leather_boots": 0, "space_boots": 0,
+	"strawberry_seed": 0, "garlic_seed": 0, "blueberry_seed": 0, "melon_seed": 0, "tomato_seed": 0, "corn_seed": 0, "cranberry_seed": 0, "eggplant_seed": 0, "yam_seed": 0,
+	"strawberry": 0, "garlic": 0, "blueberry": 0, "melon": 0, "tomato": 0, "corn": 0, "cranberry": 0, "eggplant": 0, "yam": 0,
+	"mayo_machine": 0, "cheese_press": 0, "loom": 0, "bee_house": 0, "seed_maker": 0, "quality_sprinkler": 0,
+	"mayonnaise": 0, "cheese": 0, "cloth": 0, "wild_honey": 0,
+	"flower_bouquet": 0, "starlight_ring": 0, "hot_cocoa": 0, "festival_trophy": 0,
+	"decor_bookshelf": 0, "decor_plant_fern": 0, "decor_fireplace": 0, "decor_plush_bear": 0,
+	"decor_lamp_warm": 0, "decor_rug_floral": 0, "decor_painting_valley": 0, "decor_aquarium": 0,
 }
 const ITEM_NAMES := {
 	"wildflower": "山野花",
@@ -293,6 +474,29 @@ const ITEM_NAMES := {
 	"gold_bar": "金锭",
 	"wine": "田园葡萄酒",
 	"jelly": "水果果酱",
+	"wood_chest": "储物木箱",
+	"speed_gro": "生长激素",
+	"retaining_soil": "保湿土壤",
+	"quality_fertilizer": "高级肥料",
+	"pumpkin_soup": "金秋南瓜浓汤",
+	"glazed_carrot": "蜜汁烤胡萝卜",
+	"fish_chowder": "鲜鱼奶油烩汤",
+	"sunflower_tart": "暖阳葵花果挞",
+	"triple_espresso": "三倍浓缩咖啡", "spicy_eel": "香辣熔岩鳗", "seafoam_pudding": "海浪布丁", "miners_treat": "矿工能量餐",
+	"river_carp": "溪流鲤鱼", "sunfish": "太阳鱼", "catfish": "大鲶鱼", "salmon": "秋洄鲑鱼", "rainbow_trout": "虹鳟",
+	"lake_bass": "镜湖鲈鱼", "bullhead": "牛头鱼", "sturgeon": "远古鲟鱼", "walleye": "大眼梭鲈", "midnight_carp": "午夜鲤鱼", "golden_koi": "黄金锦鲤",
+	"ghostfish": "幽灵鱼", "ice_pip": "冰霜鱼", "lava_eel": "熔岩鳗",
+	"legend_spring_king": "【传说】翠鳞鱼王", "legend_crimson_fin": "【传说】赤焰鱼皇", "legend_autumn_emperor": "【传说】金秋帝鱼", "legend_glacier_leviathan": "【传说】极寒巨鲲",
+	"bait": "鱼饵",
+	"copper_ore": "红铜矿", "coal": "煤炭", "iridium_ore": "铱矿石", "copper_bar": "铜锭", "iridium_bar": "铱锭", "geode": "矿晶原石", "omni_geode": "万象晶球",
+	"glow_ring": "微光戒指", "magnet_ring": "磁铁戒指", "ruby_ring": "红宝石戒指", "vampire_ring": "吸血戒指", "leather_boots": "皮革长靴", "space_boots": "星界战靴",
+	"strawberry_seed": "草莓种子", "garlic_seed": "大蒜种子", "blueberry_seed": "蓝莓种子", "melon_seed": "甜瓜种子", "tomato_seed": "番茄种子", "corn_seed": "玉米种子", "cranberry_seed": "蔓越莓种子", "eggplant_seed": "茄子种子", "yam_seed": "山药种子",
+	"strawberry": "草莓", "garlic": "大蒜", "blueberry": "蓝莓", "melon": "甜瓜", "tomato": "番茄", "corn": "玉米", "cranberry": "蔓越莓", "eggplant": "茄子", "yam": "山药",
+	"mayo_machine": "蛋黄酱机", "cheese_press": "奶酪压机", "loom": "织布机", "bee_house": "蜂箱", "seed_maker": "种子制造机", "quality_sprinkler": "高级洒水器",
+	"mayonnaise": "蛋黄酱", "cheese": "奶酪", "cloth": "布匹", "wild_honey": "野蜂蜜",
+	"flower_bouquet": "心意花束", "starlight_ring": "星光求婚戒", "hot_cocoa": "暖冬热可可", "festival_trophy": "丰收祭金杯",
+	"decor_bookshelf": "橡木书架", "decor_plant_fern": "翠蕨盆栽", "decor_fireplace": "暖炉壁炉", "decor_plush_bear": "软绒小熊",
+	"decor_lamp_warm": "暖光落地灯", "decor_rug_floral": "碎花织毯", "decor_painting_valley": "溪谷油画", "decor_aquarium": "迷你鱼缸",
 }
 const ITEM_ICONS := {
 	"wildflower": "res://assets/ui/tools/plant.png",
@@ -354,6 +558,90 @@ const ITEM_ICONS := {
 	"gold_bar": "res://assets/sprites/items/gold_bar.png",
 	"wine": "res://assets/sprites/items/wine.png",
 	"jelly": "res://assets/sprites/items/jelly.png",
+	"wood_chest": "res://assets/sprites/props/sunnyside/chest_closed.png",
+	"speed_gro": "res://assets/sprites/items/speed_gro.png",
+	"retaining_soil": "res://assets/sprites/items/retaining_soil.png",
+	"quality_fertilizer": "res://assets/sprites/items/quality_fertilizer.png",
+	"pumpkin_soup": "res://assets/ui/meal_pumpkin_soup.png",
+	"glazed_carrot": "res://assets/ui/meal_glazed_carrot.png",
+	"fish_chowder": "res://assets/ui/meal_fish_chowder.png",
+	"sunflower_tart": "res://assets/ui/meal_sunflower_tart.png",
+	"triple_espresso": "res://assets/ui/meal_triple_espresso.png",
+	"spicy_eel": "res://assets/ui/meal_spicy_eel.png",
+	"seafoam_pudding": "res://assets/ui/meal_seafoam_pudding.png",
+	"miners_treat": "res://assets/ui/meal_miners_treat.png",
+	"river_carp": "res://assets/sprites/items/river_carp.png",
+	"sunfish": "res://assets/sprites/items/sunfish.png",
+	"catfish": "res://assets/sprites/items/catfish.png",
+	"salmon": "res://assets/sprites/items/salmon.png",
+	"rainbow_trout": "res://assets/sprites/items/rainbow_trout.png",
+	"lake_bass": "res://assets/sprites/items/lake_bass.png",
+	"bullhead": "res://assets/sprites/items/bullhead.png",
+	"sturgeon": "res://assets/sprites/items/sturgeon.png",
+	"walleye": "res://assets/sprites/items/walleye.png",
+	"midnight_carp": "res://assets/sprites/items/midnight_carp.png",
+	"golden_koi": "res://assets/sprites/items/golden_koi.png",
+	"ghostfish": "res://assets/sprites/items/ghostfish.png",
+	"ice_pip": "res://assets/sprites/items/ice_pip.png",
+	"lava_eel": "res://assets/sprites/items/lava_eel.png",
+	"legend_spring_king": "res://assets/sprites/items/legend_spring_king.png",
+	"legend_crimson_fin": "res://assets/sprites/items/legend_crimson_fin.png",
+	"legend_autumn_emperor": "res://assets/sprites/items/legend_autumn_emperor.png",
+	"legend_glacier_leviathan": "res://assets/sprites/items/legend_glacier_leviathan.png",
+	"bait": "res://assets/sprites/items/bait.png",
+	"copper_ore": "res://assets/sprites/items/copper_ore.png",
+	"coal": "res://assets/sprites/items/coal.png",
+	"iridium_ore": "res://assets/sprites/items/iridium_ore.png",
+	"copper_bar": "res://assets/sprites/items/copper_bar.png",
+	"iridium_bar": "res://assets/sprites/items/iridium_bar.png",
+	"geode": "res://assets/sprites/items/geode.png",
+	"omni_geode": "res://assets/sprites/items/omni_geode.png",
+	"glow_ring": "res://assets/sprites/items/glow_ring.png",
+	"magnet_ring": "res://assets/sprites/items/magnet_ring.png",
+	"ruby_ring": "res://assets/sprites/items/ruby_ring.png",
+	"vampire_ring": "res://assets/sprites/items/vampire_ring.png",
+	"leather_boots": "res://assets/sprites/items/leather_boots.png",
+	"space_boots": "res://assets/sprites/items/space_boots.png",
+	"strawberry_seed": "res://assets/ui/tools/seed.png",
+	"garlic_seed": "res://assets/ui/tools/seed.png",
+	"blueberry_seed": "res://assets/ui/tools/seed.png",
+	"melon_seed": "res://assets/ui/tools/seed.png",
+	"tomato_seed": "res://assets/ui/tools/seed.png",
+	"corn_seed": "res://assets/ui/tools/seed.png",
+	"cranberry_seed": "res://assets/ui/tools/seed.png",
+	"eggplant_seed": "res://assets/ui/tools/seed.png",
+	"yam_seed": "res://assets/ui/tools/seed.png",
+	"strawberry": "res://assets/sprites/crops/strawberry_05.png",
+	"garlic": "res://assets/sprites/crops/garlic_05.png",
+	"blueberry": "res://assets/sprites/crops/blueberry_05.png",
+	"melon": "res://assets/sprites/crops/melon_05.png",
+	"tomato": "res://assets/sprites/crops/tomato_05.png",
+	"corn": "res://assets/sprites/crops/corn_05.png",
+	"cranberry": "res://assets/sprites/crops/cranberry_05.png",
+	"eggplant": "res://assets/sprites/crops/eggplant_05.png",
+	"yam": "res://assets/sprites/crops/yam_05.png",
+	"mayo_machine": "res://assets/sprites/props/machines/mayo_machine.png",
+	"cheese_press": "res://assets/sprites/props/machines/cheese_press.png",
+	"loom": "res://assets/sprites/props/machines/loom.png",
+	"bee_house": "res://assets/sprites/props/machines/bee_house.png",
+	"seed_maker": "res://assets/sprites/props/machines/seed_maker.png",
+	"quality_sprinkler": "res://assets/sprites/props/machines/quality_sprinkler.png",
+	"mayonnaise": "res://assets/sprites/items/mayonnaise.png",
+	"cheese": "res://assets/sprites/items/cheese.png",
+	"cloth": "res://assets/sprites/items/cloth.png",
+	"wild_honey": "res://assets/sprites/items/wild_honey.png",
+	"flower_bouquet": "res://assets/sprites/items/flower_bouquet.png",
+	"starlight_ring": "res://assets/sprites/items/starlight_ring.png",
+	"hot_cocoa": "res://assets/sprites/items/hot_cocoa.png",
+	"festival_trophy": "res://assets/sprites/items/festival_trophy.png",
+	"decor_bookshelf": "res://assets/sprites/interior/furniture/decor_bookshelf.png",
+	"decor_plant_fern": "res://assets/sprites/interior/furniture/decor_plant_fern.png",
+	"decor_fireplace": "res://assets/sprites/interior/furniture/decor_fireplace.png",
+	"decor_plush_bear": "res://assets/sprites/interior/furniture/decor_plush_bear.png",
+	"decor_lamp_warm": "res://assets/sprites/interior/furniture/decor_lamp_warm.png",
+	"decor_rug_floral": "res://assets/sprites/interior/furniture/decor_rug_floral.png",
+	"decor_painting_valley": "res://assets/sprites/interior/furniture/decor_painting_valley.png",
+	"decor_aquarium": "res://assets/sprites/interior/furniture/decor_aquarium.png",
 }
 const ITEM_SELL_PRICES := {
 	"carrot": 8,
@@ -391,6 +679,19 @@ const ITEM_SELL_PRICES := {
 	"gold_bar": 120,
 	"wine": 90,
 	"jelly": 55,
+	"pumpkin_soup": 42,
+	"glazed_carrot": 30,
+	"fish_chowder": 48,
+	"sunflower_tart": 38,
+	"triple_espresso": 55, "spicy_eel": 165, "seafoam_pudding": 55, "miners_treat": 50,
+	"river_carp": 16, "sunfish": 18, "catfish": 42, "salmon": 32, "rainbow_trout": 28,
+	"lake_bass": 34, "bullhead": 26, "sturgeon": 68, "walleye": 38, "midnight_carp": 44, "golden_koi": 95,
+	"ghostfish": 36, "ice_pip": 78, "lava_eel": 110,
+	"legend_spring_king": 240, "legend_crimson_fin": 260, "legend_autumn_emperor": 280, "legend_glacier_leviathan": 320,
+	"copper_ore": 9, "coal": 8, "iridium_ore": 55, "copper_bar": 48, "iridium_bar": 240, "geode": 18, "omni_geode": 45,
+	"strawberry": 28, "garlic": 15, "blueberry": 34, "melon": 42, "tomato": 22, "corn": 26, "cranberry": 38, "eggplant": 20, "yam": 24,
+	"mayonnaise": 45, "cheese": 58, "cloth": 82, "wild_honey": 65,
+	"hot_cocoa": 36, "festival_trophy": 180,
 }
 const KEEPSAKE_SHORT_NAMES := {
 	"valley_postcard": "明信片",
@@ -430,6 +731,8 @@ const SEED_PRICES := {
 	"carrot_seed": 5, "cabbage_seed": 6, "pumpkin_seed": 8, "sunflower_seed": 8,
 	"beetroot_seed": 6, "cauliflower_seed": 8, "kale_seed": 6, "parsnip_seed": 5,
 	"potato_seed": 6, "radish_seed": 5, "wheat_seed": 6,
+	"strawberry_seed": 14, "garlic_seed": 7, "blueberry_seed": 16, "melon_seed": 18,
+	"tomato_seed": 10, "corn_seed": 14, "cranberry_seed": 18, "eggplant_seed": 9, "yam_seed": 10,
 }
 const SUNNYSIDE_HAIRS: Array[String] = ["bowlhair", "shorthair", "mophair", "spikeyhair", "curlyhair", "longhair"]
 const HAIR_NAMES := {
@@ -453,9 +756,104 @@ const FARM_CROPS := {
 	"potato": {"name": "土豆", "short": "🥔", "seed_item": "potato_seed", "produce_item": "potato", "season": "spring"},
 	"radish": {"name": "樱桃萝卜", "short": "🌶️", "seed_item": "radish_seed", "produce_item": "radish", "season": "spring"},
 	"wheat": {"name": "小麦", "short": "🌾", "seed_item": "wheat_seed", "produce_item": "wheat", "season": "summer"},
+	"strawberry": {"name": "草莓", "short": "🍓", "seed_item": "strawberry_seed", "produce_item": "strawberry", "season": "spring", "regrow": 2},
+	"garlic": {"name": "大蒜", "short": "🧄", "seed_item": "garlic_seed", "produce_item": "garlic", "season": "spring"},
+	"blueberry": {"name": "蓝莓", "short": "🫐", "seed_item": "blueberry_seed", "produce_item": "blueberry", "season": "summer", "regrow": 2},
+	"melon": {"name": "甜瓜", "short": "🍈", "seed_item": "melon_seed", "produce_item": "melon", "season": "summer"},
+	"tomato": {"name": "番茄", "short": "🍅", "seed_item": "tomato_seed", "produce_item": "tomato", "season": "summer", "regrow": 2},
+	"corn": {"name": "玉米", "short": "🌽", "seed_item": "corn_seed", "produce_item": "corn", "season": "summer", "regrow": 2},
+	"cranberry": {"name": "蔓越莓", "short": "🍒", "seed_item": "cranberry_seed", "produce_item": "cranberry", "season": "autumn", "regrow": 2},
+	"eggplant": {"name": "茄子", "short": "🍆", "seed_item": "eggplant_seed", "produce_item": "eggplant", "season": "autumn", "regrow": 2},
+	"yam": {"name": "山药", "short": "🍠", "seed_item": "yam_seed", "produce_item": "yam", "season": "autumn"},
 }
 const FARM_PLOT_ORDER: Array[String] = ["carrot", "cabbage", "pumpkin", "sunflower"]
-const MARKET_CROP_ORDER: Array[String] = ["beetroot", "cauliflower", "kale", "parsnip", "potato", "radish", "wheat"]
+const MARKET_CROP_ORDER: Array[String] = [
+	"beetroot", "cauliflower", "kale", "parsnip", "potato", "radish", "wheat",
+	"strawberry", "garlic", "blueberry", "melon", "tomato", "corn", "cranberry", "eggplant", "yam",
+]
+const FISH_CATALOG := {
+	"fish": {"name": "鲜鱼", "locs": ["stream_valley", "mirror_lake"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.45, "min_cm": 18, "max_cm": 48, "leg": false},
+	"seashell": {"name": "扇贝壳", "locs": ["mirror_lake"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.34, "min_cm": 6, "max_cm": 16, "leg": false},
+	"starfish": {"name": "橙海星", "locs": ["mirror_lake"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.66, "min_cm": 10, "max_cm": 24, "leg": false},
+	"river_carp": {"name": "溪流鲤鱼", "locs": ["stream_valley"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.36, "min_cm": 22, "max_cm": 60, "leg": false},
+	"sunfish": {"name": "太阳鱼", "locs": ["stream_valley"], "seasons": ["spring", "summer"], "weather": "sunny", "diff": 0.42, "min_cm": 14, "max_cm": 32, "leg": false},
+	"catfish": {"name": "大鲶鱼", "locs": ["stream_valley"], "seasons": ["spring", "autumn"], "weather": "rain", "diff": 0.68, "min_cm": 35, "max_cm": 88, "leg": false},
+	"salmon": {"name": "秋洄鲑鱼", "locs": ["stream_valley"], "seasons": ["autumn"], "weather": "any", "diff": 0.54, "min_cm": 32, "max_cm": 76, "leg": false},
+	"rainbow_trout": {"name": "虹鳟", "locs": ["stream_valley"], "seasons": ["summer"], "weather": "sunny", "diff": 0.50, "min_cm": 24, "max_cm": 56, "leg": false},
+	"lake_bass": {"name": "镜湖鲈鱼", "locs": ["mirror_lake"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.48, "min_cm": 26, "max_cm": 62, "leg": false},
+	"bullhead": {"name": "牛头鱼", "locs": ["mirror_lake"], "seasons": ["spring", "summer", "autumn"], "weather": "any", "diff": 0.44, "min_cm": 20, "max_cm": 48, "leg": false},
+	"sturgeon": {"name": "远古鲟鱼", "locs": ["mirror_lake"], "seasons": ["summer", "winter"], "weather": "any", "diff": 0.78, "min_cm": 65, "max_cm": 148, "leg": false},
+	"walleye": {"name": "大眼梭鲈", "locs": ["mirror_lake", "stream_valley"], "seasons": ["autumn"], "weather": "rain", "diff": 0.60, "min_cm": 28, "max_cm": 68, "leg": false},
+	"midnight_carp": {"name": "午夜鲤鱼", "locs": ["mirror_lake"], "seasons": ["autumn", "winter"], "weather": "any", "diff": 0.64, "min_cm": 26, "max_cm": 66, "leg": false},
+	"golden_koi": {"name": "黄金锦鲤", "locs": ["mirror_lake"], "seasons": ["spring", "summer", "autumn"], "weather": "sunny", "diff": 0.74, "min_cm": 34, "max_cm": 74, "leg": false},
+	"ghostfish": {"name": "幽灵鱼", "locs": ["mine"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.56, "min_cm": 18, "max_cm": 44, "leg": false},
+	"ice_pip": {"name": "冰霜鱼", "locs": ["mine"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.78, "min_cm": 20, "max_cm": 50, "leg": false},
+	"lava_eel": {"name": "熔岩鳗", "locs": ["mine"], "seasons": ["spring", "summer", "autumn", "winter"], "weather": "any", "diff": 0.86, "min_cm": 40, "max_cm": 96, "leg": false},
+	"legend_spring_king": {"name": "【传说】翠鳞鱼王", "locs": ["stream_valley"], "seasons": ["spring"], "weather": "rain", "diff": 0.90, "min_cm": 88, "max_cm": 145, "leg": true},
+	"legend_crimson_fin": {"name": "【传说】赤焰鱼皇", "locs": ["mirror_lake"], "seasons": ["summer"], "weather": "sunny", "diff": 0.92, "min_cm": 92, "max_cm": 152, "leg": true},
+	"legend_autumn_emperor": {"name": "【传说】金秋帝鱼", "locs": ["stream_valley"], "seasons": ["autumn"], "weather": "any", "diff": 0.93, "min_cm": 95, "max_cm": 160, "leg": true},
+	"legend_glacier_leviathan": {"name": "【传说】极寒巨鲲", "locs": ["mirror_lake"], "seasons": ["winter"], "weather": "any", "diff": 0.95, "min_cm": 110, "max_cm": 195, "leg": true},
+}
+const EQUIPMENT_DEFS := {
+	"glow_ring": {"slot": "ring", "name": "微光戒指", "glow_bonus": 0.45, "desc": "在矿洞中显著扩大照明光圈"},
+	"magnet_ring": {"slot": "ring", "name": "磁铁戒指", "coin_bonus": 2, "desc": "击败怪物额外掉落 +2 金币"},
+	"ruby_ring": {"slot": "ring", "name": "红宝石戒指", "damage_mult": 0.15, "desc": "武器攻击伤害 +15%"},
+	"vampire_ring": {"slot": "ring", "name": "吸血戒指", "vampire_hp": 4.0, "desc": "击败怪物恢复 4 点生命"},
+	"leather_boots": {"slot": "boots", "name": "皮革长靴", "defense": 2, "speed_mult": 0.05, "desc": "防御 +2 · 移速 +5%"},
+	"space_boots": {"slot": "boots", "name": "星界战靴", "defense": 5, "speed_mult": 0.10, "desc": "防御 +5 · 移速 +10%"},
+}
+const SKILL_PROFESSIONS := {
+	"farming": {
+		5: [
+			{"id": "tiller", "name": "农耕者", "desc": "所有作物售价 +15%"},
+			{"id": "rancher", "name": "牧场主", "desc": "动物产物与乳蛋售价 +25%"},
+		],
+		10: [
+			{"id": "artisan", "name": "工匠大师", "desc": "酒、果酱、奶酪、布匹、蜂蜜售价 +30%"},
+			{"id": "agriculturist", "name": "农业学家", "desc": "作物生长时额外加速 15%"},
+		],
+	},
+	"fishing": {
+		5: [
+			{"id": "fisher", "name": "垂钓者", "desc": "所有鱼类售价 +25%"},
+			{"id": "treasure_hunter", "name": "寻宝钓客", "desc": "钓起宝箱的概率翻倍"},
+		],
+		10: [
+			{"id": "angler", "name": "钓王", "desc": "鱼类售价额外 +25%"},
+			{"id": "mariner", "name": "海员", "desc": "咬钩速度提升且钓竿体力消耗减半"},
+		],
+	},
+	"mining": {
+		5: [
+			{"id": "miner", "name": "矿工", "desc": "每次采矿额外获得 1 份矿石概率 +25%"},
+			{"id": "geologist", "name": "地质学家", "desc": "砸开晶球有概率双倍出产"},
+		],
+		10: [
+			{"id": "blacksmith", "name": "铁匠传人", "desc": "金属锭售价 +30%"},
+			{"id": "prospector", "name": "勘探专家", "desc": "煤炭与晶球掉率翻倍"},
+		],
+	},
+	"foraging": {
+		5: [
+			{"id": "forester", "name": "林务官", "desc": "伐木获得更多木材"},
+			{"id": "gatherer", "name": "采集家", "desc": "采集野果/蘑菇有概率双倍"},
+		],
+		10: [
+			{"id": "lumberjack", "name": "伐木大师", "desc": "砍树体力消耗减少"},
+			{"id": "botanist", "name": "植物学家", "desc": "野外采集品品质更好"},
+		],
+	},
+	"combat": {
+		5: [
+			{"id": "fighter", "name": "战士", "desc": "伤害 +10% 且最大生命 +15"},
+			{"id": "scout", "name": "斥候", "desc": "暴击率 +20%"},
+		],
+		10: [
+			{"id": "brute", "name": "狂战士", "desc": "伤害额外 +15%"},
+			{"id": "desperado", "name": "决斗者", "desc": "暴击伤害翻倍"},
+		],
+	},
+}
 var game_title: String = GAME_TITLE
 var player_name: String = DEFAULT_BOY_NAME
 var player_gender: String = "boy"
@@ -469,6 +867,20 @@ var story_flags: Dictionary = {}
 var inventory: Dictionary = DEFAULT_INVENTORY.duplicate()
 var picked_flower_ids: Array[String] = []
 var farm_plots: Dictionary = {}
+var tilled_plots: Dictionary = {}
+var plot_fertilizers: Dictionary = {}
+var active_seed_id: String = ""
+var active_fertilizer_id: String = ""
+var water_can_charges: int = 40
+var chest_inventories: Dictionary = {}
+var unlocked_recipes: Array[String] = STARTER_COOK_RECIPES.duplicate()
+var tv_watched_day: String = ""
+var fish_records: Dictionary = {}
+var equipped_ring_1: String = ""
+var equipped_ring_2: String = ""
+var equipped_boots: String = ""
+var chosen_professions: Dictionary = {}
+var active_buffs: Dictionary = {}
 var coins: int = 20
 var active_tool: String = "seed"
 var owned_tools: Array[String] = ["seed", "water", "harvest"]
@@ -495,6 +907,9 @@ var _clock_tick_accum: float = 0.0
 const FOOD_FULLNESS := {
 	"apple_berry":15, "mushroom_red":12, "mushroom_blue":12, "honey_pastry":30,
 	"mushroom_stew":50, "fried_egg":35, "city_coffee":5, "floral_tea":8,
+	"pumpkin_soup":55, "glazed_carrot":40, "fish_chowder":60, "sunflower_tart":45,
+	"triple_espresso":10, "spicy_eel":55, "seafoam_pudding":45, "miners_treat":50,
+	"hot_cocoa":28,
 }
 const HUNGER_PER_TICK := 3.0 * CLOCK_TICK_MINUTES / 60.0
 var fullness := 100.0:
@@ -541,6 +956,22 @@ var animals_cared_today: Dictionary = {}
 var available_quests: Array[Dictionary] = []
 var active_quests: Array[Dictionary] = []
 var bundles_completed: Array[String] = []
+var bundle_donations: Dictionary = {}
+var companion_dating: bool = false
+var companion_married: bool = false
+var farmhouse_level: int = 1
+var farm_buildings: Dictionary = {}
+var festival_scores: Dictionary = {}
+# --- Hybrid Multiplayer client/server state ---
+var local_player_uid: String = ""
+var local_friend_code: String = ""
+var local_claim_box: Array = []
+var current_farm_owner_uid: String = ""
+var current_farm_perms: Dictionary = {}
+var farm_eviction_seconds: float = 0.0
+var server_empty_since_unix: int = 0
+var server_offline_days_settled: int = 0
+var server_festival_paused: bool = false
 var tool_levels: Dictionary = {
 	"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0,
 }
@@ -633,6 +1064,20 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	)
 	picked_flower_ids = []
 	farm_plots = {}
+	tilled_plots = {}
+	plot_fertilizers = {}
+	active_seed_id = ""
+	active_fertilizer_id = ""
+	water_can_charges = 40
+	chest_inventories = {}
+	unlocked_recipes = STARTER_COOK_RECIPES.duplicate()
+	tv_watched_day = ""
+	fish_records = {}
+	equipped_ring_1 = ""
+	equipped_ring_2 = ""
+	equipped_boots = ""
+	chosen_professions = {}
+	active_buffs = {}
 	coins = 20
 	active_tool = "seed"
 	player_outfit_style = "classic"
@@ -666,6 +1111,19 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	available_quests.clear()
 	active_quests.clear()
 	bundles_completed.clear()
+	bundle_donations = {}
+	companion_dating = false
+	companion_married = false
+	farmhouse_level = 1
+	farm_buildings = {}
+	festival_scores = {}
+	local_claim_box = []
+	current_farm_owner_uid = ""
+	current_farm_perms = {}
+	farm_eviction_seconds = 0.0
+	server_empty_since_unix = 0
+	server_offline_days_settled = 0
+	server_festival_paused = false
 	generate_daily_quests(true)
 	_update_window_title()
 	affection_changed.emit(affection)
@@ -804,6 +1262,7 @@ func buy_tool(tool_id: String) -> bool:
 		return false
 	coins -= price
 	coins_changed.emit(coins)
+	AudioManager.play_sfx("coin_clink", 0.96, 1.06)
 	unlock_tool(tool_id)
 	return true
 
@@ -887,12 +1346,13 @@ func sell_surplus_produce() -> Dictionary:
 		var cnt := get_item_count(key)
 		if cnt <= 0:
 			continue
-		var unit_price := int(ITEM_SELL_PRICES[key])
+		var unit_price := get_effective_sell_price(key)
 		total_units += cnt
 		earned += cnt * unit_price
 		inventory[key] = 0
 		inventory_changed.emit(key, 0)
 	if earned > 0:
+		AudioManager.play_sfx("coin_clink", 0.94, 1.06)
 		add_coins(earned)
 	elif total_units > 0:
 		state_changed.emit()
@@ -931,10 +1391,177 @@ func plant_crop(plot_id: String, crop_id: String) -> bool:
 	if not consume_item(seed_item, 1):
 		toast_requested.emit("没有%s种子了，去找阿禾领取吧" % crop_name)
 		return false
-	farm_plots[plot_id] = {"crop": crop_id, "stage": 0, "growth": 0.0, "watered": false}
+	farm_plots[plot_id] = {
+		"crop": crop_id,
+		"stage": 0,
+		"growth": 0.0,
+		"watered": false,
+		"fertilizer": str(plot_fertilizers.get(plot_id, "")),
+	}
 	toast_requested.emit("播下了%s种子，再按 E/F 浇水" % crop_name)
 	farm_changed.emit()
 	return true
+
+
+func snap_farm_pos(pos: Vector2) -> Vector2:
+	return Vector2(
+		round(pos.x / FARM_GRID_SIZE.x) * FARM_GRID_SIZE.x,
+		round(pos.y / FARM_GRID_SIZE.y) * FARM_GRID_SIZE.y
+	)
+
+
+func make_free_plot_id(scene_id: String, snapped_pos: Vector2) -> String:
+	return "free_%s_%d_%d" % [
+		scene_id,
+		int(round(snapped_pos.x / FARM_GRID_SIZE.x)),
+		int(round(snapped_pos.y / FARM_GRID_SIZE.y)),
+	]
+
+
+func till_ground(scene_id: String, world_pos: Vector2) -> String:
+	if not (scene_id in ["cottage_yard", "windmill_market"]):
+		return ""
+	if tilled_plots.size() >= MAX_FREE_TILLED_PLOTS:
+		toast_requested.emit("已达到开垦上限（%d 块），先清理闲置耕地吧" % MAX_FREE_TILLED_PLOTS)
+		return ""
+	var sp := snap_farm_pos(world_pos)
+	var pid := make_free_plot_id(scene_id, sp)
+	if tilled_plots.has(pid):
+		return ""
+	tilled_plots[pid] = {"scene_id": scene_id, "x": sp.x, "y": sp.y}
+	farm_changed.emit()
+	state_changed.emit()
+	return pid
+
+
+func untill_ground(plot_id: String) -> bool:
+	if not plot_id.begins_with("free_") or farm_plots.has(plot_id):
+		return false
+	if not tilled_plots.has(plot_id):
+		return false
+	tilled_plots.erase(plot_id)
+	plot_fertilizers.erase(plot_id)
+	farm_changed.emit()
+	state_changed.emit()
+	return true
+
+
+func set_active_seed(seed_id: String) -> void:
+	if seed_id.is_empty():
+		active_seed_id = ""
+	elif seed_id.ends_with("_seed") and FARM_CROPS.has(seed_id.trim_suffix("_seed")):
+		active_seed_id = seed_id
+		active_fertilizer_id = ""
+	state_changed.emit()
+
+
+func get_owned_seeds() -> Array[String]:
+	var out: Array[String] = []
+	for crop_id in FARM_CROPS.keys():
+		var sid := str(FARM_CROPS[crop_id].get("seed_item", "%s_seed" % crop_id))
+		if get_item_count(sid) > 0:
+			out.append(sid)
+	return out
+
+
+func cycle_active_seed(step: int = 1) -> String:
+	var owned := get_owned_seeds()
+	if owned.is_empty():
+		active_seed_id = ""
+		return ""
+	var idx := owned.find(active_seed_id)
+	if idx < 0:
+		idx = 0
+	else:
+		idx = (idx + step + owned.size()) % owned.size()
+	active_seed_id = owned[idx]
+	active_fertilizer_id = ""
+	state_changed.emit()
+	return active_seed_id
+
+
+func resolve_seed_for_plot(plot_id: String, fallback_crop: String = "") -> String:
+	var gh := is_greenhouse_plot(plot_id)
+	if not active_seed_id.is_empty():
+		var act_crop := active_seed_id.trim_suffix("_seed")
+		if FARM_CROPS.has(act_crop) and get_item_count(active_seed_id) > 0:
+			var act_season := str(FARM_CROPS[act_crop].get("season", "spring"))
+			if gh or act_season == current_season:
+				return act_crop
+	if not fallback_crop.is_empty() and FARM_CROPS.has(fallback_crop):
+		var fb_seed := "%s_seed" % fallback_crop
+		if get_item_count(fb_seed) > 0:
+			var fb_season := str(FARM_CROPS[fallback_crop].get("season", "spring"))
+			if gh or fb_season == current_season:
+				return fallback_crop
+	for raw_cid in FARM_CROPS.keys():
+		var cid := str(raw_cid)
+		var sid := str(FARM_CROPS[cid].get("seed_item", "%s_seed" % cid))
+		if get_item_count(sid) <= 0:
+			continue
+		var c_season := str(FARM_CROPS[cid].get("season", "spring"))
+		if gh or c_season == current_season:
+			return cid
+	return ""
+
+
+func get_plot_fertilizer(plot_id: String) -> String:
+	if farm_plots.has(plot_id) and typeof(farm_plots[plot_id]) == TYPE_DICTIONARY:
+		var pf := str((farm_plots[plot_id] as Dictionary).get("fertilizer", ""))
+		if not pf.is_empty():
+			return pf
+	return str(plot_fertilizers.get(plot_id, ""))
+
+
+func apply_fertilizer(plot_id: String, fert_id: String) -> bool:
+	if not FERTILIZER_DEFS.has(fert_id) or get_item_count(fert_id) <= 0:
+		return false
+	if get_plot_fertilizer(plot_id) == fert_id:
+		toast_requested.emit("这块耕地已经施过同样的肥料了")
+		return false
+	if farm_plots.has(plot_id) and typeof(farm_plots[plot_id]) == TYPE_DICTIONARY:
+		var p := farm_plots[plot_id] as Dictionary
+		if int(p.get("stage", 0)) >= FARM_MAX_STAGE:
+			toast_requested.emit("作物已经成熟，不需要施肥啦")
+			return false
+		p["fertilizer"] = fert_id
+	if not consume_item(fert_id, 1):
+		return false
+	plot_fertilizers[plot_id] = fert_id
+	var f_name := str((FERTILIZER_DEFS[fert_id] as Dictionary).get("name", fert_id))
+	toast_requested.emit("已施撒%s！" % f_name)
+	farm_changed.emit()
+	return true
+
+
+func buy_fertilizer(fert_id: String, price: int) -> bool:
+	if not FERTILIZER_DEFS.has(fert_id):
+		return false
+	if coins < price:
+		toast_requested.emit("金币不足，还需 %d 金币" % (price - coins))
+		AudioManager.play_sfx("ui_cancel")
+		return false
+	spend_coins(price)
+	add_item(fert_id, 1)
+	toast_requested.emit("购买了 %s ×1（-%d 金币）" % [str(ITEM_NAMES.get(fert_id, fert_id)), price])
+	AudioManager.play_sfx("coin_clink", 0.96, 1.08)
+	return true
+
+
+func get_water_can_max() -> int:
+	return 40 + 15 * get_tool_level("water")
+
+
+func refill_water_can() -> void:
+	water_can_charges = get_water_can_max()
+	state_changed.emit()
+
+
+func use_water_can_charge(amount: int = 1) -> void:
+	if amount <= 0:
+		return
+	water_can_charges = maxi(0, water_can_charges - amount)
+	state_changed.emit()
 
 
 func water_crop(plot_id: String) -> bool:
@@ -960,7 +1587,11 @@ func advance_farm_day() -> bool:
 		if typeof(raw) != TYPE_DICTIONARY:
 			continue
 		var plot := raw as Dictionary
-		plot["watered"] = false
+		var fert := str(plot.get("fertilizer", plot_fertilizers.get(str(plot_id), "")))
+		if fert == "retaining_soil" and int(plot.get("stage", 0)) < FARM_MAX_STAGE and _weather_rng.randf() < 0.50:
+			plot["watered"] = true
+		else:
+			plot["watered"] = false
 		plot["growth"] = 0.0
 	return advanced
 
@@ -984,20 +1615,22 @@ func harvest_crop(plot_id: String) -> bool:
 		return false
 	var crop_name := str(crop["name"])
 	var regrow_days := int(crop.get("regrow", 0))
+	var fert := str(plots.get("fertilizer", plot_fertilizers.get(plot_id, "")))
 	if regrow_days > 0:
 		farm_plots[plot_id] = {
-			"crop": str(crop["produce_item"]),
+			"crop": str(plots.get("crop", "")),
 			"stage": maxi(0, FARM_MAX_STAGE - regrow_days),
 			"growth": 0.0,
 			"watered": false,
+			"fertilizer": fert,
 		}
-		farm_plots[plot_id]["crop"] = str(plots.get("crop", ""))
 	else:
 		farm_plots.erase(plot_id)
+		plot_fertilizers.erase(plot_id)
 	var quality_bonus := 0
 	var quality_tag := ""
 	var farming_lv := get_skill_level("farming")
-	var quality_roll := clampf(_weather_rng.randf() - daily_luck, 0.0, 1.0)
+	var quality_roll := clampf(_weather_rng.randf() - daily_luck - (0.25 if fert == "quality_fertilizer" else 0.0), 0.0, 1.0)
 	if quality_roll < 0.02 * float(farming_lv):
 		quality_bonus = 8
 		quality_tag = "（金质 +8金币）"
@@ -1302,10 +1935,294 @@ func _eat(item_id: String) -> Dictionary:
 		return {}
 	var before := fullness
 	fullness += float(FOOD_FULLNESS[item_id])
-	var gained := restore_energy(ENERGY_FOOD_RESTORE[item_id])
-	toast_requested.emit(food_message(item_id,gained,fullness-before))
+	var house_bonus := 1.0 + (0.30 if farmhouse_level >= 3 else (0.15 if farmhouse_level >= 2 else 0.0))
+	var gained := restore_energy(float(ENERGY_FOOD_RESTORE[item_id]) * house_bonus)
+	var buff_applied := _apply_food_buff(item_id)
+	if item_id == "hot_cocoa":
+		active_buffs["speed"] = {"value": 0.15, "remaining": 180.0, "label": "暖身+15%"}
+		buff_applied = true
+		state_changed.emit()
+	AudioManager.play_sfx("eat_crunch", 0.94, 1.08)
+	var extra_buff := " · 获得增益！" if buff_applied else ""
+	toast_requested.emit(food_message(item_id,gained,fullness-before) + extra_buff)
 	AudioManager.play_sfx("pickup_flower",1.04,1.12)
 	return {"item":item_id,"energy":gained,"fullness":fullness-before}
+
+
+func _apply_food_buff(item_id: String) -> bool:
+	var rec := get_cook_recipe(item_id)
+	if rec.is_empty() or not rec.has("buff"):
+		return false
+	var buff: Dictionary = rec["buff"]
+	var dur := float(buff.get("duration", 180.0))
+	var applied := false
+	for raw_k in buff.keys():
+		var k := str(raw_k)
+		if k == "duration":
+			continue
+		var v := float(buff[raw_k])
+		var lbl := k
+		match k:
+			"speed": lbl = "移速+%d%%" % int(round(v * 100.0))
+			"luck": lbl = "运气+%.2f" % v
+			"fishing": lbl = "钓鱼+%d" % int(v)
+			"mining": lbl = "采矿+%d" % int(v)
+			"defense": lbl = "防御+%d" % int(v)
+		active_buffs[k] = {"value": v, "remaining": dur, "label": lbl}
+		applied = true
+	if applied:
+		state_changed.emit()
+	return applied
+
+
+func tick_buffs(delta: float) -> void:
+	if delta <= 0.0 or active_buffs.is_empty():
+		return
+	var expired: Array[String] = []
+	for raw_k in active_buffs.keys():
+		var k := str(raw_k)
+		var b: Dictionary = active_buffs[raw_k]
+		var rem := float(b.get("remaining", 0.0)) - delta
+		if rem <= 0.0:
+			expired.append(k)
+		else:
+			b["remaining"] = rem
+	if not expired.is_empty():
+		for k in expired:
+			active_buffs.erase(k)
+		state_changed.emit()
+
+
+func get_buff_value(buff_key: String) -> float:
+	if not active_buffs.has(buff_key):
+		return 0.0
+	return float((active_buffs[buff_key] as Dictionary).get("value", 0.0))
+
+
+func get_effective_luck() -> float:
+	return clampf(daily_luck + get_buff_value("luck"), -0.1, 0.25)
+
+
+func get_fishing_buff_levels() -> int:
+	return int(round(get_buff_value("fishing")))
+
+
+func get_move_speed_multiplier() -> float:
+	var mult := 1.0 + get_buff_value("speed")
+	if not equipped_boots.is_empty() and EQUIPMENT_DEFS.has(equipped_boots):
+		mult += float((EQUIPMENT_DEFS[equipped_boots] as Dictionary).get("speed_mult", 0.0))
+	return mult
+
+
+func get_equipped_stat(stat_name: String) -> float:
+	var total := 0.0
+	for eq_id in [equipped_ring_1, equipped_ring_2, equipped_boots]:
+		if not eq_id.is_empty() and EQUIPMENT_DEFS.has(eq_id):
+			total += float((EQUIPMENT_DEFS[eq_id] as Dictionary).get(stat_name, 0.0))
+	return total
+
+
+func equip_item(item_id: String) -> bool:
+	if not EQUIPMENT_DEFS.has(item_id) or get_item_count(item_id) <= 0:
+		return false
+	var slot := str((EQUIPMENT_DEFS[item_id] as Dictionary).get("slot", ""))
+	if slot == "boots":
+		equipped_boots = item_id
+	elif slot == "ring":
+		if equipped_ring_1 == item_id or equipped_ring_2 == item_id:
+			return true
+		if equipped_ring_1.is_empty():
+			equipped_ring_1 = item_id
+		elif equipped_ring_2.is_empty():
+			equipped_ring_2 = item_id
+		else:
+			equipped_ring_1 = item_id
+	else:
+		return false
+	state_changed.emit()
+	toast_requested.emit("已装备：%s" % str(ITEM_NAMES.get(item_id, item_id)))
+	return true
+
+
+func unequip_item(item_id: String) -> bool:
+	if item_id.is_empty():
+		return false
+	var removed := false
+	if equipped_ring_1 == item_id:
+		equipped_ring_1 = ""
+		removed = true
+	if equipped_ring_2 == item_id:
+		equipped_ring_2 = ""
+		removed = true
+	if equipped_boots == item_id:
+		equipped_boots = ""
+		removed = true
+	if removed:
+		state_changed.emit()
+	return removed
+
+
+func is_item_equipped(item_id: String) -> bool:
+	return (not item_id.is_empty()) and (equipped_ring_1 == item_id or equipped_ring_2 == item_id or equipped_boots == item_id)
+
+
+func has_profession(prof_id: String) -> bool:
+	for k in chosen_professions.keys():
+		if str(chosen_professions[k]) == prof_id:
+			return true
+	return false
+
+
+func choose_profession(skill_id: String, tier: int, prof_id: String) -> bool:
+	if not SKILL_PROFESSIONS.has(skill_id):
+		return false
+	if get_skill_level(skill_id) < tier:
+		return false
+	var opts: Array = (SKILL_PROFESSIONS[skill_id] as Dictionary).get(tier, [])
+	var valid := false
+	var prof_name := prof_id
+	for raw in opts:
+		if str((raw as Dictionary).get("id", "")) == prof_id:
+			valid = true
+			prof_name = str((raw as Dictionary).get("name", prof_id))
+			break
+	if not valid:
+		return false
+	chosen_professions["%s_%d" % [skill_id, tier]] = prof_id
+	if prof_id == "fighter":
+		max_health = MAX_HEALTH + float(get_skill_level("combat")) * 5.0 + 15.0
+		health = minf(max_health, health + 15.0)
+		health_changed.emit(health, max_health)
+	toast_requested.emit("已选择专精：【%s】！" % prof_name)
+	AudioManager.play_sfx("affection_up", 1.0, 1.08)
+	state_changed.emit()
+	return true
+
+
+func get_combat_attack() -> Dictionary:
+	var base := float(get_tool_power("sword") * 8 + get_skill_level("combat") * 2)
+	var mult := 1.0 + get_equipped_stat("damage_mult")
+	if has_profession("fighter"):
+		mult += 0.10
+	if has_profession("brute"):
+		mult += 0.15
+	var crit_chance := 0.06 + float(get_skill_level("combat")) * 0.02 + get_effective_luck() * 0.5
+	if has_profession("scout"):
+		crit_chance += 0.20
+	var is_crit := _weather_rng.randf() < clampf(crit_chance, 0.0, 0.65)
+	if is_crit:
+		mult *= 2.5 if has_profession("desperado") else 1.75
+	return {"damage": maxi(1, int(round(base * mult))), "crit": is_crit}
+
+
+func get_player_defense() -> int:
+	return int(round(get_equipped_stat("defense") + get_buff_value("defense") + float(get_skill_level("combat")) / 3.0))
+
+
+func get_effective_sell_price(item_id: String) -> int:
+	var base := int(ITEM_SELL_PRICES.get(item_id, 0))
+	if base <= 0:
+		return 0
+	var mult := 1.0
+	if has_profession("tiller") and FARM_CROPS.has(item_id):
+		mult += 0.15
+	if has_profession("rancher") and (item_id in ["egg", "milk", "wool", "mayonnaise", "cheese", "cloth"]):
+		mult += 0.25
+	if has_profession("artisan") and (item_id in ["wine", "jelly", "mayonnaise", "cheese", "cloth", "wild_honey"]):
+		mult += 0.30
+	if has_profession("fisher") and FISH_CATALOG.has(item_id):
+		mult += 0.25
+	if has_profession("angler") and FISH_CATALOG.has(item_id):
+		mult += 0.25
+	if has_profession("blacksmith") and (item_id in ["copper_bar", "iron_bar", "gold_bar", "iridium_bar"]):
+		mult += 0.30
+	if has_cc_unlock("panning") and FISH_CATALOG.has(item_id):
+		mult += 0.15
+	if has_cc_unlock("artisan_bonus") and (item_id in ["wine", "jelly", "mayonnaise", "cheese", "cloth", "wild_honey"]):
+		mult += 0.10
+	if has_cc_unlock("minecart") and (item_id in ["copper_ore", "iron_ore", "gold_ore", "iridium_ore", "crystal_gem"]):
+		mult += 0.15
+	if bool(farm_buildings.get("silo", false)) and (item_id in ["egg", "milk", "wool"]):
+		mult += 0.25
+	if bool(farm_buildings.get("coop_deluxe", false)) and (item_id in ["mayonnaise", "cheese", "cloth"]):
+		mult += 0.20
+	return maxi(1, int(round(float(base) * mult)))
+
+
+func roll_fish_catch(scene_id: String, used_bait: bool = false) -> Dictionary:
+	var loc := scene_id if scene_id in ["stream_valley", "mirror_lake", "mine"] else "stream_valley"
+	var raining := current_weather in ["rainy", "thunderstorm"]
+	var candidates: Array[String] = []
+	for raw_id in FISH_CATALOG.keys():
+		var fid := str(raw_id)
+		var f: Dictionary = FISH_CATALOG[raw_id]
+		if not (loc in (f["locs"] as Array)):
+			continue
+		if not (current_season in (f["seasons"] as Array)):
+			continue
+		var w_req := str(f.get("weather", "any"))
+		if w_req == "rain" and not raining:
+			continue
+		if w_req == "sunny" and raining:
+			continue
+		if bool(f.get("leg", false)):
+			var leg_chance := 0.05 + (0.04 if used_bait else 0.0) + maxf(0.0, get_effective_luck()) * 0.3
+			if _weather_rng.randf() > leg_chance:
+				continue
+		candidates.append(fid)
+	if candidates.is_empty():
+		candidates.append("fish")
+	var picked: String = candidates[_weather_rng.randi_range(0, candidates.size() - 1)]
+	var meta: Dictionary = FISH_CATALOG.get(picked, FISH_CATALOG["fish"])
+	var cm := _weather_rng.randi_range(int(meta.get("min_cm", 15)), int(meta.get("max_cm", 45)))
+	return {
+		"id": picked,
+		"name": str(meta.get("name", ITEM_NAMES.get(picked, picked))),
+		"diff": float(meta.get("diff", 0.5)),
+		"cm": cm,
+		"legendary": bool(meta.get("leg", false)),
+	}
+
+
+func record_fish_catch(fish_id: String, cm: int) -> bool:
+	var prev: Dictionary = fish_records.get(fish_id, {"count": 0, "max_cm": 0})
+	var is_record := cm > int(prev.get("max_cm", 0))
+	fish_records[fish_id] = {
+		"count": int(prev.get("count", 0)) + 1,
+		"max_cm": maxi(int(prev.get("max_cm", 0)), cm),
+	}
+	state_changed.emit()
+	return is_record
+
+
+func crack_geode(geode_id: String = "") -> Dictionary:
+	var target := geode_id
+	if target.is_empty():
+		if get_item_count("omni_geode") > 0:
+			target = "omni_geode"
+		elif get_item_count("geode") > 0:
+			target = "geode"
+	if target.is_empty() or get_item_count(target) <= 0:
+		toast_requested.emit("背包里没有矿晶原石或万象晶球")
+		return {"ok": false, "reason": "no_geode"}
+	if coins < 25:
+		toast_requested.emit("铁匠敲开晶球需要 25 金币")
+		return {"ok": false, "reason": "no_coins"}
+	spend_coins(25)
+	consume_item(target, 1)
+	var pool: Array[String] = ["coal", "copper_ore", "iron_ore", "rock", "crystal_gem", "gold_ore"]
+	if target == "omni_geode":
+		pool = ["iron_ore", "gold_ore", "crystal_gem", "iridium_ore", "coal", "copper_ore"]
+	var reward: String = pool[_weather_rng.randi_range(0, pool.size() - 1)]
+	var amt := 2 if (reward in ["coal", "rock", "copper_ore"]) else 1
+	if has_profession("geologist") and _weather_rng.randf() < 0.35:
+		amt *= 2
+	add_item(reward, amt)
+	add_skill_xp("mining", 4)
+	AudioManager.play_sfx("rock_break", 0.96, 1.12)
+	var r_name := str(ITEM_NAMES.get(reward, reward))
+	toast_requested.emit("砸开%s：获得 %s ×%d！" % [str(ITEM_NAMES.get(target, target)), r_name, amt])
+	return {"ok": true, "item": reward, "count": amt, "name": r_name}
 
 
 func ship_item(item_id: String, count: int = 0) -> int:
@@ -1351,9 +2268,21 @@ func use_hotbar_slot(index: int) -> bool:
 	if ENERGY_FOOD_RESTORE.has(item_id):
 		return not _eat(item_id).is_empty()
 	if item_id.ends_with("_seed"):
+		set_active_seed(item_id)
 		set_active_tool("seed")
-		toast_requested.emit("已选中%s，靠近空苗床按 E/F 播种" % str(ITEM_NAMES.get(item_id, item_id)))
+		toast_requested.emit("已装填种子：%s（靠近空耕地按 E/F 播种，按 Q 切换）" % str(ITEM_NAMES.get(item_id, item_id)))
 		return true
+	if FERTILIZER_DEFS.has(item_id):
+		active_fertilizer_id = item_id
+		set_active_tool("seed")
+		toast_requested.emit("已选中肥料：%s（靠近耕地按 E/F 施肥）" % str(ITEM_NAMES.get(item_id, item_id)))
+		return true
+	if is_machine_item(item_id):
+		var cur_scene := get_tree().current_scene if get_tree() != null else null
+		if cur_scene != null and cur_scene.has_method("place_machine_near_player"):
+			return bool(cur_scene.call("place_machine_near_player", item_id))
+		toast_requested.emit("请到空地处点击快捷栏放置%s" % str(ITEM_NAMES.get(item_id, item_id)))
+		return false
 	GameState.toast_requested.emit("%s ×%d：可在背包中食用或出货" % [str(ITEM_NAMES.get(item_id, item_id)), get_item_count(item_id)])
 	return false
 
@@ -1438,7 +2367,7 @@ func process_shipping() -> Dictionary:
 	sorted_ids.sort()
 	for item_id in sorted_ids:
 		var cnt := int(shipping_bin.get(item_id, 0))
-		var price := int(ITEM_SELL_PRICES.get(item_id, 0))
+		var price := get_effective_sell_price(item_id)
 		if cnt <= 0 or price <= 0:
 			continue
 		var line_total := price * cnt
@@ -1472,7 +2401,11 @@ func _advance_watered_crops() -> bool:
 			continue
 		var plots := plot as Dictionary
 		if bool(plots.get("watered", false)) and int(plots.get("stage", 0)) < FARM_MAX_STAGE:
-			var next_stage := mini(int(plots.get("stage", 0)) + 1, FARM_MAX_STAGE)
+			var step := 1
+			var fert := str(plots.get("fertilizer", plot_fertilizers.get(str(plot_id), "")))
+			if fert == "speed_gro" and _weather_rng.randf() < 0.35:
+				step = 2
+			var next_stage := mini(int(plots.get("stage", 0)) + step, FARM_MAX_STAGE)
 			plots["stage"] = next_stage
 			plots["growth"] = 0.0
 			if next_stage >= FARM_MAX_STAGE:
@@ -1504,6 +2437,7 @@ func _begin_new_day(report: Dictionary) -> void:
 	advance_farm_day()
 	if auto_weather_cycle:
 		apply_tomorrow_weather()
+	_apply_rain_and_sprinklers_on_new_day()
 	clock_changed.emit(clock_minutes)
 	energy_changed.emit(energy, max_energy)
 	date_changed.emit(current_year, current_season, current_day)
@@ -1530,8 +2464,141 @@ func _pass_out_at_two_am() -> void:
 	_begin_new_day(report)
 
 
+func is_outdoor_rain_exposed(scene_id: String, plot_id: String, _has_greenhouse_building: bool = false) -> bool:
+	# Decoupled from cross-season protection: outdoor yard & market plots always
+	# receive natural rainfall on rainy/thunderstorm days!
+	if scene_id == "cottage_interior" or scene_id == "mine":
+		return false
+	return not plot_id.begins_with("indoor_")
+
+
+func is_cross_season_protected(plot_id: String, owner_offline: bool = false, has_greenhouse: bool = false) -> bool:
+	if owner_offline or has_greenhouse:
+		return true
+	return is_greenhouse_plot(plot_id)
+
+
 func is_greenhouse_plot(plot_id: String) -> bool:
-	return not plot_id.begins_with("market_plot_")
+	if has_cc_unlock("greenhouse") or bool(farm_buildings.get("greenhouse", false)) or farmhouse_level >= 3:
+		return true
+	return not plot_id.begins_with("market_plot_") and not plot_id.begins_with("free_windmill_market_")
+
+
+# Pure server-authoritative daily settlement for one private farm (works identically
+# for online and offline owners without requiring any player to load the map!).
+func settle_farm_day(farm: Dictionary, season: String, weather: String, owner_offline: bool, rng: RandomNumberGenerator) -> Dictionary:
+	var plots: Dictionary = farm.get("farm_plots", {})
+	var tilled: Dictionary = farm.get("tilled_plots", {})
+	var machines: Array = farm.get("placed_machines", [])
+	var buildings: Dictionary = farm.get("farm_buildings", {})
+	var has_gh := bool(buildings.get("greenhouse", false)) or int(farm.get("farmhouse_level", 1)) >= 3 or has_cc_unlock("greenhouse")
+	var grew := 0
+	var withered := 0
+	var rain_watered := 0
+	var sprinkler_watered := 0
+	var retained := 0
+
+	# 1. Advance growth on yesterday's watered crops; unwatered crops pause cleanly.
+	# Mature crops stay preserved indefinitely until harvested.
+	for raw_pid in plots.keys():
+		var pid := str(raw_pid)
+		var entry: Variant = plots[raw_pid]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var p := entry as Dictionary
+		var crop_id := str(p.get("crop", ""))
+		if crop_id.is_empty() or not FARM_CROPS.has(crop_id):
+			continue
+		var st := int(p.get("stage", 0))
+		if bool(p.get("watered", false)) and st < FARM_MAX_STAGE:
+			var step := 1
+			if str(p.get("fertilizer", "")) == "speed_gro" and rng.randf() < 0.35:
+				step = 2
+			p["stage"] = mini(FARM_MAX_STAGE, st + step)
+			grew += 1
+		# Retaining soil keeps 50% chance of staying watered for the new day.
+		if str(p.get("fertilizer", "")) == "retaining_soil" and bool(p.get("watered", false)) and rng.randf() < 0.50:
+			p["watered"] = true
+			retained += 1
+		else:
+			p["watered"] = false
+
+	# 2. Cross-season withering check (offline owners' planted crops NEVER wither!).
+	for raw_pid in plots.keys():
+		var pid := str(raw_pid)
+		if is_cross_season_protected(pid, owner_offline, has_gh):
+			continue
+		var entry: Variant = plots[raw_pid]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var p := entry as Dictionary
+		var crop: Dictionary = FARM_CROPS.get(str(p.get("crop", "")), {})
+		if not crop.is_empty() and str(crop.get("season", "spring")) != season:
+			plots.erase(raw_pid)
+			withered += 1
+
+	# 3. Morning watering: outdoor rain + farm sprinklers (56px / 96px).
+	var is_raining := weather in ["rainy", "thunderstorm"]
+	if is_raining:
+		for raw_pid in plots.keys():
+			var pid := str(raw_pid)
+			if not is_outdoor_rain_exposed("cottage_yard", pid, has_gh):
+				continue
+			var p: Dictionary = plots[raw_pid]
+			if not bool(p.get("watered", false)) and int(p.get("stage", 0)) < FARM_MAX_STAGE:
+				p["watered"] = true
+				rain_watered += 1
+
+	var beds := _get_scene_plot_positions("cottage_yard")
+	for raw_tid in tilled.keys():
+		var td: Variant = tilled[raw_tid]
+		if typeof(td) == TYPE_DICTIONARY:
+			beds[str(raw_tid)] = Vector2(float((td as Dictionary).get("x", 0.0)), float((td as Dictionary).get("y", 0.0)))
+	for raw_m in machines:
+		if typeof(raw_m) != TYPE_DICTIONARY:
+			continue
+		var m := raw_m as Dictionary
+		var mid := str(m.get("machine_id", ""))
+		if not (mid in ["sprinkler", "quality_sprinkler"]):
+			continue
+		var rad := 96.0 if mid == "quality_sprinkler" else 56.0
+		var origin := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+		for raw_pid in beds.keys():
+			var pid := str(raw_pid)
+			if not plots.has(pid):
+				continue
+			if origin.distance_to(beds[pid] as Vector2) <= rad:
+				var p: Dictionary = plots[pid]
+				if not bool(p.get("watered", false)) and int(p.get("stage", 0)) < FARM_MAX_STAGE:
+					p["watered"] = true
+					sprinkler_watered += 1
+
+	# 4. Tick farm processing machines & bee houses (non-winter).
+	for raw_m in machines:
+		if typeof(raw_m) != TYPE_DICTIONARY:
+			continue
+		var m := raw_m as Dictionary
+		var mid := str(m.get("machine_id", ""))
+		if bool(m.get("working", false)):
+			var left := maxi(0, int(m.get("days_left", 1)) - 1)
+			m["days_left"] = left
+			if left <= 0:
+				m["working"] = false
+		elif mid == "bee_house" and season != "winter" and str(m.get("output", "")).is_empty():
+			m["working"] = true
+			m["days_left"] = 3
+			m["output"] = "wild_honey"
+			m["output_count"] = 1
+
+	farm["farm_plots"] = plots
+	farm["placed_machines"] = machines
+	return {
+		"grew": grew,
+		"withered": withered,
+		"rain_watered": rain_watered,
+		"sprinkler_watered": sprinkler_watered,
+		"retained": retained,
+	}
 
 
 func _wither_out_of_season_crops() -> void:
@@ -1787,9 +2854,93 @@ func get_cook_recipe(recipe_id: String) -> Dictionary:
 	return {}
 
 
+func is_recipe_unlocked(recipe_id: String) -> bool:
+	return (recipe_id in STARTER_COOK_RECIPES) or (recipe_id in unlocked_recipes)
+
+
+func unlock_next_tv_recipe() -> Dictionary:
+	for raw in COOK_RECIPES:
+		var entry: Dictionary = raw
+		var rid := str(entry.get("id", ""))
+		if bool(entry.get("tv_unlock", false)) and not (rid in unlocked_recipes):
+			unlocked_recipes.append(rid)
+			state_changed.emit()
+			return entry
+	return {}
+
+
+func get_tv_weather_text() -> String:
+	var t_name := get_weather_name(tomorrow_weather)
+	var extra := "记得明天给庭院作物浇水喔。"
+	if tomorrow_weather in ["rainy", "thunderstorm"]:
+		extra = "明天露天作物会被雨水自动浇灌，可以安心去矿洞或钓鱼！"
+	elif tomorrow_weather in ["light_snow", "heavy_snow"]:
+		extra = "记得多穿一点，山谷里要下雪啦。"
+	elif tomorrow_weather == "overcast":
+		extra = "微风凉爽，很适合去森林采摘。"
+	return "天气播报（%s）\n\n明日预测：%s\n%s" % [get_date_text(), t_name, extra]
+
+
+func get_tv_fortune_text() -> String:
+	var title := "平稳"
+	var desc := "今天星灵心情平和，一切都会按部就班。"
+	if daily_luck >= 0.05:
+		title = "大吉"
+		desc = "今日好运满盈！下矿更容易挖出矿石和梯子，收获作物更容易出金/银品质！"
+	elif daily_luck <= -0.05:
+		title = "小厄"
+		desc = "星灵们今天有些犯困，采矿和收获运气稍弱，但依然可以安稳种田和社交。"
+	return "星灵占卜（%s）\n\n今日运势：%s（%.2f）\n%s" % [get_date_text(), title, daily_luck, desc]
+
+
+func get_tv_sauce_broadcast() -> Dictionary:
+	var today_key := "%d_%s_%d" % [current_year, current_season, current_day]
+	var has_locked_tv := false
+	for raw in COOK_RECIPES:
+		var entry: Dictionary = raw
+		if bool(entry.get("tv_unlock", false)) and not (str(entry.get("id", "")) in unlocked_recipes):
+			has_locked_tv = true
+			break
+	var is_air_day := (current_day % 7 == 3) or (current_day % 7 == 0)
+	if has_locked_tv and (is_air_day or unlocked_recipes.size() == STARTER_COOK_RECIPES.size()) and tv_watched_day != today_key:
+		tv_watched_day = today_key
+		var unlocked := unlock_next_tv_recipe()
+		if not unlocked.is_empty():
+			var r_name := str(unlocked.get("name", ""))
+			var cost_txt := get_cook_cost_text(str(unlocked.get("id", "")))
+			return {
+				"unlocked": true,
+				"recipe_id": str(unlocked.get("id", "")),
+				"text": "《酱料女皇》新节目！\n\n恭喜学会新食谱：【%s】\n所需食材：%s\n快去餐桌/面包坊料理台试试手艺吧！" % [r_name, cost_txt],
+			}
+	if not has_locked_tv:
+		return {
+			"unlocked": false,
+			"text": "《酱料女皇》特别重播\n\n你已经学会了全部电视秘传食谱！去厨房把山谷收获做成暖心佳肴吧。",
+		}
+	return {
+		"unlocked": false,
+		"text": "《酱料女皇》花絮时间\n\n本频道每周三、周日首播秘传新食谱，记得常回小屋看看电视哦！",
+	}
+
+
+func get_onboarding_status() -> Dictionary:
+	if not bool(get_flag("met_companion", false)):
+		return {"done": false, "step_index": 1, "total": 5, "title": "① 初抵山谷", "hint": "在林间小站与等候的伙伴打招呼"}
+	if tilled_plots.is_empty() and farm_plots.is_empty():
+		return {"done": false, "step_index": 2, "total": 5, "title": "② 自由耕作", "hint": "去小屋庭院找阿禾领种子与寻宝铲，按 [6] 开垦、[1]+[Q] 自由播种"}
+	if total_shipped_gold <= 0 and shipping_bin.is_empty():
+		return {"done": false, "step_index": 3, "total": 5, "title": "③ 物产寄售", "hint": "把农产或山货放进出货箱，回小屋睡觉结算第一桶金"}
+	if owned_tools.size() <= 3 and get_tool_level("axe") == 0 and get_tool_level("water") == 0:
+		return {"done": false, "step_index": 4, "total": 5, "title": "④ 集市与工坊", "hint": "南下风车集市逛种子铺、找铁匠阿锻升级工具或按 [C] 制作"}
+	if mine_deepest <= 1 and bundles_completed.is_empty():
+		return {"done": false, "step_index": 5, "total": 5, "title": "⑤ 探索矿洞与社区", "hint": "北上微风松林深入矿洞，或回林间小站捐赠收集包开通矿车"}
+	return {"done": true, "step_index": 5, "total": 5, "title": "新手引导已完成", "hint": ""}
+
+
 func can_cook_recipe(recipe_id: String) -> bool:
 	var recipe := get_cook_recipe(recipe_id)
-	if recipe.is_empty():
+	if recipe.is_empty() or not is_recipe_unlocked(recipe_id):
 		return false
 	var cost: Dictionary = recipe.get("cost", {})
 	for raw_id in cost.keys():
@@ -1823,11 +2974,15 @@ func get_cook_cost_text(recipe_id: String) -> String:
 
 
 func try_heart_events(scene_id: String) -> String:
-	var hearts := get_npc_hearts("companion")
 	var events := [
-		{"id": "companion_heart_2", "scene": "cottage_yard", "hearts": 2},
-		{"id": "companion_heart_4", "scene": "cottage_yard", "hearts": 4},
-		{"id": "companion_heart_6", "scene": "cottage_yard", "hearts": 6},
+		{"id": "companion_heart_2", "scene": "cottage_yard", "npc": "companion", "hearts": 2},
+		{"id": "companion_heart_4", "scene": "cottage_yard", "npc": "companion", "hearts": 4},
+		{"id": "companion_heart_6", "scene": "cottage_yard", "npc": "companion", "hearts": 6},
+		{"id": "companion_heart_8", "scene": "starlight_hill", "npc": "companion", "hearts": 8},
+		{"id": "blacksmith_heart_4", "scene": "windmill_market", "npc": "blacksmith", "hearts": 4},
+		{"id": "florist_heart_4", "scene": "stream_valley", "npc": "florist", "hearts": 4},
+		{"id": "angler_heart_4", "scene": "mirror_lake", "npc": "angler", "hearts": 4},
+		{"id": "farmer_heart_4", "scene": "cottage_yard", "npc": "farmer", "hearts": 4},
 	]
 	for raw in events:
 		var event: Dictionary = raw
@@ -1836,7 +2991,7 @@ func try_heart_events(scene_id: String) -> String:
 			continue
 		if str(event["scene"]) != scene_id:
 			continue
-		if hearts < int(event["hearts"]):
+		if get_npc_hearts(str(event["npc"])) < int(event["hearts"]):
 			continue
 		heart_events_seen.append(event_id)
 		state_changed.emit()
@@ -1945,7 +3100,13 @@ func start_machine(uid: String) -> Dictionary:
 	var days := 1
 	match machine_id:
 		"furnace":
-			if get_item_count("iron_ore") >= 5 and get_item_count("wood") >= 1:
+			if get_item_count("copper_ore") >= 5 and get_item_count("wood") >= 1:
+				input_id = "copper_ore"
+				consume_item("copper_ore", 5)
+				consume_item("wood", 1)
+				output_id = "copper_bar"
+				days = 1
+			elif get_item_count("iron_ore") >= 5 and get_item_count("wood") >= 1:
 				input_id = "iron_ore"
 				consume_item("iron_ore", 5)
 				consume_item("wood", 1)
@@ -1957,10 +3118,13 @@ func start_machine(uid: String) -> Dictionary:
 				consume_item("wood", 1)
 				output_id = "gold_bar"
 				days = 2
+			elif get_item_count("iridium_ore") >= 5 and get_item_count("coal") >= 1:
+				input_id = "iridium_ore"
+				consume_item("iridium_ore", 5)
+				consume_item("coal", 1)
+				output_id = "iridium_bar"
+				days = 3
 			else:
-				# Same wording as the idle hint: two hand-written copies of the
-				# recipe drifted apart (the refusal still said 铁矿石 while the
-				# item is 黑铁矿) and only one of them mentioned gold.
 				return {"ok": false, "message": machine_prompt(uid)}
 		"keg", "preserves_jar":
 			input_id = _first_artisan_crop()
@@ -1969,6 +3133,41 @@ func start_machine(uid: String) -> Dictionary:
 			consume_item(input_id, 1)
 			output_id = "wine" if machine_id == "keg" else "jelly"
 			days = 3 if machine_id == "keg" else 2
+		"mayo_machine":
+			if get_item_count("egg") < 1:
+				return {"ok": false, "message": "需要放入 1 个鸡蛋"}
+			input_id = "egg"
+			consume_item("egg", 1)
+			output_id = "mayonnaise"
+			days = 1
+		"cheese_press":
+			if get_item_count("milk") < 1:
+				return {"ok": false, "message": "需要放入 1 份鲜牛奶"}
+			input_id = "milk"
+			consume_item("milk", 1)
+			output_id = "cheese"
+			days = 1
+		"loom":
+			if get_item_count("wool") < 1:
+				return {"ok": false, "message": "需要放入 1 份软羊毛"}
+			input_id = "wool"
+			consume_item("wool", 1)
+			output_id = "cloth"
+			days = 1
+		"seed_maker":
+			input_id = _first_artisan_crop()
+			if input_id.is_empty():
+				return {"ok": false, "message": "需要放入任意一种作物"}
+			consume_item(input_id, 1)
+			output_id = "%s_seed" % input_id
+			days = 1
+			record["working"] = true
+			record["days_left"] = days
+			record["output"] = output_id
+			record["output_count"] = 2
+			record["input"] = input_id
+			state_changed.emit()
+			return {"ok": true, "message": "开始制种：%s → %s ×2（1天）" % [str(ITEM_NAMES.get(input_id, input_id)), str(ITEM_NAMES.get(output_id, output_id))]}
 		_:
 			return {"ok": false, "message": "这台设备不需要原料"}
 	record["working"] = true
@@ -2028,14 +3227,121 @@ func machine_prompt(uid: String) -> String:
 			return "洒水器：每天清晨自动浇灌附近苗床"
 		"scarecrow":
 			return "稻草人：守护田园的装饰"
+		"wood_chest":
+			return "储物木箱（存放 %d 种物品）" % get_chest_items(uid).size()
+		"mayo_machine":
+			return "蛋黄酱机：放入鸡蛋制作蛋黄酱"
+		"cheese_press":
+			return "奶酪压机：放入鲜牛奶压制奶酪"
+		"loom":
+			return "织布机：放入软羊毛织造布匹"
+		"bee_house":
+			return "蜂箱：非冬季每 3 天自动产出野蜂蜜"
+		"seed_maker":
+			return "种子制造机：放入作物转换为 2 份种子"
+		"quality_sprinkler":
+			return "高级洒水器：每天清晨自动浇灌 96px 内苗床"
 		_:
 			return display
+
+
+func remove_machine(uid: String) -> Dictionary:
+	var idx := -1
+	for i in range(placed_machines.size()):
+		if str((placed_machines[i] as Dictionary).get("uid", "")) == uid:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "message": "设备不存在"}
+	var record: Dictionary = placed_machines[idx]
+	if bool(record.get("working", false)):
+		return {"ok": false, "message": "设备正在加工中，无法回收"}
+	if not str(record.get("output", "")).is_empty():
+		return {"ok": false, "message": "请先收取产物再回收设备"}
+	var machine_id := str(record.get("machine_id", ""))
+	if machine_id == "wood_chest" and not get_chest_items(uid).is_empty():
+		return {"ok": false, "message": "请先清空储物木箱再回收"}
+	placed_machines.remove_at(idx)
+	chest_inventories.erase(uid)
+	if not machine_id.is_empty():
+		add_item(machine_id, 1)
+	state_changed.emit()
+	return {"ok": true, "machine_id": machine_id}
+
+
+func get_chest_items(uid: String) -> Dictionary:
+	var raw: Variant = chest_inventories.get(uid, {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var out: Dictionary = {}
+	for k in (raw as Dictionary).keys():
+		var cnt := int((raw as Dictionary)[k])
+		if cnt > 0:
+			out[str(k)] = cnt
+	return out
+
+
+func chest_deposit(uid: String, item_id: String, count: int = 1) -> int:
+	if item_id.is_empty() or count <= 0:
+		return 0
+	var have := get_item_count(item_id)
+	var move := mini(count, have)
+	if move <= 0:
+		return 0
+	var chest: Dictionary = get_chest_items(uid)
+	if not chest.has(item_id) and chest.size() >= 24:
+		toast_requested.emit("储物木箱已满（最多 24 种物品）")
+		return 0
+	if not consume_item(item_id, move):
+		return 0
+	chest[item_id] = int(chest.get(item_id, 0)) + move
+	chest_inventories[uid] = chest
+	state_changed.emit()
+	return move
+
+
+func chest_withdraw(uid: String, item_id: String, count: int = 1) -> int:
+	if item_id.is_empty() or count <= 0:
+		return 0
+	var chest: Dictionary = get_chest_items(uid)
+	var have := int(chest.get(item_id, 0))
+	var move := mini(count, have)
+	if move <= 0:
+		return 0
+	var left := have - move
+	if left <= 0:
+		chest.erase(item_id)
+	else:
+		chest[item_id] = left
+	chest_inventories[uid] = chest
+	add_item(item_id, move)
+	state_changed.emit()
+	return move
+
+
+func chest_quick_stack(uid: String) -> int:
+	var chest: Dictionary = get_chest_items(uid)
+	var moved := 0
+	for raw_id in chest.keys():
+		var iid := str(raw_id)
+		var have := get_item_count(iid)
+		if have > 0:
+			moved += chest_deposit(uid, iid, have)
+	return moved
 
 
 func _tick_machines() -> void:
 	var finished: Array[String] = []
 	for raw in placed_machines:
 		var record: Dictionary = raw
+		var mid := str(record.get("machine_id", ""))
+		if mid == "bee_house" and current_season != "winter" and str(record.get("output", "")).is_empty():
+			if not bool(record.get("working", false)):
+				record["working"] = true
+				record["days_left"] = 3
+				record["output"] = "wild_honey"
+				record["output_count"] = 1
+				continue
 		if not bool(record.get("working", false)):
 			continue
 		var left := int(record.get("days_left", 0)) - 1
@@ -2043,7 +3349,7 @@ func _tick_machines() -> void:
 		if left <= 0:
 			record["working"] = false
 			record["days_left"] = 0
-			finished.append(str(get_machine_def(str(record.get("machine_id", ""))).get("name", "设备")))
+			finished.append(str(get_machine_def(mid).get("name", "设备")))
 	if not finished.is_empty():
 		toast_requested.emit("加工完成：%s 可以收取产物了" % "、".join(finished))
 		state_changed.emit()
@@ -2061,6 +3367,21 @@ func is_bundle_completed(bundle_id: String) -> bool:
 	return bundle_id in bundles_completed
 
 
+func has_cc_unlock(unlock_id: String) -> bool:
+	for raw in BUNDLE_DEFS:
+		var def: Dictionary = raw
+		if str(def.get("unlock", "")) == unlock_id:
+			return str(def.get("id", "")) in bundles_completed
+	return false
+
+
+func get_bundle_donated(bundle_id: String, item_id: String) -> int:
+	if not bundle_donations.has(bundle_id):
+		return 0
+	var d: Dictionary = bundle_donations[bundle_id]
+	return maxi(0, int(d.get(item_id, 0)))
+
+
 func get_bundle_requirements(bundle_id: String) -> Array:
 	var def := get_bundle_def(bundle_id)
 	var out: Array = []
@@ -2068,13 +3389,15 @@ func get_bundle_requirements(bundle_id: String) -> Array:
 	for raw_id in requires.keys():
 		var item_id := str(raw_id)
 		var need := int(requires[raw_id])
+		var donated := mini(need, get_bundle_donated(bundle_id, item_id))
 		var have := get_item_count(item_id)
 		out.append({
 			"id": item_id,
 			"name": str(ITEM_NAMES.get(item_id, item_id)),
 			"need": need,
+			"donated": donated,
 			"have": have,
-			"ok": have >= need,
+			"ok": (donated >= need) or (donated + have >= need),
 		})
 	return out
 
@@ -2089,14 +3412,9 @@ func is_bundle_ready(bundle_id: String) -> bool:
 	return true
 
 
-func submit_bundle(bundle_id: String) -> bool:
-	var def := get_bundle_def(bundle_id)
-	if def.is_empty() or is_bundle_completed(bundle_id) or not is_bundle_ready(bundle_id):
-		toast_requested.emit("这个收集包还没有凑齐")
-		return false
-	var requires: Dictionary = def.get("requires", {})
-	for raw_id in requires.keys():
-		consume_item(str(raw_id), int(requires[raw_id]))
+func _finalize_bundle(bundle_id: String, def: Dictionary) -> void:
+	if bundle_id in bundles_completed:
+		return
 	bundles_completed.append(bundle_id)
 	var coins_reward := int(def.get("coins", 0))
 	if coins_reward > 0:
@@ -2105,6 +3423,9 @@ func submit_bundle(bundle_id: String) -> bool:
 	var reward_amount := int(def.get("amount", 0))
 	if not reward_item.is_empty() and reward_amount > 0:
 		add_item(reward_item, reward_amount)
+	if str(def.get("unlock", "")) == "deluxe_valley":
+		for nid in NPC_DISPLAY_NAMES.keys():
+			add_npc_friendship(str(nid), 50)
 	toast_requested.emit("收集包完成：%s！奖励 %d 金币 + %s×%d" % [
 		str(def.get("name", "")), coins_reward,
 		str(ITEM_NAMES.get(reward_item, reward_item)), reward_amount,
@@ -2116,6 +3437,57 @@ func submit_bundle(bundle_id: String) -> bool:
 	bundle_completed.emit(bundle_id)
 	AudioManager.play_sfx("affection_up", 1.0, 1.08)
 	state_changed.emit()
+
+
+func donate_bundle_item(bundle_id: String, item_id: String) -> bool:
+	var def := get_bundle_def(bundle_id)
+	if def.is_empty() or is_bundle_completed(bundle_id):
+		return false
+	var requires: Dictionary = def.get("requires", {})
+	if not requires.has(item_id):
+		return false
+	var need := int(requires[item_id])
+	var already := get_bundle_donated(bundle_id, item_id)
+	var remain := need - already
+	if remain <= 0:
+		return false
+	var have := get_item_count(item_id)
+	if have <= 0:
+		return false
+	var take := mini(remain, have)
+	consume_item(item_id, take)
+	if not bundle_donations.has(bundle_id):
+		bundle_donations[bundle_id] = {}
+	(bundle_donations[bundle_id] as Dictionary)[item_id] = already + take
+	toast_requested.emit("已向「%s」投入 %s ×%d" % [str(def.get("name", "")), str(ITEM_NAMES.get(item_id, item_id)), take])
+	AudioManager.play_sfx("pickup_flower", 1.0, 1.1)
+	var all_done := true
+	for req_id in requires.keys():
+		if get_bundle_donated(bundle_id, str(req_id)) < int(requires[req_id]):
+			all_done = false
+			break
+	if all_done:
+		_finalize_bundle(bundle_id, def)
+	else:
+		state_changed.emit()
+	return true
+
+
+func submit_bundle(bundle_id: String) -> bool:
+	var def := get_bundle_def(bundle_id)
+	if def.is_empty() or is_bundle_completed(bundle_id) or not is_bundle_ready(bundle_id):
+		toast_requested.emit("这个收集包还没有凑齐")
+		return false
+	var requires: Dictionary = def.get("requires", {})
+	for raw_id in requires.keys():
+		var iid := str(raw_id)
+		var remain := maxi(0, int(requires[raw_id]) - get_bundle_donated(bundle_id, iid))
+		if remain > 0:
+			consume_item(iid, remain)
+		if not bundle_donations.has(bundle_id):
+			bundle_donations[bundle_id] = {}
+		(bundle_donations[bundle_id] as Dictionary)[iid] = int(requires[raw_id])
+	_finalize_bundle(bundle_id, def)
 	return true
 
 
@@ -2187,38 +3559,217 @@ func _pick_gift_item(npc_id: String) -> Dictionary:
 	return {}
 
 
-func give_gift(npc_id: String, npc_label: String = "") -> Dictionary:
+func get_npc_gift_reaction(npc_id: String, item_id: String) -> Dictionary:
+	var loved: Array = NPC_LOVED_GIFTS.get(npc_id, [])
+	if item_id in loved:
+		return {"tier": "loved", "points": 80, "line": "哇！这正是我最喜欢的！太谢谢你啦！"}
+	var disliked: Array = NPC_DISLIKED_GIFTS.get(npc_id, [])
+	if item_id in disliked:
+		return {"tier": "disliked", "points": -20, "line": "呃……这个我不太用得上呢，还是谢谢你的心意。"}
+	if item_id in GIFT_CANDIDATES or ENERGY_FOOD_RESTORE.has(item_id) or FARM_CROPS.has(item_id) or FISH_CATALOG.has(item_id):
+		return {"tier": "liked", "points": 45, "line": "好棒的礼物！我很喜欢，心情都变好了。"}
+	return {"tier": "neutral", "points": 20, "line": "谢谢你想到我，我会好好收下的。"}
+
+
+func get_npc_current_location(npc_id: String) -> Dictionary:
+	var sched: Dictionary = NPC_SCHEDULES.get(npc_id, {"home": "station_path", "morning_act": "散步", "afternoon_act": "小憩", "evening_act": "归家"})
+	var home := str(sched.get("home", "station_path"))
+	var fest := get_today_festival()
+	if not fest.is_empty() and npc_id in ["florist", "grandma", "painter", "blacksmith", "angler", "farmer", "companion"]:
+		var fscene := str(fest.get("scene", home))
+		return {
+			"npc_id": npc_id,
+			"scene": fscene,
+			"home": home,
+			"activity": "参加%s" % str(fest.get("name", "祭典")),
+			"is_visiting": fscene != home,
+			"is_festival": true,
+		}
+	var bad_w := current_weather in ["rainy", "thunderstorm", "light_snow", "heavy_snow"]
+	if bad_w:
+		if npc_id == "companion" and companion_married:
+			return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "在屋里等你躲雨", "is_visiting": true, "is_festival": false}
+		return {"npc_id": npc_id, "scene": home, "home": home, "activity": "屋檐躲雨", "is_visiting": false, "is_festival": false}
+	var m := clock_minutes
+	var target := home
+	var act := str(sched.get("morning_act", "散步"))
+	if npc_id == "companion" and companion_married and m < 720:
+		return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "准备早茶与点心", "is_visiting": true, "is_festival": false}
+	if m < 720:
+		target = str(sched.get("morning_scene", home))
+		act = str(sched.get("morning_act", act))
+	elif m < int(sched.get("afternoon_end", 1080)) and m >= int(sched.get("afternoon_start", 720)):
+		target = str(sched.get("afternoon_scene", home))
+		act = str(sched.get("afternoon_act", "散步"))
+	else:
+		if sched.has("evening_scene") and m >= int(sched.get("evening_start", 1050)) and m < int(sched.get("evening_end", 1260)):
+			target = str(sched.get("evening_scene", home))
+		else:
+			target = home
+		act = str(sched.get("evening_act", "回家休息"))
+	return {
+		"npc_id": npc_id,
+		"scene": target,
+		"home": home,
+		"activity": act,
+		"is_visiting": target != home,
+		"is_festival": false,
+	}
+
+
+func get_npcs_in_scene(scene_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for nid in NPC_SCHEDULES.keys():
+		var info := get_npc_current_location(str(nid))
+		if str(info.get("scene", "")) == scene_id:
+			out.append(info)
+	return out
+
+
+func get_furniture_price(item_id: String) -> int:
+	for raw in FURNITURE_CATALOG:
+		var entry: Dictionary = raw
+		if str(entry.get("id", "")) == item_id:
+			var base := int(entry.get("price", 100))
+			return int(round(float(base) * 0.8)) if has_cc_unlock("deluxe_valley") else base
+	return 100
+
+
+func upgrade_farmhouse() -> Dictionary:
+	var next_lv := farmhouse_level + 1
+	if not FARMHOUSE_UPGRADES.has(next_lv):
+		return {"ok": false, "reason": "max_level"}
+	var req: Dictionary = FARMHOUSE_UPGRADES[next_lv]
+	var price := int(req.get("coins", 0))
+	if coins < price:
+		toast_requested.emit("金币不足，需要 %d 金币" % price)
+		return {"ok": false, "reason": "coins"}
+	var cost: Dictionary = req.get("cost", {})
+	for k in cost.keys():
+		if get_item_count(str(k)) < int(cost[k]):
+			toast_requested.emit("材料不足：缺少 %s" % str(ITEM_NAMES.get(str(k), str(k))))
+			return {"ok": false, "reason": "materials"}
+	spend_coins(price)
+	for k in cost.keys():
+		consume_item(str(k), int(cost[k]))
+	farmhouse_level = next_lv
+	toast_requested.emit("农舍扩建完成！现为：%s" % str(req.get("name", "")))
+	AudioManager.play_sfx("affection_up", 1.0, 1.06)
+	state_changed.emit()
+	return {"ok": true, "level": farmhouse_level}
+
+
+func build_farm_building(bid: String) -> Dictionary:
+	if not FARM_BUILDING_DEFS.has(bid):
+		return {"ok": false, "reason": "unknown"}
+	if bool(farm_buildings.get(bid, false)):
+		return {"ok": false, "reason": "already_built"}
+	var req: Dictionary = FARM_BUILDING_DEFS[bid]
+	var price := int(req.get("coins", 0))
+	if coins < price:
+		toast_requested.emit("金币不足，需要 %d 金币" % price)
+		return {"ok": false, "reason": "coins"}
+	var cost: Dictionary = req.get("cost", {})
+	for k in cost.keys():
+		if get_item_count(str(k)) < int(cost[k]):
+			toast_requested.emit("材料不足：缺少 %s" % str(ITEM_NAMES.get(str(k), str(k))))
+			return {"ok": false, "reason": "materials"}
+	spend_coins(price)
+	for k in cost.keys():
+		consume_item(str(k), int(cost[k]))
+	farm_buildings[bid] = true
+	toast_requested.emit("建成农场建筑：%s！" % str(req.get("name", bid)))
+	AudioManager.play_sfx("affection_up", 1.0, 1.08)
+	state_changed.emit()
+	return {"ok": true, "building": bid}
+
+
+func buy_furniture(item_id: String) -> Dictionary:
+	if not (item_id in MACHINE_ITEMS):
+		return {"ok": false, "reason": "unknown"}
+	var price := get_furniture_price(item_id)
+	if not spend_coins(price):
+		toast_requested.emit("金币不足，需要 %d 金币" % price)
+		return {"ok": false, "reason": "coins"}
+	add_item(item_id, 1)
+	toast_requested.emit("购买家具：%s ×1（回小屋打开行囊即可摆放）" % str(ITEM_NAMES.get(item_id, item_id)))
+	AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
+	return {"ok": true, "item": item_id, "price": price}
+
+
+func give_gift(npc_id: String, npc_label: String = "", chosen_item_id: String = "") -> Dictionary:
 	var display := npc_label if not npc_label.is_empty() else get_npc_name(npc_id)
+	# Special romance items for companion bypass the daily gift cap.
+	if npc_id == "companion" and chosen_item_id == "flower_bouquet":
+		if get_item_count("flower_bouquet") <= 0:
+			return {"ok": false, "reason": "no_item"}
+		if get_npc_hearts("companion") < 6:
+			toast_requested.emit("需要至少 6 颗心才能送出定情花束")
+			return {"ok": false, "reason": "hearts_low", "line": "谢谢你……不过我们再多熟悉一段时间好吗？（需要 6 颗心）"}
+		consume_item("flower_bouquet", 1)
+		companion_dating = true
+		add_npc_friendship("companion", 120)
+		toast_requested.emit("心意相通！你和%s正式成为恋人关系 ♥" % display)
+		AudioManager.play_sfx("affection_up", 1.0, 1.15)
+		return {"ok": true, "item": "flower_bouquet", "tier": "loved", "romance": "dating", "points": 120, "birthday": false, "hearts": get_npc_hearts("companion"), "line": "这束花好美……我也早就想告诉你，我一直都很喜欢你！"}
+	if npc_id == "companion" and chosen_item_id == "starlight_ring":
+		if get_item_count("starlight_ring") <= 0:
+			return {"ok": false, "reason": "no_item"}
+		if not companion_dating or get_npc_hearts("companion") < 8:
+			toast_requested.emit("需要先成为恋人且达到 8 颗心才能求婚")
+			return {"ok": false, "reason": "hearts_low", "line": "这戒指真闪亮……等我们更了解彼此再说吧。（需先送花束恋爱且达 8 心）"}
+		consume_item("starlight_ring", 1)
+		companion_married = true
+		add_npc_friendship("companion", 250)
+		toast_requested.emit("恭喜！你与%s结为相守一生的伴侣！" % display)
+		AudioManager.play_sfx("affection_up", 1.0, 1.2)
+		return {"ok": true, "item": "starlight_ring", "tier": "loved", "romance": "married", "points": 250, "birthday": false, "hearts": get_npc_hearts("companion"), "line": "我愿意！从今以后，四季轮转，我们都在同一间暖暖的小屋里一起度过。"}
 	if not can_gift_npc(npc_id):
 		toast_requested.emit("%s今天已经收过礼物了，明天再来吧" % display)
 		return {"ok": false, "reason": "already_gifted"}
-	var pick := _pick_gift_item(npc_id)
-	if pick.is_empty():
-		toast_requested.emit("背包里没有适合送人的礼物（野花、水果、料理、矿石都可以）")
-		return {"ok": false, "reason": "no_gift"}
-	var item_id := str(pick["id"])
-	var loved := bool(pick["loved"])
+	var item_id := ""
+	var tier := "liked"
+	var points := 45
+	var line := ""
+	if chosen_item_id.is_empty():
+		var pick := _pick_gift_item(npc_id)
+		if pick.is_empty():
+			toast_requested.emit("背包里没有适合送人的礼物（野花、水果、料理、矿石都可以）")
+			return {"ok": false, "reason": "no_gift"}
+		item_id = str(pick["id"])
+		var loved_auto := bool(pick["loved"])
+		tier = "loved" if loved_auto else "liked"
+		points = 80 if loved_auto else 45
+		line = "哇！这正是我最喜欢的！" if loved_auto else "谢谢你的礼物，我很喜欢！"
+	else:
+		if get_item_count(chosen_item_id) <= 0:
+			return {"ok": false, "reason": "no_item"}
+		item_id = chosen_item_id
+		var react := get_npc_gift_reaction(npc_id, item_id)
+		tier = str(react["tier"])
+		points = int(react["points"])
+		line = str(react["line"])
 	consume_item(item_id, 1)
-	var points := 80 if loved else 45
 	var birthday := is_npc_birthday(npc_id)
-	if birthday:
+	if birthday and points > 0:
 		points *= 3
 	npc_gifts_today[npc_id] = true
 	add_npc_friendship(npc_id, points)
 	advance_quests("gift", 1)
 	var item_name := str(ITEM_NAMES.get(item_id, item_id))
-	var taste_txt := "最爱的" if loved else "喜欢的"
-	var birthday_txt := " · 生日加成×3！" if birthday else ""
-	toast_requested.emit("把%s%s送给%s：友情 +%d%s" % [taste_txt, item_name, display, points, birthday_txt])
+	var taste_txt := "最爱的" if tier == "loved" else ("喜欢的" if tier == "liked" else ("普通的" if tier == "neutral" else "不太喜欢的"))
+	var birthday_txt := " · 生日加成×3！" if (birthday and points > 0) else ""
+	var sign_txt := "+%d" % points if points >= 0 else "%d" % points
+	toast_requested.emit("把%s%s送给%s：友情 %s%s" % [taste_txt, item_name, display, sign_txt, birthday_txt])
 	return {
-		"ok": true, "item": item_id, "loved": loved, "points": points,
+		"ok": true, "item": item_id, "loved": (tier == "loved"), "tier": tier, "line": line, "points": points,
 		"birthday": birthday, "hearts": get_npc_hearts(npc_id),
 	}
 
 
 func get_npc_friendship_summary() -> String:
 	var parts: Array[String] = []
-	for npc_id in ["companion", "farmer", "blacksmith", "florist", "grandma", "painter", "angler", "lumberjack", "goblin", "skeleton", "station_master"]:
+	for npc_id in ["companion", "farmer", "blacksmith", "florist", "grandma", "painter", "angler", "lumberjack", "goblin", "skeleton", "station_master", "city_grocer", "city_courier", "yeti"]:
 		parts.append("%s ♥%d" % [get_npc_name(npc_id), get_npc_hearts(npc_id)])
 	return " · ".join(parts)
 
@@ -2255,6 +3806,10 @@ func add_skill_xp(skill_id: String, amount: int) -> void:
 	var new_level := get_skill_level(skill_id)
 	skill_changed.emit(skill_id, new_level, int(skills[skill_id]))
 	if new_level > old_level:
+		if skill_id == "combat":
+			max_health = MAX_HEALTH + float(new_level) * 5.0 + (15.0 if has_profession("fighter") else 0.0)
+			health = minf(max_health, health + float(new_level - old_level) * 5.0)
+			health_changed.emit(health, max_health)
 		toast_requested.emit("%s等级提升到 Lv%d！" % [str(SKILL_NAMES.get(skill_id, skill_id)), new_level])
 		AudioManager.play_sfx("affection_up", 1.0, 1.08)
 	state_changed.emit()
@@ -2353,6 +3908,7 @@ func upgrade_tool(tool_id: String) -> Dictionary:
 	tool_changed.emit(active_tool)
 	state_changed.emit()
 	toast_requested.emit("升级成功：%s！" % get_tool_display_name(tool_id))
+	AudioManager.play_sfx("coin_clink", 0.98, 1.08)
 	AudioManager.play_sfx("affection_up", 1.0, 1.08)
 	return get_tool_upgrade_info(tool_id)
 
@@ -2367,7 +3923,7 @@ func buy_seed(seed_id: String, price: int) -> bool:
 	spend_coins(price)
 	add_item(seed_id, 1)
 	toast_requested.emit("购买了 %s ×1（-%d 金币）" % [str(ITEM_NAMES.get(seed_id, seed_id)), price])
-	AudioManager.play_sfx("ui_click")
+	AudioManager.play_sfx("coin_clink", 0.96, 1.08)
 	return true
 
 
@@ -2464,22 +4020,41 @@ func tick_season(_delta: float) -> void:
 	# Kept as a no-op so older call sites remain harmless.
 	pass
 
-func pick_random_weather(exclude_current: bool = false) -> String:
+const SEASON_WEATHER_WEIGHTS := {
+	"spring": {"sunny": 0.42, "overcast": 0.24, "rainy": 0.24, "thunderstorm": 0.10},
+	"summer": {"sunny": 0.46, "overcast": 0.18, "rainy": 0.18, "thunderstorm": 0.18},
+	"autumn": {"sunny": 0.36, "overcast": 0.32, "rainy": 0.24, "thunderstorm": 0.08},
+	"winter": {"sunny": 0.28, "overcast": 0.24, "light_snow": 0.30, "heavy_snow": 0.18},
+}
+
+
+func _tomorrow_season() -> String:
+	if current_day >= DAYS_PER_SEASON:
+		var idx := SEASONS.find(current_season)
+		return SEASONS[(idx + 1) % SEASONS.size()] if idx >= 0 else current_season
+	return current_season
+
+
+func pick_random_weather(exclude_current: bool = false, season_override: String = "") -> String:
+	var target_season := season_override if (season_override in SEASONS) else current_season
+	var table: Dictionary = SEASON_WEATHER_WEIGHTS.get(target_season, {})
+	var pool: Array = table.keys() if not table.is_empty() else WEATHERS
 	var candidates: Array[String] = []
 	var total_weight := 0.0
-	for w in WEATHERS:
+	for raw_w in pool:
+		var w := str(raw_w)
 		if exclude_current and w == current_weather:
 			continue
 		candidates.append(w)
-		var meta: Dictionary = WEATHER_META.get(w, {})
-		total_weight += float(meta.get("weight", 0.25))
+		var wt := float(table.get(w, float((WEATHER_META.get(w, {}) as Dictionary).get("weight", 0.25))))
+		total_weight += wt
 	if candidates.is_empty():
 		return "sunny"
 	var roll := _weather_rng.randf() * total_weight
 	var acc := 0.0
 	for w in candidates:
-		var meta: Dictionary = WEATHER_META.get(w, {})
-		acc += float(meta.get("weight", 0.25))
+		var wt := float(table.get(w, float((WEATHER_META.get(w, {}) as Dictionary).get("weight", 0.25))))
+		acc += wt
 		if roll <= acc:
 			return w
 	return candidates[candidates.size() - 1]
@@ -2539,8 +4114,100 @@ func apply_tomorrow_weather() -> void:
 	# fresh forecast is rolled for tomorrow (shown in the day summary / HUD tooltip).
 	var next_weather := tomorrow_weather if (tomorrow_weather in WEATHERS) else pick_random_weather(false)
 	set_weather(next_weather, false)
-	tomorrow_weather = pick_random_weather(false)
+	tomorrow_weather = pick_random_weather(false, _tomorrow_season())
 	state_changed.emit()
+
+
+var _plot_pos_cache: Dictionary = {}
+
+
+func _get_scene_plot_positions(scene_id: String) -> Dictionary:
+	var beds: Dictionary = {}
+	if not _plot_pos_cache.has(scene_id):
+		var static_beds: Dictionary = {}
+		if SceneManager.SCENES.has(scene_id):
+			var packed := load(str(SceneManager.SCENES[scene_id]["path"])) as PackedScene
+			if packed != null:
+				var st := packed.get_state()
+				for i in range(st.get_node_count()):
+					var inst := st.get_node_instance(i)
+					if inst == null or inst.resource_path != "res://scenes/entities/farm_plot.tscn":
+						continue
+					var bed := inst.instantiate()
+					var id := str(bed.get("plot_id"))
+					bed.free()
+					var pos := Vector2.INF
+					for j in range(st.get_node_property_count(i)):
+						match st.get_node_property_name(i, j):
+							&"plot_id": id = str(st.get_node_property_value(i, j))
+							&"position": pos = st.get_node_property_value(i, j)
+					if not id.is_empty() and pos.is_finite():
+						static_beds[id] = pos
+		_plot_pos_cache[scene_id] = static_beds
+	for raw_id in (_plot_pos_cache[scene_id] as Dictionary).keys():
+		beds[str(raw_id)] = (_plot_pos_cache[scene_id] as Dictionary)[raw_id]
+	for raw_tid in tilled_plots.keys():
+		var tid := str(raw_tid)
+		var entry: Variant = tilled_plots[raw_tid]
+		if typeof(entry) == TYPE_DICTIONARY and str((entry as Dictionary).get("scene_id", "")) == scene_id:
+			beds[tid] = Vector2(float((entry as Dictionary).get("x", 0.0)), float((entry as Dictionary).get("y", 0.0)))
+	return beds
+
+
+func _apply_rain_and_sprinklers_on_new_day() -> void:
+	if NetworkManager.is_client():
+		return
+	var rain_watered := 0
+	var sprinkler_watered := 0
+	var is_raining := current_weather in ["rainy", "thunderstorm"]
+	if is_raining:
+		for raw_pid in farm_plots.keys():
+			var pid := str(raw_pid)
+			if not is_outdoor_rain_exposed("cottage_yard", pid):
+				continue
+			var entry: Variant = farm_plots[pid]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var plot := entry as Dictionary
+			if str(plot.get("crop", "")).is_empty():
+				continue
+			if bool(plot.get("watered", false)) or int(plot.get("stage", 0)) >= FARM_MAX_STAGE:
+				continue
+			plot["watered"] = true
+			rain_watered += 1
+	for raw_m in placed_machines:
+		if typeof(raw_m) != TYPE_DICTIONARY:
+			continue
+		var m := raw_m as Dictionary
+		var s_mid := str(m.get("machine_id", ""))
+		if not (s_mid in ["sprinkler", "quality_sprinkler"]):
+			continue
+		var radius := 96.0 if s_mid == "quality_sprinkler" else 56.0
+		var m_scene := str(m.get("scene_id", ""))
+		if m_scene.is_empty():
+			continue
+		var origin := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+		var beds := _get_scene_plot_positions(m_scene)
+		for raw_pid in beds.keys():
+			var pid := str(raw_pid)
+			if not farm_plots.has(pid):
+				continue
+			var pos: Vector2 = beds[pid]
+			if origin.distance_to(pos) > radius:
+				continue
+			var plot: Dictionary = farm_plots[pid]
+			if str(plot.get("crop", "")).is_empty():
+				continue
+			if bool(plot.get("watered", false)) or int(plot.get("stage", 0)) >= FARM_MAX_STAGE:
+				continue
+			plot["watered"] = true
+			sprinkler_watered += 1
+	if rain_watered > 0 or sprinkler_watered > 0:
+		farm_changed.emit()
+	if rain_watered > 0:
+		toast_requested.emit("雨露自动浇灌了 %d 块露天苗床" % rain_watered)
+	if sprinkler_watered > 0:
+		toast_requested.emit("洒水器自动浇灌了 %d 块苗床" % sprinkler_watered)
 
 
 func get_tomorrow_weather_name() -> String:

@@ -30,6 +30,8 @@ var _next_action_ms: int = 0
 # GameState mutation (advance_farm_day dries the bed without emitting farm_changed).
 var _rendered_crop: String = ""
 var _rendered_watered: bool = false
+var _rendered_fert: String = ""
+var _fert_dot: Polygon2D = null
 var _sway_phase: float = 0.0
 var _plant_tween: Tween = null
 var _soil_tween: Tween = null
@@ -39,6 +41,13 @@ var _soil_tween: Tween = null
 func _ready() -> void:
 	add_to_group("farm_plots")
 	_sway_phase = float(abs(hash(plot_id)) % 100) * 0.0628
+	_fert_dot = Polygon2D.new()
+	_fert_dot.name = "FertDot"
+	_fert_dot.z_index = 2
+	_fert_dot.polygon = PackedVector2Array([Vector2(0.0, -2.0), Vector2(2.0, 0.0), Vector2(0.0, 2.0), Vector2(-2.0, 0.0)])
+	_fert_dot.position = Vector2(10.0, 11.0)
+	_fert_dot.visible = false
+	add_child(_fert_dot)
 	GameState.farm_changed.connect(_refresh_visual)
 	_refresh_visual()
 
@@ -57,6 +66,9 @@ func _process(delta: float) -> void:
 func _plot_drifted() -> bool:
 	# advance_farm_day() clears "watered" after the only farm_changed emit, so the bed
 	# would keep its wet sprite until the next action or scene reload. Compare cheaply.
+	var cur_fert := GameState.get_plot_fertilizer(plot_id)
+	if cur_fert != _rendered_fert:
+		return true
 	var raw: Variant = GameState.farm_plots.get(plot_id, null)
 	if typeof(raw) != TYPE_DICTIONARY:
 		return not _was_empty
@@ -103,7 +115,30 @@ func _crop_name(crop: String = crop_id) -> String:
 	return str(meta.get("name", crop))
 
 
+func _update_fert_dot() -> void:
+	_rendered_fert = GameState.get_plot_fertilizer(plot_id)
+	if _fert_dot == null:
+		return
+	match _rendered_fert:
+		"speed_gro":
+			_fert_dot.color = Color(0.98, 0.44, 0.68, 0.96)
+			_fert_dot.visible = true
+		"retaining_soil":
+			_fert_dot.color = Color(0.32, 0.78, 1.0, 0.96)
+			_fert_dot.visible = true
+		"quality_fertilizer":
+			_fert_dot.color = Color(0.98, 0.84, 0.24, 0.96)
+			_fert_dot.visible = true
+		_:
+			_fert_dot.visible = false
+
+
+func _resolve_crop_to_plant() -> String:
+	return GameState.resolve_seed_for_plot(plot_id, crop_id)
+
+
 func _refresh_visual() -> void:
+	_update_fert_dot()
 	var plot := GameState.get_farm_plot(plot_id)
 	if plot.is_empty():
 		_was_empty = true
@@ -171,7 +206,14 @@ func _play_grow_pop() -> void:
 func get_interaction_prompt() -> String:
 	var plot := GameState.get_farm_plot(plot_id)
 	if plot.is_empty():
-		return "播种%s" % _crop_name()
+		var fert_id := GameState.active_fertilizer_id
+		if not fert_id.is_empty() and GameState.get_item_count(fert_id) > 0 and GameState.get_plot_fertilizer(plot_id) != fert_id:
+			var f_name := str((GameState.FERTILIZER_DEFS.get(fert_id, {}) as Dictionary).get("name", fert_id))
+			return "施撒%s" % f_name
+		var resolved := _resolve_crop_to_plant()
+		if not resolved.is_empty():
+			return "播种%s" % _crop_name(resolved)
+		return "空耕地（需购买或领取种子）"
 	var crop := str(plot.get("crop", crop_id))
 	if int(plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE:
 		return "收获%s" % _crop_name(crop)
@@ -218,11 +260,70 @@ func interact(player_node: Node2D) -> void:
 			player_node.play_tool_flash(action_icon)
 
 
-func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
-	_execute_farm_action(player_node)
+func apply_tool_hit(player_node: Node2D, tool_id: String = "") -> void:
+	if tool_id == "pickaxe" and plot_id.begins_with("free_") and GameState.get_farm_plot(plot_id).is_empty():
+		if GameState.untill_ground(plot_id):
+			AudioManager.play_sfx("hoe_dig", 0.92, 1.08, -2.0)
+			var vfx_p: Node = get_parent() if get_parent() != null else self
+			ToolVfxHelper.spawn_floating_text(vfx_p, global_position + Vector2(0, -10), "复原草地", Color(0.92, 0.88, 0.72, 1.0), 11)
+			queue_free()
+		return
+	_execute_farm_action(player_node, tool_id)
 
 
-func _execute_farm_action(player_node: Node2D) -> Dictionary:
+func _aoe_water_neighbors(player_node: Node2D, vfx_p: Node) -> int:
+	var lv := GameState.get_tool_level("water")
+	if lv <= 0 or player_node == null or GameState.water_can_charges <= 0:
+		return 0
+	var facing: Vector2 = player_node.get("facing")
+	if facing == Vector2.ZERO:
+		facing = Vector2.DOWN
+	facing = facing.normalized()
+	var candidates: Array[Node2D] = []
+	for raw_p in get_tree().get_nodes_in_group("farm_plots"):
+		if raw_p == self or not (raw_p is Node2D):
+			continue
+		var other := raw_p as Node2D
+		var other_id := str(other.get("plot_id"))
+		var other_data := GameState.get_farm_plot(other_id)
+		if other_data.is_empty():
+			continue
+		if int(other_data.get("stage", 0)) >= GameState.FARM_MAX_STAGE or bool(other_data.get("watered", false)):
+			continue
+		var delta := other.global_position - global_position
+		var hit := false
+		match lv:
+			1:
+				var along := delta.dot(facing)
+				var perp := absf(delta.cross(facing))
+				hit = along > 8.0 and along <= 72.0 and perp <= 28.0
+			2:
+				var along2 := delta.dot(facing)
+				var perp2 := absf(delta.cross(facing))
+				hit = along2 > 8.0 and along2 <= 132.0 and perp2 <= 28.0
+			3:
+				hit = absf(delta.x) <= 40.0 and absf(delta.y) <= 32.0
+			_:
+				hit = absf(delta.x) <= 72.0 and absf(delta.y) <= 32.0
+		if hit:
+			candidates.append(other)
+	var extra := 0
+	var max_extra := 2 if lv == 1 else (4 if lv == 2 else (8 if lv == 3 else 14))
+	for other in candidates:
+		if extra >= max_extra or GameState.water_can_charges <= 0:
+			break
+		var oid := str(other.get("plot_id"))
+		if GameState.water_crop(oid):
+			GameState.use_water_can_charge(1)
+			GameState.add_skill_xp("farming", 1)
+			ToolVfxHelper.spawn_water_droplets(vfx_p, other.global_position + Vector2(0, 4))
+			if other.has_method("_refresh_visual"):
+				other.call("_refresh_visual")
+			extra += 1
+	return extra
+
+
+func _execute_farm_action(player_node: Node2D, _tool_id: String = "") -> Dictionary:
 	# Tool hits land from a delayed tween callback, so they can fire after a menu opened,
 	# a dialogue started or a scene change began, while player input is already blocked.
 	if get_tree().paused or GameState.has_open_modal() or DialogueManager.is_active or SceneManager.is_transitioning:
@@ -233,6 +334,7 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 	if NetworkManager.is_client():
 		var plot_mp := GameState.get_farm_plot(plot_id)
 		var used_tool_mp := "seed"
+		var chosen_crop_mp := crop_id
 		if not plot_mp.is_empty():
 			var st_mp := int(plot_mp.get("stage", 0))
 			if st_mp >= GameState.FARM_MAX_STAGE:
@@ -245,32 +347,44 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 				)
 				return {"acted": false, "tool": "seed"}
 		else:
-			var seed_mp := "%s_seed" % crop_id
-			if GameState.get_item_count(seed_mp) <= 0:
-				GameState.toast_requested.emit("需要[%s]才能播种，可去集市购买或领取种子" % str(GameState.ITEM_NAMES.get(seed_mp, seed_mp)))
+			chosen_crop_mp = _resolve_crop_to_plant()
+			if chosen_crop_mp.is_empty():
+				GameState.toast_requested.emit("背包里没有当季可播的种子，可去集市购买或领取种子")
 				return {"acted": false, "tool": "seed"}
 		if used_tool_mp == "harvest":
 			# The server has not echoed the empty bed yet; a second tap would be
 			# read server-side as "sow" and eat the seed the harvest just granted.
 			_next_action_ms = now + HARVEST_REPEAT_GUARD_MSEC
-		NetworkManager.send_farm_action(plot_id, crop_id)
+		if GameState.current_scene_id in ["cottage_yard", "cottage_interior"] and not GameState.current_farm_owner_uid.is_empty():
+			NetworkManager.send_private_farm_action(GameState.current_farm_owner_uid, plot_id, chosen_crop_mp)
+		else:
+			NetworkManager.send_farm_action(plot_id, chosen_crop_mp)
 		return {"acted": true, "tool": used_tool_mp}
 	var plot := GameState.get_farm_plot(plot_id)
 	var acted := false
 	var used_tool := "seed"
 	var vfx_p: Node = get_parent() if get_parent() != null else self
 	if plot.is_empty():
-		var seed_id := "%s_seed" % crop_id
-		if GameState.get_item_count(seed_id) <= 0:
-			GameState.toast_requested.emit("需要[%s]才能播种，可去集市购买或领取种子" % str(GameState.ITEM_NAMES.get(seed_id, seed_id)))
+		var fert_id := GameState.active_fertilizer_id
+		if not fert_id.is_empty() and GameState.get_item_count(fert_id) > 0 and GameState.get_plot_fertilizer(plot_id) != fert_id:
+			if GameState.apply_fertilizer(plot_id, fert_id):
+				AudioManager.play_sfx("seed_plant", 0.98, 1.12, -2.0)
+				ToolVfxHelper.spawn_seed_scatter(vfx_p, global_position + Vector2(0, 4))
+				if GameState.get_item_count(fert_id) <= 0:
+					GameState.active_fertilizer_id = ""
+				_refresh_visual()
+				return {"acted": true, "tool": "seed"}
+		var target_crop := _resolve_crop_to_plant()
+		if target_crop.is_empty():
+			GameState.toast_requested.emit("背包里没有当季可播的种子，可去风车集市种子铺购买")
 			return {"acted": false, "tool": "seed"}
 		if not GameState.can_spend_energy(1.0):
 			GameState.toast_requested.emit("体力不足，按 [X] 吃点东西再播种吧")
 			return {"acted": false, "tool": "seed"}
-		if GameState.plant_crop(plot_id, crop_id):
+		if GameState.plant_crop(plot_id, target_crop):
 			GameState.spend_energy(1.0)
 			GameState.add_skill_xp("farming", 2)
-			AudioManager.play_sfx("step_dirt", 1.15, 1.25, -3.0)
+			AudioManager.play_sfx("seed_plant", 0.94, 1.08, -2.0)
 			ToolVfxHelper.spawn_seed_scatter(vfx_p, global_position + Vector2(0, 4))
 			used_tool = "seed"
 			acted = true
@@ -280,12 +394,25 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 		if stage >= GameState.FARM_MAX_STAGE:
 			if GameState.harvest_crop(plot_id):
 				GameState.add_skill_xp("farming", 8)
-				AudioManager.play_sfx("pickup_flower", 0.98, 1.03)
+				AudioManager.play_sfx("harvest_pop", 0.96, 1.08)
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _stage_texture(crop, GameState.FARM_MAX_STAGE), global_position + Vector2(0, -6), player_node, Color.WHITE, 0.24)
+				ToolVfxHelper.spawn_floating_text(vfx_p, global_position + Vector2(0, -14), "+%s" % _crop_name(crop), Color(1.0, 0.92, 0.52, 1.0), 12)
 				used_tool = "harvest"
 				acted = true
 				_next_action_ms = now + HARVEST_REPEAT_GUARD_MSEC
 		elif not bool(plot.get("watered", false)):
+			var fert_id_w := GameState.active_fertilizer_id
+			if not fert_id_w.is_empty() and GameState.get_item_count(fert_id_w) > 0 and GameState.get_plot_fertilizer(plot_id) != fert_id_w:
+				if GameState.apply_fertilizer(plot_id, fert_id_w):
+					AudioManager.play_sfx("seed_plant", 0.98, 1.12, -2.0)
+					if GameState.get_item_count(fert_id_w) <= 0:
+						GameState.active_fertilizer_id = ""
+					_refresh_visual()
+					return {"acted": true, "tool": "seed"}
+			if GameState.water_can_charges <= 0:
+				GameState.toast_requested.emit("洒水壶没水了！去水井、蓄水槽或水边按左键/F 装满水")
+				AudioManager.play_sfx("ui_cancel")
+				return {"acted": false, "tool": "water"}
 			# Charge the advertised tool cost (it drops with watering-can upgrades
 			# and farming skill); a flat 2.0 made every upgrade worthless here.
 			var water_cost := GameState.get_tool_energy_cost("water")
@@ -294,9 +421,13 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 				return {"acted": false, "tool": "water"}
 			if GameState.water_crop(plot_id):
 				GameState.spend_energy(water_cost)
+				GameState.use_water_can_charge(1)
 				GameState.add_skill_xp("farming", 1)
-				AudioManager.play_sfx("step_dirt", 1.40, 1.50, -5.0)
+				AudioManager.play_sfx("water_splash", 0.94, 1.08, -3.0)
 				ToolVfxHelper.spawn_water_droplets(vfx_p, global_position + Vector2(0, 4))
+				var extra := _aoe_water_neighbors(player_node, vfx_p)
+				if extra > 0:
+					ToolVfxHelper.spawn_floating_text(vfx_p, global_position + Vector2(0, -16), "连片浇水 ×%d" % (extra + 1), Color(0.58, 0.92, 1.0, 1.0), 12)
 				used_tool = "water"
 				acted = true
 		else:

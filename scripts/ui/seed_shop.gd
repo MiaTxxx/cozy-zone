@@ -35,6 +35,22 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_tree = get_tree()
 	close_btn.pressed.connect(_close)
+	var hdr := close_btn.get_parent()
+	if hdr != null and hdr.get_node_or_null("CarpenterShortcutButton") == null:
+		var carp_btn := Button.new()
+		carp_btn.name = "CarpenterShortcutButton"
+		carp_btn.text = "木匠工坊"
+		carp_btn.custom_minimum_size = Vector2(106, 32)
+		carp_btn.pressed.connect(func() -> void:
+			var host := get_parent()
+			_close()
+			if host != null:
+				var cm := preload("res://scripts/ui/carpenter_modal.gd").new()
+				host.add_child(cm)
+				cm.call("open_shop", "house")
+		)
+		hdr.add_child(carp_btn)
+		hdr.move_child(carp_btn, close_btn.get_index())
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
 	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
 	_refresh()
@@ -110,24 +126,109 @@ func _refresh() -> void:
 	for raw in stock:
 		var entry: Dictionary = raw
 		var seed_id := str(entry["seed_id"])
+		var crop_id := seed_id.trim_suffix("_seed")
 		var price := int(entry["price"])
+		var sell_price := int(GameState.ITEM_SELL_PRICES.get(crop_id, 8))
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(270, 62)
-		btn.add_theme_font_size_override("font_size", 14)
-		var season_text := str(entry["season_name"]) + ("" if bool(entry["in_season"]) else "（温室可种）")
-		btn.text = "%s种子 · %s\n%d金币 · 持有 x%d" % [
+		btn.custom_minimum_size = Vector2(276, 66)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.expand_icon = true
+		var icon_path := GameState.get_item_icon(crop_id)
+		if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+			btn.icon = load(icon_path) as Texture2D
+		btn.add_theme_constant_override("icon_max_width", 30)
+		btn.add_theme_constant_override("h_separation", 10)
+		btn.add_theme_font_size_override("font_size", 13)
+		var card_normal := StyleBoxFlat.new()
+		card_normal.bg_color = Color(0.98, 0.94, 0.84, 1.0)
+		card_normal.border_color = Color(0.62, 0.42, 0.24, 0.95)
+		card_normal.set_border_width_all(2)
+		card_normal.set_corner_radius_all(6)
+		card_normal.content_margin_left = 10
+		card_normal.content_margin_right = 8
+		card_normal.content_margin_top = 6
+		card_normal.content_margin_bottom = 6
+		var card_hover := card_normal.duplicate() as StyleBoxFlat
+		card_hover.bg_color = Color(1.0, 0.97, 0.89, 1.0)
+		card_hover.border_color = Color(0.84, 0.56, 0.20, 1.0)
+		var card_dis := card_normal.duplicate() as StyleBoxFlat
+		card_dis.bg_color = Color(0.88, 0.84, 0.76, 0.82)
+		card_dis.border_color = Color(0.64, 0.56, 0.46, 0.65)
+		btn.add_theme_stylebox_override("normal", card_normal)
+		btn.add_theme_stylebox_override("hover", card_hover)
+		btn.add_theme_stylebox_override("focus", card_hover)
+		btn.add_theme_stylebox_override("pressed", card_hover)
+		btn.add_theme_stylebox_override("disabled", card_dis)
+		btn.add_theme_color_override("font_color", Color(0.24, 0.14, 0.08, 1.0))
+		btn.add_theme_color_override("font_hover_color", Color(0.18, 0.10, 0.04, 1.0))
+		btn.add_theme_color_override("font_focus_color", Color(0.18, 0.10, 0.04, 1.0))
+		btn.add_theme_color_override("font_pressed_color", Color(0.18, 0.10, 0.04, 1.0))
+		btn.add_theme_color_override("font_disabled_color", Color(0.50, 0.44, 0.36, 0.85))
+		var season_text := str(entry["season_name"]) + ("" if bool(entry["in_season"]) else "·温室")
+		btn.text = "%s · %s · %d天/售%dG\n%d金币 · 持有 x%d" % [
 			str(entry["name"]),
 			season_text,
+			GameState.FARM_MAX_STAGE,
+			sell_price,
 			price,
 			int(entry["owned"]),
 		]
 		btn.disabled = GameState.coins < price
 		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
-		btn.tooltip_text = "点击购买 1 包种子"
+		btn.tooltip_text = "点击购买 1 包（按住 Shift 点击购买 5 包）"
 		btn.pressed.connect(_on_buy.bind(seed_id, price))
 		_buy_buttons[seed_id] = btn
 		grid.add_child(btn)
-	hint_label.text = "庭院苗床是四季温室；集市苗床只能种当季作物。按 B / Esc 关闭商店。"
+	for raw_fid in GameState.FERTILIZER_DEFS.keys():
+		var fid := str(raw_fid)
+		var fdef: Dictionary = GameState.FERTILIZER_DEFS[raw_fid]
+		var fprice := int(fdef.get("price", 12))
+		var fbtn := Button.new()
+		fbtn.custom_minimum_size = Vector2(276, 66)
+		fbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		fbtn.expand_icon = true
+		var ficon := GameState.get_item_icon(fid)
+		if not ficon.is_empty() and ResourceLoader.exists(ficon):
+			fbtn.icon = load(ficon) as Texture2D
+		fbtn.add_theme_constant_override("icon_max_width", 30)
+		fbtn.add_theme_constant_override("h_separation", 10)
+		fbtn.add_theme_font_size_override("font_size", 13)
+		var f_norm := StyleBoxFlat.new()
+		f_norm.bg_color = Color(0.94, 0.97, 0.92, 1.0)
+		f_norm.border_color = Color(0.42, 0.58, 0.36, 0.95)
+		f_norm.set_border_width_all(2)
+		f_norm.set_corner_radius_all(6)
+		f_norm.content_margin_left = 10
+		f_norm.content_margin_right = 8
+		f_norm.content_margin_top = 6
+		f_norm.content_margin_bottom = 6
+		var f_hov := f_norm.duplicate() as StyleBoxFlat
+		f_hov.bg_color = Color(0.97, 1.0, 0.95, 1.0)
+		f_hov.border_color = Color(0.56, 0.78, 0.36, 1.0)
+		var f_dis := f_norm.duplicate() as StyleBoxFlat
+		f_dis.bg_color = Color(0.88, 0.84, 0.76, 0.82)
+		f_dis.border_color = Color(0.64, 0.56, 0.46, 0.65)
+		fbtn.add_theme_stylebox_override("normal", f_norm)
+		fbtn.add_theme_stylebox_override("hover", f_hov)
+		fbtn.add_theme_stylebox_override("focus", f_hov)
+		fbtn.add_theme_stylebox_override("pressed", f_hov)
+		fbtn.add_theme_stylebox_override("disabled", f_dis)
+		fbtn.add_theme_color_override("font_color", Color(0.18, 0.24, 0.14, 1.0))
+		fbtn.add_theme_color_override("font_hover_color", Color(0.14, 0.20, 0.10, 1.0))
+		fbtn.add_theme_color_override("font_focus_color", Color(0.14, 0.20, 0.10, 1.0))
+		fbtn.add_theme_color_override("font_disabled_color", Color(0.50, 0.44, 0.36, 0.85))
+		fbtn.text = "%s · 肥料\n%d金币 · 持有 x%d" % [
+			str(fdef.get("name", fid)),
+			fprice,
+			GameState.get_item_count(fid),
+		]
+		fbtn.tooltip_text = "%s（Shift+点击购入 5 袋）" % str(fdef.get("desc", ""))
+		fbtn.disabled = GameState.coins < fprice
+		fbtn.focus_mode = Control.FOCUS_NONE if fbtn.disabled else Control.FOCUS_ALL
+		fbtn.pressed.connect(_on_buy_fertilizer.bind(fid, fprice))
+		_buy_buttons[fid] = fbtn
+		grid.add_child(fbtn)
+	hint_label.text = "庭院耕地是四季温室；集市限当季。按住 Shift 点击可一次购入 5 份 · B / Esc 关闭。"
 	if not focused_action.is_empty():
 		_focus_action(focused_action)
 
@@ -181,13 +282,29 @@ func _on_buy(seed_id: String, price: int) -> void:
 		return
 	_last_buy_seed = seed_id
 	_last_buy_msec = now
+	var batch := 5 if Input.is_key_pressed(KEY_SHIFT) else 1
 	if NetworkManager.is_client():
-		NetworkManager.send_player_action("buy_seed", {"seed_id": seed_id})
+		for _i in range(batch):
+			if GameState.coins < price:
+				break
+			NetworkManager.send_player_action("buy_seed", {"seed_id": seed_id})
 		_refresh()
 	else:
-		# buy_seed emits coins_changed/inventory_changed and the shop refreshes
-		# from those signals; a third rebuild here only churns the grid.
-		GameState.buy_seed(seed_id, price)
+		for _i in range(batch):
+			if not GameState.buy_seed(seed_id, price):
+				break
+
+
+func _on_buy_fertilizer(fert_id: String, price: int) -> void:
+	var now := Time.get_ticks_msec()
+	if fert_id == _last_buy_seed and now - _last_buy_msec < BUY_LOCK_MSEC:
+		return
+	_last_buy_seed = fert_id
+	_last_buy_msec = now
+	var batch := 5 if Input.is_key_pressed(KEY_SHIFT) else 1
+	for _i in range(batch):
+		if not GameState.buy_fertilizer(fert_id, price):
+			break
 
 
 func _unhandled_input(event: InputEvent) -> void:

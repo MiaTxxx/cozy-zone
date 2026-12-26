@@ -6,6 +6,19 @@ var _player: CharacterBody2D = null
 var _selected_item_id: String = ""
 var _outfit_buttons: Dictionary = {}
 var _filter: String = "owned"
+var _tab: String = "bag"
+var _tab_buttons: Dictionary = {}
+var _tab_row: HBoxContainer = null
+var _equip_btn: Button = null
+var _bag_nodes: Array[Control] = []
+var _skills_panel: ScrollContainer = null
+var _social_panel: ScrollContainer = null
+var _map_panel: Control = null
+var _map_info_label: Label = null
+var _map_selected_id: String = ""
+var _map_node_buttons: Dictionary = {}
+var _skills_list: VBoxContainer = null
+var _social_grid: GridContainer = null
 # Grid slot position -> item id for the last _rebuild_grid(). The grid lists the
 # ordered defaults (plus any extra held id), which is NOT the same sequence as
 # GameState.inventory_order; drag/drop must resolve ids, never raw positions.
@@ -47,6 +60,7 @@ func _ready() -> void:
 	place_btn.pressed.connect(_on_place_selected)
 	_build_outfit_buttons()
 	_style_bag()
+	_build_tabs()
 	_sync_filter_buttons()
 	_rebuild_grid()
 	GameState.state_changed.connect(_refresh_if_visible)
@@ -70,6 +84,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
 		close_modal()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		if _tab == "map":
+			close_modal()
+		else:
+			_switch_tab("map")
+		get_viewport().set_input_as_handled()
 
 
 func bind_player(player_node: CharacterBody2D) -> void:
@@ -83,7 +103,7 @@ func toggle_modal() -> void:
 		open_modal()
 
 
-func open_modal() -> void:
+func open_modal(initial_tab: String = "bag") -> void:
 	if not visible:
 		if NetworkManager.is_multiplayer():
 			GameState.set_modal_open(name, true)
@@ -94,11 +114,13 @@ func open_modal() -> void:
 			_paused_tree = not get_tree().paused
 			get_tree().paused = true
 	visible = true
+	_switch_tab(initial_tab if (initial_tab in ["bag", "skills", "social", "map"]) else "bag")
 	_rebuild_grid()
 	_refresh_outfit_buttons()
 	# Opened from the bookshelf with a controller: put the cursor on a held stack
 	# (or the close button) instead of leaving focus nowhere.
-	_focus_slot("")
+	if _tab == "bag":
+		_focus_slot("")
 	AudioManager.play_sfx("ui_click")
 	if _player != null:
 		_player.set("pause_open", true)
@@ -138,6 +160,12 @@ func _refresh_if_visible() -> void:
 	if visible:
 		_rebuild_grid()
 		_refresh_outfit_buttons()
+		if _tab == "skills":
+			_rebuild_skills_tab()
+		elif _tab == "social":
+			_rebuild_social_tab()
+		elif _tab == "map":
+			_refresh_map_tab()
 
 
 # Where the keyboard/gamepad cursor sits, as a key that survives a rebuild: the
@@ -443,6 +471,7 @@ func _rebuild_grid() -> void:
 		# mouse click. With the button mouse-only the bag could not be used at all.
 		slot.focus_mode = Control.FOCUS_ALL
 		slot.configure("item", slot_index, item_id, cnt)
+		slot.tooltip_text = _build_slot_tooltip(item_id, unlocked, cnt)
 		slot.pressed.connect(_on_slot_selected.bind(item_id, unlocked))
 		slot.swap_requested.connect(_on_swap_requested)
 
@@ -494,7 +523,7 @@ func _rebuild_grid() -> void:
 		skills_label.text = "   ".join(skill_parts)
 	if friendship_label != null:
 		friendship_label.text = "友情：" + GameState.get_npc_friendship_summary()
-		friendship_label.tooltip_text = friendship_label.text
+		friendship_label.tooltip_text = "切换顶部「社交」页签查看 14 位邻居立绘、生日与最爱礼物\n" + friendship_label.text
 		friendship_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	if coin_summary_label != null:
 		coin_summary_label.text = "金币 %d" % GameState.coins
@@ -580,6 +609,12 @@ func _update_detail_text(item_id: String, unlocked: bool) -> void:
 		return
 	if eat_btn != null:
 		eat_btn.disabled = not unlocked or not GameState.ENERGY_FOOD_RESTORE.has(item_id) or GameState.get_item_count(item_id) <= 0
+	if _equip_btn != null:
+		var is_eq_item := unlocked and GameState.EQUIPMENT_DEFS.has(item_id) and GameState.get_item_count(item_id) > 0
+		_equip_btn.visible = is_eq_item
+		if is_eq_item:
+			_equip_btn.text = "卸下" if GameState.is_item_equipped(item_id) else "装备"
+			_equip_btn.disabled = false
 	if ship_btn != null:
 		ship_btn.disabled = not unlocked or item_id in GameState.KEEPSAKE_SHORT_NAMES or item_id.ends_with("_seed") or not GameState.ITEM_SELL_PRICES.has(item_id) or GameState.get_item_count(item_id) <= 0
 	if place_btn != null:
@@ -644,3 +679,497 @@ func _style_bag() -> void:
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.autowrap_mode = TextServer.AUTOWRAP_OFF
 		line.clip_text = true
+
+
+const TAB_DEFS := [
+	["bag", "行囊"],
+	["skills", "技能"],
+	["social", "社交"],
+	["map", "世界地图"],
+]
+
+const SOCIAL_NPC_ORDER: Array[String] = [
+	"companion", "farmer", "blacksmith", "florist", "grandma", "painter", "angler",
+	"lumberjack", "goblin", "skeleton", "station_master", "city_grocer", "city_courier", "yeti",
+]
+
+const WORLD_MAP_NODES := {
+	"whispering_woods": {"name": "微风松林", "pos": Vector2(220, 96), "desc": "砍伐木材、采集蘑菇 · 樵夫阿木 / 蘑菇商咕噜 / 守矿咔咔"},
+	"mine": {"name": "松林矿洞", "pos": Vector2(72, 96), "desc": "多层矿洞探索 · 采掘矿脉与史莱姆战斗"},
+	"tiny_ski": {"name": "云顶滑雪场", "pos": Vector2(455, 58), "desc": "冬季雪坡 · 雪怪白团回转赛与山巅宝箱"},
+	"starlight_hill": {"name": "星光山丘", "pos": Vector2(695, 96), "desc": "观景高地与天文小屋 · 冬 8 日星光夜会场"},
+	"tiny_city": {"name": "晴空微缩小镇", "pos": Vector2(78, 224), "desc": "杂货店长小城 · 快递员阿速 · 市民公园"},
+	"station_path": {"name": "林间小站", "pos": Vector2(280, 224), "desc": "启程站台 · 老站长周伯 · 社区中心修复区 · 春 13 花祭"},
+	"stream_valley": {"name": "溪流花谷", "pos": Vector2(495, 224), "desc": "沿河垂钓点与花甸 · 钓客柳叔 / 花匠杏儿 / 画师沈墨"},
+	"cottage_yard": {"name": "橡树小屋庭院", "pos": Vector2(710, 224), "desc": "家园温室、牧场动物与出货箱 · 阿禾 / 梅婶 / 同伴"},
+	"cottage_interior": {"name": "小屋室内", "pos": Vector2(822, 162), "desc": "暖床休息存档 · 料理灶台 · 换装衣橱"},
+	"mirror_lake": {"name": "镜湖浅滩", "pos": Vector2(495, 344), "desc": "湖畔垂钓、拾贝与圆舟探索 · 夏 11 灯会"},
+	"windmill_market": {"name": "风车集市", "pos": Vector2(710, 344), "desc": "铁匠铺、种子铺、委托板、季节农地 · 秋 16 丰收祭"},
+}
+
+const WORLD_MAP_EDGES := [
+	["whispering_woods", "mine"],
+	["whispering_woods", "tiny_ski"],
+	["whispering_woods", "starlight_hill"],
+	["whispering_woods", "station_path"],
+	["tiny_ski", "starlight_hill"],
+	["starlight_hill", "cottage_yard"],
+	["tiny_city", "station_path"],
+	["station_path", "stream_valley"],
+	["stream_valley", "cottage_yard"],
+	["cottage_yard", "cottage_interior"],
+	["stream_valley", "mirror_lake"],
+	["mirror_lake", "windmill_market"],
+	["cottage_yard", "windmill_market"],
+	["tiny_city", "windmill_market"],
+]
+
+
+func _build_slot_tooltip(item_id: String, unlocked: bool, cnt: int) -> String:
+	if not unlocked:
+		return "尚未收录"
+	var parts: Array[String] = ["%s（持有 ×%d）" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), cnt]]
+	if item_id in GameState.FOOD_FULLNESS:
+		parts.append("食用：体力 +%d · 饱腹 +%d" % [int(GameState.ENERGY_FOOD_RESTORE.get(item_id, 0)), int(GameState.FOOD_FULLNESS.get(item_id, 0))])
+	if item_id.ends_with("_seed"):
+		parts.append("可在苗床播种")
+	elif item_id in GameState.ITEM_SELL_PRICES:
+		parts.append("出货单价：%d 金币" % GameState.get_effective_sell_price(item_id))
+	if GameState.EQUIPMENT_DEFS.has(item_id):
+		var ed: Dictionary = GameState.EQUIPMENT_DEFS[item_id]
+		var eq_tag := "（已装备）" if GameState.is_item_equipped(item_id) else ""
+		parts.append("装备：%s %s" % [str(ed.get("desc", "")), eq_tag])
+	if GameState.fish_records.has(item_id):
+		var fr: Dictionary = GameState.fish_records[item_id]
+		parts.append("垂钓记录：共 %d 条 · 最大 %d cm" % [int(fr.get("count", 0)), int(fr.get("max_cm", 0))])
+	for raw_b in GameState.BUNDLE_DEFS:
+		var bd: Dictionary = raw_b
+		var bid := str(bd.get("id", ""))
+		if GameState.is_bundle_completed(bid):
+			continue
+		var reqs: Dictionary = bd.get("requires", {})
+		if reqs.has(item_id):
+			parts.append("★ 社区中心「%s」需要 (%d/%d)" % [str(bd.get("name", "")), cnt, int(reqs[item_id])])
+	return "\n".join(parts)
+
+
+func _build_tabs() -> void:
+	var v: Control = $Root/CenterPanel/Margin/VBox
+	for k in ["FilterRow", "GridBoard", "DetailBoard", "HotbarBoard", "ActionRow", "OutfitBoard", "SkillsBoard"]:
+		var n := v.get_node_or_null(k) as Control
+		if n != null:
+			_bag_nodes.append(n)
+	# Add contextual Equip button inside ActionRow
+	var act_row := v.get_node_or_null("ActionRow") as HBoxContainer
+	if act_row != null and act_row.get_node_or_null("EquipButton") == null:
+		_equip_btn = Button.new()
+		_equip_btn.name = "EquipButton"
+		_equip_btn.text = "装备"
+		_equip_btn.visible = false
+		_equip_btn.custom_minimum_size = Vector2(72, 34)
+		_equip_btn.focus_mode = Control.FOCUS_ALL
+		Harvest.button(_equip_btn, true)
+		_equip_btn.pressed.connect(func() -> void:
+			if _selected_item_id.is_empty():
+				return
+			if GameState.is_item_equipped(_selected_item_id):
+				GameState.unequip_item(_selected_item_id)
+			else:
+				GameState.equip_item(_selected_item_id)
+			_rebuild_grid()
+		)
+		act_row.add_child(_equip_btn)
+		act_row.move_child(_equip_btn, 0)
+
+	# Insert TabRow cleanly inside HeaderRow so HBox layout pushes CoinBox & CloseButton right with zero overlap
+	var header_row := v.get_node_or_null("HeaderRow") as HBoxContainer
+	_tab_row = HBoxContainer.new()
+	_tab_row.name = "TabRow"
+	_tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tab_row.add_theme_constant_override("separation", 6)
+	_tab_buttons.clear()
+	for td in TAB_DEFS:
+		var tid: String = td[0]
+		var tlabel: String = td[1]
+		var b := Button.new()
+		b.text = tlabel
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(78, 32)
+		b.focus_mode = Control.FOCUS_ALL
+		b.add_theme_font_size_override("font_size", 14)
+		Harvest.button(b, false)
+		b.pressed.connect(_switch_tab.bind(tid))
+		_tab_row.add_child(b)
+		_tab_buttons[tid] = b
+	if header_row != null:
+		header_row.add_child(_tab_row)
+		header_row.move_child(_tab_row, 1)
+	else:
+		Harvest.place(_tab_row, 238, 6, 368, 36)
+		v.add_child(_tab_row)
+
+	# Skills tab panel (occupies exact main content rectangle y=56..604)
+	_skills_panel = ScrollContainer.new()
+	_skills_panel.name = "SkillsTabPanel"
+	_skills_panel.visible = false
+	Harvest.place(_skills_panel, 4, 56, 916, 548)
+	_skills_list = VBoxContainer.new()
+	_skills_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skills_list.add_theme_constant_override("separation", 12)
+	_skills_panel.add_child(_skills_list)
+	v.add_child(_skills_panel)
+
+	# Social tab panel (14 NPC cards with portrait, hearts, birthday, loved gifts)
+	_social_panel = ScrollContainer.new()
+	_social_panel.name = "SocialTabPanel"
+	_social_panel.visible = false
+	Harvest.place(_social_panel, 4, 56, 916, 548)
+	_social_grid = GridContainer.new()
+	_social_grid.columns = 2
+	_social_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_social_grid.add_theme_constant_override("h_separation", 12)
+	_social_grid.add_theme_constant_override("v_separation", 10)
+	_social_panel.add_child(_social_grid)
+	v.add_child(_social_panel)
+
+	# Interactive 11-region World Map tab panel
+	_map_panel = Control.new()
+	_map_panel.name = "WorldMapTabPanel"
+	_map_panel.visible = false
+	Harvest.place(_map_panel, 4, 56, 916, 548)
+	var map_bg := Panel.new()
+	Harvest.place(map_bg, 0, 0, 916, 446)
+	var mb_st := StyleBoxFlat.new()
+	mb_st.bg_color = Color(0.95, 0.89, 0.74, 1.0)
+	mb_st.border_color = Color(0.58, 0.40, 0.24, 1.0)
+	mb_st.set_border_width_all(3)
+	mb_st.set_corner_radius_all(10)
+	map_bg.add_theme_stylebox_override("panel", mb_st)
+	_map_panel.add_child(map_bg)
+
+	var edges_canvas := Control.new()
+	edges_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edges_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edges_canvas.draw.connect(func() -> void:
+		for edge in WORLD_MAP_EDGES:
+			var a: Vector2 = WORLD_MAP_NODES[edge[0]]["pos"]
+			var b: Vector2 = WORLD_MAP_NODES[edge[1]]["pos"]
+			if edge[0] == "tiny_city" and edge[1] == "windmill_market":
+				var pts := PackedVector2Array([a, Vector2(a.x, 398), Vector2(b.x, 398), b])
+				edges_canvas.draw_polyline(pts, Color(0.68, 0.50, 0.30, 0.72), 6.0, true)
+				edges_canvas.draw_polyline(pts, Color(0.92, 0.79, 0.55, 0.90), 2.5, true)
+			else:
+				edges_canvas.draw_line(a, b, Color(0.68, 0.50, 0.30, 0.72), 6.0, true)
+				edges_canvas.draw_line(a, b, Color(0.92, 0.79, 0.55, 0.90), 2.5, true)
+	)
+	map_bg.add_child(edges_canvas)
+
+	_map_node_buttons.clear()
+	for sid in WORLD_MAP_NODES.keys():
+		var info: Dictionary = WORLD_MAP_NODES[sid]
+		var pos: Vector2 = info["pos"]
+		var mb := Button.new()
+		mb.text = str(info["name"])
+		mb.custom_minimum_size = Vector2(128, 42)
+		mb.position = pos - Vector2(64, 21)
+		mb.size = Vector2(128, 42)
+		mb.focus_mode = Control.FOCUS_ALL
+		mb.add_theme_font_size_override("font_size", 14)
+		mb.pressed.connect(_on_select_map_region.bind(str(sid)))
+		map_bg.add_child(mb)
+		_map_node_buttons[sid] = mb
+
+	var info_card := PanelContainer.new()
+	Harvest.place(info_card, 0, 458, 916, 86)
+	var ic_st := StyleBoxFlat.new()
+	ic_st.bg_color = Color(0.98, 0.94, 0.84, 1.0)
+	ic_st.border_color = Color(0.62, 0.44, 0.24, 1.0)
+	ic_st.set_border_width_all(2)
+	ic_st.set_corner_radius_all(8)
+	ic_st.content_margin_left = 18
+	ic_st.content_margin_right = 18
+	ic_st.content_margin_top = 12
+	ic_st.content_margin_bottom = 12
+	info_card.add_theme_stylebox_override("panel", ic_st)
+	_map_info_label = Label.new()
+	_map_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_info_label.add_theme_font_size_override("font_size", 15)
+	_map_info_label.add_theme_color_override("font_color", Color(0.28, 0.16, 0.08, 1.0))
+	info_card.add_child(_map_info_label)
+	_map_panel.add_child(info_card)
+	v.add_child(_map_panel)
+
+	# Hide codex_summary_label slightly right so tab strip never collides
+	if codex_summary_label != null:
+		codex_summary_label.visible = false
+
+
+func _switch_tab(tab_id: String) -> void:
+	_tab = tab_id
+	for k in _tab_buttons.keys():
+		var tb := _tab_buttons[k] as Button
+		var active: bool = (k == tab_id)
+		tb.button_pressed = active
+		Harvest.button(tb, active)
+	var show_bag := (tab_id == "bag")
+	for bn in _bag_nodes:
+		bn.visible = show_bag
+	if _skills_panel != null:
+		_skills_panel.visible = (tab_id == "skills")
+	if _social_panel != null:
+		_social_panel.visible = (tab_id == "social")
+	if _map_panel != null:
+		_map_panel.visible = (tab_id == "map")
+	if tab_id == "skills":
+		_rebuild_skills_tab()
+	elif tab_id == "social":
+		_rebuild_social_tab()
+	elif tab_id == "map":
+		_map_selected_id = GameState.current_scene_id if WORLD_MAP_NODES.has(GameState.current_scene_id) else "station_path"
+		_refresh_map_tab()
+
+
+func _rebuild_skills_tab() -> void:
+	if _skills_list == null:
+		return
+	for ch in _skills_list.get_children():
+		_skills_list.remove_child(ch)
+		ch.queue_free()
+	var skill_defs := [
+		["farming", "耕种", "water", "提升星级作物收益概率，降低浇水与播种体力消耗"],
+		["mining", "采矿", "pickaxe", "降低挥镐体力消耗，更快深入矿洞高层"],
+		["foraging", "采集", "axe", "降低伐木/挖掘体力消耗，提高林间劳作续航"],
+		["fishing", "钓鱼", "rod", "拉长钓鱼绿色控条并降低目标鱼儿晃动难度"],
+		["combat", "战斗", "sword", "提升武器伤害、防御与最大生命，Lv5/Lv10 可选战士/斥候职业分支"],
+	]
+	for sd in skill_defs:
+		var sid: String = sd[0]
+		var sname: String = sd[1]
+		var tool_ic: String = sd[2]
+		var desc: String = sd[3]
+		var lv := GameState.get_skill_level(sid)
+		var xp := GameState.get_skill_xp(sid)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.custom_minimum_size = Vector2(0, 74)
+		var ip := "res://assets/ui/tools/%s.png" % tool_ic
+		if ResourceLoader.exists(ip):
+			var ic := TextureRect.new()
+			ic.texture = load(ip) as Texture2D
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.custom_minimum_size = Vector2(40, 40)
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(ic)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
+		var title := Label.new()
+		title.add_theme_font_size_override("font_size", 17)
+		title.add_theme_color_override("font_color", Color(0.28, 0.16, 0.08, 1.0))
+		title.text = "%s   Lv %d / %d" % [sname, lv, GameState.SKILL_MAX_LEVEL]
+		col.add_child(title)
+		var pb := ProgressBar.new()
+		pb.custom_minimum_size = Vector2(0, 14)
+		pb.show_percentage = false
+		if lv >= GameState.SKILL_MAX_LEVEL:
+			pb.max_value = 100
+			pb.value = 100
+		else:
+			var base_xp: int = GameState.SKILL_XP_THRESHOLDS[lv]
+			var next_xp: int = GameState.SKILL_XP_THRESHOLDS[lv + 1]
+			pb.max_value = maxf(1.0, float(next_xp - base_xp))
+			pb.value = clampf(float(xp - base_xp), 0.0, pb.max_value)
+		col.add_child(pb)
+		var d_lbl := Label.new()
+		d_lbl.add_theme_font_size_override("font_size", 13)
+		d_lbl.add_theme_color_override("font_color", Color(0.42, 0.28, 0.18, 1.0))
+		d_lbl.text = desc
+		col.add_child(d_lbl)
+		if GameState.SKILL_PROFESSIONS.has(sid):
+			var p_tiers: Dictionary = GameState.SKILL_PROFESSIONS[sid]
+			for tier in [5, 10]:
+				if lv < tier:
+					continue
+				var pk := "%s_%d" % [sid, tier]
+				var opts: Array = p_tiers.get(tier, [])
+				if GameState.chosen_professions.has(pk):
+					var chosen_id := str(GameState.chosen_professions[pk])
+					var chosen_txt := chosen_id
+					for raw_o in opts:
+						var od: Dictionary = raw_o
+						if str(od.get("id", "")) == chosen_id:
+							chosen_txt = "★ Lv%d 专精：%s · %s" % [tier, str(od.get("name", "")), str(od.get("desc", ""))]
+					var badge := Label.new()
+					badge.add_theme_font_size_override("font_size", 12)
+					badge.add_theme_color_override("font_color", Color(0.18, 0.44, 0.20, 1.0))
+					badge.text = chosen_txt
+					col.add_child(badge)
+				elif opts.size() >= 2:
+					var pick_row := HBoxContainer.new()
+					pick_row.add_theme_constant_override("separation", 8)
+					var lbl_p := Label.new()
+					lbl_p.text = "Lv%d 专精：" % tier
+					lbl_p.add_theme_font_size_override("font_size", 12)
+					lbl_p.add_theme_color_override("font_color", Color(0.58, 0.30, 0.10, 1.0))
+					pick_row.add_child(lbl_p)
+					for raw_o in opts:
+						var od: Dictionary = raw_o
+						var oid := str(od.get("id", ""))
+						var ob := Button.new()
+						ob.text = "%s（%s）" % [str(od.get("name", "")), str(od.get("desc", ""))]
+						ob.custom_minimum_size = Vector2(0, 28)
+						ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+						ob.add_theme_font_size_override("font_size", 11)
+						ob.pressed.connect(func() -> void:
+							GameState.choose_profession(sid, tier, oid)
+							_rebuild_skills_tab()
+						)
+						pick_row.add_child(ob)
+					col.add_child(pick_row)
+		row.add_child(col)
+		_skills_list.add_child(UiThemeHelper.wrap_row_card(row, 16, 10))
+
+
+func _npc_portrait_path(npc_id: String) -> String:
+	match npc_id:
+		"companion":
+			return "res://assets/sprites/characters/girl_portrait.png" if GameState.player_gender == "boy" else "res://assets/sprites/characters/boy_portrait.png"
+		"city_grocer":
+			return "res://assets/sprites/city/city_grocer_portrait.png"
+		"city_courier":
+			return "res://assets/sprites/city/city_courier_portrait.png"
+		"yeti":
+			return "res://assets/sprites/ski/ski_yeti_portrait.png"
+		_:
+			return "res://assets/sprites/characters/%s_portrait.png" % npc_id
+
+
+func _rebuild_social_tab() -> void:
+	if _social_grid == null:
+		return
+	for ch in _social_grid.get_children():
+		_social_grid.remove_child(ch)
+		ch.queue_free()
+	for npc_id in SOCIAL_NPC_ORDER:
+		var card := HBoxContainer.new()
+		card.add_theme_constant_override("separation", 10)
+		card.custom_minimum_size = Vector2(420, 74)
+		var pp := _npc_portrait_path(npc_id)
+		if ResourceLoader.exists(pp):
+			var pr := TextureRect.new()
+			pr.texture = load(pp) as Texture2D
+			pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pr.custom_minimum_size = Vector2(48, 48)
+			pr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			pr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			card.add_child(pr)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 2)
+		var hearts := GameState.get_npc_hearts(npc_id)
+		var pts := GameState.get_npc_friendship(npc_id)
+		var bday_txt := ""
+		if GameState.NPC_BIRTHDAYS.has(npc_id):
+			var bd: Array = GameState.NPC_BIRTHDAYS[npc_id]
+			bday_txt = " · 生日 %s%d日" % [GameState.get_season_name(str(bd[0])).left(1), int(bd[1])]
+		var gifted := bool(GameState.npc_gifts_today.get(npc_id, false))
+		var hdr := Label.new()
+		hdr.add_theme_font_size_override("font_size", 14)
+		hdr.add_theme_color_override("font_color", Color(0.26, 0.14, 0.08, 1.0))
+		var rom_tag := ""
+		if npc_id == "companion":
+			if GameState.companion_married:
+				rom_tag = " [💍伴侣]"
+			elif GameState.companion_dating:
+				rom_tag = " [💕恋人]"
+		hdr.text = "%s%s%s%s" % [GameState.get_npc_name(npc_id), rom_tag, bday_txt, ("  [今日已送]" if gifted else "")]
+		col.add_child(hdr)
+		var loc_info := GameState.get_npc_current_location(npc_id)
+		var loc_sid := str(loc_info.get("scene", "station_path"))
+		var loc_name := str(WORLD_MAP_NODES.get(loc_sid, {}).get("name", loc_sid))
+		var loc_lbl := Label.new()
+		loc_lbl.add_theme_font_size_override("font_size", 11)
+		loc_lbl.add_theme_color_override("font_color", Color(0.24, 0.44, 0.24, 1.0))
+		loc_lbl.text = "当前：%s · %s" % [loc_name, str(loc_info.get("activity", "散步"))]
+		col.add_child(loc_lbl)
+		var hbar := Label.new()
+		hbar.add_theme_font_size_override("font_size", 13)
+		hbar.add_theme_color_override("font_color", Color(0.76, 0.18, 0.22, 1.0))
+		var filled := "♥".repeat(clampi(hearts, 0, 10))
+		var empty := "♡".repeat(clampi(10 - hearts, 0, 10))
+		hbar.text = "%s%s  (%d/2500)" % [filled, empty, pts]
+		col.add_child(hbar)
+		var loved_row := HBoxContainer.new()
+		loved_row.add_theme_constant_override("separation", 5)
+		var l_tag := Label.new()
+		l_tag.add_theme_font_size_override("font_size", 12)
+		l_tag.add_theme_color_override("font_color", Color(0.46, 0.30, 0.18, 1.0))
+		l_tag.text = "最爱："
+		loved_row.add_child(l_tag)
+		for gift_id in GameState.NPC_LOVED_GIFTS.get(npc_id, []):
+			var g_path := GameState.get_item_icon(str(gift_id))
+			if not g_path.is_empty() and ResourceLoader.exists(g_path):
+				var gi := TextureRect.new()
+				gi.texture = load(g_path) as Texture2D
+				gi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				gi.custom_minimum_size = Vector2(18, 18)
+				gi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				gi.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				gi.tooltip_text = str(GameState.ITEM_NAMES.get(str(gift_id), gift_id))
+				loved_row.add_child(gi)
+		col.add_child(loved_row)
+		card.add_child(col)
+		_social_grid.add_child(UiThemeHelper.wrap_row_card(card, 10, 8))
+
+
+func _on_select_map_region(scene_id: String) -> void:
+	_map_selected_id = scene_id
+	AudioManager.play_sfx("ui_click")
+	_refresh_map_tab()
+
+
+func _refresh_map_tab() -> void:
+	var cur := GameState.current_scene_id
+	for sid in _map_node_buttons.keys():
+		var mb := _map_node_buttons[sid] as Button
+		var is_cur: bool = (sid == cur)
+		var is_sel: bool = (sid == _map_selected_id)
+		var nm := str(WORLD_MAP_NODES[sid]["name"])
+		var here_npcs := GameState.get_npcs_in_scene(str(sid))
+		var badge := (" (%d)" % here_npcs.size()) if not here_npcs.is_empty() else ""
+		mb.text = (("★ " + nm) if is_cur else nm) + badge
+		var st := StyleBoxFlat.new()
+		st.set_border_width_all(3 if (is_cur or is_sel) else 2)
+		st.set_corner_radius_all(8)
+		if is_cur:
+			st.bg_color = Color(0.24, 0.56, 0.34, 1.0)
+			st.border_color = Color(1.0, 0.86, 0.34, 1.0)
+			mb.add_theme_color_override("font_color", Color.WHITE)
+		elif is_sel:
+			st.bg_color = Color(0.96, 0.84, 0.56, 1.0)
+			st.border_color = Color(0.68, 0.38, 0.14, 1.0)
+			mb.add_theme_color_override("font_color", Color(0.24, 0.12, 0.06, 1.0))
+		else:
+			st.bg_color = Color(0.99, 0.96, 0.88, 1.0)
+			st.border_color = Color(0.56, 0.38, 0.22, 1.0)
+			mb.add_theme_color_override("font_color", Color(0.30, 0.18, 0.10, 1.0))
+		mb.add_theme_stylebox_override("normal", st)
+		mb.add_theme_stylebox_override("hover", st)
+		mb.add_theme_stylebox_override("focus", st)
+		mb.add_theme_stylebox_override("pressed", st)
+	if _map_info_label != null and WORLD_MAP_NODES.has(_map_selected_id):
+		var sel: Dictionary = WORLD_MAP_NODES[_map_selected_id]
+		var loc_tag := "  （你目前在这里）" if _map_selected_id == cur else ""
+		var npcs_here := GameState.get_npcs_in_scene(_map_selected_id)
+		var npc_txt := ""
+		if not npcs_here.is_empty():
+			var parts: Array[String] = []
+			for ni in npcs_here:
+				parts.append("%s（%s）" % [GameState.get_npc_name(str(ni["npc_id"])), str(ni["activity"])])
+			npc_txt = "\n在场村民：" + " · ".join(parts)
+		_map_info_label.text = "%s%s\n%s%s" % [str(sel["name"]), loc_tag, str(sel["desc"]), npc_txt]

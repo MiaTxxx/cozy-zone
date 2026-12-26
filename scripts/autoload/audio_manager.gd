@@ -4,12 +4,19 @@ signal audio_settings_changed
 
 const SETTINGS_PATH := "user://cozy_zone_settings.json"
 const SFX_POOL_SIZE := 8
-const BLIP_MIN_INTERVAL_MSEC := 55
+const BLIP_MIN_INTERVAL_MSEC := 360
 
 const BGM_PATHS := {
 	"title": "res://assets/audio/bgm/bgm_title.wav",
 	"meadow": "res://assets/audio/bgm/bgm_meadow.wav",
 	"cottage": "res://assets/audio/bgm/bgm_cottage.wav",
+	"spring": "res://assets/audio/bgm/bgm_spring.wav",
+	"summer": "res://assets/audio/bgm/bgm_summer.wav",
+	"autumn": "res://assets/audio/bgm/bgm_autumn.wav",
+	"winter": "res://assets/audio/bgm/bgm_winter.wav",
+	"mine": "res://assets/audio/bgm/bgm_mine.wav",
+	"town": "res://assets/audio/bgm/bgm_town.wav",
+	"ski": "res://assets/audio/bgm/bgm_ski.wav",
 }
 
 const AMBIENT_PATHS := {
@@ -34,6 +41,24 @@ const SFX_PATHS := {
 	"affection_up": "res://assets/audio/sfx/sfx_affection_up.wav",
 	"portal_transition": "res://assets/audio/sfx/sfx_portal_transition.wav",
 	"thunder_rumble": "res://assets/audio/sfx/sfx_thunder_rumble.wav",
+	"axe_chop": "res://assets/audio/sfx/sfx_axe_chop.wav",
+	"tree_fall": "res://assets/audio/sfx/sfx_tree_fall.wav",
+	"pickaxe_hit": "res://assets/audio/sfx/sfx_pickaxe_hit.wav",
+	"rock_break": "res://assets/audio/sfx/sfx_rock_break.wav",
+	"sword_swing": "res://assets/audio/sfx/sfx_sword_swing.wav",
+	"slime_hit": "res://assets/audio/sfx/sfx_slime_hit.wav",
+	"slime_die": "res://assets/audio/sfx/sfx_slime_die.wav",
+	"water_splash": "res://assets/audio/sfx/sfx_water_splash.wav",
+	"hoe_dig": "res://assets/audio/sfx/sfx_hoe_dig.wav",
+	"seed_plant": "res://assets/audio/sfx/sfx_seed_plant.wav",
+	"harvest_pop": "res://assets/audio/sfx/sfx_harvest_pop.wav",
+	"fish_cast": "res://assets/audio/sfx/sfx_fish_cast.wav",
+	"fish_bite": "res://assets/audio/sfx/sfx_fish_bite.wav",
+	"fish_catch": "res://assets/audio/sfx/sfx_fish_catch.wav",
+	"coin_clink": "res://assets/audio/sfx/sfx_coin_clink.wav",
+	"eat_crunch": "res://assets/audio/sfx/sfx_eat_crunch.wav",
+	"cook_sizzle": "res://assets/audio/sfx/sfx_cook_sizzle.wav",
+	"animal_happy": "res://assets/audio/sfx/sfx_animal_happy.wav",
 }
 
 var bgm_volume: float = 0.8
@@ -101,9 +126,11 @@ func _exit_tree() -> void:
 	stop_all()
 	for p in [_bgm_a, _bgm_b, _amb_breeze, _amb_water, _amb_winter, _amb_rain_gentle, _amb_rain_storm, _blip_player]:
 		if p != null:
+			p.stop()
 			p.stream = null
 	for p in _sfx_pool:
 		if p != null:
+			p.stop()
 			p.stream = null
 	_bgm_streams.clear()
 	_ambient_streams.clear()
@@ -414,6 +441,7 @@ func set_scene_audio(scene_id: String) -> void:
 	var is_storm := (GameState.current_weather == "thunderstorm")
 	var is_wet := is_rainy or is_storm
 	var winter_db := -4.5 if (is_winter or is_heavy_snow) else -9.5
+	var season_bgm: String = GameState.current_season if _bgm_streams.has(GameState.current_season) else "meadow"
 	match scene_id:
 		"title":
 			play_bgm("title")
@@ -423,14 +451,14 @@ func set_scene_audio(scene_id: String) -> void:
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", false, -40.0)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", false, -40.0)
 		"stream_valley", "mirror_lake":
-			play_bgm("meadow")
+			play_bgm(season_bgm)
 			_fade_ambient_slot(_amb_breeze, "breeze", not is_snow_cold, -11.0 if is_wet else -5.0)
 			_fade_ambient_slot(_amb_winter, "winter", is_snow_cold, winter_db)
 			_fade_ambient_slot(_amb_water, "water", true, -5.5 if is_snow_cold else -2.0)
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", is_rainy, -4.5)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", is_storm, -3.5)
 		"mine":
-			play_bgm("cottage")
+			play_bgm("mine" if _bgm_streams.has("mine") else "cottage")
 			_fade_ambient_slot(_amb_breeze, "breeze", false, -40.0)
 			_fade_ambient_slot(_amb_winter, "winter", false, -40.0)
 			_fade_ambient_slot(_amb_water, "water", false, -40.0)
@@ -444,21 +472,21 @@ func set_scene_audio(scene_id: String) -> void:
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", false, -40.0)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", false, -40.0)
 		"tiny_ski":
-			play_bgm("meadow")
+			play_bgm("ski" if _bgm_streams.has("ski") else "meadow")
 			_fade_ambient_slot(_amb_breeze, "breeze", false, -40.0)
 			_fade_ambient_slot(_amb_winter, "winter", true, -4.5)
 			_fade_ambient_slot(_amb_water, "water", false, -40.0)
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", false, -40.0)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", false, -40.0)
-		"cottage_yard", "starlight_hill", "windmill_market", "tiny_city":
-			play_bgm("cottage")
+		"tiny_city":
+			play_bgm("town" if _bgm_streams.has("town") else "cottage")
 			_fade_ambient_slot(_amb_breeze, "breeze", not is_snow_cold, -11.0 if is_wet else -4.0)
 			_fade_ambient_slot(_amb_winter, "winter", is_snow_cold, winter_db)
 			_fade_ambient_slot(_amb_water, "water", false, -40.0)
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", is_rainy, -4.5)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", is_storm, -3.5)
-		"station_path", "whispering_woods", _:
-			play_bgm("meadow")
+		"cottage_yard", "starlight_hill", "windmill_market", "station_path", "whispering_woods", _:
+			play_bgm(season_bgm)
 			_fade_ambient_slot(_amb_breeze, "breeze", not is_snow_cold, -11.0 if is_wet else -4.0)
 			_fade_ambient_slot(_amb_winter, "winter", is_snow_cold, winter_db)
 			_fade_ambient_slot(_amb_water, "water", false, -40.0)
@@ -511,7 +539,7 @@ func play_footstep(surface: String) -> void:
 		sfx_id = "step_dirt"
 	elif surface == "snow":
 		sfx_id = "step_snow"
-	play_sfx(sfx_id, 0.93, 1.07, -4.0)
+	play_sfx(sfx_id, 0.96, 1.04, -6.0)
 
 
 func play_dialogue_blip(voice_kind: String = "narrator") -> void:
@@ -525,21 +553,13 @@ func play_dialogue_blip(voice_kind: String = "narrator") -> void:
 		return
 	_last_blip_msec = now
 
-	var p_min := 1.04
-	var p_max := 1.10
-	if voice_kind == "girl":
-		p_min = 1.18
-		p_max = 1.26
-	elif voice_kind == "boy":
-		p_min = 0.92
-		p_max = 1.00
-	elif voice_kind == "elder_m":
-		p_min = 0.80
-		p_max = 0.88
-	elif voice_kind == "elder_f":
-		p_min = 1.06
-		p_max = 1.14
-	_blip_player.pitch_scale = randf_range(p_min, p_max)
+	var pitch := 1.0
+	match voice_kind:
+		"girl": pitch = 1.05
+		"boy": pitch = 0.97
+		"elder_m": pitch = 0.91
+		"elder_f": pitch = 0.95
+	_blip_player.pitch_scale = pitch
 	_blip_player.volume_db = -6.0
 	_blip_player.play()
 

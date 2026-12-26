@@ -25,6 +25,12 @@ var _fish_h := 28.0
 @onready var time_label: Label = $Root/Panel/TimeLabel
 
 var active := false
+var got_treasure := false
+var _has_treasure := false
+var _treasure_y := 120.0
+var _treasure_progress := 0.0
+var _treasure_node: TextureRect = null
+var _treasure_bar: ColorRect = null
 # Once a cast has been settled the overlay is queued for deletion. Restarting it
 # in that window left a live overlay that would never emit `finished` (the spot's
 # await hung) and re-armed a modal nobody would clear.
@@ -46,6 +52,8 @@ var _fish_target := 120.0
 var _fish_timer := 0.0
 var _progress := 0.3
 var _elapsed := 0.0
+var _bubbles: Array[Dictionary] = []
+var _bubble_layer: Node2D = null
 var _rng := RandomNumberGenerator.new()
 
 
@@ -57,6 +65,68 @@ func _ready() -> void:
 	# paused, or opening the pause menu silently costs the fish.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_rng.randomize()
+	_setup_visual_polish()
+
+
+func _setup_visual_polish() -> void:
+	if track_bg == null:
+		return
+	track_bg.color = Color(0.09, 0.24, 0.36, 0.96)
+	var track_frame := Panel.new()
+	track_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track_frame.position = track_bg.position - Vector2(4, 4)
+	track_frame.size = track_bg.size + Vector2(8, 8)
+	var tf_style := StyleBoxFlat.new()
+	tf_style.bg_color = Color(0, 0, 0, 0)
+	tf_style.border_color = Color(0.46, 0.28, 0.14, 1.0)
+	tf_style.set_border_width_all(4)
+	tf_style.set_corner_radius_all(5)
+	track_frame.add_theme_stylebox_override("panel", tf_style)
+	track_bg.get_parent().add_child(track_frame)
+	track_bg.get_parent().move_child(track_frame, track_bg.get_index() + 1)
+	if progress_bg != null:
+		var prog_frame := Panel.new()
+		prog_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		prog_frame.position = progress_bg.position - Vector2(3, 3)
+		prog_frame.size = progress_bg.size + Vector2(6, 6)
+		var pf_style := StyleBoxFlat.new()
+		pf_style.bg_color = Color(0, 0, 0, 0)
+		pf_style.border_color = Color(0.46, 0.28, 0.14, 1.0)
+		pf_style.set_border_width_all(3)
+		pf_style.set_corner_radius_all(4)
+		prog_frame.add_theme_stylebox_override("panel", pf_style)
+		progress_bg.get_parent().add_child(prog_frame)
+	# Subtle water depth bands
+	for band_i in range(4):
+		var band := ColorRect.new()
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		band.position = Vector2(0, band_i * (TRACK_H * 0.25))
+		band.size = Vector2(track_bg.size.x, TRACK_H * 0.25)
+		band.color = Color(0.24, 0.62, 0.80, 0.16 - band_i * 0.03)
+		track_bg.add_child(band)
+	# Rising bubbles inside water track
+	_bubbles.clear()
+	for _i in range(7):
+		var dot := ColorRect.new()
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sz := _rng.randf_range(3.0, 6.0)
+		dot.size = Vector2(sz, sz)
+		dot.color = Color(0.84, 0.96, 1.0, 0.36)
+		dot.position = Vector2(_rng.randf_range(6.0, track_bg.size.x - 10.0), _rng.randf_range(0.0, TRACK_H))
+		track_bg.add_child(dot)
+		_bubbles.append({"node": dot, "speed": _rng.randf_range(22.0, 48.0)})
+	if bar != null:
+		var bar_border := Panel.new()
+		bar_border.name = "CatchBarBorder"
+		bar_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar_border.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var bb_style := StyleBoxFlat.new()
+		bb_style.bg_color = Color(0, 0, 0, 0)
+		bb_style.border_color = Color(0.95, 0.98, 0.72, 0.95)
+		bb_style.set_border_width_all(2)
+		bb_style.set_corner_radius_all(3)
+		bar_border.add_theme_stylebox_override("panel", bb_style)
+		bar.add_child(bar_border)
 
 
 func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
@@ -70,12 +140,20 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	# poisoned the bar, the fish, _progress and the "%d%%" label for the whole
 	# cast while every frame spammed Control::set_size errors.
 	var raw_diff := p_difficulty if is_finite(p_difficulty) else 0.5
-	var fishing_lv := GameState.get_skill_level("fishing")
-	var tuned := raw_diff - 0.02 * float(fishing_lv) - GameState.daily_luck * 0.8
+	var fishing_lv := GameState.get_skill_level("fishing") + GameState.get_fishing_buff_levels()
+	var tuned := raw_diff - 0.02 * float(fishing_lv) - GameState.get_effective_luck() * 0.8
 	if not is_finite(tuned):
 		tuned = raw_diff
 	difficulty = clampf(tuned, 0.1, 1.0)
 	_bar_h = BAR_H + float(fishing_lv) * 1.8
+	got_treasure = false
+	_treasure_progress = 0.0
+	var t_chance := 0.30 + (0.15 if GameState.get_item_count("bait") > 0 else 0.0) + maxf(0.0, GameState.get_effective_luck()) * 0.5
+	if GameState.has_profession("treasure_hunter"):
+		t_chance = minf(0.85, t_chance * 2.0)
+	_has_treasure = _rng.randf() < t_chance
+	_treasure_y = _rng.randf_range(0.15, 0.82) * (TRACK_H - 22.0)
+	_setup_treasure_node()
 	active = true
 	visible = true
 	# Own a modal key while casting: otherwise hotkeys (1-8, X, C, G, B) keep
@@ -98,7 +176,8 @@ func start(p_fish_id: String, p_fish_name: String, p_difficulty: float) -> void:
 	_progress = 0.45
 	_elapsed = 0.0
 	title_label.text = "鱼儿上钩了！"
-	fish_label.text = "目标：%s" % fish_name
+	var stars := "★☆☆" if difficulty < 0.45 else ("★★☆" if difficulty < 0.72 else "★★★")
+	fish_label.text = "目标：%s  %s" % [fish_name, stars]
 	hint_label.text = "按住 F / 鼠标左键 / [手柄A] 抬杆，让绿框套住鱼影"
 	_apply_layout()
 	AudioManager.play_sfx("dialogue_open", 1.08, 1.15, -4.0)
@@ -133,6 +212,17 @@ func _process(delta: float) -> void:
 	_fish_y = move_toward(_fish_y, _fish_target, (34.0 + difficulty * 92.0) * delta)
 
 	var overlap := absf((_bar_y + _bar_h * 0.5) - (_fish_y + _fish_h * 0.5)) < (_bar_h + _fish_h) * 0.5
+	if bar != null:
+		bar.color = Color(0.38, 0.90, 0.42, 0.88) if overlap else Color(0.56, 0.72, 0.44, 0.62)
+	for b in _bubbles:
+		var dot := b["node"] as ColorRect
+		if dot != null:
+			dot.position.y -= float(b["speed"]) * delta
+			if dot.position.y < -6.0:
+				dot.position.y = TRACK_H
+				dot.position.x = _rng.randf_range(6.0, track_bg.size.x - 10.0)
+	if progress_fill != null:
+		progress_fill.color = Color(0.92, 0.40, 0.30, 0.95).lerp(Color(0.36, 0.86, 0.38, 0.98), _progress)
 	if overlap:
 		_progress += delta * (0.36 + (1.0 - difficulty) * 0.16)
 	else:
@@ -141,6 +231,19 @@ func _process(delta: float) -> void:
 		if _elapsed < 1.2:
 			drain *= 0.35
 		_progress -= delta * drain
+	if _has_treasure and not got_treasure:
+		var t_hit := absf((_bar_y + _bar_h * 0.5) - (_treasure_y + 11.0)) < (_bar_h * 0.5 + 11.0)
+		if t_hit:
+			_treasure_progress = minf(1.0, _treasure_progress + delta / 1.35)
+			if _treasure_progress >= 1.0:
+				got_treasure = true
+				AudioManager.play_sfx("coin_clink", 1.04, 1.12)
+				if _treasure_node != null:
+					_treasure_node.modulate = Color(1.4, 1.3, 0.6, 1.0)
+		else:
+			_treasure_progress = maxf(0.0, _treasure_progress - delta * 0.18)
+		if _treasure_bar != null:
+			_treasure_bar.size.x = 20.0 * _treasure_progress
 	_progress = clampf(_progress, 0.0, 1.0)
 	time_label.text = "%d%%" % int(round(_progress * 100.0))
 	_apply_layout()
@@ -151,6 +254,38 @@ func _process(delta: float) -> void:
 		_finish(false, false)
 	elif _elapsed > 16.0:
 		_finish(false, false)
+
+
+func _setup_treasure_node() -> void:
+	if _treasure_node != null and is_instance_valid(_treasure_node):
+		_treasure_node.queue_free()
+		_treasure_node = null
+		_treasure_bar = null
+	if not _has_treasure or track_bg == null:
+		return
+	var tr := TextureRect.new()
+	tr.name = "TreasureChest"
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var cpath := "res://assets/sprites/props/sunnyside/chest_closed.png"
+	if ResourceLoader.exists(cpath):
+		tr.texture = load(cpath) as Texture2D
+	tr.size = Vector2(22, 22)
+	tr.position = Vector2(track_bg.position.x + (track_bg.size.x - 22.0) * 0.5, track_bg.position.y + _treasure_y)
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.08, 0.06, 0.8)
+	bg.position = Vector2(1, 22)
+	bg.size = Vector2(20, 4)
+	tr.add_child(bg)
+	var fill := ColorRect.new()
+	fill.color = Color(0.98, 0.82, 0.24, 1.0)
+	fill.size = Vector2(0, 4)
+	bg.add_child(fill)
+	track_bg.get_parent().add_child(tr)
+	_treasure_node = tr
+	_treasure_bar = fill
 
 
 func _apply_layout() -> void:
@@ -205,7 +340,7 @@ func _finish(success: bool, perfect: bool) -> void:
 	root_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GameState.set_modal_open(_modal_key, false)
 	if success:
-		AudioManager.play_sfx("affection_up", 1.02, 1.1)
+		AudioManager.play_sfx("fish_catch", 0.96, 1.06)
 	else:
 		AudioManager.play_sfx("ui_cancel", 0.92, 1.0)
 	finished.emit(success, fish_id, perfect)

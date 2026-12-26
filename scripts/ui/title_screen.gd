@@ -153,6 +153,7 @@ func _ready() -> void:
 	player_name_input.text = GameState.DEFAULT_BOY_NAME
 
 	_build_hair_buttons()
+	_build_save_slot_bar()
 	if stage_canvas != null:
 		stage_canvas.draw.connect(_on_stage_canvas_draw)
 
@@ -444,7 +445,80 @@ func _refresh_stage_previews() -> void:
 			companion_preview.play("idle_down")
 
 
+var _save_slot_buttons: Array[Button] = []
+
+
+func _build_save_slot_bar() -> void:
+	if save_badge_label == null:
+		return
+	var panel := save_badge_label.get_parent() as Control
+	if panel == null:
+		return
+	var host := panel.get_parent()
+	if host == null or host.get_node_or_null("SaveSlotBar") != null:
+		return
+	var bar := HBoxContainer.new()
+	bar.name = "SaveSlotBar"
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 8)
+	_save_slot_buttons.clear()
+	for s in range(1, SaveManager.MAX_SLOTS + 1):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(78, 28)
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_ALL
+		b.add_theme_font_size_override("font_size", 12)
+		b.pressed.connect(_on_select_save_slot.bind(s))
+		bar.add_child(b)
+		_save_slot_buttons.append(b)
+	panel.add_child(bar)
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = 0.0
+	bar.offset_right = 0.0
+	bar.offset_top = 8.0
+	bar.offset_bottom = 36.0
+	_refresh_save_slot_bar()
+
+
+func _refresh_save_slot_bar() -> void:
+	for i in range(_save_slot_buttons.size()):
+		var slot := i + 1
+		var b := _save_slot_buttons[i]
+		var has_data := SaveManager.has_save(SaveManager.get_slot_path(slot))
+		var is_cur := (SaveManager.active_slot == slot)
+		b.button_pressed = is_cur
+		b.text = ("●槽位%d" if has_data else "槽位%d") % slot
+		b.tooltip_text = ("存档槽位 %d（已有存档）" if has_data else "存档槽位 %d（空）") % slot
+		var st := StyleBoxFlat.new()
+		st.set_corner_radius_all(5)
+		st.set_border_width_all(2 if is_cur else 1)
+		if is_cur:
+			st.bg_color = Color(0.24, 0.46, 0.34, 1.0)
+			st.border_color = Color(0.98, 0.86, 0.48, 1.0)
+			b.add_theme_color_override("font_color", Color.WHITE)
+		else:
+			st.bg_color = Color(0.96, 0.90, 0.76, 0.94)
+			st.border_color = Color(0.54, 0.36, 0.20, 0.9)
+			b.add_theme_color_override("font_color", Color(0.28, 0.16, 0.08, 1.0))
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", st)
+		b.add_theme_stylebox_override("pressed", st)
+		b.add_theme_stylebox_override("focus", st)
+
+
+func _on_select_save_slot(slot: int) -> void:
+	SaveManager.set_active_slot(slot)
+	AudioManager.play_sfx("ui_click")
+	_refresh_save_slot_bar()
+	_refresh_continue_button()
+
+
 func _refresh_continue_button() -> void:
+	if not _save_slot_buttons.is_empty():
+		_refresh_save_slot_bar()
 	var preview := SaveManager.get_save_preview()
 	if bool(preview.get("ok", false)):
 		continue_sign_btn.disabled = false

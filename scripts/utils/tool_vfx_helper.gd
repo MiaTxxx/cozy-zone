@@ -3,6 +3,7 @@ extends RefCounted
 
 static var _slash_tex: Texture2D = null
 static var _droplet_tex: Texture2D = null
+static var _slime_gel_tex: Texture2D = null
 static var _seed_tex: Texture2D = null
 
 
@@ -55,6 +56,23 @@ static func _get_droplet_texture() -> Texture2D:
 	return _droplet_tex
 
 
+static func _get_slime_droplet_texture() -> Texture2D:
+	if _slime_gel_tex != null:
+		return _slime_gel_tex
+	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var edge := Color(0.18, 0.56, 0.24, 0.96)
+	var fill := Color(0.42, 0.88, 0.44, 1.0)
+	var spec := Color(0.84, 1.0, 0.82, 1.0)
+	for pos in [Vector2i(2, 1), Vector2i(3, 1), Vector2i(1, 2), Vector2i(4, 2), Vector2i(1, 3), Vector2i(4, 3), Vector2i(2, 4), Vector2i(3, 4)]:
+		img.set_pixel(pos.x, pos.y, edge)
+	for pos in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3)]:
+		img.set_pixel(pos.x, pos.y, fill)
+	img.set_pixel(2, 2, spec)
+	_slime_gel_tex = ImageTexture.create_from_image(img)
+	return _slime_gel_tex
+
+
 static func _get_seed_texture() -> Texture2D:
 	if _seed_tex != null:
 		return _seed_tex
@@ -68,6 +86,57 @@ static func _get_seed_texture() -> Texture2D:
 	img.set_pixel(2, 2, fill)
 	_seed_tex = ImageTexture.create_from_image(img)
 	return _seed_tex
+
+
+static func spawn_floating_text(
+	parent: Node,
+	origin: Vector2,
+	text: String,
+	color: Color = Color(1.0, 0.96, 0.78, 1.0),
+	font_size: int = 13
+) -> void:
+	if parent == null or not is_instance_valid(parent) or text.is_empty():
+		return
+	origin = _finite_vec2(origin)
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.z_index = 25
+	lbl.top_level = true
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.16, 0.09, 0.05, 0.95))
+	lbl.add_theme_constant_override("outline_size", 3)
+	parent.add_child(lbl)
+	lbl.global_position = origin + Vector2(-36.0, -18.0)
+	lbl.custom_minimum_size = Vector2(72.0, 18.0)
+	var tw := lbl.create_tween().set_parallel(true)
+	tw.tween_property(lbl, "global_position:y", origin.y - 42.0, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+static func trigger_camera_shake(tree: SceneTree, intensity: float = 2.5, duration: float = 0.14) -> void:
+	if tree == null or intensity <= 0.0 or duration <= 0.0:
+		return
+	var players := tree.get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var p := players[0] as Node
+	if p == null or not is_instance_valid(p):
+		return
+	var cam := p.get_node_or_null("Camera2D") as Camera2D
+	if cam == null or not is_instance_valid(cam):
+		return
+	var tw := cam.create_tween()
+	var steps := 4
+	var step_d := duration / float(steps)
+	for i in range(steps):
+		var decay := 1.0 - float(i) / float(steps)
+		var off := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * intensity * decay
+		tw.tween_property(cam, "offset", off, step_d)
+	tw.tween_property(cam, "offset", Vector2.ZERO, step_d * 0.8)
 
 
 static func spawn_arc_debris(

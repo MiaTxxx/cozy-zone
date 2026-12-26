@@ -140,8 +140,10 @@ func interact(player_node: Node2D) -> void:
 	_paid_key = key
 	_paid_day_stamp = _day_stamp()
 	GameState.add_skill_xp("farming", 3)
-	AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
+	AudioManager.play_sfx("animal_happy", 0.92, 1.12)
 	var item_title := str(GameState.ITEM_NAMES.get(produce_item, produce_item))
+	var vp := get_parent() if get_parent() != null else self
+	ToolVfxHelper.spawn_floating_text(vp, global_position + Vector2(0, -18), "+%s" % item_title, Color(1.0, 0.95, 0.72, 1.0), 12)
 	GameState.toast_requested.emit("照料%s，获得：%s (+1)" % [animal_label, item_title])
 	if player_node != null and player_node.has_method("play_tool_action"):
 		player_node.play_tool_action("harvest")

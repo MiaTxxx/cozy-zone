@@ -12,6 +12,7 @@ var _char_accum: float = 0.0
 var _pending_choices: Array[String] = []
 var _voice_kind: String = "narrator"
 var _prev_shown_chars: int = 0
+var _sentence_start := true
 var _choices_scroll: ScrollContainer = null
 
 @onready var root_control: Control = $RootControl
@@ -112,6 +113,7 @@ func display_page(speaker: String, portrait_path: String, text: String, choices:
 	body_label.visible_characters = 0
 	_char_accum = 0.0
 	_prev_shown_chars = 0
+	_sentence_start = true
 	_voice_kind = voice_kind
 	_is_typing = true
 	_pending_choices = choices.duplicate()
@@ -140,9 +142,14 @@ func _process(delta: float) -> void:
 	var shown := int(_char_accum)
 	var check_idx := mini(shown, body_label.text.length())
 	if check_idx > _prev_shown_chars and check_idx > 0:
-		var ch := body_label.text.substr(check_idx - 1, 1)
-		if not (ch in SILENT_BLIP_CHARS):
-			AudioManager.play_dialogue_blip(_voice_kind)
+		# Scan all newly revealed letters so a slow frame cannot skip punctuation.
+		for i in range(_prev_shown_chars, check_idx):
+			var ch := body_label.text[i]
+			if ch in ["。", "！", "？", "\n", "!", "?"]:
+				_sentence_start = true
+			elif _sentence_start and not (ch in SILENT_BLIP_CHARS):
+				AudioManager.play_dialogue_blip(_voice_kind)
+				_sentence_start = false
 		_prev_shown_chars = check_idx
 	if shown >= total:
 		_finish_typing()

@@ -346,6 +346,8 @@ func _apply_effects_dict(d: Dictionary) -> void:
 			GameState.toast_requested.emit("出货完成：售出 %d 件物产，入账 %d 金币！" % [units, earned])
 		else:
 			GameState.toast_requested.emit("背包里暂时没有多余的可售物产")
+	if bool(d.get("ship_surplus", false)):
+		GameState.ship_all_sellable()
 	if d.has("set_appearance") and typeof(d["set_appearance"]) == TYPE_DICTIONARY:
 		var ap := d["set_appearance"] as Dictionary
 		GameState.set_player_appearance(str(ap.get("style", "sunnyside")), str(ap.get("hair", GameState.player_hair_style)))
@@ -370,6 +372,8 @@ func _apply_effects_dict(d: Dictionary) -> void:
 			if ctrl.has_method("start_race"):
 				ctrl.call("start_race")
 				break
+	if bool(d.get("open_carpenter", false)):
+		call_deferred("_open_carpenter_deferred")
 	if bool(d.get("sleep_next_day", false)):
 		if NetworkManager.is_client():
 			NetworkManager.request_sleep_ready(true)
@@ -433,3 +437,14 @@ func _close_dialogue() -> void:
 
 func force_close() -> void:
 	_end_dialogue()
+
+
+func _open_carpenter_deferred() -> void:
+	if DisplayServer.get_name() == "headless" or is_active or get_tree().paused or GameState.has_open_modal():
+		return
+	var root_scene := get_tree().current_scene
+	if root_scene == null:
+		root_scene = get_tree().root
+	var cm := preload("res://scripts/ui/carpenter_modal.gd").new()
+	root_scene.add_child(cm)
+	cm.call("open_shop", "house")

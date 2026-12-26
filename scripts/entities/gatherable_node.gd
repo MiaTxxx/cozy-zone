@@ -449,12 +449,15 @@ func _setup_visuals() -> void:
 				"seed_shop": "res://assets/sprites/props/seed_shop.png",
 				"bakery": "res://assets/sprites/props/bakery.png",
 				"fish_market": "res://assets/sprites/props/fish_market.png",
+				"player_stall": "res://assets/sprites/props/market_stall.png",
+				"retro_tv": "res://assets/sprites/interior/retro_tv.png",
+				"minecart": "res://assets/sprites/props/sunnyside/minecart.png",
 			}
 			var f_path := str(tex_map.get(variant, ""))
 			if not f_path.is_empty() and ResourceLoader.exists(f_path):
 				var f_tex := load(f_path) as Texture2D
 				main_sprite.sprite_frames = _make_strip_frames(f_tex, 1, 1.0, false)
-				var stall := variant in ["festival_stall", "seed_shop", "bakery", "fish_market"]
+				var stall := variant in ["festival_stall", "seed_shop", "bakery", "fish_market", "player_stall"]
 				var f_scale := 0.5 if stall else 1.0
 				main_sprite.scale = Vector2(f_scale, f_scale)
 				main_sprite.offset = Vector2(0, -float(f_tex.get_height()) * 0.45 * f_scale)
@@ -813,7 +816,7 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 
 	var vfx_p := _vfx_parent()
 	ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_WOOD_CHIP, global_position + Vector2(0, -10), 5, 22.0, 14.0, 16.0, 0.40, Color.WHITE, 6.0)
-	AudioManager.play_sfx("step_wood_stone", 0.80, 0.90)
+	AudioManager.play_sfx("axe_chop", 0.88, 1.04)
 
 	if _shake_tween != null and _shake_tween.is_valid():
 		_shake_tween.kill()
@@ -828,7 +831,8 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 	_fall_tween.tween_callback(func() -> void:
 		if not is_instance_valid(self):
 			return
-		AudioManager.play_sfx("step_wood_stone", 0.64, 0.72, 2.0)
+		AudioManager.play_sfx("tree_fall", 0.92, 1.06, 2.0)
+		ToolVfxHelper.trigger_camera_shake(get_tree(), 3.0, 0.16)
 		var canopy_h := _tree_canopy_height()
 		var impact_pos := global_position + Vector2(fall_dir * canopy_h * 0.85, -4.0)
 		var trunk_pos := global_position + Vector2(fall_dir * clampf(canopy_h * 0.42, 14.0, 32.0), -6.0)
@@ -847,6 +851,7 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 		var solo_tree_loot := not NetworkManager.is_client()
 		if solo_tree_loot:
 			GameState.add_item("wood", rem_wood)
+			ToolVfxHelper.spawn_floating_text(vfx_p, trunk_pos + Vector2(0, -14), "+%d 木材" % rem_wood, Color(1.0, 0.92, 0.62, 1.0), 12)
 		GameState.advance_quests("chop", 1)
 		# Settle the payout now, not after the fade: _exit_tree() refunds
 		# (total - _wood_given_so_far) whenever is_felling is still set, so unloading
@@ -887,14 +892,14 @@ func _play_tree_fall_sequence(player_node: Node2D, eff_id: String) -> void:
 func _play_dig_sequence(player_node: Node2D, eff_id: String, amt: int) -> void:
 	is_busy = true
 	var vfx_p := _vfx_parent()
-	AudioManager.play_sfx("step_dirt", 1.12, 1.25)
+	AudioManager.play_sfx("hoe_dig", 0.92, 1.08)
 	ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_DIRT_CLOD, global_position + Vector2(0, -4), 5, 18.0, 16.0, 16.0, 0.42, Color.WHITE, 5.0)
 	var tw := create_tween()
 	tw.tween_interval(0.26)
 	tw.tween_callback(func() -> void:
 		if not is_instance_valid(self):
 			return
-		AudioManager.play_sfx("step_dirt", 1.04, 1.18)
+		AudioManager.play_sfx("hoe_dig", 1.02, 1.16)
 		ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_DIRT_CLOD, global_position + Vector2(0, -4), 5, 20.0, 18.0, 16.0, 0.44, Color.WHITE, 5.0)
 	)
 	tw.tween_interval(0.28)
@@ -926,6 +931,7 @@ func _play_fish_sequence(player_node: Node2D, eff_id: String) -> void:
 	var start_pos := player_node.global_position + Vector2(0, -10) if player_node != null else global_position + Vector2(0, -14)
 	bobber.global_position = start_pos
 	vfx_p.add_child(bobber)
+	AudioManager.play_sfx("fish_cast", 0.94, 1.08)
 
 	var mid_pos := Vector2(lerpf(start_pos.x, global_position.x, 0.5), minf(start_pos.y, global_position.y) - 18.0)
 	var tw := bobber.create_tween()
@@ -941,7 +947,7 @@ func _play_fish_sequence(player_node: Node2D, eff_id: String) -> void:
 	tw.chain().tween_callback(func() -> void:
 		if not is_instance_valid(bobber):
 			return
-		AudioManager.play_sfx("ui_click", 1.25, 1.38, -2.0)
+		AudioManager.play_sfx("fish_bite", 0.96, 1.06, -1.0)
 		ToolVfxHelper.spawn_water_droplets(vfx_p, global_position)
 		var alert := Sprite2D.new()
 		alert.texture = TEX_ALERT
@@ -959,16 +965,14 @@ func _play_fish_sequence(player_node: Node2D, eff_id: String) -> void:
 		if not is_instance_valid(self):
 			return
 		AudioManager.play_sfx("pickup_flower", 0.92, 1.02)
-		var roll := _fish_rng.randf()
-		var caught := "fish"
-		var diff := 0.55
-		if roll >= 0.85:
-			caught = "starfish"
-			diff = 0.82
-		elif roll >= 0.65:
-			caught = "seashell"
-			diff = 0.36
-		_start_fishing_minigame(player_node, eff_id, caught, diff)
+		var used_bait := false
+		if not NetworkManager.is_client() and GameState.get_item_count("bait") > 0:
+			used_bait = GameState.consume_item("bait", 1)
+		var catch_info := GameState.roll_fish_catch(GameState.current_scene_id, used_bait)
+		var caught := str(catch_info.get("id", "fish"))
+		var diff := float(catch_info.get("diff", 0.55))
+		var cm := int(catch_info.get("cm", 28))
+		_start_fishing_minigame(player_node, eff_id, caught, diff, cm)
 	)
 
 
@@ -1000,7 +1004,7 @@ func _top_world_node() -> Node:
 	return top
 
 
-func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String, difficulty: float) -> void:
+func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String, difficulty: float, fish_cm: int = 28) -> void:
 	# One cast owns the spot: a second overlay stacked here left the first one
 	# waiting on a signal nobody would ever emit.
 	if _fishing_mini != null and is_instance_valid(_fishing_mini):
@@ -1031,20 +1035,34 @@ func _start_fishing_minigame(player_node: Node2D, eff_id: String, caught: String
 	if success:
 		ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(caught), global_position, player_node)
 		_notify_server_gathered(caught, 1, eff_id)
+		if NetworkManager.is_client() and GameState.current_scene_id == "mirror_lake":
+			NetworkManager.send_public_event_action("derby_catch", {
+				"cm": fish_cm,
+				"legend": caught in ["legend_koi", "glacier_trout", "star_jellyfish", "crimson_carp"],
+			})
 		# Online the server answers with the authoritative inventory delta and its
 		# own "获得 …" toast. Banking the fish here first showed a catch the server
 		# could refuse (a peer took the spot, or the RPC never left) and erased it
 		# on the next sync, with a second toast on top.
 		if not NetworkManager.is_client():
 			GameState.add_item(caught, 1)
+			var is_rec := GameState.record_fish_catch(caught, fish_cm)
 			var perfect_txt := " · 完美收杆！" if perfect else ""
-			GameState.toast_requested.emit("垂钓上钩：%s (+1)%s" % [caught_name, perfect_txt])
+			var rec_txt := " · 新纪录 %dcm!" % fish_cm if is_rec else " · %dcm" % fish_cm
+			GameState.toast_requested.emit("垂钓上钩：%s (+1)%s%s" % [caught_name, rec_txt, perfect_txt])
+			ToolVfxHelper.spawn_floating_text(_vfx_parent(), global_position + Vector2(0, -16), ("新纪录 %dcm!" % fish_cm if is_rec else "+%s" % caught_name), Color(1.0, 0.92, 0.38, 1.0) if (perfect or is_rec) else Color(0.72, 0.96, 1.0, 1.0), 13)
+			if bool(mini.get("got_treasure")):
+				var t_pool: Array[String] = ["geode", "coal", "copper_ore", "iron_ore", "gold_ore", "crystal_gem", "omni_geode"]
+				var t_item: String = t_pool[_fish_rng.randi_range(0, t_pool.size() - 1)]
+				GameState.add_item(t_item, 1)
+				GameState.add_coins(40)
+				GameState.toast_requested.emit("开启钓鱼宝箱：%s ×1 + 40金币！" % str(GameState.ITEM_NAMES.get(t_item, t_item)))
 		GameState.add_skill_xp("fishing", 25 if perfect else 15)
 		GameState.advance_quests("fish", 1)
-		GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 12.0)
+		GameState.set_gather_cooldown(eff_id, 0.6)
 	else:
 		GameState.toast_requested.emit("鱼儿挣脱了……调整节奏再试一次吧")
-		GameState.set_gather_cooldown(eff_id, 4.0)
+		GameState.set_gather_cooldown(eff_id, 0.4)
 	is_busy = false
 	_refresh_state()
 
@@ -1108,6 +1126,11 @@ func interact(player_node: Node2D) -> void:
 			_open_shop("res://scenes/ui/cooking_pot.tscn")
 			return
 		if facility_story_id == "facility_festival_stall":
+			if GameState.is_festival_today() and DisplayServer.get_name() != "headless":
+				var fm := preload("res://scripts/ui/festival_modal.gd").new()
+				_top_world_node().add_child(fm)
+				fm.call("open_festival")
+				return
 			var fest_result := GameState.claim_festival_gift()
 			if bool(fest_result.get("ok", false)):
 				if player_node != null and player_node.has_method("play_tool_action"):
@@ -1119,6 +1142,37 @@ func interact(player_node: Node2D) -> void:
 					var gift_id := str(fest_result.get("gift", "wildflower"))
 					ToolVfxHelper.spawn_bouncing_pickup(_vfx_parent(), _item_icon_texture(gift_id), global_position + Vector2(0, -10), player_node)
 			return
+		if facility_story_id == "facility_market_board":
+			var mb := preload("res://scripts/ui/market_board_modal.gd").new()
+			_top_world_node().add_child(mb)
+			mb.call("open_market")
+			return
+		if facility_story_id.begins_with("facility_player_stall_"):
+			var sid := "stall_" + facility_story_id.trim_prefix("facility_player_stall_")
+			var ps := preload("res://scripts/ui/player_stall_modal.gd").new()
+			_top_world_node().add_child(ps)
+			ps.call("open_stall", sid)
+			return
+		if facility_story_id == "facility_shared_chest":
+			if NetworkManager.is_client():
+				var owner_u := GameState.current_farm_owner_uid if not GameState.current_farm_owner_uid.is_empty() else GameState.local_player_uid
+				if owner_u == GameState.local_player_uid:
+					var fp := preload("res://scripts/ui/farm_permissions_modal.gd").new()
+					_top_world_node().add_child(fp)
+					fp.call("open_modal")
+				else:
+					var sc := preload("res://scripts/ui/shared_chest_modal.gd").new()
+					_top_world_node().add_child(sc)
+					sc.call("open_chest", owner_u, GameState.local_player_uid, "农场主人")
+			else:
+				GameState.toast_requested.emit("联机模式下可在私人农场使用双人共享仓库")
+			return
+		if facility_story_id == "facility_fishing_derby":
+			if NetworkManager.is_client():
+				NetworkManager.send_public_event_action("start_fishing_derby", {})
+			else:
+				GameState.toast_requested.emit("联机模式下可在此开启镜湖多人钓鱼大赛")
+			return
 		if facility_story_id == "facility_seed_shop":
 			_open_shop("res://scenes/ui/seed_shop.tscn")
 			return
@@ -1126,6 +1180,16 @@ func interact(player_node: Node2D) -> void:
 			if player_node != null and player_node.has_method("play_tool_action"):
 				player_node.play_tool_action("hammer", 0.35)
 			_open_shop("res://scenes/ui/tool_shop.tscn")
+			return
+		if facility_story_id == "facility_tv":
+			var tv := preload("res://scripts/ui/tv_modal.gd").new()
+			_top_world_node().add_child(tv)
+			tv.call("open_tv")
+			return
+		if facility_story_id == "facility_minecart":
+			var mc := preload("res://scripts/ui/minecart_modal.gd").new()
+			_top_world_node().add_child(mc)
+			mc.call("open_minecart")
 			return
 		if variant == "bookshelf" or facility_story_id == "open_backpack":
 			var cur: Node = self
@@ -1135,10 +1199,11 @@ func interact(player_node: Node2D) -> void:
 					return
 				cur = cur.get_parent()
 			return
-		if facility_story_id == "facility_anvil" and player_node != null and player_node.has_method("play_tool_action"):
-			player_node.play_tool_action("hammer", 0.35)
-		elif (facility_story_id == "facility_well" or facility_story_id == "facility_trough") and player_node != null and player_node.has_method("play_tool_action"):
-			player_node.play_tool_action("water", 0.35)
+		if facility_story_id == "facility_well" or facility_story_id == "facility_trough":
+			GameState.refill_water_can()
+			GameState.toast_requested.emit("洒水壶已装满清泉 (%d/%d)" % [GameState.water_can_charges, GameState.get_water_can_max()])
+			if player_node != null and player_node.has_method("play_tool_action"):
+				player_node.play_tool_action("water", 0.35)
 		elif facility_story_id == "facility_bed" and player_node != null:
 			if bool(player_node.get("is_lying_in_bed")):
 				if player_node.has_method("exit_seat"):
@@ -1226,7 +1291,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 			if tree_remaining > 0:
 				hits_left = tree_remaining
 				_show_hit_bar()
-				AudioManager.play_sfx("step_wood_stone", 0.86, 0.96)
+				AudioManager.play_sfx("axe_chop", 0.90, 1.08)
 				_play_hit_shake(0.11, 2.0, hit_dir)
 				var canopy_h := _tree_canopy_height()
 				var canopy_pos := global_position + Vector2(0, -canopy_h)
@@ -1259,11 +1324,13 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 
 		"ore":
 			GameState.add_skill_xp("mining", 3)
+			if NetworkManager.is_client():
+				NetworkManager.send_ore_hit(eff_id)
 			var ore_remaining := hits_left - power
 			if ore_remaining > 0:
 				hits_left = ore_remaining
 				_show_hit_bar()
-				AudioManager.play_sfx("step_wood_stone", 1.15, 1.28)
+				AudioManager.play_sfx("pickaxe_hit", 0.92, 1.12)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
 				GameState.toast_requested.emit("敲击矿脉：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
@@ -1277,7 +1344,8 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
-				AudioManager.play_sfx("step_wood_stone", 1.02, 1.14, 1.0)
+				AudioManager.play_sfx("rock_break", 0.92, 1.08, 1.0)
+				ToolVfxHelper.trigger_camera_shake(get_tree(), 2.6, 0.14)
 				_play_hit_shake(0.0, 3.0, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 8, 26.0, 20.0, 20.0, 0.45, Color.WHITE, 7.0)
 				var ore_amt := 2 if reward_item == "rock" else amt
@@ -1305,7 +1373,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 			if boulder_remaining > 0:
 				hits_left = boulder_remaining
 				_show_hit_bar()
-				AudioManager.play_sfx("step_wood_stone", 1.18, 1.32)
+				AudioManager.play_sfx("pickaxe_hit", 0.95, 1.14)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
 				GameState.toast_requested.emit("锤击石块：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
@@ -1314,7 +1382,8 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
-				AudioManager.play_sfx("step_wood_stone", 1.05, 1.18, 1.0)
+				AudioManager.play_sfx("rock_break", 0.94, 1.10, 1.0)
+				ToolVfxHelper.trigger_camera_shake(get_tree(), 2.4, 0.13)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 8, 26.0, 20.0, 20.0, 0.46, Color.WHITE, 7.0)
 				var rock_amt := maxi(2, amt)
 				_notify_server_gathered("rock", rock_amt, eff_id)
@@ -1352,7 +1421,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 			if bramble_remaining > 0:
 				hits_left = bramble_remaining
 				_show_hit_bar()
-				AudioManager.play_sfx("step_grass", 1.12, 1.28)
+				AudioManager.play_sfx("sword_swing", 0.96, 1.14)
 				_play_hit_shake(0.08, 2.0, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_LEAF_CLUSTER, global_position + Vector2(0, -8), 4, 20.0, 14.0, 16.0, 0.48, Color(0.46, 0.80, 0.42, 0.96), 4.5)
 				GameState.toast_requested.emit("劈砍枝蔓：残叶飞散 (%d/%d)" % [hits_left, max_hits])
@@ -1361,7 +1430,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				is_busy = true
 				if hit_bar_sprite != null:
 					hit_bar_sprite.visible = false
-				AudioManager.play_sfx("step_grass", 1.05, 1.20)
+				AudioManager.play_sfx("sword_swing", 0.92, 1.08)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_LEAF_CLUSTER, global_position + Vector2(0, -8), 8, 26.0, 18.0, 20.0, 0.56, Color(0.46, 0.80, 0.42, 0.96), 5.0)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_BRANCH_TWIG, global_position + Vector2(0, -8), 3, 20.0, 14.0, 16.0, 0.50, Color.WHITE, 4.5)
 				var drop_id := reward_item if (reward_item == "apple_berry" or reward_item == "wildflower") else ("apple_berry" if variant == "round_shrub" else "wildflower")

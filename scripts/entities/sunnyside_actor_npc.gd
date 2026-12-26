@@ -204,12 +204,12 @@ func get_interaction_prompt() -> String:
 	return "%s · %s" % [prompt_name, GameState.get_npc_heart_text(actor_id)]
 
 
-func receive_gift() -> Dictionary:
+func receive_gift(chosen_item_id: String = "") -> Dictionary:
 	if NetworkManager.is_client():
 		# The server settles gifts; a local one is clipped to +5 by the snapshot.
 		NetworkManager.send_player_action("gift", {"npc_id": actor_id})
 		return {"ok": true, "pending": true}
-	var result := GameState.give_gift(actor_id, GameState.get_npc_name(actor_id))
+	var result := GameState.give_gift(actor_id, GameState.get_npc_name(actor_id), chosen_item_id)
 	if bool(result.get("ok", false)):
 		_pop_emote(TEX_LOVE if bool(result.get("loved", false)) else TEX_CHAT)
 		_refresh_marker()

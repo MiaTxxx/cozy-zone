@@ -38,6 +38,7 @@ func _ready() -> void:
 	preload("res://scripts/ui/harvest_skin.gd").skin_modal($Root)
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_display_button()
 	_build_wipe_button()
 	save_btn.pressed.connect(_on_save_pressed)
 	resume_btn.pressed.connect(_on_resume_pressed)
@@ -65,6 +66,7 @@ func _ready() -> void:
 	_sync_audio_controls()
 
 
+var _display_btn: Button = null
 var _wipe_btn: Button = null
 var _wipe_armed: bool = false
 # What open_menu() actually took. Closing must undo exactly that: another
@@ -72,6 +74,39 @@ var _wipe_armed: bool = false
 # flip to single player (server drop) while this menu is still open.
 var _paused_world: bool = false
 var _modal_open: bool = false
+
+
+func _build_display_button() -> void:
+	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
+	if vbox == null or mute_btn == null:
+		return
+	_display_btn = Button.new()
+	_display_btn.name = "DisplayModeButton"
+	_display_btn.custom_minimum_size = Vector2(0, 32)
+	_display_btn.add_theme_font_size_override("font_size", 14)
+	_display_btn.pressed.connect(_on_toggle_display_mode)
+	vbox.add_child(_display_btn)
+	vbox.move_child(_display_btn, mute_btn.get_index() + 1)
+	_refresh_display_button()
+
+
+func _refresh_display_button() -> void:
+	if _display_btn == null:
+		return
+	var is_fs := DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	_display_btn.text = "显示模式：全屏" if is_fs else "显示模式：窗口"
+
+
+func _on_toggle_display_mode() -> void:
+	AudioManager.play_sfx("ui_click")
+	if DisplayServer.get_name() == "headless":
+		return
+	var cur := DisplayServer.window_get_mode()
+	if cur == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_refresh_display_button()
 
 
 func _build_wipe_button() -> void:

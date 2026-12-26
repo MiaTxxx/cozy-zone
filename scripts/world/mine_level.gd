@@ -41,11 +41,54 @@ func _ready() -> void:
 			NetworkManager.mine_slime_killed_synced.connect(_on_mp_mine_slime_killed)
 		if not NetworkManager.mine_floor_synced.is_connected(_on_mp_mine_floor_synced):
 			NetworkManager.mine_floor_synced.connect(_on_mp_mine_floor_synced)
+		if not NetworkManager.mine_monsters_synced.is_connected(_on_mp_mine_monsters_synced):
+			NetworkManager.mine_monsters_synced.connect(_on_mp_mine_monsters_synced)
+
+
+func _biome_for_floor(f: int) -> String:
+	if f >= 31:
+		return "lava"
+	if f >= 16:
+		return "frost"
+	return "earth"
+
+
+func _biome_label(biome: String) -> String:
+	match biome:
+		"frost": return "冰晶矿层"
+		"lava": return "熔岩深层"
+		_: return "土岩矿层"
 
 
 func _apply_clock_tint(_minutes: int) -> void:
 	if _night_tint != null and is_instance_valid(_night_tint):
-		_night_tint.color = Color(0.46, 0.5, 0.66, 1.0)
+		match _biome_for_floor(GameState.mine_floor):
+			"frost":
+				_night_tint.color = Color(0.42, 0.54, 0.78, 1.0)
+			"lava":
+				_night_tint.color = Color(0.68, 0.36, 0.32, 1.0)
+			_:
+				_night_tint.color = Color(0.46, 0.50, 0.66, 1.0)
+
+
+func _attach_player_lantern() -> void:
+	if _player == null or _player.get_node_or_null("PlayerLanternGlow") != null:
+		return
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var glow := Sprite2D.new()
+	glow.name = "PlayerLanternGlow"
+	glow.texture = _get_warm_glow_texture()
+	glow.material = mat
+	glow.z_index = 19
+	var bonus := GameState.get_equipped_stat("glow_bonus")
+	if GameState.get_item_count("starlight_lantern") > 0:
+		bonus += 0.55
+	var sc := 2.4 + bonus * 2.2
+	glow.scale = Vector2(sc, sc * 0.9)
+	glow.modulate = Color(1.0, 0.85, 0.55, 0.42)
+	_player.add_child(glow)
 
 
 func _generate_floor() -> void:
@@ -67,6 +110,16 @@ func _generate_floor() -> void:
 			var tile := Vector2i(6, 0) if is_edge else floor_tiles[_rng.randi_range(0, floor_tiles.size() - 1)]
 			ground.set_cell(Vector2i(x, y), 0, tile)
 
+	var biome := _biome_for_floor(_floor_num)
+	match biome:
+		"frost":
+			ground.modulate = Color(0.76, 0.90, 1.08, 1.0)
+		"lava":
+			ground.modulate = Color(1.08, 0.72, 0.62, 1.0)
+		_:
+			ground.modulate = Color(0.92, 0.86, 0.80, 1.0)
+	_apply_clock_tint(GameState.clock_minutes)
+	_attach_player_lantern()
 	_add_wall_bounds(w, h)
 	var torch_tiles := [
 		Vector2(2, 2), Vector2(int(w * 0.33), 2), Vector2(int(w * 0.66), 2), Vector2(w - 3, 2),
@@ -144,6 +197,16 @@ func _generate_floor() -> void:
 		var slime := SLIME_SCENE.instantiate()
 		slime.name = "Slime_%d" % j
 		slime.set("node_id", slime_id)
+		var m_kind := "slime"
+		match _biome_for_floor(_floor_num):
+			"frost":
+				m_kind = ["frost_slime", "rock_crab", "ghost"][j % 3]
+			"lava":
+				m_kind = ["lava_slime", "bat", "ghost"][j % 3]
+			_:
+				m_kind = "bat" if (j % 3 == 1 and _floor_num >= 3) else "slime"
+		slime.set("monster_kind", m_kind)
+		slime.set("max_hp", 18 + _floor_num * 2 + (8 if m_kind == "rock_crab" else 0))
 		slime.position = slime_pos
 		ysort.add_child(slime)
 		slime.owner = null
@@ -158,9 +221,9 @@ func _generate_floor() -> void:
 
 	if _floor_num >= MAX_MINE_FLOOR:
 		# No ladder can ever spawn here (see _spawn_ladder), so do not promise one.
-		GameState.toast_requested.emit("矿洞第 %d 层：这里已是矿洞最深处" % _floor_num)
+		GameState.toast_requested.emit("矿洞第 %d 层（%s）：这里已是矿洞最深处" % [_floor_num, _biome_label(_biome_for_floor(_floor_num))])
 	else:
-		GameState.toast_requested.emit("矿洞第 %d 层：敲碎岩石寻找向下的木梯" % _floor_num)
+		GameState.toast_requested.emit("矿洞第 %d 层（%s）：敲碎岩石寻找向下的木梯" % [_floor_num, _biome_label(_biome_for_floor(_floor_num))])
 	AudioManager.play_sfx("dialogue_open", 0.92, 1.0, -4.0)
 
 
@@ -256,19 +319,29 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 	rock.set("custom_scale", Vector2(0.85, 0.85))
 	rock.set("one_shot", true)
 	if is_ore:
+		var biome_o := _biome_for_floor(_floor_num)
+		var variants: Array[String] = ["stone", "iron", "gold", "crystal"]
+		var rewards: Array[String] = ["copper_ore", "iron_ore", "gold_ore", "crystal_gem"]
 		var ore_tier := 0
-		if _floor_num >= 16:
-			ore_tier = 3
-		elif _floor_num >= 11:
-			ore_tier = 2
-		elif _floor_num >= 5:
-			ore_tier = 1
-		var variants := ["stone", "iron", "gold", "crystal"]
-		var rewards := ["rock", "iron_ore", "gold_ore", "crystal_gem"]
+		if biome_o == "lava":
+			ore_tier = 3 if (idx % 3 == 0) else 2
+			if idx % 4 == 0:
+				rock.set("kind", "ore")
+				rock.set("variant", "crystal")
+				rock.set("reward_item", "iridium_ore")
+				rock.set("reward_amount", 1)
+				rock.connect("gathered", _on_rock_gathered.bind(rock_id))
+				get_node("YSortRoot").add_child(rock)
+				_rocks_total += 1
+				return
+		elif biome_o == "frost":
+			ore_tier = 1 if (idx % 2 == 0) else 3
+		else:
+			ore_tier = 0 if _floor_num < 5 else 1
 		rock.set("kind", "ore")
 		rock.set("variant", variants[ore_tier])
 		rock.set("reward_item", rewards[ore_tier])
-		rock.set("reward_amount", 1 if ore_tier < 2 else 1)
+		rock.set("reward_amount", 1)
 	else:
 		var boulder_variants := ["boulder_med", "rubble_stone", "iron_boulder"]
 		if NetworkManager.is_multiplayer():
@@ -293,6 +366,14 @@ func _spawn_rock(pos: Vector2, is_ore: bool, idx: int) -> void:
 
 func _on_rock_gathered(kind_arg: String, variant_arg: String, pos: Vector2, rock_id: String = "") -> void:
 	_mark_rock_cleared(rock_id)
+	if not NetworkManager.is_client():
+		var geode_chance := 0.14 * (2.0 if GameState.has_profession("prospector") else 1.0)
+		if _rng.randf() < geode_chance:
+			var g_id := "omni_geode" if _floor_num >= 16 else "geode"
+			GameState.add_item(g_id, 1)
+			GameState.toast_requested.emit("发现 %s ×1！（可在铁匠铺砸开）" % str(GameState.ITEM_NAMES.get(g_id, g_id)))
+		elif _rng.randf() < (0.20 * (2.0 if GameState.has_profession("prospector") else 1.0)):
+			GameState.add_item("coal", 1)
 	GameState.toast_requested.emit("矿洞第 %d 层：已清理 %d/%d 块岩石" % [_floor_num, _rocks_cleared, _rocks_total])
 	if NetworkManager.is_client():
 		var remaining_mp := _rocks_total - _rocks_cleared
@@ -438,6 +519,46 @@ func _on_mp_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
 	var slime := ysort.get_node_or_null("Slime_%d" % slime_idx)
 	if slime != null:
 		slime.queue_free()
+
+
+func _on_mp_mine_monsters_synced(floor_num: int, monsters: Array) -> void:
+	if floor_num != _floor_num:
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	# Clear local client-spawned Slimes once authoritative server monsters arrive
+	for ch in ysort.get_children():
+		var nm := str(ch.name)
+		if nm.begins_with("Slime_"):
+			ch.queue_free()
+	var seen: Dictionary = {}
+	for raw in monsters:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var md := raw as Dictionary
+		var mid := str(md.get("id", ""))
+		if mid.is_empty():
+			continue
+		seen[mid] = true
+		var node_name := "SrvMon_" + mid
+		var mon := ysort.get_node_or_null(node_name)
+		if mon == null:
+			mon = SLIME_SCENE.instantiate()
+			mon.name = node_name
+			mon.set("monster_kind", str(md.get("kind", "slime")))
+			var sp: Variant = md.get("pos", Vector2(208, 176))
+			if typeof(sp) == TYPE_VECTOR2:
+				mon.position = sp as Vector2
+			ysort.add_child(mon)
+		if mon.has_method("apply_server_state"):
+			mon.call("apply_server_state", md)
+	for ch in ysort.get_children():
+		var nm := str(ch.name)
+		if nm.begins_with("SrvMon_"):
+			var mid := nm.substr(7)
+			if not seen.has(mid):
+				ch.queue_free()
 
 
 func _safe_ladder_pos(pos: Vector2) -> Vector2:

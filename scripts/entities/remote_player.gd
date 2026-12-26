@@ -12,6 +12,8 @@ const NAME_LABEL_WIDTH := 216.0
 const CHAT_BUBBLE_MAX_W := 336.0
 
 var peer_id: int = -1
+var player_uid: String = ""
+var friend_code: String = ""
 var display_name: String = "旅人"
 var gender: String = "boy"
 var outfit_style: String = "classic"
@@ -71,6 +73,8 @@ func _build_boat_frames() -> void:
 
 func setup(p_peer_id: int, state: Dictionary, camera_zoom: float = 3.0) -> void:
 	peer_id = p_peer_id
+	player_uid = str(state.get("player_uid", ""))
+	friend_code = str(state.get("friend_code", ""))
 	display_name = str(state.get("player_name", "旅人"))
 	gender = str(state.get("player_gender", "boy"))
 	outfit_style = str(state.get("player_outfit_style", "classic"))
@@ -292,3 +296,89 @@ func _process(delta: float) -> void:
 				if is_instance_valid(chat_bubble):
 					chat_bubble.visible = false
 			)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not NetworkManager.is_client() or player_uid.is_empty():
+		return
+	if DialogueManager.is_active or GameState.has_open_modal() or SceneManager.is_transitioning:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var world_pos := get_global_mouse_position()
+		if world_pos.distance_to(global_position + Vector2(0.0, -8.0)) <= 18.0:
+			_open_player_card_popup()
+			get_viewport().set_input_as_handled()
+
+
+func _open_player_card_popup() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "RemotePlayerCardPopup"
+	layer.layer = 65
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.08, 0.05, 0.03, 0.38)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -180.0
+	panel.offset_right = 180.0
+	panel.offset_top = -120.0
+	panel.offset_bottom = 120.0
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.98, 0.94, 0.85, 1.0)
+	st.border_color = Color(0.46, 0.28, 0.14, 1.0)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 10
+	st.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", st)
+	root.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+	var hdr := Label.new()
+	hdr.text = "旅人名片 · %s" % display_name
+	hdr.add_theme_font_size_override("font_size", 18)
+	hdr.add_theme_color_override("font_color", Color(0.28, 0.16, 0.08, 1.0))
+	vb.add_child(hdr)
+	var sub := Label.new()
+	sub.text = "好友码：%s\n外观：%s / %s" % [friend_code if not friend_code.is_empty() else "—", "女孩" if gender == "girl" else "男孩", outfit_style]
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.40, 0.26, 0.14, 1.0))
+	vb.add_child(sub)
+	var close_fn := func() -> void:
+		GameState.set_modal_open("remote_card", false)
+		if is_instance_valid(layer):
+			layer.queue_free()
+	var add_b := Button.new()
+	add_b.text = "发送好友申请"
+	add_b.pressed.connect(func() -> void:
+		NetworkManager.send_friend_action("request", player_uid)
+		close_fn.call()
+	)
+	vb.add_child(add_b)
+	var trade_b := Button.new()
+	trade_b.text = "发起面对面交易"
+	trade_b.pressed.connect(func() -> void:
+		NetworkManager.send_face_trade_action("open", {"target_uid": player_uid})
+		close_fn.call()
+	)
+	vb.add_child(trade_b)
+	var visit_b := Button.new()
+	visit_b.text = "拜访 TA 的私人农场"
+	visit_b.pressed.connect(func() -> void:
+		NetworkManager.send_visit_farm(player_uid, "cottage_yard")
+		close_fn.call()
+	)
+	vb.add_child(visit_b)
+	var cancel_b := Button.new()
+	cancel_b.text = "关闭"
+	cancel_b.pressed.connect(close_fn)
+	vb.add_child(cancel_b)
+	GameState.set_modal_open("remote_card", true)
+	get_tree().root.add_child(layer)

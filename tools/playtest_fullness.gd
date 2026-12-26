@@ -82,7 +82,7 @@ func run_tests() -> void:
 	check(net.peers_by_id[22].fullness==15 and net.peers_by_id[22].inventory.honey_pastry==3,"isolated records")
 	net._apply_player_action(21,"effort",{"base":8})
 	check(rec.energy==262 and rec.fullness==43,"online work before disconnect")
-	var machine := {"scene_id":"cottage_yard","x":552.0,"y":152.0}
+	var machine := {"scene_id":"cottage_yard","x":1288.0,"y":552.0}
 	check(net._sprinkler_reaches(machine,"yard_plot_cabbage"),"nearby bed")
 	check(net._sprinkler_reaches(machine,"yard_plot_carrot"),"inherited bed id")
 	machine.x = 10

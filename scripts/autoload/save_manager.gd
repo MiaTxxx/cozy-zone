@@ -2,29 +2,54 @@ extends Node
 
 const SAVE_PATH := "user://cozy_zone_save.json"
 const SAVE_VERSION := 6
+const MAX_SLOTS := 3
+
+var active_slot: int = 1
+
+
+func get_slot_path(slot: int) -> String:
+	var s := clampi(slot, 1, MAX_SLOTS)
+	if s == 1:
+		return SAVE_PATH
+	return "user://cozy_zone_save_slot%d.json" % s
+
+
+func get_active_save_path() -> String:
+	return get_slot_path(active_slot)
+
+
+func set_active_slot(slot: int) -> void:
+	active_slot = clampi(slot, 1, MAX_SLOTS)
+
+
+func _resolve_path(path: String) -> String:
+	return get_active_save_path() if path.is_empty() else path
 
 const GLOBAL_STORY_FLAG_KEYS: Array[String] = [
 	"community_center_restored",
 ]
 
-func has_save(path: String = SAVE_PATH) -> bool:
-	if not FileAccess.file_exists(path):
+func has_save(path: String = "") -> bool:
+	var p := _resolve_path(path)
+	if not FileAccess.file_exists(p):
 		return false
-	return bool(get_save_preview(path).get("ok", false))
+	return bool(get_save_preview(p).get("ok", false))
 
 
-func delete_save(path: String = SAVE_PATH) -> bool:
+func delete_save(path: String = "") -> bool:
 	# Remove the save so a freshly installed build cannot silently resume old data.
-	if not FileAccess.file_exists(path):
+	var p := _resolve_path(path)
+	if not FileAccess.file_exists(p):
 		return false
-	var absolute := ProjectSettings.globalize_path(path)
+	var absolute := ProjectSettings.globalize_path(p)
 	var err := DirAccess.remove_absolute(absolute)
 	if err == OK:
 		print("SaveManager: removed ", absolute)
 	return err == OK
 
 
-func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
+func save_game(player_pos: Vector2, path: String = "") -> bool:
+	path = _resolve_path(path)
 	var data := {
 		"version": SAVE_VERSION,
 		"game_title": GameState.GAME_TITLE,
@@ -40,6 +65,25 @@ func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
 		"inventory": GameState.inventory.duplicate(true),
 		"picked_flower_ids": GameState.picked_flower_ids.duplicate(),
 		"farm_plots": GameState.farm_plots.duplicate(true),
+		"tilled_plots": GameState.tilled_plots.duplicate(true),
+		"plot_fertilizers": GameState.plot_fertilizers.duplicate(true),
+		"active_seed_id": GameState.active_seed_id,
+		"water_can_charges": GameState.water_can_charges,
+		"chest_inventories": GameState.chest_inventories.duplicate(true),
+		"unlocked_recipes": GameState.unlocked_recipes.duplicate(),
+		"tv_watched_day": GameState.tv_watched_day,
+		"fish_records": GameState.fish_records.duplicate(true),
+		"equipped_ring_1": GameState.equipped_ring_1,
+		"equipped_ring_2": GameState.equipped_ring_2,
+		"equipped_boots": GameState.equipped_boots,
+		"chosen_professions": GameState.chosen_professions.duplicate(true),
+		"active_buffs": GameState.active_buffs.duplicate(true),
+		"bundle_donations": GameState.bundle_donations.duplicate(true),
+		"companion_dating": GameState.companion_dating,
+		"companion_married": GameState.companion_married,
+		"farmhouse_level": GameState.farmhouse_level,
+		"farm_buildings": GameState.farm_buildings.duplicate(true),
+		"festival_scores": GameState.festival_scores.duplicate(true),
 		"season": GameState.current_season,
 		"auto_season_cycle": GameState.auto_season_cycle,
 		"year": GameState.current_year,
@@ -480,7 +524,8 @@ func _parse_and_validate(path: String) -> Dictionary:
 	return {"ok": true, "data": data}
 
 
-func get_save_preview(path: String = SAVE_PATH) -> Dictionary:
+func get_save_preview(path: String = "") -> Dictionary:
+	path = _resolve_path(path)
 	var res := _parse_and_validate(path)
 	if not bool(res.get("ok", false)):
 		return res
@@ -508,7 +553,8 @@ func get_save_preview(path: String = SAVE_PATH) -> Dictionary:
 	}
 
 
-func load_game(path: String = SAVE_PATH) -> Dictionary:
+func load_game(path: String = "") -> Dictionary:
+	path = _resolve_path(path)
 	var res := _parse_and_validate(path)
 	if not bool(res.get("ok", false)):
 		return res
@@ -594,6 +640,129 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 		plots["stage"] = stage
 		plots["growth"] = maxf(0.0, _safe_float(plots.get("growth", 0.0)))
 		plots["watered"] = _safe_bool(plots.get("watered", false))
+		var fert_id := _safe_text(plots.get("fertilizer", ""))
+		if GameState.FERTILIZER_DEFS.has(fert_id):
+			plots["fertilizer"] = fert_id
+		else:
+			plots.erase("fertilizer")
+
+	GameState.tilled_plots = {}
+	if data.has("tilled_plots") and typeof(data["tilled_plots"]) == TYPE_DICTIONARY:
+		var raw_tp := data["tilled_plots"] as Dictionary
+		for raw_k in raw_tp.keys():
+			var pid := _safe_text(raw_k)
+			var entry: Variant = raw_tp[raw_k]
+			if pid.is_empty() or typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var ed := entry as Dictionary
+			var sc := _safe_text(ed.get("scene_id", ""))
+			if sc in ["cottage_yard", "windmill_market"]:
+				GameState.tilled_plots[pid] = {
+					"scene_id": sc,
+					"x": _safe_float(ed.get("x", 0.0)),
+					"y": _safe_float(ed.get("y", 0.0)),
+				}
+
+	GameState.plot_fertilizers = {}
+	if data.has("plot_fertilizers") and typeof(data["plot_fertilizers"]) == TYPE_DICTIONARY:
+		var raw_pf := data["plot_fertilizers"] as Dictionary
+		for raw_k in raw_pf.keys():
+			var pid := _safe_text(raw_k)
+			var fid := _safe_text(raw_pf[raw_k])
+			if not pid.is_empty() and GameState.FERTILIZER_DEFS.has(fid):
+				GameState.plot_fertilizers[pid] = fid
+
+	var saved_seed := _safe_text(data.get("active_seed_id", ""))
+	GameState.active_seed_id = saved_seed if (saved_seed.ends_with("_seed") and GameState.FARM_CROPS.has(saved_seed.trim_suffix("_seed"))) else ""
+	GameState.active_fertilizer_id = ""
+
+	GameState.chest_inventories = {}
+	if data.has("chest_inventories") and typeof(data["chest_inventories"]) == TYPE_DICTIONARY:
+		var raw_ci := data["chest_inventories"] as Dictionary
+		for raw_uid in raw_ci.keys():
+			var uid_str := _safe_text(raw_uid)
+			var contents: Variant = raw_ci[raw_uid]
+			if uid_str.is_empty() or typeof(contents) != TYPE_DICTIONARY:
+				continue
+			var cleaned: Dictionary = {}
+			for raw_item in (contents as Dictionary).keys():
+				var iid := _safe_text(raw_item)
+				var cnt := maxi(0, _safe_int((contents as Dictionary)[raw_item]))
+				if not iid.is_empty() and cnt > 0:
+					cleaned[iid] = cnt
+			if not cleaned.is_empty():
+				GameState.chest_inventories[uid_str] = cleaned
+
+	GameState.unlocked_recipes = GameState.STARTER_COOK_RECIPES.duplicate()
+	if data.has("unlocked_recipes") and typeof(data["unlocked_recipes"]) == TYPE_ARRAY:
+		for raw_r in (data["unlocked_recipes"] as Array):
+			if typeof(raw_r) != TYPE_STRING:
+				continue
+			var rid := str(raw_r)
+			if not rid.is_empty() and not (rid in GameState.unlocked_recipes):
+				GameState.unlocked_recipes.append(rid)
+
+	GameState.tv_watched_day = _safe_text(data.get("tv_watched_day", ""))
+
+	GameState.fish_records = {}
+	if data.has("fish_records") and typeof(data["fish_records"]) == TYPE_DICTIONARY:
+		var raw_fr := data["fish_records"] as Dictionary
+		for rk in raw_fr.keys():
+			if typeof(raw_fr[rk]) == TYPE_DICTIONARY:
+				var fd := raw_fr[rk] as Dictionary
+				GameState.fish_records[_safe_text(rk)] = {
+					"count": maxi(0, _safe_int(fd.get("count", 0))),
+					"max_cm": maxi(0, _safe_int(fd.get("max_cm", 0))),
+				}
+
+	var eq_r1 := _safe_text(data.get("equipped_ring_1", ""))
+	var eq_r2 := _safe_text(data.get("equipped_ring_2", ""))
+	var eq_b := _safe_text(data.get("equipped_boots", ""))
+	GameState.equipped_ring_1 = eq_r1 if GameState.EQUIPMENT_DEFS.has(eq_r1) else ""
+	GameState.equipped_ring_2 = eq_r2 if GameState.EQUIPMENT_DEFS.has(eq_r2) else ""
+	GameState.equipped_boots = eq_b if GameState.EQUIPMENT_DEFS.has(eq_b) else ""
+
+	GameState.chosen_professions = {}
+	if data.has("chosen_professions") and typeof(data["chosen_professions"]) == TYPE_DICTIONARY:
+		var raw_cp := data["chosen_professions"] as Dictionary
+		for pk in raw_cp.keys():
+			GameState.chosen_professions[_safe_text(pk)] = _safe_text(raw_cp[pk])
+
+	GameState.active_buffs = {}
+	if data.has("active_buffs") and typeof(data["active_buffs"]) == TYPE_DICTIONARY:
+		var raw_ab := data["active_buffs"] as Dictionary
+		for bk in raw_ab.keys():
+			if typeof(raw_ab[bk]) == TYPE_DICTIONARY:
+				var bd := raw_ab[bk] as Dictionary
+				var rem := _safe_float(bd.get("remaining", 0.0))
+				if rem > 0.0:
+					GameState.active_buffs[_safe_text(bk)] = {
+						"value": _safe_float(bd.get("value", 0.0)),
+						"remaining": rem,
+						"label": _safe_text(bd.get("label", "")),
+					}
+	GameState.bundle_donations = {}
+	if data.has("bundle_donations") and typeof(data["bundle_donations"]) == TYPE_DICTIONARY:
+		var raw_bd := data["bundle_donations"] as Dictionary
+		for b_id in raw_bd.keys():
+			if typeof(raw_bd[b_id]) == TYPE_DICTIONARY:
+				var inner := {}
+				for i_id in (raw_bd[b_id] as Dictionary).keys():
+					inner[_safe_text(i_id)] = maxi(0, _safe_int((raw_bd[b_id] as Dictionary)[i_id]))
+				GameState.bundle_donations[_safe_text(b_id)] = inner
+	GameState.companion_dating = _safe_bool(data.get("companion_dating", false))
+	GameState.companion_married = _safe_bool(data.get("companion_married", false))
+	GameState.farmhouse_level = clampi(_safe_int(data.get("farmhouse_level", 1)), 1, 3)
+	GameState.farm_buildings = {}
+	if data.has("farm_buildings") and typeof(data["farm_buildings"]) == TYPE_DICTIONARY:
+		var raw_fb := data["farm_buildings"] as Dictionary
+		for fk in raw_fb.keys():
+			GameState.farm_buildings[_safe_text(fk)] = _safe_bool(raw_fb[fk])
+	GameState.festival_scores = {}
+	if data.has("festival_scores") and typeof(data["festival_scores"]) == TYPE_DICTIONARY:
+		var raw_fs := data["festival_scores"] as Dictionary
+		for sk in raw_fs.keys():
+			GameState.festival_scores[_safe_text(sk)] = maxi(0, _safe_int(raw_fs[sk]))
 
 	GameState.coins = maxi(0, _safe_int(data.get("coins", 20)))
 	var saved_tool := str(data.get("active_tool", "seed"))
@@ -664,6 +833,8 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 			var tid := str(tool_key)
 			if GameState.tool_levels.has(tid):
 				GameState.tool_levels[tid] = clampi(_safe_int(raw_tools[tool_key]), 0, GameState.TOOL_TIER_NAMES.size() - 1)
+	var max_water := GameState.get_water_can_max()
+	GameState.water_can_charges = clampi(_safe_int(data.get("water_can_charges", max_water)), 0, max_water)
 	GameState.skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
 	if data.has("skills") and typeof(data["skills"]) == TYPE_DICTIONARY:
 		var raw_skills := data["skills"] as Dictionary
@@ -804,6 +975,8 @@ func serialize_world_state() -> Dictionary:
 		"clock_minutes": GameState.clock_minutes,
 		"daily_luck": GameState.daily_luck,
 		"farm_plots": GameState.farm_plots.duplicate(true),
+		"tilled_plots": GameState.tilled_plots.duplicate(true),
+		"plot_fertilizers": GameState.plot_fertilizers.duplicate(true),
 		"placed_machines": GameState.placed_machines.duplicate(true),
 		"machine_counter": GameState.machine_counter,
 		"gather_cooldowns": GameState.gather_cooldowns.duplicate(true),
@@ -815,6 +988,9 @@ func serialize_world_state() -> Dictionary:
 		"best_ski_time": GameState.best_ski_time,
 		"mine_deepest": GameState.mine_deepest,
 		"global_story_flags": global_flags,
+		"server_empty_since_unix": GameState.server_empty_since_unix,
+		"server_offline_days_settled": GameState.server_offline_days_settled,
+		"server_festival_paused": GameState.server_festival_paused,
 	}
 
 
@@ -873,6 +1049,39 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 			p["stage"] = stage
 			p["growth"] = maxf(0.0, _safe_float(p.get("growth", 0.0)))
 			p["watered"] = _safe_bool(p.get("watered", false))
+			var pf_w := _safe_text(p.get("fertilizer", ""))
+			if GameState.FERTILIZER_DEFS.has(pf_w):
+				p["fertilizer"] = pf_w
+			else:
+				p.erase("fertilizer")
+
+	var tp_variant: Variant = data.get("tilled_plots", null)
+	if typeof(tp_variant) == TYPE_DICTIONARY:
+		GameState.tilled_plots = {}
+		var raw_tp := tp_variant as Dictionary
+		for raw_k in raw_tp.keys():
+			var pid := _safe_text(raw_k)
+			var entry: Variant = raw_tp[raw_k]
+			if pid.is_empty() or typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var ed := entry as Dictionary
+			var sc := _safe_text(ed.get("scene_id", ""))
+			if sc in ["cottage_yard", "windmill_market"]:
+				GameState.tilled_plots[pid] = {
+					"scene_id": sc,
+					"x": _safe_float(ed.get("x", 0.0)),
+					"y": _safe_float(ed.get("y", 0.0)),
+				}
+
+	var pf_variant: Variant = data.get("plot_fertilizers", null)
+	if typeof(pf_variant) == TYPE_DICTIONARY:
+		GameState.plot_fertilizers = {}
+		var raw_pf := pf_variant as Dictionary
+		for raw_k in raw_pf.keys():
+			var pid := _safe_text(raw_k)
+			var fid := _safe_text(raw_pf[raw_k])
+			if not pid.is_empty() and GameState.FERTILIZER_DEFS.has(fid):
+				GameState.plot_fertilizers[pid] = fid
 
 	var machines_variant: Variant = data.get("placed_machines", null)
 	if typeof(machines_variant) == TYPE_ARRAY:
@@ -951,6 +1160,12 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 		GameState.best_ski_time = maxf(0.0, _safe_float(data["best_ski_time"]))
 	if data.has("mine_deepest"):
 		GameState.mine_deepest = maxi(1, _safe_int(data["mine_deepest"]))
+	if data.has("server_empty_since_unix"):
+		GameState.server_empty_since_unix = maxi(0, _safe_int(data["server_empty_since_unix"]))
+	if data.has("server_offline_days_settled"):
+		GameState.server_offline_days_settled = maxi(0, _safe_int(data["server_offline_days_settled"]))
+	if data.has("server_festival_paused"):
+		GameState.server_festival_paused = _safe_bool(data["server_festival_paused"], false)
 
 	if data.has("global_story_flags") and typeof(data["global_story_flags"]) == TYPE_DICTIONARY:
 		# World-owned flags are authoritative: drop the ones this world no longer
@@ -1029,6 +1244,11 @@ func create_default_player_record(player_uid: String, auth_token: String, profil
 		"times_passed_out": 0,
 		"heart_events_seen": [],
 		"personal_story_flags": {"intro_seen": true},
+		"friend_code": "",
+		"claim_box": [],
+		"personal_gather_cooldowns": {},
+		"personal_picked_flowers": [],
+		"personal_opened_chests": [],
 	}
 
 
@@ -1080,6 +1300,14 @@ func serialize_local_player_record(player_uid: String, auth_token: String, playe
 
 func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true) -> void:
 	GameState.player_gender = "girl" if _safe_text(record.get("player_gender", "boy")) == "girl" else "boy"
+	if record.has("player_uid"):
+		GameState.local_player_uid = _safe_text(record.get("player_uid", ""))
+	if record.has("friend_code"):
+		GameState.local_friend_code = _safe_text(record.get("friend_code", ""))
+	if typeof(record.get("claim_box", null)) == TYPE_ARRAY:
+		GameState.local_claim_box = (record["claim_box"] as Array).duplicate(true)
+	if record.has("current_farm_owner_uid"):
+		GameState.current_farm_owner_uid = _safe_text(record.get("current_farm_owner_uid", GameState.local_player_uid))
 	var clean_name := _safe_text(record.get("player_name", "")).strip_edges()
 	GameState.player_name = clean_name if not clean_name.is_empty() else (
 		GameState.DEFAULT_BOY_NAME if GameState.player_gender == "boy" else GameState.DEFAULT_GIRL_NAME
@@ -1264,6 +1492,12 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 			if not flag_key.is_empty():
 				GameState.story_flags[flag_key] = pf[pk]
 
+	if record.has("friend_code"):
+		GameState.local_friend_code = _safe_text(record.get("friend_code", ""))
+	if record.has("player_uid"):
+		GameState.local_player_uid = _safe_text(record.get("player_uid", ""))
+	if typeof(record.get("claim_box", null)) == TYPE_ARRAY:
+		GameState.local_claim_box = (record["claim_box"] as Array).duplicate(true)
 	if emit_signals:
 		GameState.energy_changed.emit(GameState.energy, GameState.max_energy)
 		GameState.health_changed.emit(GameState.health, GameState.max_health)
@@ -1497,3 +1731,108 @@ func list_mp_player_uids(save_dir: String) -> Array[String]:
 	dir.list_dir_end()
 	out.sort()
 	return out
+
+
+func save_mp_farm(save_dir: String, owner_uid: String, farm: Dictionary) -> bool:
+	var safe_uid := _sanitize_uid(owner_uid)
+	if safe_uid.is_empty():
+		return false
+	var path := save_dir.path_join("farms").path_join("%s.json" % safe_uid)
+	return _atomic_write_json(path, farm)
+
+
+func load_mp_farm(save_dir: String, owner_uid: String) -> Dictionary:
+	var safe_uid := _sanitize_uid(owner_uid)
+	if safe_uid.is_empty():
+		return {}
+	var path := save_dir.path_join("farms").path_join("%s.json" % safe_uid)
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		_quarantine_corrupt(path)
+		return {}
+	return _normalize_json_ints(json.data) as Dictionary
+
+
+func list_mp_farm_uids(save_dir: String) -> Array[String]:
+	var out: Array[String] = []
+	var dir := DirAccess.open(save_dir.path_join("farms"))
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while not entry.is_empty():
+		if not dir.current_is_dir() and entry.ends_with(".json"):
+			var uid := _sanitize_uid(entry.get_basename())
+			if not uid.is_empty() and not (uid in out):
+				out.append(uid)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	out.sort()
+	return out
+
+
+func save_mp_social(save_dir: String, data: Dictionary) -> bool:
+	return _atomic_write_json(save_dir.path_join("social.json"), data)
+
+
+func load_mp_social(save_dir: String) -> Dictionary:
+	var path := save_dir.path_join("social.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		_quarantine_corrupt(path)
+		return {}
+	return _normalize_json_ints(json.data) as Dictionary
+
+
+func save_mp_market(save_dir: String, data: Dictionary) -> bool:
+	return _atomic_write_json(save_dir.path_join("market.json"), data)
+
+
+func load_mp_market(save_dir: String) -> Dictionary:
+	var path := save_dir.path_join("market.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		_quarantine_corrupt(path)
+		return {}
+	return _normalize_json_ints(json.data) as Dictionary
+
+
+func save_mp_events(save_dir: String, data: Dictionary) -> bool:
+	return _atomic_write_json(save_dir.path_join("events.json"), data)
+
+
+func load_mp_events(save_dir: String) -> Dictionary:
+	var path := save_dir.path_join("events.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		_quarantine_corrupt(path)
+		return {}
+	return _normalize_json_ints(json.data) as Dictionary

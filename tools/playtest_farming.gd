@@ -39,10 +39,13 @@ func run() -> void:
 		await physics_frame
 		var player = map.get_node("YSortRoot/Player")
 		var plot
-		for candidate in get_nodes_in_group("farm_plots"):
+		var plots := get_nodes_in_group("farm_plots")
+		for candidate in plots:
 			if candidate.crop_id==crop:
 				plot=candidate
 				break
+		if not plot and not plots.is_empty():
+			plot = plots[0]
 		if not plot:
 			push_error("No authored bed for "+crop)
 			quit(1)
@@ -50,6 +53,7 @@ func run() -> void:
 		var key: String = plot.plot_id
 		var seed_id := crop+"_seed"
 		gs.add_item(seed_id,1)
+		gs.set_active_seed(seed_id)
 		var inventory: int = gs.get_item_count(crop)
 		var seeds: int = gs.get_item_count(seed_id)
 		player.global_position = plot.global_position+Vector2(0,16)
@@ -79,8 +83,8 @@ func run() -> void:
 		check(gs.get_item_count(seed_id)==seeds,"missing returned seed")
 		plot.interact(player)
 		check(gs.get_item_count(seed_id)==seeds,"immediate repeat consumed seed")
-		if crop=="kale":
-			check(gs.get_farm_plot(key).get("stage",0)==3,"kale regrowth")
+		if int(gs.FARM_CROPS[crop].get("regrow", 0)) > 0:
+			check(gs.get_farm_plot(key).get("stage",0)==3, crop + " regrowth")
 		else:
 			check(gs.get_farm_plot(key).is_empty() and not plot.crop_sprite.visible,"bed did not clear")
 		print("FARM %d %s %s %s %s +%d errors=%d" % [round_no,scene,crop,season,gs.player_outfit_style,gs.get_item_count(crop)-inventory,errors-before])

@@ -65,9 +65,9 @@ func _center_hint() -> void:
 	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
 
 func _ready() -> void:
-	var hint := preload("res://scripts/ui/harvest_skin.gd").box(Color("42291dec"),Color("e6b97a"),8,1)
-	hint.content_margin_left = 10
-	hint.content_margin_right = 10
+	var hint := preload("res://scripts/ui/harvest_skin.gd").box(Color("3b2419d8"),Color("e6b97a"),7,1)
+	hint.content_margin_left = 8
+	hint.content_margin_right = 8
 	prompt_label.add_theme_stylebox_override("normal",hint)
 	prompt_label.add_theme_constant_override("outline_size",1)
 	prompt_label.minimum_size_changed.connect(_center_hint)
@@ -301,7 +301,9 @@ func _physics_process(delta: float) -> void:
 			sprite.play("idle_" + facing_dir_name)
 	else:
 		if input_vec.length() > 0.01:
-			var move_speed := MOVE_SPEED * (0.55 if GameState.energy <= 0.0 else 1.0)
+			var move_speed := MOVE_SPEED * GameState.get_move_speed_multiplier() * (0.55 if GameState.energy <= 0.0 else 1.0)
+			if Input.is_key_pressed(KEY_SHIFT) and GameState.energy > 0.0 and not (GameState.current_scene_id in ["cottage_interior"]):
+				move_speed *= 1.30
 			velocity = input_vec.normalized() * move_speed
 			_update_facing(input_vec)
 			_update_finder_position()
@@ -310,7 +312,10 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 			sprite.play("idle_" + facing_dir_name)
 
+	var _pre_move_pos := global_position
 	move_and_slide()
+	if not is_boating and not is_skiing and input_vec.length() > 0.01 and global_position.distance_to(_pre_move_pos) < 0.1 and get_slide_collision_count() > 0:
+		_try_unstuck_if_embedded()
 	if is_boating and boat_water_bounds.size.x > 0.0 and boat_water_bounds.size.y > 0.0:
 		global_position = global_position.clamp(boat_water_bounds.position, boat_water_bounds.end)
 
@@ -329,7 +334,8 @@ func _physics_process(delta: float) -> void:
 	if not is_boating and not _is_performing_action and (input_vec.length() > 0.01 or is_skiing) and get_real_velocity().length() > 8.0:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
-			_step_timer = STEP_INTERVAL * (0.72 if is_skiing else 1.0)
+			var sprint_mult := 0.78 if (Input.is_key_pressed(KEY_SHIFT) and GameState.energy > 0.0 and not is_skiing) else 1.0
+			_step_timer = STEP_INTERVAL * (0.72 if is_skiing else sprint_mult)
 			var surf := _detect_surface()
 			AudioManager.play_footstep(surf)
 			_spawn_step_puff(surf)
@@ -689,11 +695,11 @@ func _refresh_interactable() -> void:
 		best = resting
 
 	_active_target = best
-	prompt_label.visible = (_active_target != null)
+	var show_prompt := _should_show_overhead_prompt(_active_target)
+	prompt_label.visible = show_prompt
 	if _active_target == null:
 		prompt_icon.visible = false
-		if target_reticle != null:
-			target_reticle.clear_target()
+		_update_farm_reticle()
 		return
 
 	var prompt_text := "互动"
@@ -730,10 +736,9 @@ func _refresh_interactable() -> void:
 	else:
 		prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 
-	if target_reticle != null:
-		target_reticle.clear_target()
+	_update_farm_reticle()
 
-	var hide_icon: bool = (_active_target.get("hide_prompt_icon") == true) or t_kind == "facility" or t_kind == "chest"
+	var hide_icon: bool = (not show_prompt) or (_active_target.get("hide_prompt_icon") == true) or t_kind == "facility" or t_kind == "chest"
 	var icon: Variant = null
 	if not hide_icon and _active_target.has_method("get_interaction_icon"):
 		icon = _active_target.get_interaction_icon()
@@ -742,6 +747,35 @@ func _refresh_interactable() -> void:
 		prompt_icon.visible = true
 	else:
 		prompt_icon.visible = false
+
+
+func _should_show_overhead_prompt(target: Node) -> bool:
+	if target == null:
+		return false
+	if target.is_in_group("giftable_npcs") or target.is_in_group("sunnyside_actors") or target.has_method("get_npc_id"):
+		return true
+	var t_kind := str(target.get("kind")) if target.get("kind") != null else ""
+	if t_kind == "facility":
+		var f_id := str(target.get("facility_story_id")) if target.get("facility_story_id") != null else ""
+		if f_id in [
+			"facility_seed_shop",
+			"facility_anvil",
+			"facility_community_center",
+			"facility_festival_stall",
+			"facility_fish_market",
+			"facility_quest_board",
+			"facility_minecart",
+		]:
+			return true
+	var scr: Script = target.get_script() as Script
+	if scr != null:
+		var sp := scr.resource_path
+		if sp.ends_with("secret_door.gd") or sp.ends_with("mine_elevator.gd") or sp.ends_with("mine_ladder.gd") or sp.ends_with("portal_zone.gd"):
+			return true
+	var nm := str(target.name)
+	if "Door" in nm or "Elevator" in nm or "Ladder" in nm:
+		return true
+	return false
 
 func play_tool_flash(icon: Texture2D) -> void:
 	if icon == null:
@@ -808,15 +842,47 @@ func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable 
 		_hit_tween.tween_interval(hit_delay)
 		_hit_tween.tween_callback(on_hit)
 
+func _world_root() -> Node:
+	var p := get_parent()
+	if p != null and p.get_parent() != null:
+		return p.get_parent()
+	return null
+
+
+func _update_farm_reticle() -> void:
+	if target_reticle == null:
+		return
+	if is_boating or is_skiing or is_sitting or is_lying_in_bed or not (GameState.current_scene_id in ["cottage_yard", "windmill_market"]):
+		target_reticle.clear_target()
+		return
+	var world := _world_root()
+	if GameState.active_tool == "shovel" and _active_target == null and world != null and world.has_method("can_till_world_pos"):
+		var check: Dictionary = world.call("can_till_world_pos", global_position + facing * 18.0)
+		if bool(check.get("ok", false)):
+			target_reticle.show_tile(check["pos"] as Vector2, Color(0.98, 0.88, 0.42, 0.85))
+			return
+	elif GameState.active_tool in ["seed", "water"] and _active_target != null and ("plot_id" in _active_target):
+		if _tool_matches_candidate(GameState.active_tool, _active_target):
+			var col := Color(0.55, 0.92, 1.0, 0.85) if GameState.active_tool == "water" else Color(0.68, 0.98, 0.56, 0.85)
+			target_reticle.show_tile((_active_target as Node2D).global_position + Vector2(0, 4), col)
+			return
+	target_reticle.clear_target()
+
+
 func _tool_matches_candidate(tool_id: String, cand: Node) -> bool:
 	if cand == null or not cand.has_method("interact"):
 		return false
 	var cand_kind := str(cand.get("kind")) if cand.get("kind") != null else ""
 	match tool_id:
 		"axe":
-			return cand_kind == "tree"
+			return cand_kind == "tree" or ("uid" in cand)
 		"pickaxe":
-			return cand_kind == "ore" or cand_kind == "boulder"
+			if cand_kind == "ore" or cand_kind == "boulder" or ("uid" in cand):
+				return true
+			if "plot_id" in cand:
+				var pid_c := str(cand.get("plot_id"))
+				return pid_c.begins_with("free_") and GameState.get_farm_plot(pid_c).is_empty()
+			return false
 		"shovel":
 			return cand_kind == "dig"
 		"rod":
@@ -895,7 +961,8 @@ func _tool_action_duration(tool_id: String, target: Node = null) -> float:
 func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:
 	if _invincible_timer > 0.0 or _is_control_blocked():
 		return
-	GameState.damage_health(amount)
+	var reduced_dmg := maxf(1.0, amount - float(GameState.get_player_defense()))
+	GameState.damage_health(reduced_dmg)
 	_invincible_timer = 1.0
 	AudioManager.play_sfx("step_wood_stone", 0.68, 0.78)
 	if sprite != null:
@@ -925,7 +992,9 @@ func _hit_monsters_in_front() -> bool:
 	if GameState.active_tool != "sword":
 		return false
 	var hit_any := false
-	var power := GameState.get_tool_power("sword") * 8
+	var atk := GameState.get_combat_attack()
+	var power := int(atk["damage"])
+	var is_crit := bool(atk["crit"])
 	var monsters := get_tree().get_nodes_in_group("monsters")
 	var space := get_world_2d().direct_space_state
 	for raw_monster in monsters:
@@ -953,10 +1022,12 @@ func _hit_monsters_in_front() -> bool:
 			if not obstruction.is_empty() and obstruction.get("collider") != monster:
 				continue
 			monster.call("take_damage", power, global_position)
+			if is_crit and get_parent() != null:
+				ToolVfxHelper.spawn_floating_text(get_parent(), monster.global_position + Vector2(0, -24), "暴击 -%d!" % power, Color(1.0, 0.88, 0.24, 1.0), 14)
 			hit_any = true
 	if hit_any:
 		GameState.add_skill_xp("combat", 2)
-		AudioManager.play_sfx("step_wood_stone", 1.1, 1.2)
+		AudioManager.play_sfx("sword_swing", 0.95, 1.12)
 	return hit_any
 
 
@@ -1036,6 +1107,21 @@ func use_active_tool_in_front() -> void:
 	if exhausted:
 		_announce_tired()
 		return
+	var world := _world_root()
+	if GameState.active_tool == "shovel" and world != null and world.has_method("try_till_at"):
+		if bool(world.call("try_till_at", global_position + facing * 18.0, self)):
+			play_tool_action("shovel", 0.34)
+			return
+	if GameState.active_tool == "water" and world != null and world.has_method("is_near_water_source"):
+		if bool(world.call("is_near_water_source", global_position + facing * 18.0)):
+			GameState.refill_water_can()
+			AudioManager.play_sfx("water_splash", 0.96, 1.08, -2.0)
+			if get_parent() != null:
+				ToolVfxHelper.spawn_water_droplets(get_parent(), global_position + facing * 16.0)
+				ToolVfxHelper.spawn_floating_text(get_parent(), global_position + Vector2(0, -16), "水壶已装满!", Color(0.55, 0.92, 1.0, 1.0), 12)
+			GameState.toast_requested.emit("洒水壶已装满 (%d/%d)" % [GameState.water_can_charges, GameState.get_water_can_max()])
+			play_tool_action("water", 0.30)
+			return
 	AudioManager.play_sfx("ui_click", 1.05, 1.15, -6.0)
 	play_tool_action(GameState.active_tool, 0.26)
 
@@ -1091,6 +1177,29 @@ func _open_crafting_menu() -> void:
 		menu.call("open_shop")
 
 
+func _open_world_map() -> void:
+	var cur: Node = self
+	while cur != null:
+		if cur.has_method("open_world_map"):
+			cur.call("open_world_map")
+			return
+		cur = cur.get_parent()
+
+
+func _cycle_owned_tool(step: int) -> void:
+	var owned: Array[String] = []
+	for tid in GameState.TOOL_ORDER:
+		if GameState.has_tool(tid):
+			owned.append(tid)
+	if owned.is_empty():
+		return
+	var idx := owned.find(GameState.active_tool)
+	if idx < 0:
+		idx = 0
+	var next_idx := (idx + step + owned.size()) % owned.size()
+	GameState.set_active_tool(owned[next_idx])
+
+
 func _open_quest_journal() -> void:
 	var top: Node = self
 	while top.get_parent() != null and top.get_parent() != get_tree().root:
@@ -1119,6 +1228,14 @@ func _try_gift_nearby() -> void:
 			best = node2d
 	if best == null:
 		GameState.toast_requested.emit("附近没有可以互赠礼物的人")
+		return
+	if DisplayServer.get_name() != "headless" and not NetworkManager.is_client() and best.has_method("get_npc_id"):
+		var top: Node = self
+		while top.get_parent() != null and top.get_parent() != get_tree().root:
+			top = top.get_parent()
+		var gm := preload("res://scripts/ui/gift_modal.gd").new()
+		top.add_child(gm)
+		gm.call("open_for_npc", best, str(best.call("get_npc_id")))
 		return
 	if best.has_method("receive_gift"):
 		best.call("receive_gift")
@@ -1171,6 +1288,45 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_J:
 		_open_quest_journal()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		_open_world_map()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+		var next_s := GameState.cycle_active_seed(1)
+		if not next_s.is_empty():
+			AudioManager.play_sfx("ui_click", 1.0, 1.08, -4.0)
+			GameState.toast_requested.emit("当前种子：%s (×%d)" % [str(GameState.ITEM_NAMES.get(next_s, next_s)), GameState.get_item_count(next_s)])
+		else:
+			GameState.toast_requested.emit("背包里还没有种子，去风车集市种子铺看看吧")
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_LEFT_SHOULDER:
+				_cycle_owned_tool(-1)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_RIGHT_SHOULDER:
+				_cycle_owned_tool(1)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_X:
+				if not is_sitting and not is_lying_in_bed:
+					use_active_tool_in_front()
+					get_viewport().set_input_as_handled()
+			JOY_BUTTON_Y:
+				var eaten_gp := GameState.eat_best_food()
+				if not eaten_gp.is_empty():
+					var ip_gp := GameState.get_item_icon(str(eaten_gp.get("item", "")))
+					if ResourceLoader.exists(ip_gp):
+						play_tool_flash(load(ip_gp) as Texture2D)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_BACK:
+				_open_world_map()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_LEFT_STICK:
+				_try_gift_nearby()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_RIGHT_STICK:
+				_open_crafting_menu()
+				get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
 		_try_gift_nearby()
 		get_viewport().set_input_as_handled()
@@ -1192,3 +1348,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_mouse_tool_held = false
 		get_viewport().set_input_as_handled()
+
+
+func _try_unstuck_if_embedded() -> bool:
+	var world := get_world_2d()
+	if world == null:
+		return false
+	var space := world.direct_space_state
+	if space == null:
+		return false
+	var inner := RectangleShape2D.new()
+	inner.size = Vector2(8.0, 4.0)
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = inner
+	q.collision_mask = 1
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	q.transform = Transform2D(0.0, global_position + Vector2(0.0, 1.0))
+	if space.intersect_shape(q, 1).is_empty():
+		return false
+	var full := RectangleShape2D.new()
+	full.size = Vector2(10.0, 6.0)
+	q.shape = full
+	var origin := global_position
+	for r in [6.0, 12.0, 18.0, 24.0, 28.0]:
+		for i in range(16):
+			var ang := TAU * float(i) / 16.0
+			var cand := origin + Vector2(cos(ang), sin(ang)) * float(r)
+			q.transform = Transform2D(0.0, cand + Vector2(0.0, 1.0))
+			if space.intersect_shape(q, 1).is_empty():
+				global_position = cand
+				return true
+	return false

@@ -19,6 +19,7 @@ var _last_action_msec := -ACTION_LOCK_MSEC
 # Every row was FOCUS_NONE and nothing grabbed focus on open, so a keyboard or
 # gamepad player could open the smithy and neither buy nor upgrade anything.
 var _action_buttons: Dictionary = {}   # tool_id -> Button
+var _geode_btn: Button = null
 # Only we may undo the pause we set: closing a stacked shop must never resume
 # the world behind another overlay.
 var _paused_world := false
@@ -41,6 +42,26 @@ func _ready() -> void:
 	_tree = get_tree()
 	close_btn.pressed.connect(_close)
 	craft_btn.pressed.connect(_on_craft)
+	var vbox := craft_btn.get_parent()
+	if vbox != null and vbox.get_node_or_null("ForgeKeepsakeButton") == null:
+		var forge_btn := Button.new()
+		forge_btn.name = "ForgeKeepsakeButton"
+		forge_btn.custom_minimum_size = Vector2(0, 32)
+		forge_btn.focus_mode = Control.FOCUS_ALL
+		forge_btn.add_theme_font_size_override("font_size", 13)
+		forge_btn.text = "锻造纪念器物（星辉矿晶提灯 / 工匠徽章 / 木艺礼盒）"
+		forge_btn.pressed.connect(_on_open_anvil_forge)
+		vbox.add_child(forge_btn)
+		vbox.move_child(forge_btn, craft_btn.get_index() + 1)
+	if vbox != null and vbox.get_node_or_null("CrackGeodeButton") == null:
+		_geode_btn = Button.new()
+		_geode_btn.name = "CrackGeodeButton"
+		_geode_btn.custom_minimum_size = Vector2(0, 32)
+		_geode_btn.focus_mode = Control.FOCUS_ALL
+		_geode_btn.add_theme_font_size_override("font_size", 13)
+		_geode_btn.pressed.connect(_on_crack_geode)
+		vbox.add_child(_geode_btn)
+		vbox.move_child(_geode_btn, craft_btn.get_index() + 2)
 	GameState.coins_changed.connect(func(_c: int) -> void: _refresh_if_open())
 	GameState.inventory_changed.connect(func(_i: String, _n: int) -> void: _refresh_if_open())
 	GameState.tools_changed.connect(_refresh_if_open)
@@ -159,13 +180,23 @@ func _refresh() -> void:
 		var owned := GameState.has_tool(tool_id)
 		var info: Dictionary = GameState.get_tool_upgrade_info(tool_id)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", 10)
 		row.custom_minimum_size = Vector2(0, 44)
+
+		var icon_path := "res://assets/ui/tools/%s.png" % tool_id
+		if ResourceLoader.exists(icon_path):
+			var icon := TextureRect.new()
+			icon.texture = load(icon_path) as Texture2D
+			icon.custom_minimum_size = Vector2(28, 28)
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(icon)
 
 		var name_lbl := Label.new()
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_font_size_override("font_size", 14)
 		name_lbl.add_theme_color_override("font_color", Color(0.26, 0.15, 0.09, 1))
 		name_lbl.text = "%s\n%s" % [
 			GameState.get_tool_display_name(tool_id),
@@ -174,9 +205,9 @@ func _refresh() -> void:
 		row.add_child(name_lbl)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(250, 38)
+		btn.custom_minimum_size = Vector2(266, 38)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.add_theme_font_size_override("font_size", 13)
+		btn.add_theme_font_size_override("font_size", 12)
 		if not owned:
 			var price := GameState.get_tool_price(tool_id)
 			btn.text = "购买  %d金币" % price
@@ -188,11 +219,15 @@ func _refresh() -> void:
 			btn.text = "已达最高等级"
 			btn.disabled = true
 		else:
-			btn.text = "升级为%s  %d金币 + %d×%s" % [
+			var ore_id := str(info.get("ore_id", "rock"))
+			var ore_need := int(info.get("ore_count", 0))
+			var ore_have := GameState.get_item_count(ore_id)
+			btn.text = "升%s %dG + %s %d/%d" % [
 				str(info.get("next_name", "")),
 				int(info.get("coin_cost", 0)),
-				int(info.get("ore_count", 0)),
 				str(info.get("ore_name", "")),
+				ore_have,
+				ore_need,
 			]
 			btn.disabled = not bool(info.get("ok", false))
 			if not bool(info.get("ok", false)):
@@ -207,6 +242,12 @@ func _refresh() -> void:
 	craft_btn.text = "锻造工匠徽章（木材2 + 铁矿2）  持有木材%d / 铁矿%d" % [
 		GameState.get_item_count("wood"), GameState.get_item_count("iron_ore")
 	]
+	if _geode_btn != null:
+		var g_cnt := GameState.get_item_count("geode")
+		var og_cnt := GameState.get_item_count("omni_geode")
+		_geode_btn.text = "砸开矿晶原石/万象晶球 (25G)  持有原石%d / 万象%d" % [g_cnt, og_cnt]
+		_geode_btn.disabled = (g_cnt + og_cnt <= 0) or GameState.coins < 25
+		_geode_btn.focus_mode = Control.FOCUS_NONE if _geode_btn.disabled else Control.FOCUS_ALL
 	if not focused_action.is_empty():
 		_focus_action(focused_action)
 
@@ -275,6 +316,18 @@ func _on_craft() -> void:
 	_mark_gesture("craft")
 	AudioManager.play_sfx("affection_up", 1.02, 1.08)
 	status_label.text = "锻造成功：精锻工匠徽章 ×1"
+	_refresh()
+
+
+func _on_open_anvil_forge() -> void:
+	_close()
+	DialogueManager.start_story("facility_anvil")
+
+
+func _on_crack_geode() -> void:
+	var res := GameState.crack_geode()
+	if bool(res.get("ok", false)):
+		status_label.text = "砸开晶球获得：%s ×%d！" % [str(res.get("name", "")), int(res.get("count", 1))]
 	_refresh()
 
 

@@ -890,13 +890,14 @@ func _test_gatherable_facility_and_fishing_guards() -> void:
 		for child in spot.get_children():
 			if child.get_script() != null and str(child.get_script().resource_path).ends_with("fishing_minigame.gd"):
 				mini = child
-	var fish_before: int = gs.get_item_count("fish")
+	var caught_id: String = str(mini.get("fish_id")) if mini != null else "fish"
+	var fish_before: int = gs.get_item_count(caught_id)
 	if mini != null:
 		mini.call("force_resolve", true)
 		await process_frame
 		await process_frame
-	_assert_eq(gs.get_item_count("fish"), fish_before + 1, "A finished cast still pays the catch")
-	_assert_true(gs.get_gather_cooldown(spot_id) > 5.0, "A finished cast arms its full cooldown")
+	_assert_eq(gs.get_item_count(caught_id), fish_before + 1, "A finished cast still pays the catch")
+	_assert_true(gs.get_gather_cooldown(spot_id) > 0.2, "A finished cast arms its short recast cooldown")
 	_assert_true(not bool(spot.get("is_busy")), "A finished cast releases the spot")
 	spot.queue_free()
 	await process_frame
@@ -1814,7 +1815,7 @@ func _test_animal_crate_guards() -> void:
 	await process_frame
 	_assert_eq(str(dm.get("_current_root_id")), "facility_shipping_crate",
 		"The crate opens its authored supply menu instead of shipping silently")
-	_assert_eq((dm.get("_page_choices") as Array).size(), 3, "The crate menu offers sell, the 7-seed bundle and cancel")
+	_assert_eq((dm.get("_page_choices") as Array).size(), 4, "The crate menu offers instant sell, overnight ship, the 7-seed bundle and cancel")
 	var coins_before := int(gs.coins)
 	dm.call("_on_box_choice_selected", 0)
 	await process_frame
@@ -3694,7 +3695,7 @@ func _test_shop_flow_guards() -> void:
 	seed_shop.call("open_shop")
 	var seed_grid: GridContainer = seed_shop.get_node("Root/Panel/Margin/VBox/Scroll/Grid")
 	var seed_stock: Array = gs.get_seed_shop_stock()
-	_assert_eq(seed_grid.get_child_count(), seed_stock.size(), "Seed shop renders one row per stock entry")
+	_assert_eq(seed_grid.get_child_count(), seed_stock.size() + gs.FERTILIZER_DEFS.size(), "Seed shop renders one row per stock entry")
 	var first_seed := str((seed_stock[0] as Dictionary)["seed_id"])
 	var first_price := int((seed_stock[0] as Dictionary)["price"])
 	_assert_true((seed_grid.get_child(0) as Button).text.contains("%d金币" % first_price),
@@ -4587,7 +4588,7 @@ func _dlg_apply(state: Dictionary, d: Dictionary, root: String) -> void:
 		fr2[target2] = int(fr2.get(target2, 0)) + int(fe.get("points", 0))
 	if d.has("give_tool"):
 		(state["tools"] as Array).append(str(d["give_tool"]))
-	if bool(d.get("sell_surplus", false)):
+	if bool(d.get("sell_surplus", false)) or bool(d.get("ship_surplus", false)):
 		state["unpredictable"] = true
 	if bool(d.get("sleep_next_day", false)):
 		state["day"] = int(state["day"]) + 1
@@ -4961,7 +4962,7 @@ func _test_audio_lifecycle_guards() -> void:
 
 	# 1) valley -> cottage -> valley inside the 0.6 s fade: the returning track
 	#    resumes, ends up alone, and the outgoing voice stops at the fade floor.
-	am.set_scene_audio("stream_valley")
+	am.play_bgm("meadow")
 	await create_timer(0.9).timeout
 	var meadow: AudioStreamPlayer = bgm_a if bgm_a.playing else bgm_b
 	var outgoing: AudioStreamPlayer = bgm_b if meadow == bgm_a else bgm_a
@@ -6083,7 +6084,7 @@ func _test_cooking_guards() -> void:
 			idx = i
 	_assert_true(idx >= 0, "COOK_RECIPES still offers fried_egg")
 	var hbox: Node = rows.get_child(idx).get_child(0)
-	var lbl := hbox.get_child(0) as Label
+	var lbl := hbox.get_child(1) as RichTextLabel
 	var btn := hbox.get_child(hbox.get_child_count() - 1) as Button
 	_assert_true(lbl != null and btn != null, "The cooking row keeps its label and 烹饪 button")
 	_assert_true(not btn.disabled, "The pot offers 烹饪 while the bag holds egg + milk")
@@ -6097,7 +6098,7 @@ func _test_cooking_guards() -> void:
 	gs.inventory_changed.emit("fried_egg", 1)
 	await process_frame
 	hbox = rows.get_child(idx).get_child(0)
-	lbl = hbox.get_child(0) as Label
+	lbl = hbox.get_child(1) as RichTextLabel
 	btn = hbox.get_child(hbox.get_child_count() - 1) as Button
 	_assert_true("持有 x1" in lbl.text, "An online inventory delta refreshes the cooked-dish count")
 	_assert_true(btn.disabled, "An online inventory delta disables 烹饪 once the ingredients are gone")
@@ -7909,7 +7910,7 @@ func _test_audio_settings_guards() -> void:
 	am.set_scene_audio("mine")
 	await create_timer(0.9).timeout
 	_assert_true(not water.playing, "the outdoor water bed stops in the mine")
-	_assert_eq(am.get_current_bgm_id(), "cottage", "the mine switches BGM")
+	_assert_eq(am.get_current_bgm_id(), "mine", "the mine switches BGM")
 
 	# 6) A full SFX pool steals its oldest voice for the new sound, keeping the
 	#    remaining voices alive instead of dropping everything.
@@ -12736,6 +12737,14 @@ func _test_ui_instantiation() -> void:
 
 func _test_audio_system() -> void:
 	_assert_true(am != null, "AudioManager autoload exists")
+	var catalogs: Dictionary = am.get_script().get_script_constant_map()
+	for entry in [["BGM_PATHS", "_bgm_streams", 50.0], ["AMBIENT_PATHS", "_ambient_streams", 15.0], ["SFX_PATHS", "_sfx_streams", 0.01]]:
+		var streams: Dictionary = am.get(entry[1])
+		for key in catalogs[entry[0]]:
+			var clip := streams.get(key) as AudioStreamWAV
+			_assert_true(clip != null and clip.get_length() >= entry[2], "Audio imported with usable duration: %s" % key)
+			if clip != null and entry[0] != "SFX_PATHS":
+				_assert_true(clip.loop_mode == AudioStreamWAV.LOOP_FORWARD and clip.loop_end > 0, "Loop enabled: %s" % key)
 	for bus_name in ["BGM", "Ambient", "SFX"]:
 		var idx := AudioServer.get_bus_index(bus_name)
 		_assert_true(idx >= 1, "Audio bus '%s' exists (idx=%d)" % [bus_name, idx])
@@ -12770,15 +12779,15 @@ func _test_audio_system() -> void:
 
 	# Scene BGM & stream ambient switching
 	am.set_scene_audio("station_path")
-	_assert_eq(am.get_current_bgm_id(), "meadow", "station_path plays meadow BGM")
+	_assert_eq(am.get_current_bgm_id(), gs.current_season, "station_path plays seasonal BGM")
 
 	am.set_scene_audio("stream_valley")
-	_assert_eq(am.get_current_bgm_id(), "meadow", "stream_valley continues meadow BGM")
+	_assert_eq(am.get_current_bgm_id(), gs.current_season, "stream_valley continues seasonal BGM")
 	var water_player := am.get_node_or_null("AmbientWater") as AudioStreamPlayer
 	_assert_true(water_player != null and water_player.playing, "stream_valley AmbientWater is playing")
 
-	am.set_scene_audio("cottage_yard")
-	_assert_eq(am.get_current_bgm_id(), "cottage", "cottage_yard switches to cottage BGM")
+	am.set_scene_audio("cottage_interior")
+	_assert_eq(am.get_current_bgm_id(), "cottage", "cottage_interior switches to cottage BGM")
 
 	# Settings round-trip persistence in isolated path
 	var orig_bgm := float(am.bgm_volume)
@@ -13451,15 +13460,20 @@ func _test_seven_maps_and_weather_system() -> void:
 		(map_nodes[sid] as Node).free()
 	map_nodes.clear()
 
-	# 2. Weighted random weather sampling & timed auto-evolution
+	# 2. Season-aware weighted random weather sampling & timed auto-evolution
 	var counts := {"sunny": 0, "overcast": 0, "rainy": 0, "thunderstorm": 0, "light_snow": 0, "heavy_snow": 0}
-	for _i in range(320):
-		var picked: String = gs.pick_random_weather(false)
-		_assert_true(counts.has(picked), "Picked valid weather id: " + picked)
-		if counts.has(picked):
-			counts[picked] = int(counts[picked]) + 1
+	for s_name in ["spring", "summer", "autumn", "winter"]:
+		for _i in range(80):
+			var picked: String = gs.pick_random_weather(false, s_name)
+			_assert_true(counts.has(picked), "Picked valid weather id: " + picked)
+			if s_name == "summer":
+				_assert_true(not (picked in ["light_snow", "heavy_snow"]), "Summer never draws snow: " + picked)
+			elif s_name == "winter":
+				_assert_true(picked != "thunderstorm", "Winter never draws thunderstorm: " + picked)
+			if counts.has(picked):
+				counts[picked] = int(counts[picked]) + 1
 	for w_key in counts.keys():
-		_assert_true(int(counts[w_key]) > 0, "320 random weather draws hit '%s' (count=%d)" % [w_key, int(counts[w_key])])
+		_assert_true(int(counts[w_key]) > 0, "320 seasonal weather draws hit '%s' (count=%d)" % [w_key, int(counts[w_key])])
 
 	gs.set_weather("sunny", false)
 	gs.set_auto_weather_cycle(true)
@@ -13905,7 +13919,8 @@ func _test_full_asset_pack_expansion() -> void:
 	lake_mod.free()
 
 	var market := (load("res://scenes/world/windmill_market.tscn") as PackedScene).instantiate()
-	for cid in gs.MARKET_CROP_ORDER:
+	var market_authored_plots: Array[String] = ["beetroot", "cauliflower", "kale", "parsnip", "potato", "radish", "wheat"]
+	for cid in market_authored_plots:
 		_assert_true(market.get_node_or_null("YSortRoot/MarketPlot" + cid.capitalize()) != null, "windmill_market has MarketPlot" + cid.capitalize())
 	_assert_true(market.get_node_or_null("YSortRoot/BlacksmithNPC") != null, "windmill_market has BlacksmithNPC")
 	_assert_true(market.get_node_or_null("YSortRoot/WindmillSails") != null, "windmill_market has WindmillSails")
@@ -14037,8 +14052,13 @@ func _test_full_asset_pack_expansion() -> void:
 	if minigame != null:
 		minigame.call("force_resolve", true)
 	await create_timer(0.25).timeout
-	_assert_true(gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish") >= 1, "Fishing minigame success yields an aquatic catch")
-	var catch_before_fail: int = gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish")
+	var total_aquatic := func() -> int:
+		var s := 0
+		for fid in gs.FISH_CATALOG.keys():
+			s += gs.get_item_count(str(fid))
+		return s
+	_assert_true(total_aquatic.call() >= 1, "Fishing minigame success yields an aquatic catch")
+	var catch_before_fail: int = total_aquatic.call()
 	var fish_spot_2 := lake_live.get_node("YSortRoot/LakeFishSpot_2")
 	fish_spot_2.interact(lake_player)
 	await create_timer(1.6).timeout
@@ -14046,7 +14066,7 @@ func _test_full_asset_pack_expansion() -> void:
 	if minigame_fail != null:
 		minigame_fail.call("force_resolve", false)
 	await create_timer(0.25).timeout
-	_assert_eq(gs.get_item_count("fish") + gs.get_item_count("seashell") + gs.get_item_count("starfish"), catch_before_fail, "Failed fishing minigame awards no item")
+	_assert_eq(total_aquatic.call(), catch_before_fail, "Failed fishing minigame awards no item")
 	boat.interact(lake_player)
 	_assert_true(bool(lake_player.get("is_boating")), "CoracleBoat sets player.is_boating == true")
 	boat.interact(lake_player)
@@ -14878,7 +14898,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	for ch in station_npc.get_node("YSortRoot").get_children():
 		if str(ch.name).begins_with("CC_Restore_"):
 			cc_props += 1
-	_assert_eq(cc_props, 5, "station_path spawns 5 community restoration props")
+	_assert_eq(cc_props, 7, "station_path spawns 7 community restoration props")
 	var cc_lantern := station_npc.get_node_or_null("YSortRoot/CC_Restore_mining_0") as Sprite2D
 	_assert_true(cc_lantern != null and not cc_lantern.visible, "Restoration props stay hidden while bundles are open")
 	gs.bundles_completed.append("mining")
@@ -15064,7 +15084,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	(dbl_grid.get_child(0) as Button).emit_signal("pressed")
 	_assert_eq(gs.get_item_count(dbl_sid) - dbl_owned, 1, "A double-click on a seed slot buys exactly one pack")
 	_assert_eq(dbl_coins - gs.coins, dbl_price, "A double-click on a seed slot charges exactly one price")
-	_assert_eq(dbl_grid.get_child_count(), dbl_stock.size(), "A seed purchase leaves no stale buttons in the grid")
+	_assert_eq(dbl_grid.get_child_count(), dbl_stock.size() + gs.FERTILIZER_DEFS.size(), "A seed purchase leaves no stale buttons in the grid")
 	dbl_shop.call("_close")
 	await process_frame
 

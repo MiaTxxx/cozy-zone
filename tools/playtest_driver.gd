@@ -165,6 +165,17 @@ func _run() -> void:
 	await _tap(KEY_B)
 	await create_timer(0.35).timeout
 	await _shot("03_backpack")
+	var bp_node := _find_node_named(station, "BackpackModal")
+	if bp_node != null and bp_node.has_method("_switch_tab"):
+		bp_node.call("_switch_tab", "skills")
+		await create_timer(0.25).timeout
+		await _shot("03b_backpack_skills")
+		bp_node.call("_switch_tab", "social")
+		await create_timer(0.25).timeout
+		await _shot("03c_backpack_social")
+		bp_node.call("_switch_tab", "map")
+		await create_timer(0.25).timeout
+		await _shot("03d_backpack_map")
 	await _tap(KEY_B)
 	await create_timer(0.35).timeout
 	print("PLAYTEST paused_after_backpack=", paused)
@@ -504,5 +515,7 @@ func _run() -> void:
 	await process_frame
 	print("PLAYTEST DONE")
 	_finished = true
+	am.stop_all()
+	await create_timer(0.15).timeout
 	am._exit_tree()
 	quit(0)

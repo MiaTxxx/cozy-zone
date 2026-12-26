@@ -114,24 +114,53 @@ func _refresh() -> void:
 		var recipe_id := str(recipe.get("id", ""))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		row.custom_minimum_size = Vector2(0, 56)
-		var lbl := Label.new()
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.add_theme_color_override("font_color", Color(0.3, 0.22, 0.14, 1))
-		lbl.text = "%s\n%s   ·   食用恢复 %d 体力   持有 x%d" % [
-			str(recipe.get("name", recipe_id)),
-			GameState.get_cook_cost_text(recipe_id),
-			int(recipe.get("energy", 0)),
-			GameState.get_item_count(recipe_id),
-		]
-		row.add_child(lbl)
+		row.custom_minimum_size = Vector2(0, 58)
+		var dish_icon_path := GameState.get_item_icon(recipe_id)
+		if not dish_icon_path.is_empty() and ResourceLoader.exists(dish_icon_path):
+			var icon := TextureRect.new()
+			icon.texture = load(dish_icon_path) as Texture2D
+			icon.custom_minimum_size = Vector2(32, 32)
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(icon)
+		var info_bb := RichTextLabel.new()
+		info_bb.bbcode_enabled = true
+		info_bb.fit_content = true
+		info_bb.scroll_active = false
+		info_bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		info_bb.add_theme_font_size_override("normal_font_size", 14)
+		var cost_parts: Array[String] = []
+		var cost_dict: Dictionary = recipe.get("cost", {})
+		for raw_ing in cost_dict.keys():
+			var ing_id := str(raw_ing)
+			var need := int(cost_dict[ing_id])
+			var have := GameState.get_item_count(ing_id)
+			var col := "#2d6a32" if have >= need else "#a6382b"
+			cost_parts.append("[color=%s]%s %d/%d[/color]" % [col, str(GameState.ITEM_NAMES.get(ing_id, ing_id)), have, need])
+		var unlocked := GameState.is_recipe_unlocked(recipe_id)
+		var fullness_gain := int(GameState.FOOD_FULLNESS.get(recipe_id, 0))
+		if unlocked:
+			info_bb.text = "[color=#3a2214]%s[/color]  [color=#6e4d26]· 体力+%d / 饱腹+%d · 持有 x%d[/color]\n%s" % [
+				str(recipe.get("name", recipe_id)),
+				int(recipe.get("energy", 0)),
+				fullness_gain,
+				GameState.get_item_count(recipe_id),
+				"  ".join(cost_parts),
+			]
+		else:
+			info_bb.text = "[color=#6a584a]%s[/color]  [color=#8c6239]· 体力+%d / 饱腹+%d[/color]\n[color=#4a7a7a]看小屋电视《酱料女皇》节目解锁此食谱[/color]" % [
+				str(recipe.get("name", recipe_id)),
+				int(recipe.get("energy", 0)),
+				fullness_gain,
+			]
+		row.add_child(info_bb)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(96, 40)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.text = "烹饪"
-		btn.disabled = not GameState.can_cook_recipe(recipe_id)
+		btn.text = "烹饪" if unlocked else "未解锁"
+		btn.disabled = (not unlocked) or (not GameState.can_cook_recipe(recipe_id))
 		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
 		btn.pressed.connect(_on_cook.bind(recipe_id))
 		_cook_buttons[recipe_id] = btn
@@ -195,6 +224,7 @@ func _on_cook(recipe_id: String) -> void:
 	else:
 		acted = GameState.cook_recipe(recipe_id)
 	if acted:
+		AudioManager.play_sfx("cook_sizzle", 0.94, 1.08)
 		_last_cook_id = recipe_id
 		_last_cook_msec = Time.get_ticks_msec()
 	_refresh()

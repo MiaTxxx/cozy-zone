@@ -1064,6 +1064,7 @@ func _build_station_path() -> void:
 	_add_gatherable(ysort, root, "StationDigSpot", "station_dig_1", "dig", "", "iron_ore", _sv(Vector2(24.5, 16.0), ox, oy), 1, 40.0, "", "挖掘小站闪光点")
 	_add_gatherable(ysort, root, "CommunityCenterChest", "station_community_center", "facility", "community_chest", "", _sv(Vector2(14.5, 13.2), ox, oy), 1, 0.0, "facility_community_center", "向社区中心捐赠收集包")
 	_add_gatherable(ysort, root, "SpringFestivalStall", "station_festival_stall", "facility", "festival_stall", "", _sv(Vector2(18.0, 8.6), ox, oy), 1, 0.0, "facility_festival_stall", "春季花祭摊位", Vector2(0.85, 0.85))
+	_add_gatherable(ysort, root, "MinecartStation", "station_minecart", "facility", "minecart", "", _sv(Vector2(20.5, 9.5), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 	_add_tree_variant(ysort, root, "StationSpruce_1", "station_spruce_1", "tree_spruce", _sv(Vector2(3.0, 14.5), ox, oy), "砍伐云杉松")
 	_add_tree_variant(ysort, root, "StationSpruce_2", "station_spruce_2", "tree_spruce", _sv(Vector2(18.0, 4.5), ox, oy), "砍伐云杉松")
 	_add_tree_variant(ysort, root, "StationSapling_1", "station_sapling_1", "tree_sapling", _sv(Vector2(24.5, 1.5), ox, oy), "砍伐细柏幼树")
@@ -1072,7 +1073,7 @@ func _build_station_path() -> void:
 	_add_boulder(ysort, root, "StationBoulder_1", "station_boulder_1", "rubble_stone", _sv(Vector2(15.5, 14.5), ox, oy), "砸碎路旁碎石")
 	_add_boulder(ysort, root, "StationBoulder_2", "station_boulder_2", "boulder_med", _sv(Vector2(23.0, 3.5), ox, oy), "砸碎灰岩巨石")
 	_add_boulder(ysort, root, "StationBoulder_3", "station_boulder_3", "iron_rubble", _sv(Vector2(30.0, 14.5), ox, oy), "砸碎含铁碎石")
-	_add_bramble(ysort, root, "StationBramble_1", "station_bramble_1", "bramble_bush", "wildflower", _sv(Vector2(13.0, 18.0), ox, oy), "挥剑清理荆棘丛")
+	_add_bramble(ysort, root, "StationBramble_1", "station_bramble_1", "bramble_bush", "wildflower", _sv(Vector2(6.0, 18.0), ox, oy), "挥剑清理荆棘丛")
 	_add_bramble(ysort, root, "StationBramble_2", "station_bramble_2", "round_shrub", "apple_berry", _sv(Vector2(29.5, 9.5), ox, oy), "挥剑修剪灌木丛")
 
 	# Outer expanded grove, boulders, brambles, flowers, lanterns, benches & birds
@@ -1136,6 +1137,7 @@ func _build_station_path() -> void:
 	_add_spawn(m["spawns"], root, "FromCity", Vector2(4.5 * 16.0, 30.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromValley", Vector2(91.5 * 16.0, 30.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromWoods", Vector2(51.0 * 16.0, 4.5 * 16.0))
+	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(20.5, 11.0), ox, oy) * 16.0)
 	_add_portal(m["portals"], root, "ToTinyCity", Vector2(0.5 * 16.0, 30.0 * 16.0), "tiny_city", "FromStation")
 	_add_portal(m["portals"], root, "ToStreamValley", Vector2(95.5 * 16.0, 30.0 * 16.0), "stream_valley", "FromStation")
 	_add_portal(m["portals"], root, "ToWhisperingWoods", Vector2(51.0 * 16.0, 0.5 * 16.0), "whispering_woods", "FromStation", Vector2(56, 16))
@@ -1738,6 +1740,7 @@ func _build_whispering_woods() -> void:
 		_sv(Vector2(8.0, 5.6), ox, oy), "won_skeleton_spar"
 	)
 	_add_gatherable(ysort, root, "WoodsMineChest", "woods_mine_chest", "chest", "", "crystal_gem", _sv(Vector2(6.2, 5.2), ox, oy), 1, 0.0, "", "开启矿洞宝箱")
+	_add_gatherable(ysort, root, "MinecartStation", "woods_minecart", "facility", "minecart", "", _sv(Vector2(10.5, 9.2), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 	_add_portal(m["portals"], root, "ToMine", _sv(Vector2(8.0, 5.2), ox, oy) * 16.0, "mine", "DefaultSpawn", Vector2(32, 16))
 	_add_gatherable(ysort, root, "OreVeinStone", "woods_ore_stone", "ore", "stone", "rock", _sv(Vector2(5.2, 7.2), ox, oy), 2, 50.0, "", "开采石脉", Vector2(0.8, 0.8))
 	_add_gatherable(ysort, root, "OreVeinIron", "woods_ore_iron", "ore", "iron", "iron_ore", _sv(Vector2(7.0, 8.2), ox, oy), 1, 50.0, "", "开采黑铁矿", Vector2(0.8, 0.8))
@@ -1857,6 +1860,7 @@ func _build_whispering_woods() -> void:
 	_add_spawn(m["spawns"], root, "FromHill", Vector2(95.5 * 16.0, 32.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromSki", Vector2(49.5 * 16.0, 4.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromMine", _sv(Vector2(8.0, 9.2), ox, oy) * 16.0)
+	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(10.5, 10.6), ox, oy) * 16.0)
 
 	_add_portal(m["portals"], root, "ToStationPath", Vector2(50.5 * 16.0, 63.5 * 16.0), "station_path", "FromWoods", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToStarlightHill", Vector2(99.5 * 16.0, 32.0 * 16.0), "starlight_hill", "FromWoods")
@@ -2287,6 +2291,7 @@ func _build_windmill_market() -> void:
 	_add_gatherable(ysort, root, "MarketStall_1", "market_bakery", "facility", "bakery", "", _sv(Vector2(15.5, 10.8), ox, oy), 1, 0.0, "facility_stove", "面包坊 · 使用料理台")
 	_add_gatherable(ysort, root, "MarketSeedShop", "market_seed_shop", "facility", "seed_shop", "", _sv(Vector2(15.5, 14.6), ox, oy), 1, 0.0, "facility_seed_shop", "在种子铺选购当季种子")
 	_add_gatherable(ysort, root, "MarketStall_2", "market_fish_market", "facility", "fish_market", "", _sv(Vector2(25.5, 10.8), ox, oy), 1, 0.0, "facility_fish_market", "鱼市 · 查询渔获估价")
+	_add_gatherable(ysort, root, "MinecartStation", "market_minecart", "facility", "minecart", "", _sv(Vector2(29.0, 10.8), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 
 	_add_sunnyside_actor(
 		ysort, root, "BlacksmithNPC", "blacksmith", "npc_blacksmith_hub", "找铁匠阿锻聊聊",
@@ -2397,6 +2402,7 @@ func _build_windmill_market() -> void:
 	_add_spawn(m["spawns"], root, "FromYard", Vector2(47.5 * 16.0, 4.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromLake", Vector2(4.5 * 16.0, 32.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromCity", Vector2(101.5 * 16.0, 32.0 * 16.0))
+	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(29.0, 12.2), ox, oy) * 16.0)
 
 	_add_portal(m["portals"], root, "ToCottageYard", Vector2(47.5 * 16.0, 0.5 * 16.0), "cottage_yard", "FromMarket", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToMirrorLake", Vector2(0.5 * 16.0, 32.0 * 16.0), "mirror_lake", "FromMarket")
@@ -2507,6 +2513,7 @@ func _build_cottage_interior() -> void:
 	_add_gatherable(ysort, root, "Wardrobe", "interior_wardrobe", "facility", "wardrobe", "", Vector2(12.5, 4.5), 1, 0.0, "facility_wardrobe", "打开换装衣橱")
 	_add_gatherable(ysort, root, "Bookshelf", "interior_bookshelf", "facility", "bookshelf", "", Vector2(20.5, 4.5), 1, 0.0, "open_backpack", "翻阅物产图鉴书架")
 	_add_gatherable(ysort, root, "DiningTable", "interior_table", "facility", "dining_table", "", Vector2(24.0, 21.5), 1, 0.0, "facility_stove", "田园料理餐桌")
+	_add_gatherable(ysort, root, "RetroTV", "interior_tv", "facility", "retro_tv", "", Vector2(24.0, 17.2), 1, 0.0, "facility_tv", "打开复古电视机")
 
 	# Decorative room-completing furniture (bedroom, library, sunroom, parlor, foyer)
 	_add_deco_furniture(ysort, root, "Bookshelf_Bed", TEX_BOOKSHELF, Vector2(3.5, 4.5), Vector2(1.0, 1.0), Vector2(24, 14), Vector2(0, -2), Vector2(0, -10))
@@ -2678,6 +2685,7 @@ func _build_tiny_city() -> void:
 		ysort, root, "CityCourierNPC", "city_courier", "npc_city_courier_hub", "找快递员阿速交单",
 		_sv(Vector2(21.5, 7.8), ox, oy), "met_city_courier"
 	)
+	_add_gatherable(ysort, root, "MinecartStation", "city_minecart", "facility", "minecart", "", _sv(Vector2(27.0, 9.2), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 	_add_farm_animal(ysort, root, "CityStrollingBoy", load("res://assets/sprites/characters/city_boy_stroll.png"), _sv(Vector2(14.5, 14.5), ox, oy), 22.0, 8, "", "", "小镇少年")
 	_add_farm_animal(ysort, root, "CityStrollingBoy_2", load("res://assets/sprites/characters/city_boy_stroll.png"), Vector2(22.0, 33.0), 28.0, 8, "", "", "小镇少年")
 	_add_farm_animal(ysort, root, "CityStrollingBoy_3", load("res://assets/sprites/characters/city_boy_stroll.png"), Vector2(78.0, 33.0), 28.0, 8, "", "", "小镇少年")
@@ -2700,6 +2708,7 @@ func _build_tiny_city() -> void:
 	_add_spawn(m["spawns"], root, "DefaultSpawn", Vector2(49.5 * 16.0, 32.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromMarket", Vector2(4.5 * 16.0, 29.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromStation", Vector2(95.5 * 16.0, 29.5 * 16.0))
+	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(27.0, 10.6), ox, oy) * 16.0)
 
 	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(0.5 * 16.0, 29.5 * 16.0), "windmill_market", "FromCity")
 	_add_portal(m["portals"], root, "ToStationPath", Vector2(99.5 * 16.0, 29.5 * 16.0), "station_path", "FromCity")

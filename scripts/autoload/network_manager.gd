@@ -90,13 +90,18 @@ const MAX_SNAPSHOT_ANIMALS := 64
 # export (the client rolls them): fish spots choose the catch, tree felling can
 # drop a berry, and mined rock is always "rock".
 const KIND_EXTRA_ITEMS := {
-	"fish_spot": ["starfish", "seashell"],
+	"fish_spot": [
+		"starfish", "seashell", "river_carp", "sunfish", "catfish", "salmon", "rainbow_trout",
+		"lake_bass", "bullhead", "sturgeon", "walleye", "midnight_carp", "golden_koi",
+		"ghostfish", "ice_pip", "lava_eel",
+		"legend_spring_king", "legend_crimson_fin", "legend_autumn_emperor", "legend_glacier_leviathan",
+	],
 	"tree": ["apple_berry"],
 	"bramble": ["apple_berry", "wildflower"],
-	"ore": ["rock"],
-	"boulder": ["rock"],
+	"ore": ["rock", "copper_ore", "coal", "iridium_ore", "geode", "omni_geode"],
+	"boulder": ["rock", "coal", "geode", "omni_geode"],
 }
-const MINE_GATHER_ITEMS := ["rock", "iron_ore", "crystal_gem", "gold_ore"]
+const MINE_GATHER_ITEMS := ["rock", "copper_ore", "coal", "iron_ore", "crystal_gem", "gold_ore", "iridium_ore", "geode", "omni_geode"]
 # Mirrors scenes/world/mine.tscn (26x18) and mine_level.gd's spawn marker.
 const MINE_TILES_W := 26
 const MINE_TILES_H := 18
@@ -137,6 +142,18 @@ signal mine_floor_synced(floor_num: int, floor_state: Dictionary)
 signal mine_rock_broken_synced(floor_num: int, rock_id: String, ladder_pos: Vector2)
 signal mine_slime_killed_synced(floor_num: int, slime_idx: int)
 signal mp_day_started_synced(personal_report: Dictionary)
+# Hybrid Multiplayer signals (M1–M5)
+signal social_synced(snapshot: Dictionary)
+signal lookup_result_received(cards: Array)
+signal claim_box_synced(entries: Array)
+signal private_farm_synced(owner_uid: String, farm_view: Dictionary)
+signal farm_eviction_started(owner_uid: String, seconds: float)
+signal shared_chest_synced(view: Dictionary)
+signal chest_liquidation_preview_received(owner_uid: String, friend_uid: String, preview: Dictionary)
+signal market_snapshot_received(snapshot: Dictionary)
+signal face_trade_synced(session: Dictionary)
+signal mine_monsters_synced(floor_num: int, monsters: Array)
+signal public_events_synced(payload: Dictionary)
 
 var mode: int = NetMode.SINGLEPLAYER
 var server_port: int = DEFAULT_PORT
@@ -183,6 +200,27 @@ var _sleep_vote_guard_until_msec: int = 0
 var mine_floors: Dictionary = {}          # floor_num -> {seed, broken_rocks: {}, ladder_pos: Vector2, dead_slimes: {}}
 var _rejected_peers: Dictionary = {}      # peer_id -> true
 var _alive_peers: Dictionary = {}         # peer_id -> true (transport-connected)
+# Hybrid MP services & per-peer farm instance isolation
+const _SocialServiceScript := preload("res://scripts/net/social_service.gd")
+const _ClaimBoxServiceScript := preload("res://scripts/net/claim_box_service.gd")
+const _PrivateFarmServiceScript := preload("res://scripts/net/private_farm_service.gd")
+const _MineCombatServiceScript := preload("res://scripts/net/mine_combat_service.gd")
+const _PublicEventsServiceScript := preload("res://scripts/net/public_events_service.gd")
+const _TradeMarketServiceScript := preload("res://scripts/net/trade_market_service.gd")
+var peer_farm_owner: Dictionary = {}      # peer_id -> owner_uid when in cottage_yard / cottage_interior
+var social_service = _SocialServiceScript.new()
+var claim_box_service = _ClaimBoxServiceScript.new()
+var farm_service = _PrivateFarmServiceScript.new()
+var mine_combat_service = _MineCombatServiceScript.new()
+var public_events_service = _PublicEventsServiceScript.new()
+var trade_market_service = _TradeMarketServiceScript.new()
+# Client-side caches for Hybrid MP UI modals
+var cached_social_snapshot: Dictionary = {}
+var cached_market_snapshot: Dictionary = {}
+var cached_face_trade: Dictionary = {}
+var cached_farm_config: Dictionary = {}
+var cached_shared_chest: Dictionary = {}
+var cached_public_events: Dictionary = {}
 var _mine_rng := RandomNumberGenerator.new()
 # uid -> msec of the last successful collect, so a double tap cannot start a
 # batch right after collecting (the machine node has the same 350 ms guard).
@@ -421,6 +459,17 @@ func start_dedicated_server(port: int = DEFAULT_PORT, max_players: int = DEFAULT
 		print("[Server] Created new world at %s" % server_save_dir)
 
 	_rebuild_name_index()
+	social_service.deserialize(SaveManager.load_mp_social(server_save_dir))
+	trade_market_service.deserialize(SaveManager.load_mp_market(server_save_dir))
+	public_events_service.deserialize(SaveManager.load_mp_events(server_save_dir))
+	farm_service.reset()
+	mine_combat_service.reset()
+	for uid in SaveManager.list_mp_player_uids(server_save_dir):
+		var prec := SaveManager.load_mp_player(server_save_dir, uid)
+		if not prec.is_empty():
+			social_service.register_or_update_profile(prec)
+	for fuid in SaveManager.list_mp_farm_uids(server_save_dir):
+		farm_service.get_or_load_farm(server_save_dir, fuid)
 
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(server_port, server_max_players + SERVER_SLOT_HEADROOM)
@@ -445,6 +494,7 @@ func start_dedicated_server(port: int = DEFAULT_PORT, max_players: int = DEFAULT
 	_machine_collect_msec.clear()
 	_rejected_peers.clear()
 	_alive_peers.clear()
+	peer_farm_owner.clear()
 	mode_changed.emit(mode)
 	print("[Server] Cozy Zone Dedicated Server listening on UDP %d (max=%d, password=%s)" % [
 		server_port, server_max_players, "yes" if not server_password.is_empty() else "no"
@@ -456,6 +506,10 @@ func save_all_server_state() -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	SaveManager.save_mp_world(server_save_dir)
+	SaveManager.save_mp_social(server_save_dir, social_service.serialize())
+	SaveManager.save_mp_market(server_save_dir, trade_market_service.serialize())
+	SaveManager.save_mp_events(server_save_dir, public_events_service.serialize())
+	farm_service.save_all_loaded_farms(server_save_dir)
 	for pid in peers_by_id.keys():
 		# A malformed record (hand-edited file, truncated write) must not abort the
 		# loop: every peer after it would lose its save and the day would be lost.
@@ -732,16 +786,30 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		var rec: Dictionary = peers_by_id[peer_id]
 		var uid := str(rec.get("player_uid", ""))
 		var old_zone := str(peer_zones.get(peer_id, ""))
+		# Cancel any active face-to-face trade and notify partner
+		var active_trade := trade_market_service.find_trade_for_peer(peer_id)
+		if not active_trade.is_empty():
+			var cancelled := trade_market_service.cancel_face_trade(str(active_trade.get("trade_id", "")))
+			if not cancelled.is_empty():
+				cancelled["closed"] = true
+				cancelled["committed"] = false
+				_push_face_trade_session(cancelled)
+		# Disconnect during eviction countdown -> return to own private farm on next reconnect
+		if farm_service.is_peer_evicting(peer_id):
+			rec["current_farm_owner_uid"] = uid
+			rec["current_scene_id"] = "cottage_yard"
+			farm_service.cancel_eviction(peer_id)
 		_sync_live_pos_into_record(peer_id, rec)
 		SaveManager.save_mp_player(server_save_dir, rec)
+		if not old_zone.is_empty():
+			_broadcast_zone_peer_left(old_zone, peer_id)
 		peers_by_id.erase(peer_id)
 		if int(peer_by_uid.get(uid, -1)) == peer_id:
 			peer_by_uid.erase(uid)
 		peer_zones.erase(peer_id)
+		peer_farm_owner.erase(peer_id)
 		peer_live_state.erase(peer_id)
 		sleep_ready_peers.erase(peer_id)
-		if not old_zone.is_empty():
-			_broadcast_zone_peer_left(old_zone, peer_id)
 		_broadcast_online_count()
 		_broadcast_sleep_votes()
 		_check_sleep_vote_barrier()
@@ -1010,6 +1078,8 @@ func _sprinkler_reaches(machine: Dictionary, plot_id: String) -> bool:
 func _plot_id_allowed(peer_id: int, plot_id: String) -> bool:
 	var table := _valid_nodes()
 	var scene_id := _peer_scene_id(peer_id)
+	if plot_id.begins_with("free_%s_" % scene_id) and GameState.tilled_plots.has(plot_id) and GameState.farm_plots.size() < MAX_FARM_PLOTS:
+		return true
 	if not table.has(scene_id):
 		return false
 	var plots: Variant = (table[scene_id] as Dictionary).get("plots", [])
@@ -1184,6 +1254,11 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	if final_name != stored_name:
 		profile_changed = true
 	record["player_name"] = final_name
+	var prev_code := str(record.get("friend_code", ""))
+	var assigned_code := social_service.register_or_update_profile(record)
+	if assigned_code != prev_code:
+		profile_changed = true
+	farm_service.get_or_load_farm(server_save_dir, clean_uid)
 	if profile_changed:
 		# A look change alone must survive a crash too, not just the next clean
 		# shutdown or the 5-minute flush.
@@ -1195,6 +1270,20 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 	if not SceneManager.SCENES.has(init_scene):
 		init_scene = "cottage_yard"
 		record["current_scene_id"] = init_scene
+	if init_scene in ["cottage_yard", "cottage_interior"]:
+		var saved_owner := str(record.get("current_farm_owner_uid", clean_uid))
+		if saved_owner.is_empty():
+			saved_owner = clean_uid
+		var target_farm := farm_service.get_or_load_farm(server_save_dir, saved_owner)
+		var chk := farm_service.can_enter_farm(target_farm, clean_uid, social_service.are_friends(clean_uid, saved_owner), peer_by_uid.has(saved_owner))
+		if not bool(chk.get("ok", false)):
+			saved_owner = clean_uid
+			init_scene = "cottage_yard"
+			record["current_scene_id"] = init_scene
+		record["current_farm_owner_uid"] = saved_owner
+		peer_farm_owner[sender_id] = saved_owner
+	else:
+		peer_farm_owner.erase(sender_id)
 	if init_scene == "mine":
 		# Same one-ladder-at-a-time rule as rpc_enter_zone: a record that claims a
 		# deeper floor than this world has reached (world reset, hand-edited save)
@@ -1232,10 +1321,26 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		"sleep_ready": sleep_ready_peers.size(),
 		"name_collided": name_collided,
 		"name_adjusted_from": requested_name if final_name != requested_name else "",
+		"social": social_service.build_social_snapshot(clean_uid, _online_uid_set()),
+		"claim_box": claim_box_service.ensure_claim_box(record).duplicate(true),
+		"public_events": {
+			"ski_leaderboard": public_events_service.ski_leaderboard.duplicate(true),
+			"derby_active": public_events_service.fishing_derby_active,
+			"derby_standings": public_events_service.get_derby_standings(),
+			"festival_board": public_events_service.festival_board.duplicate(true),
+		},
 	}
+	if init_scene in ["cottage_yard", "cottage_interior"]:
+		var f_owner := str(peer_farm_owner.get(sender_id, clean_uid))
+		var f_rec := farm_service.get_or_load_farm(server_save_dir, f_owner)
+		welcome["farm_owner_uid"] = f_owner
+		welcome["farm_view"] = _build_farm_client_view(f_rec, clean_uid)
 	if init_scene == "mine":
 		var fl := _safe_int(record.get("mine_floor", 1), 1)
-		welcome["mine_floor_state"] = _get_or_create_mine_floor(fl)
+		var mf := _get_or_create_mine_floor(fl)
+		welcome["mine_floor_state"] = mf
+		mine_combat_service.ensure_floor_monsters(fl, int(mf.get("seed", fl)))
+		welcome["mine_monsters"] = mine_combat_service.serialize_floor_monsters(fl)
 
 	rpc_welcome.rpc_id(sender_id, welcome)
 	_broadcast_zone_peer_joined(init_zone, sender_id)
@@ -1281,8 +1386,32 @@ func rpc_welcome(welcome: Dictionary) -> void:
 				remote_peers_in_zone[pid] = ps
 	online_count_changed.emit(online_player_count)
 	sleep_votes_changed.emit(sleep_ready_count, sleep_total_online)
+	if welcome.has("social"):
+		cached_social_snapshot = (welcome["social"] as Dictionary).duplicate(true)
+		GameState.local_friend_code = str(cached_social_snapshot.get("my_code", GameState.local_friend_code))
+		social_synced.emit(cached_social_snapshot)
+	if welcome.has("claim_box"):
+		GameState.local_claim_box = (welcome["claim_box"] as Array).duplicate(true)
+		claim_box_synced.emit(GameState.local_claim_box)
+	if welcome.has("public_events"):
+		cached_public_events = (welcome["public_events"] as Dictionary).duplicate(true)
+		public_events_synced.emit(cached_public_events)
+	if welcome.has("farm_view"):
+		var f_owner := str(welcome.get("farm_owner_uid", GameState.local_player_uid))
+		var f_view: Dictionary = welcome["farm_view"]
+		GameState.current_farm_owner_uid = f_owner
+		GameState.current_farm_perms = (f_view.get("perms", {}) as Dictionary).duplicate(true)
+		if bool(f_view.get("is_owner", false)):
+			cached_farm_config = f_view.duplicate(true)
+		GameState.farm_plots = (f_view.get("farm_plots", {}) as Dictionary).duplicate(true)
+		GameState.tilled_plots = (f_view.get("tilled_plots", {}) as Dictionary).duplicate(true)
+		GameState.plot_fertilizers = (f_view.get("plot_fertilizers", {}) as Dictionary).duplicate(true)
+		GameState.farm_changed.emit()
+		private_farm_synced.emit(f_owner, f_view)
 	if welcome.has("mine_floor_state"):
 		mine_floor_synced.emit(GameState.mine_floor, welcome["mine_floor_state"])
+	if welcome.has("mine_monsters"):
+		mine_monsters_synced.emit(GameState.mine_floor, welcome["mine_monsters"])
 	connected_to_server_ok.emit(welcome)
 
 
@@ -1295,6 +1424,8 @@ func _build_avatar_state(peer_id: int) -> Dictionary:
 	var live: Dictionary = peer_live_state.get(peer_id, {})
 	return {
 		"peer_id": peer_id,
+		"player_uid": str(rec.get("player_uid", "")),
+		"friend_code": str(rec.get("friend_code", "")),
 		"player_name": str(rec.get("player_name", "旅人")),
 		"player_gender": str(rec.get("player_gender", "boy")),
 		"player_outfit_style": str(rec.get("player_outfit_style", "classic")),
@@ -1306,12 +1437,20 @@ func _build_avatar_state(peer_id: int) -> Dictionary:
 	}
 
 
+func _peers_share_zone(pid_a: int, pid_b: int, zone_key: String) -> bool:
+	if str(peer_zones.get(pid_a, "")) != zone_key:
+		return false
+	if zone_key in ["cottage_yard", "cottage_interior"]:
+		return str(peer_farm_owner.get(pid_a, "")) == str(peer_farm_owner.get(pid_b, ""))
+	return true
+
+
 func _collect_zone_peers_snapshot(zone_key: String, exclude_peer_id: int) -> Array:
 	var out: Array = []
 	for pid in peer_zones.keys():
 		if int(pid) == exclude_peer_id:
 			continue
-		if str(peer_zones[pid]) == zone_key and peers_by_id.has(pid):
+		if _peers_share_zone(int(pid), exclude_peer_id, zone_key) and peers_by_id.has(pid):
 			out.append(_build_avatar_state(int(pid)))
 	return out
 
@@ -1320,7 +1459,7 @@ func _broadcast_zone_peer_joined(zone_key: String, joined_peer_id: int) -> void:
 	var avatar := _build_avatar_state(joined_peer_id)
 	var alive := _alive_peer_set()
 	for pid in peer_zones.keys():
-		if int(pid) != joined_peer_id and str(peer_zones[pid]) == zone_key and alive.has(int(pid)):
+		if int(pid) != joined_peer_id and _peers_share_zone(int(pid), joined_peer_id, zone_key) and alive.has(int(pid)):
 			rpc_peer_joined.rpc_id(int(pid), joined_peer_id, avatar)
 
 
@@ -1331,7 +1470,7 @@ func _alive_peer_set() -> Dictionary:
 func _broadcast_zone_peer_left(zone_key: String, left_peer_id: int) -> void:
 	var alive := _alive_peer_set()
 	for pid in peer_zones.keys():
-		if int(pid) != left_peer_id and str(peer_zones[pid]) == zone_key and alive.has(int(pid)):
+		if int(pid) != left_peer_id and _peers_share_zone(int(pid), left_peer_id, zone_key) and alive.has(int(pid)):
 			rpc_peer_left.rpc_id(int(pid), left_peer_id)
 
 
@@ -1399,12 +1538,32 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 
 	if old_zone != zone_key and not old_zone.is_empty():
 		_broadcast_zone_peer_left(old_zone, sender_id)
+	var sender_uid := str(rec.get("player_uid", ""))
+	if scene_id in ["cottage_yard", "cottage_interior"]:
+		var target_owner := str(peer_farm_owner.get(sender_id, rec.get("current_farm_owner_uid", sender_uid)))
+		if target_owner.is_empty():
+			target_owner = sender_uid
+		var target_farm := farm_service.get_or_load_farm(server_save_dir, target_owner)
+		var enter_chk := farm_service.can_enter_farm(target_farm, sender_uid, social_service.are_friends(sender_uid, target_owner), peer_by_uid.has(target_owner))
+		if not bool(enter_chk.get("ok", false)):
+			target_owner = sender_uid
+			target_farm = farm_service.get_or_load_farm(server_save_dir, sender_uid)
+		peer_farm_owner[sender_id] = target_owner
+		rec["current_farm_owner_uid"] = target_owner
+		if _alive_peers.has(sender_id):
+			rpc_private_farm_sync.rpc_id(sender_id, target_owner, _build_farm_client_view(target_farm, sender_uid), false)
+	else:
+		peer_farm_owner.erase(sender_id)
+		farm_service.cancel_eviction(sender_id)
 	peer_zones[sender_id] = zone_key
 	var snapshot := _collect_zone_peers_snapshot(zone_key, sender_id)
 	rpc_zone_snapshot.rpc_id(sender_id, zone_key, snapshot)
 	_broadcast_zone_peer_joined(zone_key, sender_id)
 	if scene_id == "mine" and mine_fl > 0:
-		rpc_sync_mine_floor.rpc_id(sender_id, mine_fl, _get_or_create_mine_floor(mine_fl))
+		var mf := _get_or_create_mine_floor(mine_fl)
+		rpc_sync_mine_floor.rpc_id(sender_id, mine_fl, mf)
+		mine_combat_service.ensure_floor_monsters(mine_fl, int(mf.get("seed", mine_fl)))
+		rpc_mine_monsters_state.rpc_id(sender_id, mine_fl, mine_combat_service.serialize_floor_monsters(mine_fl))
 
 
 @rpc("authority", "reliable")
@@ -1490,7 +1649,7 @@ func rpc_player_state(pos: Vector2, dir_idx: int, anim_idx: int, state_bits: int
 		return
 	var alive := _alive_peer_set()
 	for pid in peer_zones.keys():
-		if int(pid) != sender_id and str(peer_zones[pid]) == zkey and alive.has(int(pid)):
+		if int(pid) != sender_id and _peers_share_zone(int(pid), sender_id, zkey) and alive.has(int(pid)):
 			rpc_remote_player_state.rpc_id(int(pid), sender_id, pos, dir_idx, anim_idx, state_bits)
 
 
@@ -1537,7 +1696,7 @@ func rpc_tool_swing(tool_id: String, facing: Vector2) -> void:
 		return
 	var zkey := str(peer_zones.get(sender_id, ""))
 	for pid in peer_zones.keys():
-		if int(pid) != sender_id and str(peer_zones[pid]) == zkey:
+		if int(pid) != sender_id and _peers_share_zone(int(pid), sender_id, zkey):
 			rpc_remote_tool_swing.rpc_id(int(pid), sender_id, tool_id, facing)
 
 
@@ -1581,7 +1740,7 @@ func rpc_change_appearance(gender: String, outfit: String, hair: String) -> void
 	rec["player_hair_style"] = h
 	var zkey := str(peer_zones.get(sender_id, ""))
 	for pid in peer_zones.keys():
-		if int(pid) != sender_id and str(peer_zones[pid]) == zkey:
+		if int(pid) != sender_id and _peers_share_zone(int(pid), sender_id, zkey):
 			rpc_peer_appearance.rpc_id(int(pid), sender_id, g, o, h)
 
 
@@ -2193,43 +2352,67 @@ func req_gather_complete(node_id: String, kind: String, _variant: String, reward
 	if not _gather_item_allowed(sender_id, node_id, reward_item):
 		print("[Server] Item '%s' cannot come from node '%s' (peer %d)" % [reward_item, node_id, sender_id])
 		return
-	if GameState.get_gather_cooldown(node_id) > 0.0:
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这处资源刚被同伴采集了")
-		return
-	if not _allow_grant(sender_id, "gather"):
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
-		return
-	var cd := clampf(cooldown_sec, 5.0, MAX_GATHER_COOLDOWN_SEC)
-	GameState.set_gather_cooldown(node_id, cd)
-	var rec: Dictionary = peers_by_id[sender_id]
-	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)
-	var item_id := reward_item if GameState.DEFAULT_INVENTORY.has(reward_item) else "wood"
-	_rec_add_item(rec, item_id, amt)
-	# Use the table's kind when the node is known: the client's label is only a
-	# hint (it drives nothing else here).
 	var real_kind := _node_kind(sender_id, node_id)
 	if not real_kind.is_empty():
 		kind = real_kind
+	var rec: Dictionary = peers_by_id[sender_id]
+	var sender_uid := str(rec.get("player_uid", ""))
+	var is_personal_node := kind in ["fish_spot", "tree", "forage", "dig", "dig_spot", "bramble"]
+	if is_personal_node:
+		var pcds: Dictionary = rec.get("personal_gather_cooldowns", {})
+		if float(pcds.get(node_id, 0.0)) > 0.0:
+			_send_player_delta(sender_id, _rec_full_delta(rec), "这处资源正在恢复中")
+			return
+	elif GameState.get_gather_cooldown(node_id) > 0.0:
+		_send_player_delta(sender_id, _rec_full_delta(rec), "这处资源刚被采集过，稍后再来")
+		return
+	if not _allow_grant(sender_id, "gather"):
+		_send_player_delta(sender_id, _rec_full_delta(rec), "操作太频繁了，稍后再试")
+		return
+	var cd := clampf(cooldown_sec, 5.0, MAX_GATHER_COOLDOWN_SEC)
+	var amt := clampi(reward_amount, 1, MAX_GATHER_AMOUNT)
+	var item_id := reward_item if GameState.DEFAULT_INVENTORY.has(reward_item) else "wood"
 	var skill_id := "mining" if kind in ["ore", "rock"] else (
 		"farming" if kind in ["dig", "dig_spot"] else (
 			"fishing" if kind == "fish_spot" else (
 				"combat" if kind == "bramble" else "foraging")))
-	_rec_add_skill_xp(rec, skill_id, 2 if kind in ["tree", "boulder"] else 1)
-	var quest_id := ""
-	if kind == "tree":
-		quest_id = "chop"
-	elif kind in ["ore", "rock"]:
-		quest_id = "mine"
-	elif kind == "fish_spot":
-		quest_id = "fish"
-	if not quest_id.is_empty():
-		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, quest_id, amt))
+	var quest_id := "chop" if kind == "tree" else ("mine" if kind in ["ore", "rock"] else ("fish" if kind == "fish_spot" else ""))
+	if is_personal_node:
+		var pcds: Dictionary = rec.get("personal_gather_cooldowns", {})
+		pcds[node_id] = cd
+		rec["personal_gather_cooldowns"] = pcds
+		_rec_add_item(rec, item_id, amt)
+		_rec_add_skill_xp(rec, skill_id, 2 if kind in ["tree", "boulder"] else 1)
+		if not quest_id.is_empty():
+			_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, quest_id, amt))
+		if _alive_peers.has(sender_id):
+			sync_gather_cooldown.rpc_id(sender_id, node_id, cd)
+		_send_player_delta(sender_id, {
+			"inventory_items": {item_id: _rec_get_item(rec, item_id)},
+			"quest_progress": _quest_progress_snapshot(rec),
+		}, "获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), amt])
+		return
+	GameState.set_gather_cooldown(node_id, cd)
+	var contributors := mine_combat_service.consume_ore_participants(node_id, sender_uid) if kind == "ore" else [sender_uid]
+	for raw_cuid in contributors:
+		var cuid := str(raw_cuid)
+		if not peer_by_uid.has(cuid):
+			continue
+		var cpid := int(peer_by_uid[cuid])
+		if not peers_by_id.has(cpid):
+			continue
+		var crec: Dictionary = peers_by_id[cpid]
+		_rec_add_item(crec, item_id, amt)
+		_rec_add_skill_xp(crec, skill_id, 2)
+		if not quest_id.is_empty():
+			_settle_quest_completions(cpid, crec, _rec_advance_quests(crec, quest_id, amt))
+		_send_player_delta(cpid, {
+			"inventory_items": {item_id: _rec_get_item(crec, item_id)},
+			"quest_progress": _quest_progress_snapshot(crec),
+		}, "协作采矿获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), amt])
 	for pid in peers_by_id.keys():
-		sync_gather_cooldown.rpc_id(int(pid), node_id, cd)
-	_send_player_delta(sender_id, {
-		"inventory_items": {item_id: _rec_get_item(rec, item_id)},
-		"quest_progress": _quest_progress_snapshot(rec),
-	}, "获得 %s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), amt])
+		if _alive_peers.has(int(pid)):
+			sync_gather_cooldown.rpc_id(int(pid), node_id, cd)
 
 
 @rpc("authority", "reliable")
@@ -2256,21 +2439,23 @@ func req_pick_flower(flower_id: String) -> void:
 	if not _node_id_allowed(sender_id, flower_id, "flowers"):
 		print("[Server] Unknown flower id '%s' from scene '%s' (peer %d)" % [flower_id, _peer_scene_id(sender_id), sender_id])
 		return
-	if GameState.is_flower_picked(flower_id):
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这朵花刚被同伴采走了")
+	var rec: Dictionary = peers_by_id[sender_id]
+	var pf: Array = rec.get("personal_picked_flowers", [])
+	if flower_id in pf:
+		_send_player_delta(sender_id, _rec_full_delta(rec), "这朵花你今天已经采过了")
 		return
-	if GameState.picked_flower_ids.size() >= MAX_PICKED_FLOWERS:
+	if pf.size() >= MAX_PICKED_FLOWERS:
 		_send_player_delta(sender_id, {}, "这片山谷的花已经采满了")
 		return
 	if not _allow_grant(sender_id, "flower", MAX_FLOWER_PICKS_PER_WINDOW):
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		_send_player_delta(sender_id, _rec_full_delta(rec), "操作太频繁了，稍后再试")
 		return
-	GameState.picked_flower_ids.append(flower_id)
-	var rec: Dictionary = peers_by_id[sender_id]
+	pf.append(flower_id)
+	rec["personal_picked_flowers"] = pf
 	_rec_add_item(rec, "wildflower", 1)
 	_rec_add_skill_xp(rec, "foraging", 1)
-	for pid in peers_by_id.keys():
-		sync_flower_picked.rpc_id(int(pid), flower_id)
+	if _alive_peers.has(sender_id):
+		sync_flower_picked.rpc_id(sender_id, flower_id)
 	_send_player_delta(sender_id, {
 		"inventory_items": {"wildflower": _rec_get_item(rec, "wildflower")},
 	}, "采摘了山野花 (+1)")
@@ -2302,17 +2487,19 @@ func req_open_chest(chest_id: String, reward_item: String, reward_amount: int, r
 	if not _node_id_allowed(sender_id, chest_id, "chests"):
 		print("[Server] Unknown chest id '%s' from scene '%s' (peer %d)" % [chest_id, _peer_scene_id(sender_id), sender_id])
 		return
-	if GameState.is_chest_opened(chest_id):
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "这个宝箱已经被同伴开启过了")
+	var rec: Dictionary = peers_by_id[sender_id]
+	var pc: Array = rec.get("personal_opened_chests", [])
+	if chest_id in pc:
+		_send_player_delta(sender_id, _rec_full_delta(rec), "这个宝箱你已经开启过了")
 		return
-	if GameState.opened_chests.size() >= MAX_OPENED_CHESTS:
+	if pc.size() >= MAX_OPENED_CHESTS:
 		_send_player_delta(sender_id, {}, "宝箱已经全部打开了")
 		return
 	if not _allow_grant(sender_id, "chest"):
-		_send_player_delta(sender_id, _rec_full_delta(peers_by_id[sender_id]), "操作太频繁了，稍后再试")
+		_send_player_delta(sender_id, _rec_full_delta(rec), "操作太频繁了，稍后再试")
 		return
-	GameState.mark_chest_opened(chest_id)
-	var rec: Dictionary = peers_by_id[sender_id]
+	pc.append(chest_id)
+	rec["personal_opened_chests"] = pc
 	var delta: Dictionary = {}
 	var parts: Array[String] = []
 	if not reward_item.is_empty() and reward_amount > 0 and GameState.DEFAULT_INVENTORY.has(reward_item) and _gather_item_allowed(sender_id, chest_id, reward_item):
@@ -2325,8 +2512,8 @@ func req_open_chest(chest_id: String, reward_item: String, reward_amount: int, r
 		_rec_add_coins(rec, c)
 		delta["coins"] = int(rec["coins"])
 		parts.append("%d金币" % c)
-	for pid in peers_by_id.keys():
-		sync_chest_opened.rpc_id(int(pid), chest_id)
+	if _alive_peers.has(sender_id):
+		sync_chest_opened.rpc_id(sender_id, chest_id)
 	_send_player_delta(sender_id, delta, "开启宝箱获得：%s" % " + ".join(parts) if not parts.is_empty() else "宝箱已开启")
 
 
@@ -3374,6 +3561,7 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 	# re-hid them and the mine could be descended without breaking any rock.
 	GameState.mine_ladders.clear()
 	mine_floors.clear()
+	mine_combat_service.clear_day()
 	GameState.daily_luck = GameState._roll_daily_luck()
 	GameState._day_timer = 0.0
 	GameState.advance_day(1, false)
@@ -3381,6 +3569,7 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 	if GameState.auto_weather_cycle:
 		GameState.apply_tomorrow_weather()
 	GameState._tick_machines()
+	server_settle_all_private_farms(false)
 
 	var world_sync := SaveManager.serialize_world_state()
 
@@ -3582,3 +3771,956 @@ func rpc_day_started(world_sync: Dictionary, personal_sync: Dictionary, report: 
 		GameState.toast_requested.emit("今天是%s！去%s参加祭典吧" % [str(festival["name"]), str(festival["desc"])])
 	else:
 		GameState.toast_requested.emit("清晨 6:00 · %s" % GameState.get_date_text())
+
+
+# ===========================================================================
+# Hybrid Multiplayer Extension (M1–M5):
+# Friends, Claim Box, Private Farms, Offline 3-Day Tick, Co-op Bosses, Trade
+# ===========================================================================
+
+func _online_uid_set() -> Dictionary:
+	var out: Dictionary = {}
+	for raw_uid in peer_by_uid.keys():
+		out[str(raw_uid)] = true
+	return out
+
+
+func server_mark_empty_now(now_unix: int) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	GameState.server_empty_since_unix = now_unix
+	GameState.server_offline_days_settled = 0
+	# If last player left mid-festival, preserve exact clock_minutes & pause public calendar!
+	GameState.server_festival_paused = GameState.is_festival_today()
+
+
+# Settles 1 game day per full real hour of continuous empty server, max 3 days.
+# Public calendar freezes on festival days (06:00 if entered, or exact exit time if left mid-festival),
+# while private farms continue settling watering/growth up to the shared 3-day cap!
+func server_catchup_empty_offline_time(now_unix: int, player_returning: bool = false) -> int:
+	if mode != NetMode.DEDICATED_SERVER or GameState.server_empty_since_unix <= 0:
+		return 0
+	var elapsed := maxi(0, now_unix - GameState.server_empty_since_unix)
+	var target_days := mini(3, int(elapsed / 3600))
+	var todo := maxi(0, target_days - GameState.server_offline_days_settled)
+	var settled_now := 0
+	for _i in range(todo):
+		if not GameState.server_festival_paused:
+			GameState.advance_day(1, false)
+			if GameState.auto_weather_cycle:
+				GameState.apply_tomorrow_weather()
+			GameState.clock_minutes = GameState.CLOCK_START_MINUTES
+			if GameState.is_festival_today():
+				GameState.server_festival_paused = true
+		server_settle_all_private_farms(true)
+		GameState.server_offline_days_settled += 1
+		settled_now += 1
+	if player_returning:
+		GameState.server_empty_since_unix = 0
+		GameState.server_offline_days_settled = 0
+		GameState.server_festival_paused = false
+	if settled_now > 0 or player_returning:
+		save_all_server_state()
+	return settled_now
+
+
+func server_settle_all_private_farms(all_offline: bool) -> void:
+	var online_set := {} if all_offline else _online_uid_set()
+	var all_uids: Dictionary = {}
+	for uid in SaveManager.list_mp_farm_uids(server_save_dir):
+		all_uids[uid] = true
+	for uid in farm_service.farms.keys():
+		all_uids[str(uid)] = true
+	for raw_uid in all_uids.keys():
+		var uid := str(raw_uid)
+		var farm := farm_service.get_or_load_farm(server_save_dir, uid)
+		if farm.is_empty():
+			continue
+		var owner_offline := not online_set.has(uid)
+		GameState.settle_farm_day(farm, GameState.current_season, GameState.current_weather, owner_offline, _mine_rng)
+		farm_service.save_farm(server_save_dir, uid)
+
+
+func server_tick_hybrid_services(delta: float) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	# 1. Tick personal gather cooldowns for online players
+	for pid in peers_by_id.keys():
+		var rec: Dictionary = peers_by_id[pid]
+		var pcds: Variant = rec.get("personal_gather_cooldowns", null)
+		if typeof(pcds) == TYPE_DICTIONARY and not (pcds as Dictionary).is_empty():
+			var d := pcds as Dictionary
+			for k in d.keys():
+				var rem := float(d[k]) - delta
+				if rem <= 0.0:
+					d.erase(k)
+				else:
+					d[k] = rem
+	# 2. Poll expired 10-second farm evictions
+	var expired := farm_service.poll_expired_evictions(Time.get_ticks_msec())
+	for ev in expired:
+		var ev_pid := int(ev["peer_id"])
+		var v_uid := str(ev["visitor_uid"])
+		if peers_by_id.has(ev_pid):
+			_force_peer_home_farm(ev_pid, v_uid)
+	# 3. Tick authoritative mine monsters/bosses (10 Hz)
+	var players_by_floor: Dictionary = {}
+	for pid in peer_zones.keys():
+		var z := str(peer_zones[pid])
+		if z.begins_with("mine:"):
+			var fl := int(z.split(":")[1])
+			if not players_by_floor.has(fl):
+				players_by_floor[fl] = []
+			var live: Dictionary = peer_live_state.get(pid, {})
+			(players_by_floor[fl] as Array).append({"peer_id": int(pid), "pos": live.get("pos", Vector2(208, 96))})
+	var dirty_floors := mine_combat_service.tick(delta, players_by_floor)
+	for fl in dirty_floors:
+		var payload := mine_combat_service.serialize_floor_monsters(fl)
+		var zkey := get_zone_key("mine", fl)
+		for pid in peer_zones.keys():
+			if str(peer_zones[pid]) == zkey and _alive_peers.has(int(pid)):
+				rpc_mine_monsters_state.rpc_id(int(pid), fl, payload)
+	# 4. Check fishing derby end timer
+	var derby_res := public_events_service.finish_fishing_derby_if_due(int(Time.get_unix_time_from_system()))
+	if bool(derby_res.get("finished", false)):
+		var rewards: Dictionary = derby_res.get("rewards", {})
+		for raw_uid in rewards.keys():
+			var rw: Dictionary = rewards[raw_uid]
+			var dep := claim_box_service.deposit_for_uid(
+				server_save_dir, str(raw_uid), peers_by_id, peer_by_uid,
+				"contest_reward", "镜湖钓鱼大赛第 %d 名奖励" % int(rw["rank"]),
+				int(rw["coins"]), rw["items"] as Dictionary
+			)
+			var opid := int(dep.get("online_peer", -1))
+			if opid > 0 and _alive_peers.has(opid):
+				rpc_claim_box_sync.rpc_id(opid, claim_box_service.ensure_claim_box(peers_by_id[opid]).duplicate(true))
+
+
+func _force_peer_home_farm(peer_id: int, visitor_uid: String) -> void:
+	if not peers_by_id.has(peer_id):
+		return
+	var rec: Dictionary = peers_by_id[peer_id]
+	var old_zone := str(peer_zones.get(peer_id, ""))
+	if not old_zone.is_empty():
+		_broadcast_zone_peer_left(old_zone, peer_id)
+	rec["current_scene_id"] = "cottage_yard"
+	rec["current_farm_owner_uid"] = visitor_uid
+	peer_zones[peer_id] = "cottage_yard"
+	peer_farm_owner[peer_id] = visitor_uid
+	var home_farm := farm_service.get_or_load_farm(server_save_dir, visitor_uid)
+	if _alive_peers.has(peer_id):
+		rpc_private_farm_sync.rpc_id(peer_id, visitor_uid, _build_farm_client_view(home_farm, visitor_uid), true)
+		_send_player_delta(peer_id, {}, "访问时间已结束，已返回你的私人农场（已获物品均已保留）")
+
+
+func _build_farm_client_view(farm: Dictionary, viewer_uid: String) -> Dictionary:
+	var owner_uid := str(farm.get("owner_uid", ""))
+	var is_owner := (viewer_uid == owner_uid)
+	var perms := {"can_visit": true, "can_water": true, "can_plant": true, "can_harvest": true, "can_decorate": true, "allow_offline": true} if is_owner else farm_service.get_friend_perms(farm, viewer_uid)
+	return {
+		"owner_uid": owner_uid,
+		"owner_name": social_service.get_display_name(owner_uid),
+		"is_owner": is_owner,
+		"perms": perms,
+		"access": (farm.get("access", {}) as Dictionary).duplicate(true) if is_owner else {},
+		"friend_perms": (farm.get("friend_perms", {}) as Dictionary).duplicate(true) if is_owner else {},
+		"harvest_rules": (farm.get("harvest_rules", {}) as Dictionary).duplicate(true) if is_owner else {},
+		"farm_plots": (farm.get("farm_plots", {}) as Dictionary).duplicate(true),
+		"tilled_plots": (farm.get("tilled_plots", {}) as Dictionary).duplicate(true),
+		"plot_fertilizers": (farm.get("plot_fertilizers", {}) as Dictionary).duplicate(true),
+		"placed_machines": (farm.get("placed_machines", []) as Array).duplicate(true),
+		"farmhouse_level": int(farm.get("farmhouse_level", 1)),
+		"farm_buildings": (farm.get("farm_buildings", {}) as Dictionary).duplicate(true),
+	}
+
+
+# --- M1 RPCs: Social, Lookup & Claim Box ---
+
+func send_social_refresh() -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_friend_action.rpc_id(1, "refresh", "")
+
+
+func send_lookup_player(query_type: String, value: String) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_lookup_player.rpc_id(1, query_type, value)
+
+
+func send_friend_action(action: String, target_uid: String) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_friend_action.rpc_id(1, action, target_uid)
+
+
+func send_claim_box_take(entry_id: String = "__all__") -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_claim_box_take.rpc_id(1, entry_id)
+
+
+@rpc("any_peer", "reliable")
+func req_lookup_player(query_type: String, value: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var viewer_uid := str((peers_by_id[sender_id] as Dictionary).get("player_uid", ""))
+	var cards := social_service.lookup_players(viewer_uid, query_type, value, _online_uid_set())
+	if _alive_peers.has(sender_id):
+		rpc_lookup_player_result.rpc_id(sender_id, cards)
+
+
+@rpc("authority", "reliable")
+func rpc_lookup_player_result(cards: Array) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	lookup_result_received.emit(cards)
+
+
+@rpc("any_peer", "reliable")
+func req_friend_action(action: String, target_uid: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var uid := str((peers_by_id[sender_id] as Dictionary).get("player_uid", ""))
+	var msg := ""
+	match action:
+		"request":
+			var r := social_service.send_friend_request(uid, target_uid)
+			msg = str(r.get("message", ""))
+		"accept":
+			var r := social_service.respond_friend_request(uid, target_uid, true)
+			msg = str(r.get("message", ""))
+		"reject":
+			var r := social_service.respond_friend_request(uid, target_uid, false)
+			msg = str(r.get("message", ""))
+		"remove":
+			var r := social_service.remove_friend(uid, target_uid)
+			msg = str(r.get("message", ""))
+			if bool(r.get("ok", false)):
+				# Unfriending auto-liquidates shared chests on both sides into claim boxes!
+				_liquidate_shared_chest_pair(uid, target_uid)
+				_liquidate_shared_chest_pair(target_uid, uid)
+	SaveManager.save_mp_social(server_save_dir, social_service.serialize())
+	var online := _online_uid_set()
+	if _alive_peers.has(sender_id):
+		rpc_social_sync.rpc_id(sender_id, social_service.build_social_snapshot(uid, online))
+		if not msg.is_empty():
+			_send_player_delta(sender_id, {}, msg)
+	if not target_uid.is_empty() and peer_by_uid.has(target_uid):
+		var tpid := int(peer_by_uid[target_uid])
+		if _alive_peers.has(tpid):
+			rpc_social_sync.rpc_id(tpid, social_service.build_social_snapshot(target_uid, online))
+
+
+@rpc("authority", "reliable")
+func rpc_social_sync(snapshot: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	cached_social_snapshot = snapshot.duplicate(true)
+	if snapshot.has("my_code"):
+		GameState.local_friend_code = str(snapshot["my_code"])
+	social_synced.emit(cached_social_snapshot)
+
+
+@rpc("any_peer", "reliable")
+func req_claim_box_take(entry_id: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var res := claim_box_service.claim_from_record(rec, entry_id)
+	if not bool(res.get("ok", false)):
+		_send_player_delta(sender_id, {}, "待领箱中没有可领取的物品")
+		return
+	SaveManager.save_mp_player(server_save_dir, rec)
+	if _alive_peers.has(sender_id):
+		rpc_claim_box_sync.rpc_id(sender_id, res["remaining"])
+	_send_player_delta(sender_id, {
+		"coins": int(rec["coins"]),
+		"inventory_items": res["inv_delta"],
+	}, "已领取 %d 笔待领结算（金币 +%d）" % [int(res["claimed_count"]), int(res["coins"])])
+
+
+@rpc("authority", "reliable")
+func rpc_claim_box_sync(entries: Array) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	GameState.local_claim_box = entries.duplicate(true)
+	claim_box_synced.emit(GameState.local_claim_box)
+
+
+# --- M2 RPCs: Private Farm Visit, Permissions, Eviction, Shared Chest & Liquidation ---
+
+func send_visit_farm(owner_uid: String, scene_id: String = "cottage_yard") -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_visit_farm.rpc_id(1, owner_uid, scene_id)
+
+
+func send_farm_config(action: String, payload: Dictionary) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_farm_config.rpc_id(1, action, payload)
+
+
+func send_shared_chest_op(owner_uid: String, friend_uid: String, op: String, item_id: String = "", amount: int = 1) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_shared_chest_op.rpc_id(1, owner_uid, friend_uid, op, item_id, amount)
+
+
+func send_private_farm_action(owner_uid: String, plot_id: String, crop_id: String) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_private_farm_action.rpc_id(1, owner_uid, plot_id, crop_id)
+
+
+@rpc("any_peer", "reliable")
+func req_visit_farm(owner_uid: String, scene_id: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	if not (scene_id in ["cottage_yard", "cottage_interior"]):
+		scene_id = "cottage_yard"
+	var rec: Dictionary = peers_by_id[sender_id]
+	var visitor_uid := str(rec.get("player_uid", ""))
+	if owner_uid.is_empty():
+		owner_uid = visitor_uid
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner_uid)
+	var chk := farm_service.can_enter_farm(farm, visitor_uid, social_service.are_friends(visitor_uid, owner_uid), peer_by_uid.has(owner_uid))
+	if not bool(chk.get("ok", false)):
+		if str(chk.get("reason", "")) == "need_apply" and peer_by_uid.has(owner_uid):
+			farm_service.add_visit_application(owner_uid, visitor_uid)
+			var opid := int(peer_by_uid[owner_uid])
+			if _alive_peers.has(opid):
+				_send_player_delta(opid, {}, "%s 申请串门访问你的农场" % social_service.get_display_name(visitor_uid))
+		_send_player_delta(sender_id, {}, str(chk.get("message", "无法进入该农场")))
+		return
+	var old_zone := str(peer_zones.get(sender_id, ""))
+	if not old_zone.is_empty():
+		_broadcast_zone_peer_left(old_zone, sender_id)
+	farm_service.cancel_eviction(sender_id)
+	rec["current_scene_id"] = scene_id
+	rec["current_farm_owner_uid"] = owner_uid
+	peer_zones[sender_id] = scene_id
+	peer_farm_owner[sender_id] = owner_uid
+	var snap := _collect_zone_peers_snapshot(scene_id, sender_id)
+	if _alive_peers.has(sender_id):
+		rpc_zone_snapshot.rpc_id(sender_id, scene_id, snap)
+		rpc_private_farm_sync.rpc_id(sender_id, owner_uid, _build_farm_client_view(farm, visitor_uid), true)
+	_broadcast_zone_peer_joined(scene_id, sender_id)
+
+
+@rpc("authority", "reliable")
+func rpc_private_farm_sync(owner_uid: String, farm_view: Dictionary, switch_scene: bool) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	GameState.current_farm_owner_uid = owner_uid
+	GameState.current_farm_perms = (farm_view.get("perms", {}) as Dictionary).duplicate(true)
+	if bool(farm_view.get("is_owner", false)):
+		cached_farm_config = farm_view.duplicate(true)
+	GameState.farm_plots = (farm_view.get("farm_plots", {}) as Dictionary).duplicate(true)
+	GameState.tilled_plots = (farm_view.get("tilled_plots", {}) as Dictionary).duplicate(true)
+	GameState.plot_fertilizers = (farm_view.get("plot_fertilizers", {}) as Dictionary).duplicate(true)
+	GameState.farm_changed.emit()
+	private_farm_synced.emit(owner_uid, farm_view)
+	if switch_scene and GameState.current_scene_id != "cottage_yard":
+		SceneManager.change_scene("cottage_yard", "DefaultSpawn")
+
+
+@rpc("any_peer", "reliable")
+func req_farm_config(action: String, payload: Dictionary) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var owner_uid := str((peers_by_id[sender_id] as Dictionary).get("player_uid", ""))
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner_uid)
+	match action:
+		"get":
+			pass
+		"set_access_mode":
+			var new_mode := str(payload.get("mode", "apply"))
+			farm_service.set_access_mode(farm, new_mode)
+			if new_mode == "closed":
+				_evict_unauthorized_visitors(farm, owner_uid)
+		"set_permanent_pass":
+			var fid := str(payload.get("friend_uid", ""))
+			var granted := bool(payload.get("granted", false))
+			farm_service.set_permanent_pass(farm, fid, granted)
+			if not granted:
+				_evict_unauthorized_visitors(farm, owner_uid)
+		"set_friend_perms":
+			var fid := str(payload.get("friend_uid", ""))
+			var patch: Dictionary = payload.get("perms", {})
+			farm_service.set_friend_perms(farm, fid, patch)
+			if patch.has("can_visit") and not bool(patch["can_visit"]):
+				farm_service.revoke_entry_ticket(owner_uid, fid)
+				_evict_unauthorized_visitors(farm, owner_uid)
+		"set_harvest_rule":
+			var fid := str(payload.get("friend_uid", ""))
+			var prev_rule := farm_service.get_harvest_rule(farm, fid)
+			var new_mode := str(payload.get("mode", "proxy"))
+			var pct := int(payload.get("visitor_pct", 30))
+			if str(prev_rule.get("mode", "")) == "shared" and new_mode != "shared":
+				_liquidate_shared_chest_pair(owner_uid, fid)
+			farm_service.set_harvest_rule(farm, fid, new_mode, pct)
+		"approve_visit":
+			var vid := str(payload.get("visitor_uid", ""))
+			farm_service.consume_visit_application(owner_uid, vid)
+			farm_service.grant_entry_ticket(owner_uid, vid, "apply")
+		"invite_visit":
+			var vid := str(payload.get("visitor_uid", ""))
+			farm_service.grant_entry_ticket(owner_uid, vid, "invite")
+		"preview_liquidation":
+			var fid := str(payload.get("friend_uid", ""))
+			var prev := farm_service.preview_chest_liquidation(farm, fid)
+			if _alive_peers.has(sender_id):
+				rpc_chest_liquidation_preview.rpc_id(sender_id, owner_uid, fid, prev)
+			return
+		"execute_liquidation":
+			var fid := str(payload.get("friend_uid", ""))
+			_liquidate_shared_chest_pair(owner_uid, fid)
+			farm_service.set_harvest_rule(farm, fid, "proxy", 0)
+	farm_service.save_farm(server_save_dir, owner_uid)
+	if _alive_peers.has(sender_id):
+		rpc_private_farm_sync.rpc_id(sender_id, owner_uid, _build_farm_client_view(farm, owner_uid), false)
+
+
+func _evict_unauthorized_visitors(farm: Dictionary, owner_uid: String) -> void:
+	for pid in peer_farm_owner.keys():
+		if str(peer_farm_owner[pid]) != owner_uid:
+			continue
+		var p_int := int(pid)
+		if not peers_by_id.has(p_int):
+			continue
+		var v_uid := str((peers_by_id[p_int] as Dictionary).get("player_uid", ""))
+		if v_uid == owner_uid:
+			continue
+		var chk := farm_service.can_enter_farm(farm, v_uid, social_service.are_friends(v_uid, owner_uid), peer_by_uid.has(owner_uid))
+		if not bool(chk.get("ok", false)) and not farm_service.is_peer_evicting(p_int):
+			farm_service.start_eviction(p_int, owner_uid, v_uid)
+			if _alive_peers.has(p_int):
+				rpc_farm_eviction_start.rpc_id(p_int, owner_uid, float(_PrivateFarmServiceScript.EVICTION_DURATION_MS) / 1000.0)
+
+
+@rpc("authority", "reliable")
+func rpc_farm_eviction_start(owner_uid: String, seconds: float) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	GameState.farm_eviction_seconds = seconds
+	GameState.toast_requested.emit("农场主人已撤销你的进门权限，%.0f 秒后将送你返回自家农场" % seconds)
+	farm_eviction_started.emit(owner_uid, seconds)
+
+
+func _liquidate_shared_chest_pair(owner_uid: String, friend_uid: String) -> Dictionary:
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner_uid)
+	if farm.is_empty():
+		return {"has_items": false}
+	var res := farm_service.execute_chest_liquidation(farm, friend_uid)
+	farm_service.save_farm(server_save_dir, owner_uid)
+	if not bool(res.get("has_items", false)):
+		return res
+	var owner_items: Dictionary = res["owner_items"]
+	var friend_items: Dictionary = res["friend_items"]
+	if not owner_items.is_empty():
+		var dep_o := claim_box_service.deposit_for_uid(
+			server_save_dir, owner_uid, peers_by_id, peer_by_uid,
+			"chest_liquidation", "与 %s 的共享仓库清算退回" % social_service.get_display_name(friend_uid),
+			0, owner_items
+		)
+		var opid := int(dep_o.get("online_peer", -1))
+		if opid > 0 and _alive_peers.has(opid):
+			rpc_claim_box_sync.rpc_id(opid, claim_box_service.ensure_claim_box(peers_by_id[opid]).duplicate(true))
+	if not friend_items.is_empty():
+		var dep_f := claim_box_service.deposit_for_uid(
+			server_save_dir, friend_uid, peers_by_id, peer_by_uid,
+			"chest_liquidation", "与 %s 的共享仓库清算退回" % social_service.get_display_name(owner_uid),
+			0, friend_items
+		)
+		var fpid := int(dep_f.get("online_peer", -1))
+		if fpid > 0 and _alive_peers.has(fpid):
+			rpc_claim_box_sync.rpc_id(fpid, claim_box_service.ensure_claim_box(peers_by_id[fpid]).duplicate(true))
+	return res
+
+
+@rpc("authority", "reliable")
+func rpc_chest_liquidation_preview(owner_uid: String, friend_uid: String, preview: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	chest_liquidation_preview_received.emit(owner_uid, friend_uid, preview)
+
+
+@rpc("any_peer", "reliable")
+func req_shared_chest_op(owner_uid: String, friend_uid: String, op: String, item_id: String, amount: int) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var actor_uid := str(rec.get("player_uid", ""))
+	if farm_service.is_peer_evicting(sender_id):
+		_send_player_delta(sender_id, {}, "访问权限已被撤销，无法存取仓库")
+		return
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner_uid)
+	if op == "view":
+		var v := farm_service.get_shared_chest_view(farm, actor_uid, friend_uid)
+		if bool(v.get("ok", false)) and _alive_peers.has(sender_id):
+			rpc_shared_chest_sync.rpc_id(sender_id, v)
+		elif not bool(v.get("ok", false)):
+			_send_player_delta(sender_id, {}, str(v.get("message", "无权查看")))
+		return
+	if op == "deposit":
+		if _rec_get_item(rec, item_id) < amount:
+			_send_player_delta(sender_id, {}, "背包中该物品数量不足")
+			return
+		var dr := farm_service.deposit_to_shared_chest(farm, actor_uid, friend_uid, item_id, amount)
+		if not bool(dr.get("ok", false)):
+			_send_player_delta(sender_id, {}, str(dr.get("message", "存入失败")))
+			return
+		_rec_consume_item(rec, item_id, amount)
+		farm_service.save_farm(server_save_dir, owner_uid)
+		_send_player_delta(sender_id, {"inventory_items": {item_id: _rec_get_item(rec, item_id)}}, "已存入共享仓库")
+	elif op == "withdraw":
+		var wr := farm_service.withdraw_from_shared_chest(farm, actor_uid, friend_uid, item_id, amount)
+		if not bool(wr.get("ok", false)):
+			_send_player_delta(sender_id, {}, str(wr.get("message", "取出失败")))
+			return
+		var taken := int(wr["withdrawn"])
+		_rec_add_item(rec, item_id, taken)
+		farm_service.save_farm(server_save_dir, owner_uid)
+		_send_player_delta(sender_id, {"inventory_items": {item_id: _rec_get_item(rec, item_id)}}, "已从共享仓库取出 ×%d" % taken)
+	var updated := farm_service.get_shared_chest_view(farm, actor_uid, friend_uid)
+	if bool(updated.get("ok", false)) and _alive_peers.has(sender_id):
+		rpc_shared_chest_sync.rpc_id(sender_id, updated)
+
+
+@rpc("authority", "reliable")
+func rpc_shared_chest_sync(view: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	cached_shared_chest = view.duplicate(true)
+	shared_chest_synced.emit(cached_shared_chest)
+
+
+# Private-farm authoritative plant / water / harvest with permission checks & exact remainder split!
+@rpc("any_peer", "reliable")
+func req_private_farm_action(owner_uid: String, plot_id: String, crop_id: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id) or plot_id.strip_edges().is_empty():
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var actor_uid := str(rec.get("player_uid", ""))
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner_uid)
+	var is_fr := social_service.are_friends(actor_uid, owner_uid)
+	var plots: Dictionary = farm["farm_plots"]
+	var existing: Variant = plots.get(plot_id, null)
+
+	if existing == null or typeof(existing) != TYPE_DICTIONARY:
+		# Plant
+		var perm := farm_service.can_perform_action(farm, actor_uid, sender_id, "can_plant", is_fr)
+		if not bool(perm.get("ok", false)):
+			_send_player_delta(sender_id, {}, str(perm.get("message", "无权种植")))
+			return
+		if not GameState.FARM_CROPS.has(crop_id):
+			return
+		var crop: Dictionary = GameState.FARM_CROPS[crop_id]
+		var seed_item := str(crop["seed_item"])
+		if _rec_get_item(rec, seed_item) < 1 or not _rec_spend_energy(rec, 1.0):
+			_send_player_delta(sender_id, {}, "种子或体力不足")
+			return
+		_rec_consume_item(rec, seed_item, 1)
+		plots[plot_id] = {"crop": crop_id, "stage": 0, "growth": 0.0, "watered": false, "planted_by": actor_uid}
+		farm_service.save_farm(server_save_dir, owner_uid)
+		_broadcast_private_farm_plot(owner_uid, plot_id, plots[plot_id])
+		_send_player_delta(sender_id, {"energy": rec["energy"], "inventory_items": {seed_item: _rec_get_item(rec, seed_item)}}, "已播下%s种子" % str(crop["name"]))
+		return
+
+	var plot := existing as Dictionary
+	var stage := int(plot.get("stage", 0))
+	if stage >= GameState.FARM_MAX_STAGE:
+		# Harvest (atomic: first friend clears/regrows plot immediately; second gets rejected!)
+		var perm := farm_service.can_perform_action(farm, actor_uid, sender_id, "can_harvest", is_fr)
+		if not bool(perm.get("ok", false)):
+			_send_player_delta(sender_id, {}, str(perm.get("message", "无权收获")))
+			return
+		var harvested_crop_id := str(plot.get("crop", ""))
+		var crop: Dictionary = GameState.FARM_CROPS.get(harvested_crop_id, {})
+		if crop.is_empty():
+			return
+		var regrow := int(crop.get("regrow", 0))
+		var next_plot: Dictionary = {}
+		if regrow > 0:
+			next_plot = {"crop": harvested_crop_id, "stage": maxi(0, GameState.FARM_MAX_STAGE - regrow), "growth": 0.0, "watered": false}
+			plots[plot_id] = next_plot
+		else:
+			plots.erase(plot_id)
+		var produce_item := str(crop["produce_item"])
+		var seed_item := str(crop["seed_item"])
+		var quality_coins := 0
+		var qroll := clampf(_mine_rng.randf() - GameState.daily_luck, 0.0, 1.0)
+		var flv := _rec_get_skill_level(rec, "farming")
+		if qroll < 0.02 * float(flv):
+			quality_coins = 8
+		elif qroll < 0.08 + 0.02 * float(flv):
+			quality_coins = 3
+		# Farming XP and personal harvest quests ALWAYS go to actual worker!
+		_rec_add_skill_xp(rec, "farming", 2)
+		_settle_quest_completions(sender_id, rec, _rec_advance_quests(rec, "harvest", 1))
+		if actor_uid == owner_uid:
+			_rec_add_item(rec, produce_item, 1)
+			_rec_add_item(rec, seed_item, 1)
+			if quality_coins > 0:
+				_rec_add_coins(rec, quality_coins)
+			farm_service.save_farm(server_save_dir, owner_uid)
+			_broadcast_private_farm_plot(owner_uid, plot_id, next_plot)
+			_send_player_delta(sender_id, {"coins": int(rec["coins"]), "inventory_items": {produce_item: _rec_get_item(rec, produce_item), seed_item: _rec_get_item(rec, seed_item)}}, "收获：%s ×1" % str(crop["name"]))
+		else:
+			var split := farm_service.settle_friend_harvest(farm, actor_uid, produce_item, seed_item, 1, quality_coins)
+			var v_items: Dictionary = split["visitor_items"]
+			var v_coins := int(split["visitor_coins"])
+			var v_inv_delta: Dictionary = {}
+			for k in v_items.keys():
+				_rec_add_item(rec, str(k), int(v_items[k]))
+				v_inv_delta[str(k)] = _rec_get_item(rec, str(k))
+			if v_coins > 0:
+				_rec_add_coins(rec, v_coins)
+			var o_items: Dictionary = split["owner_items"]
+			var o_coins := int(split["owner_coins"])
+			if not o_items.is_empty() or o_coins > 0:
+				var src := "farm_proxy" if str(split["mode"]) == "proxy" else "farm_split"
+				var dep := claim_box_service.deposit_for_uid(
+					server_save_dir, owner_uid, peers_by_id, peer_by_uid,
+					src, "好友 %s 在你农场收获的份额与留种" % social_service.get_display_name(actor_uid),
+					o_coins, o_items
+				)
+				var opid := int(dep.get("online_peer", -1))
+				if opid > 0 and _alive_peers.has(opid):
+					rpc_claim_box_sync.rpc_id(opid, claim_box_service.ensure_claim_box(peers_by_id[opid]).duplicate(true))
+			farm_service.save_farm(server_save_dir, owner_uid)
+			_broadcast_private_farm_plot(owner_uid, plot_id, next_plot)
+			_send_player_delta(sender_id, {"coins": int(rec["coins"]), "inventory_items": v_inv_delta, "quest_progress": _quest_progress_snapshot(rec)}, "帮好友收获：%s（%s）" % [str(crop["name"]), str(split["mode"])])
+		return
+
+	# Water
+	var perm_w := farm_service.can_perform_action(farm, actor_uid, sender_id, "can_water", is_fr)
+	if not bool(perm_w.get("ok", false)):
+		_send_player_delta(sender_id, {}, str(perm_w.get("message", "无权浇水")))
+		return
+	if bool(plot.get("watered", false)):
+		_send_player_delta(sender_id, {}, "这株作物今天已经浇过水了")
+		return
+	if not _rec_spend_energy(rec, 1.0):
+		_send_player_delta(sender_id, {}, "体力不足")
+		return
+	plot["watered"] = true
+	_rec_add_skill_xp(rec, "farming", 1)
+	farm_service.save_farm(server_save_dir, owner_uid)
+	_broadcast_private_farm_plot(owner_uid, plot_id, plot)
+	_send_player_delta(sender_id, {"energy": rec["energy"]}, "浇水完成")
+
+
+func _broadcast_private_farm_plot(owner_uid: String, plot_id: String, plot_dict: Dictionary) -> void:
+	for pid in peer_farm_owner.keys():
+		if str(peer_farm_owner[pid]) == owner_uid and _alive_peers.has(int(pid)):
+			sync_farm_plot.rpc_id(int(pid), plot_id, plot_dict.duplicate(true))
+
+
+# --- M4 RPCs: Co-op Rare Ore Hits, Authoritative Mine Monsters/Bosses & Public Events ---
+
+func send_ore_hit(node_id: String) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_ore_hit.rpc_id(1, node_id)
+
+
+@rpc("any_peer", "reliable")
+func req_ore_hit(node_id: String) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id) or node_id.is_empty():
+		return
+	var uid := str((peers_by_id[sender_id] as Dictionary).get("player_uid", ""))
+	mine_combat_service.record_ore_hit(node_id, uid)
+
+
+func send_mine_hit_monster(floor_num: int, monster_id: String, damage: int) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_mine_hit_monster.rpc_id(1, floor_num, monster_id, damage)
+
+
+@rpc("any_peer", "reliable")
+func req_mine_hit_monster(floor_num: int, monster_id: String, damage: int) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var uid := str(rec.get("player_uid", ""))
+	var pos: Vector2 = (peer_live_state.get(sender_id, {}) as Dictionary).get("pos", Vector2(208, 176))
+	var fstate := _get_or_create_mine_floor(floor_num)
+	mine_combat_service.ensure_floor_monsters(floor_num, int(fstate.get("seed", floor_num)))
+	var hit := mine_combat_service.apply_player_hit(floor_num, monster_id, uid, pos, damage)
+	if not bool(hit.get("ok", false)):
+		return
+	if bool(hit.get("killed", false)):
+		var rmap: Dictionary = hit["rewards_by_uid"]
+		for raw_puid in rmap.keys():
+			var puid := str(raw_puid)
+			if not peer_by_uid.has(puid):
+				continue
+			var ppid := int(peer_by_uid[puid])
+			if not peers_by_id.has(ppid):
+				continue
+			var prec: Dictionary = peers_by_id[ppid]
+			var rw: Dictionary = rmap[raw_puid]
+			var inv_d: Dictionary = {}
+			for ik in (rw["items"] as Dictionary).keys():
+				_rec_add_item(prec, str(ik), int((rw["items"] as Dictionary)[ik]))
+				inv_d[str(ik)] = _rec_get_item(prec, str(ik))
+			_rec_add_coins(prec, int(rw["coins"]))
+			_rec_add_skill_xp(prec, "combat", int(rw["combat_xp"]))
+			var tag := "击败首领 %s！" % str(hit["name"]) if bool(hit["is_boss"]) else "击败矿洞怪物！"
+			_send_player_delta(ppid, {"coins": int(prec["coins"]), "inventory_items": inv_d}, "%s 获得独立掉落与金币 +%d" % [tag, int(rw["coins"])])
+	var payload := mine_combat_service.serialize_floor_monsters(floor_num)
+	var zkey := get_zone_key("mine", floor_num)
+	for pid in peer_zones.keys():
+		if str(peer_zones[pid]) == zkey and _alive_peers.has(int(pid)):
+			rpc_mine_monsters_state.rpc_id(int(pid), floor_num, payload)
+
+
+@rpc("authority", "unreliable_ordered")
+func rpc_mine_monsters_state(floor_num: int, monsters: Array) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	mine_monsters_synced.emit(floor_num, monsters)
+
+
+func send_public_event_action(action: String, payload: Dictionary = {}) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_public_event_action.rpc_id(1, action, payload)
+
+
+@rpc("any_peer", "reliable")
+func req_public_event_action(action: String, payload: Dictionary) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var uid := str(rec.get("player_uid", ""))
+	var pname := str(rec.get("player_name", "旅人"))
+	match action:
+		"ski_finish":
+			var t := float(payload.get("time_sec", 0.0))
+			var sr := public_events_service.record_ski_time(uid, pname, t, GameState.get_date_text())
+			if bool(sr.get("ok", false)):
+				SaveManager.save_mp_events(server_save_dir, public_events_service.serialize())
+				_send_player_delta(sender_id, {}, "滑雪成绩 %.2f 秒已登记（当前第 %d 名）" % [t, int(sr["rank"])])
+		"start_fishing_derby":
+			var dr := public_events_service.start_fishing_derby()
+			_send_player_delta(sender_id, {}, "镜湖钓鱼大赛开始！3 分钟内比拼最大渔获！" if bool(dr.get("ok", false)) else str(dr.get("message", "")))
+		"derby_catch":
+			public_events_service.record_derby_catch(uid, pname, int(payload.get("cm", 20)), bool(payload.get("legend", false)))
+		"festival_score":
+			var fkey := "%d_%s" % [GameState.current_year, GameState.current_season]
+			public_events_service.submit_festival_score(fkey, uid, pname, int(payload.get("score", 0)))
+			SaveManager.save_mp_events(server_save_dir, public_events_service.serialize())
+	var sync_data := {
+		"ski_leaderboard": public_events_service.ski_leaderboard.duplicate(true),
+		"derby_active": public_events_service.fishing_derby_active,
+		"derby_standings": public_events_service.get_derby_standings(),
+		"festival_board": public_events_service.festival_board.duplicate(true),
+	}
+	if _alive_peers.has(sender_id):
+		rpc_public_events_sync.rpc_id(sender_id, sync_data)
+
+
+@rpc("authority", "reliable")
+func rpc_public_events_sync(payload: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	cached_public_events = payload.duplicate(true)
+	public_events_synced.emit(cached_public_events)
+
+
+# --- M5 RPCs: Stalls, Offline Consignment, Global Marketplace & Face-to-Face Trade ---
+
+func send_market_query(query: String = "", stall_filter: String = "", sort_by: String = "price_asc") -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_market_action.rpc_id(1, "query", {"query": query, "stall_filter": stall_filter, "sort_by": sort_by})
+
+
+func send_market_action(action: String, payload: Dictionary) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_market_action.rpc_id(1, action, payload)
+
+
+func send_face_trade_action(action: String, payload: Dictionary) -> void:
+	if mode == NetMode.CLIENT and client_welcome_received:
+		req_face_trade_action.rpc_id(1, action, payload)
+
+
+@rpc("any_peer", "reliable")
+func req_market_action(action: String, payload: Dictionary) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var uid := str(rec.get("player_uid", ""))
+	var pname := str(rec.get("player_name", "旅人"))
+	match action:
+		"claim_stall":
+			var r := trade_market_service.claim_stall(str(payload.get("stall_id", "")), uid, pname, str(payload.get("title", "")))
+			SaveManager.save_mp_market(server_save_dir, trade_market_service.serialize())
+			_send_player_delta(sender_id, {}, "摊位布置完成！" if bool(r.get("ok", false)) else str(r.get("message", "")))
+		"list":
+			var iid := str(payload.get("item_id", ""))
+			var qty := int(payload.get("qty", 1))
+			var price := int(payload.get("unit_price", 10))
+			var sid := str(payload.get("stall_id", ""))
+			var r := trade_market_service.create_listing(rec, iid, qty, price, sid)
+			if bool(r.get("ok", false)):
+				SaveManager.save_mp_market(server_save_dir, trade_market_service.serialize())
+				SaveManager.save_mp_player(server_save_dir, rec)
+				_send_player_delta(sender_id, {"inventory_items": {iid: int(r["remaining_inv"])}}, "已上架 %s ×%d（单价 %dG，支持离线寄售）" % [str(GameState.ITEM_NAMES.get(iid, iid)), qty, price])
+			else:
+				_send_player_delta(sender_id, {}, str(r.get("message", "上架失败")))
+		"buy":
+			var lid := str(payload.get("listing_id", ""))
+			var qty := int(payload.get("qty", 1))
+			var r := trade_market_service.buy_listing(rec, lid, qty)
+			if bool(r.get("ok", false)):
+				var seller_uid := str(r["seller_uid"])
+				var iid := str(r["item_id"])
+				var total := int(r["total_cost"])
+				var dep := claim_box_service.deposit_for_uid(
+					server_save_dir, seller_uid, peers_by_id, peer_by_uid,
+					"market_sale", "%s 购买了你的 %s ×%d" % [pname, str(GameState.ITEM_NAMES.get(iid, iid)), qty],
+					total, {}
+				)
+				var spid := int(dep.get("online_peer", -1))
+				if spid > 0 and _alive_peers.has(spid):
+					rpc_claim_box_sync.rpc_id(spid, claim_box_service.ensure_claim_box(peers_by_id[spid]).duplicate(true))
+				SaveManager.save_mp_market(server_save_dir, trade_market_service.serialize())
+				SaveManager.save_mp_player(server_save_dir, rec)
+				_send_player_delta(sender_id, {"coins": int(r["buyer_coins"]), "inventory_items": {iid: int(r["buyer_item_count"])}}, "购买成功：%s ×%d（-%dG）" % [str(GameState.ITEM_NAMES.get(iid, iid)), qty, total])
+			else:
+				_send_player_delta(sender_id, {}, str(r.get("message", "购买失败")))
+		"cancel":
+			var lid := str(payload.get("listing_id", ""))
+			var r := trade_market_service.cancel_listing(uid, lid)
+			if bool(r.get("ok", false)):
+				var iid := str(r["item_id"])
+				var qty := int(r["qty"])
+				var dep := claim_box_service.deposit_for_uid(
+					server_save_dir, uid, peers_by_id, peer_by_uid,
+					"market_cancel", "撤单退回：%s ×%d" % [str(GameState.ITEM_NAMES.get(iid, iid)), qty],
+					0, {iid: qty}
+				)
+				SaveManager.save_mp_market(server_save_dir, trade_market_service.serialize())
+				if _alive_peers.has(sender_id):
+					rpc_claim_box_sync.rpc_id(sender_id, claim_box_service.ensure_claim_box(rec).duplicate(true))
+				_send_player_delta(sender_id, {}, "已撤单，剩余 %s ×%d 已退回个人待领箱" % [str(GameState.ITEM_NAMES.get(iid, iid)), qty])
+			else:
+				_send_player_delta(sender_id, {}, str(r.get("message", "撤单失败")))
+	var snap := {
+		"listings": trade_market_service.search_listings(str(payload.get("query", "")), str(payload.get("stall_filter", "")), str(payload.get("sort_by", "price_asc"))),
+		"stalls": trade_market_service.get_stalls_snapshot(),
+	}
+	if _alive_peers.has(sender_id):
+		rpc_market_snapshot.rpc_id(sender_id, snap)
+
+
+@rpc("authority", "reliable")
+func rpc_market_snapshot(snapshot: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	cached_market_snapshot = snapshot.duplicate(true)
+	market_snapshot_received.emit(cached_market_snapshot)
+
+
+@rpc("any_peer", "reliable")
+func req_face_trade_action(action: String, payload: Dictionary) -> void:
+	if mode != NetMode.DEDICATED_SERVER:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers_by_id.has(sender_id):
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var uid := str(rec.get("player_uid", ""))
+	var pname := str(rec.get("player_name", "旅人"))
+	match action:
+		"open":
+			var target_uid := str(payload.get("target_uid", ""))
+			if not peer_by_uid.has(target_uid):
+				_send_player_delta(sender_id, {}, "对方当前不在线，无法发起面对面交易")
+				return
+			var tpid := int(peer_by_uid[target_uid])
+			var trec: Dictionary = peers_by_id[tpid]
+			var r := trade_market_service.open_face_trade(sender_id, uid, pname, tpid, target_uid, str(trec.get("player_name", "旅人")))
+			if not bool(r.get("ok", false)):
+				_send_player_delta(sender_id, {}, str(r.get("message", "无法发起交易")))
+				return
+			_push_face_trade_session(r["session"] as Dictionary)
+		"offer":
+			var tid := str(payload.get("trade_id", ""))
+			var r := trade_market_service.update_face_offer(tid, sender_id, rec, int(payload.get("coins", 0)), payload.get("items", {}) as Dictionary)
+			if bool(r.get("ok", false)):
+				_push_face_trade_session(r["session"] as Dictionary)
+		"confirm":
+			var tid := str(payload.get("trade_id", ""))
+			var s := trade_market_service.find_trade_for_peer(sender_id)
+			if s.is_empty() or str(s.get("trade_id", "")) != tid:
+				return
+			var pa := int(s["peer_a"])
+			var pb := int(s["peer_b"])
+			if not peers_by_id.has(pa) or not peers_by_id.has(pb):
+				trade_market_service.cancel_face_trade(tid)
+				return
+			var r := trade_market_service.confirm_face_trade(tid, sender_id, peers_by_id[pa], peers_by_id[pb])
+			if bool(r.get("committed", false)):
+				SaveManager.save_mp_player(server_save_dir, peers_by_id[pa])
+				SaveManager.save_mp_player(server_save_dir, peers_by_id[pb])
+				_send_player_delta(pa, _rec_full_delta(peers_by_id[pa]), "面对面交易完成！")
+				_send_player_delta(pb, _rec_full_delta(peers_by_id[pb]), "面对面交易完成！")
+				var done_s: Dictionary = (r["session"] as Dictionary).duplicate(true)
+				done_s["closed"] = true
+				done_s["committed"] = true
+				_push_face_trade_session(done_s)
+			elif r.has("session"):
+				_push_face_trade_session(r["session"] as Dictionary)
+				if not bool(r.get("ok", false)):
+					_send_player_delta(sender_id, {}, str(r.get("message", "")))
+		"cancel":
+			var tid := str(payload.get("trade_id", ""))
+			var s := trade_market_service.cancel_face_trade(tid)
+			if not s.is_empty():
+				s["closed"] = true
+				s["committed"] = false
+				_push_face_trade_session(s)
+
+
+func _push_face_trade_session(session: Dictionary) -> void:
+	for k in ["peer_a", "peer_b"]:
+		var pid := int(session.get(k, -1))
+		if pid > 0 and _alive_peers.has(pid):
+			rpc_face_trade_sync.rpc_id(pid, session.duplicate(true))
+
+
+@rpc("authority", "reliable")
+func rpc_face_trade_sync(session: Dictionary) -> void:
+	if mode != NetMode.CLIENT:
+		return
+	cached_face_trade = session.duplicate(true)
+	face_trade_synced.emit(cached_face_trade)

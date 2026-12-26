@@ -20,6 +20,7 @@ var _shutdown_flushed: bool = false
 var _last_settled_day: int = -1
 var _was_online: bool = false
 var _last_peer_count: int = -1
+var _offline_check_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -47,11 +48,16 @@ func _process(delta: float) -> void:
 		_sanitize_peer_records()
 		_last_peer_count = NetworkManager.peers_by_id.size()
 
-	# Auto-pause clock when nobody is online so crops don't wither on an empty server
+	# Auto-pause clock when nobody is online, and advance slow offline time
+	# (1 real hour = 1 game day, max 3 days continuous empty, pausing public
+	# calendar on festivals while continuing private-farm checks up to 3 days).
 	var online := NetworkManager.get_online_player_count()
 	if online > 0:
+		if GameState.server_empty_since_unix > 0:
+			NetworkManager.server_catchup_empty_offline_time(int(Time.get_unix_time_from_system()), true)
 		_tick_server_clock(delta)
 		GameState.tick_gatherables(delta)
+		NetworkManager.server_tick_hybrid_services(delta)
 
 	# server_trigger_new_day() (2 AM timeout or a sleep vote) already wrote the
 	# world and every record, so flushing again a moment later would write the
@@ -64,17 +70,19 @@ func _process(delta: float) -> void:
 		just_settled = true
 
 	if online <= 0:
-		# Nothing can change while the server is empty (clock and gatherables are
-		# gated above), so the periodic flush would only churn world.json every
-		# 30 s and fill the journal on an idle box. Flush once as the last player
-		# leaves, which is the last moment the world can have unsaved changes --
-		# unless the day settle in this same frame already wrote everything.
 		if _was_online:
 			_was_online = false
 			_auto_save_accum = 0.0
+			_offline_check_accum = 0.0
+			NetworkManager.server_mark_empty_now(int(Time.get_unix_time_from_system()))
 			if not just_settled:
 				_save_all()
 				print("[DedicatedServer] Server empty, flushed final world state.")
+		else:
+			_offline_check_accum += delta
+			if _offline_check_accum >= 60.0:
+				_offline_check_accum = 0.0
+				NetworkManager.server_catchup_empty_offline_time(int(Time.get_unix_time_from_system()), false)
 		return
 	_was_online = true
 

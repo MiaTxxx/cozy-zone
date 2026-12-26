@@ -131,28 +131,81 @@ func _refresh() -> void:
 			"   ✓ 已完成" if completed else "",
 		]
 		box.add_child(title)
-		var req_parts: Array[String] = []
+		var req_row := HFlowContainer.new()
+		req_row.add_theme_constant_override("h_separation", 8)
+		req_row.add_theme_constant_override("v_separation", 4)
 		for raw_req in GameState.get_bundle_requirements(bundle_id):
 			var req: Dictionary = raw_req
-			req_parts.append("%s %s %d/%d" % [
-				"✓" if bool(req["ok"]) else "□",
-				str(req["name"]), int(req["have"]), int(req["need"]),
-			])
-		var req_lbl := Label.new()
-		req_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		req_lbl.add_theme_font_size_override("font_size", 13)
-		req_lbl.add_theme_color_override("font_color", Color(0.36, 0.3, 0.22, 1))
-		req_lbl.text = "   ".join(req_parts)
-		box.add_child(req_lbl)
+			var r_id := str(req.get("id", ""))
+			var need := int(req["need"])
+			var donated := int(req.get("donated", need if completed else 0))
+			var have := int(req["have"])
+			var is_done_slot := completed or donated >= need
+			var can_donate := (not is_done_slot) and have > 0 and not NetworkManager.is_client()
+			var r_btn := Button.new()
+			r_btn.custom_minimum_size = Vector2(0, 28)
+			var r_icon_path := GameState.get_item_icon(r_id)
+			if not r_icon_path.is_empty() and ResourceLoader.exists(r_icon_path):
+				r_btn.icon = load(r_icon_path) as Texture2D
+				r_btn.expand_icon = true
+				r_btn.add_theme_constant_override("icon_max_width", 20)
+			r_btn.add_theme_font_size_override("font_size", 12)
+			r_btn.disabled = not can_donate
+			var r_st := StyleBoxFlat.new()
+			r_st.set_border_width_all(1)
+			r_st.set_corner_radius_all(5)
+			r_st.content_margin_left = 6
+			r_st.content_margin_right = 6
+			if is_done_slot:
+				r_st.bg_color = Color(0.84, 0.94, 0.82, 1.0)
+				r_st.border_color = Color(0.28, 0.56, 0.30, 1.0)
+				r_btn.text = "✓ %s %d/%d" % [str(req["name"]), need, need]
+			elif can_donate:
+				r_st.bg_color = Color(1.0, 0.95, 0.78, 1.0)
+				r_st.border_color = Color(0.80, 0.52, 0.16, 1.0)
+				r_btn.text = "+投入 %s (%d/%d·包%d)" % [str(req["name"]), donated, need, have]
+			else:
+				r_st.bg_color = Color(0.94, 0.90, 0.82, 1.0)
+				r_st.border_color = Color(0.68, 0.58, 0.46, 0.8)
+				r_btn.text = "%s %d/%d" % [str(req["name"]), donated, need]
+			r_btn.add_theme_stylebox_override("normal", r_st)
+			r_btn.add_theme_stylebox_override("hover", r_st)
+			r_btn.add_theme_stylebox_override("disabled", r_st)
+			r_btn.add_theme_color_override("font_color", Color(0.22, 0.14, 0.06, 1.0))
+			r_btn.add_theme_color_override("font_disabled_color", Color(0.18, 0.42, 0.20, 1.0) if is_done_slot else Color(0.46, 0.34, 0.24, 1.0))
+			if can_donate:
+				r_btn.pressed.connect(func() -> void:
+					GameState.donate_bundle_item(bundle_id, r_id)
+					_refresh()
+				)
+			req_row.add_child(r_btn)
+		box.add_child(req_row)
+		var unlock_desc := str(def.get("unlock_desc", ""))
+		if not unlock_desc.is_empty():
+			var u_lbl := Label.new()
+			u_lbl.add_theme_font_size_override("font_size", 12)
+			u_lbl.add_theme_color_override("font_color", Color(0.18, 0.44, 0.28, 1.0) if completed else Color(0.46, 0.32, 0.18, 1.0))
+			u_lbl.text = "%s %s" % ["★ 已解锁：" if completed else "完成解锁：", unlock_desc]
+			box.add_child(u_lbl)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 8)
+		var rew_id := str(def.get("item", ""))
+		var rew_icon_path := GameState.get_item_icon(rew_id)
+		if not rew_icon_path.is_empty() and ResourceLoader.exists(rew_icon_path):
+			var rew_ic := TextureRect.new()
+			rew_ic.texture = load(rew_icon_path) as Texture2D
+			rew_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			rew_ic.custom_minimum_size = Vector2(24, 24)
+			rew_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			rew_ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			row.add_child(rew_ic)
 		var reward := Label.new()
 		reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		reward.add_theme_font_size_override("font_size", 13)
 		reward.add_theme_color_override("font_color", Color(0.56, 0.34, 0.1, 1))
 		reward.text = "奖励：%d 金币 + %s×%d" % [
 			int(def.get("coins", 0)),
-			str(GameState.ITEM_NAMES.get(str(def.get("item", "")), def.get("item", ""))),
+			str(GameState.ITEM_NAMES.get(rew_id, rew_id)),
 			int(def.get("amount", 0)),
 		]
 		row.add_child(reward)

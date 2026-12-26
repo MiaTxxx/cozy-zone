@@ -83,8 +83,22 @@ var _mp_chat_log: RichTextLabel = null
 var _mp_chat_input: LineEdit = null
 var _mp_chat_idle_timer: float = 0.0
 var _mp_chat_typing: bool = false
+var _pickup_feed: VBoxContainer = null
+var _prev_inventory: Dictionary = {}
+var _pickup_feed_armed: bool = false
+var _onboarding_pill: PanelContainer = null
+var _onboarding_lbl: Label = null
+var _seed_badge_icon: TextureRect = null
+var _water_gauge_fill: ColorRect = null
+var _buff_bar: HBoxContainer = null
+var _buff_bar_accum: float = 0.0
 var _sleep_vote_panel: PanelContainer = null
 var _sleep_vote_label: Label = null
+var _eviction_panel: PanelContainer = null
+var _eviction_label: Label = null
+var _mp_quick_bar: HBoxContainer = null
+var _mp_claim_btn: Button = null
+var _mp_farm_btn: Button = null
 func _ready() -> void:
 	area_banner.modulate.a = 0.0
 	toast_pill.modulate.a = 0.0
@@ -130,10 +144,104 @@ func _ready() -> void:
 	settings_btn.pressed.connect(_on_settings_pressed)
 	_style_hud()
 	_setup_multiplayer_hud()
+	_setup_pickup_feed()
+	_setup_onboarding_pill()
+	_setup_buff_bar()
+	_setup_toast_anchor_guard()
 	set_process(true)
 
 
+func _setup_pickup_feed() -> void:
+	var root_ctrl := get_node_or_null("Root") as Control
+	if root_ctrl == null:
+		return
+	_prev_inventory = GameState.inventory.duplicate()
+	_pickup_feed = VBoxContainer.new()
+	_pickup_feed.name = "PickupFeed"
+	_pickup_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pickup_feed.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_pickup_feed.offset_left = 14.0
+	_pickup_feed.offset_right = 230.0
+	_pickup_feed.offset_top = -310.0
+	_pickup_feed.offset_bottom = -108.0
+	_pickup_feed.alignment = BoxContainer.ALIGNMENT_END
+	_pickup_feed.add_theme_constant_override("separation", 4)
+	root_ctrl.add_child(_pickup_feed)
+	GameState.inventory_changed.connect(_on_inventory_pickup_feed)
+	_pickup_feed_armed = true
+
+
+func _on_inventory_pickup_feed(item_id: String, new_count: int) -> void:
+	var prev := int(_prev_inventory.get(item_id, 0))
+	_prev_inventory[item_id] = new_count
+	if not _pickup_feed_armed or _pickup_feed == null or not is_instance_valid(_pickup_feed):
+		return
+	if new_count <= prev or DialogueManager.is_active:
+		return
+	var gained := new_count - prev
+	if gained > 30:
+		return
+	if _pickup_feed.get_child_count() >= 4:
+		var oldest := _pickup_feed.get_child(0)
+		_pickup_feed.remove_child(oldest)
+		oldest.queue_free()
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.18, 0.12, 0.08, 0.84)
+	st.border_color = Color(0.76, 0.56, 0.30, 0.92)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(6)
+	st.content_margin_left = 7
+	st.content_margin_right = 9
+	st.content_margin_top = 4
+	st.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", st)
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 6)
+	var ipath := GameState.get_item_icon(item_id)
+	if not ipath.is_empty() and ResourceLoader.exists(ipath):
+		var ic := TextureRect.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.texture = load(ipath) as Texture2D
+		ic.custom_minimum_size = Vector2(18, 18)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hb.add_child(ic)
+	var lb := Label.new()
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.add_theme_font_size_override("font_size", 12)
+	lb.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80, 1.0))
+	lb.text = "%s +%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), gained]
+	hb.add_child(lb)
+	pill.add_child(hb)
+	_pickup_feed.add_child(pill)
+	pill.modulate.a = 0.0
+	var tw := pill.create_tween()
+	tw.tween_property(pill, "modulate:a", 1.0, 0.16)
+	tw.tween_interval(2.0)
+	tw.tween_property(pill, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(pill.queue_free)
+
+
+func _setup_toast_anchor_guard() -> void:
+	if toast_pill == null:
+		return
+	var guard: Node = preload("res://scripts/ui/toast_anchor_guard.gd").new()
+	guard.name = "ToastAnchorGuard"
+	guard.process_mode = Node.PROCESS_MODE_ALWAYS
+	guard.set("hud_ref", weakref(self))
+	add_child(guard)
+
+
 func _process(delta: float) -> void:
+	if toast_pill != null and toast_pill.modulate.a > 0.01:
+		_position_toast_pill()
+	_buff_bar_accum += delta
+	if _buff_bar_accum >= 0.5:
+		_buff_bar_accum = 0.0
+		_refresh_buff_bar()
 	if quest_btn != null:
 		# Cached in _refresh(): walking the quest ledger every frame grew into
 		# per-frame work once completed quests piled up.
@@ -145,6 +253,13 @@ func _process(delta: float) -> void:
 			quest_btn.modulate = Color.WHITE
 	if _mp_chat_panel != null and not _mp_chat_typing and _mp_chat_idle_timer > 0.0:
 		_mp_chat_idle_timer -= delta
+	if GameState.farm_eviction_seconds > 0.0:
+		GameState.farm_eviction_seconds = maxf(0.0, GameState.farm_eviction_seconds - delta)
+		if _eviction_panel != null and _eviction_label != null:
+			_eviction_panel.visible = GameState.farm_eviction_seconds > 0.01
+			_eviction_label.text = "⚠ 进门权限已撤销，%.0f 秒后返回自家农场（已获物品均保留）" % ceilf(GameState.farm_eviction_seconds)
+	elif _eviction_panel != null and _eviction_panel.visible:
+		_eviction_panel.visible = false
 		if _mp_chat_idle_timer <= 0.0:
 			_mp_chat_panel.modulate.a = 0.28
 
@@ -161,7 +276,102 @@ func _has_actionable_quest() -> bool:
 	return not GameState.available_quests.is_empty()
 
 
+func _setup_buff_bar() -> void:
+	var root_ctrl := get_node_or_null("Root") as Control
+	if root_ctrl == null:
+		return
+	_buff_bar = HBoxContainer.new()
+	_buff_bar.name = "BuffBar"
+	_buff_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_buff_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_buff_bar.offset_left = -360.0
+	_buff_bar.offset_right = -14.0
+	_buff_bar.offset_top = 200.0
+	_buff_bar.offset_bottom = 228.0
+	_buff_bar.alignment = BoxContainer.ALIGNMENT_END
+	_buff_bar.add_theme_constant_override("separation", 6)
+	root_ctrl.add_child(_buff_bar)
+	_refresh_buff_bar()
+
+
+func _refresh_buff_bar() -> void:
+	if _buff_bar == null or not is_instance_valid(_buff_bar):
+		return
+	for ch in _buff_bar.get_children():
+		_buff_bar.remove_child(ch)
+		ch.queue_free()
+	if GameState.active_buffs.is_empty() or DialogueManager.is_active:
+		_buff_bar.visible = false
+		return
+	_buff_bar.visible = true
+	for raw_k in GameState.active_buffs.keys():
+		var b: Dictionary = GameState.active_buffs[raw_k]
+		var rem := maxi(0, int(ceil(float(b.get("remaining", 0.0)))))
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.18, 0.28, 0.22, 0.88)
+		st.border_color = Color(0.56, 0.86, 0.58, 0.95)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(6)
+		st.content_margin_left = 7
+		st.content_margin_right = 7
+		st.content_margin_top = 3
+		st.content_margin_bottom = 3
+		pill.add_theme_stylebox_override("panel", st)
+		var lb := Label.new()
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lb.add_theme_font_size_override("font_size", 11)
+		lb.add_theme_color_override("font_color", Color(0.92, 1.0, 0.90, 1.0))
+		lb.text = "%s %d:%02d" % [str(b.get("label", "")), rem / 60, rem % 60]
+		pill.add_child(lb)
+		_buff_bar.add_child(pill)
+
+
+func _setup_onboarding_pill() -> void:
+	var root_ctrl := get_node_or_null("Root") as Control
+	if root_ctrl == null:
+		return
+	_onboarding_pill = PanelContainer.new()
+	_onboarding_pill.name = "OnboardingPill"
+	_onboarding_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_onboarding_pill.position = Vector2(14.0, 250.0)
+	_onboarding_pill.custom_minimum_size = Vector2(308.0, 0.0)
+	_onboarding_pill.size = Vector2(308.0, 40.0)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.22, 0.14, 0.09, 0.80)
+	st.border_color = Color(0.84, 0.66, 0.36, 0.90)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(7)
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 5
+	st.content_margin_bottom = 5
+	_onboarding_pill.add_theme_stylebox_override("panel", st)
+	_onboarding_lbl = Label.new()
+	_onboarding_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_onboarding_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_onboarding_lbl.add_theme_font_size_override("font_size", 11)
+	_onboarding_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82, 1.0))
+	_onboarding_pill.add_child(_onboarding_lbl)
+	root_ctrl.add_child(_onboarding_pill)
+	_refresh_onboarding_pill()
+
+
+func _refresh_onboarding_pill() -> void:
+	if _onboarding_pill == null or _onboarding_lbl == null:
+		return
+	var st := GameState.get_onboarding_status()
+	if bool(st.get("done", true)) or DialogueManager.is_active:
+		_onboarding_pill.visible = false
+		return
+	_onboarding_pill.visible = true
+	_onboarding_lbl.text = "%s\n%s" % [str(st.get("title", "")), str(st.get("hint", ""))]
+
+
 func _on_dialogue_started(_story_id: String) -> void:
+	if _onboarding_pill != null:
+		_onboarding_pill.visible = false
 	# A story can start on top of an open chatbox (arrival strolls, bench
 	# moments). The focused LineEdit eats the interact key, so the dialogue could
 	# not be advanced until the player clicked back into it.
@@ -194,6 +404,7 @@ func _on_dialogue_finished(_story_id: String) -> void:
 		_mp_chat_panel.visible = true
 	if _sleep_vote_panel != null:
 		_on_mp_sleep_votes_changed(NetworkManager.sleep_ready_count, NetworkManager.sleep_total_online)
+	_refresh_onboarding_pill()
 func _on_affection_changed(_val: int) -> void:
 	_refresh()
 
@@ -244,6 +455,7 @@ func _refresh() -> void:
 	_refresh_clock()
 	_refresh_energy()
 	_refresh_health()
+	_refresh_onboarding_pill()
 
 const BELT_EXTENT := Vector2(60, 66)
 const TOOL_SHEET := preload("res://assets/ui/orchard_tools.png")
@@ -492,6 +704,7 @@ func _on_day_started(_report: Dictionary) -> void:
 	_refresh_clock()
 	_refresh_energy()
 	_refresh_health()
+	_refresh_onboarding_pill()
 	_refresh()
 
 
@@ -527,10 +740,23 @@ func show_toast(msg: String) -> void:
 	_play_toast(clean)
 
 
-func _play_toast(msg: String) -> void:
+func _position_toast_pill() -> void:
 	var over_dialogue := DialogueManager.is_active
-	toast_pill.offset_top = TOAST_TOP_DIALOGUE if over_dialogue else TOAST_TOP_DEFAULT
-	toast_pill.offset_bottom = TOAST_BOTTOM_DIALOGUE if over_dialogue else TOAST_BOTTOM_DEFAULT
+	var over_modal := (not over_dialogue) and (GameState.has_open_modal() or get_tree().paused)
+	if over_modal:
+		if not is_equal_approx(toast_pill.anchor_top, 0.0):
+			toast_pill.set_anchor_and_offset(SIDE_TOP, 0.0, 12.0)
+			toast_pill.set_anchor_and_offset(SIDE_BOTTOM, 0.0, 72.0)
+	else:
+		var want_top := TOAST_TOP_DIALOGUE if over_dialogue else TOAST_TOP_DEFAULT
+		var want_bot := TOAST_BOTTOM_DIALOGUE if over_dialogue else TOAST_BOTTOM_DEFAULT
+		if not is_equal_approx(toast_pill.anchor_top, 1.0) or not is_equal_approx(toast_pill.offset_top, want_top):
+			toast_pill.set_anchor_and_offset(SIDE_TOP, 1.0, want_top)
+			toast_pill.set_anchor_and_offset(SIDE_BOTTOM, 1.0, want_bot)
+
+
+func _play_toast(msg: String) -> void:
+	_position_toast_pill()
 	toast_label.text = msg
 	if _toast_tween != null and _toast_tween.is_running():
 		_toast_tween.kill()
@@ -639,6 +865,33 @@ func _build_tool_belt() -> void:
 		ind.visible = false
 		slot.add_child(ind)
 
+		if tool_id == "seed":
+			_seed_badge_icon = TextureRect.new()
+			_seed_badge_icon.name = "SeedBadge"
+			_seed_badge_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_seed_badge_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_seed_badge_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			_seed_badge_icon.position = Vector2(38, 44)
+			_seed_badge_icon.size = Vector2(18, 18)
+			_seed_badge_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_seed_badge_icon.visible = false
+			slot.add_child(_seed_badge_icon)
+		elif tool_id == "water":
+			var w_bg := ColorRect.new()
+			w_bg.name = "WaterGaugeBg"
+			w_bg.color = Color(0.14, 0.10, 0.08, 0.85)
+			w_bg.position = Vector2(8, 58)
+			w_bg.size = Vector2(44, 4)
+			w_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.add_child(w_bg)
+			_water_gauge_fill = ColorRect.new()
+			_water_gauge_fill.name = "WaterGaugeFill"
+			_water_gauge_fill.color = Color(0.32, 0.78, 1.0, 0.96)
+			_water_gauge_fill.position = Vector2(0, 0)
+			_water_gauge_fill.size = Vector2(44, 4)
+			_water_gauge_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			w_bg.add_child(_water_gauge_fill)
+
 		tool_belt.add_child(slot)
 		_tool_slots.append({"tool_id": tool_id, "disc": disc, "ind": ind, "slot": slot, "tip": base_tip})
 	_refresh_tool_belt()
@@ -646,6 +899,12 @@ func _build_tool_belt() -> void:
 
 func _on_tool_slot_clicked(tool_id: String) -> void:
 	AudioManager.play_sfx("ui_click")
+	if tool_id == "seed" and GameState.active_tool == "seed":
+		var next_s := GameState.cycle_active_seed(1)
+		if not next_s.is_empty():
+			GameState.toast_requested.emit("当前种子：%s (×%d)" % [str(GameState.ITEM_NAMES.get(next_s, next_s)), GameState.get_item_count(next_s)])
+		_refresh_tool_belt()
+		return
 	GameState.set_active_tool(tool_id)
 
 
@@ -667,6 +926,26 @@ func _refresh_tool_belt() -> void:
 			slot.tooltip_text = str(entry["tip"]) if owned else "%s\n%s" % [str(entry["tip"]), GameState.get_tool_unlock_hint(tool_id)]
 		if ind != null:
 			ind.visible = active
+		if tool_id == "seed" and _seed_badge_icon != null:
+			var resolved := GameState.resolve_seed_for_plot("yard_free", "")
+			if not resolved.is_empty():
+				var ipath := GameState.get_item_icon(resolved)
+				if ResourceLoader.exists(ipath):
+					_seed_badge_icon.texture = load(ipath) as Texture2D
+					_seed_badge_icon.visible = true
+				else:
+					_seed_badge_icon.visible = false
+			else:
+				_seed_badge_icon.visible = false
+			if slot != null and owned:
+				slot.tooltip_text = "%s\n按 [Q] 或再次点击切换种子" % str(entry["tip"])
+		elif tool_id == "water" and _water_gauge_fill != null:
+			var max_w := maxi(1, GameState.get_water_can_max())
+			var ratio := clampf(float(GameState.water_can_charges) / float(max_w), 0.0, 1.0)
+			_water_gauge_fill.size.x = 44.0 * ratio
+			_water_gauge_fill.color = Color(0.96, 0.64, 0.22, 0.96) if ratio < 0.2 else Color(0.32, 0.78, 1.0, 0.96)
+			if slot != null and owned:
+				slot.tooltip_text = "%s\n水量：%d/%d（水井/水边补水）" % [str(entry["tip"]), GameState.water_can_charges, max_w]
 	if active_tool_label != null:
 		var idx := GameState.TOOL_ORDER.find(GameState.active_tool)
 		var meta: Dictionary = GameState.TOOL_META.get(GameState.active_tool, {})
@@ -843,8 +1122,8 @@ func _setup_multiplayer_hud() -> void:
 	_mp_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_mp_chat_panel.offset_left = 14.0
 	_mp_chat_panel.offset_right = 340.0
-	_mp_chat_panel.offset_top = -240.0
-	_mp_chat_panel.offset_bottom = -94.0
+	_mp_chat_panel.offset_top = -246.0
+	_mp_chat_panel.offset_bottom = -100.0
 	_mp_chat_panel.modulate.a = 0.28
 	# The log has nothing to click: a STOP panel here is an invisible 326x146
 	# wall that swallows world clicks (hoeing, harvesting) on the lower-left
@@ -896,7 +1175,85 @@ func _setup_multiplayer_hud() -> void:
 		NetworkManager.sleep_votes_changed.connect(_on_mp_sleep_votes_changed)
 	if not NetworkManager.online_count_changed.is_connected(_on_mp_online_count_changed):
 		NetworkManager.online_count_changed.connect(_on_mp_online_count_changed)
+	if not NetworkManager.farm_eviction_started.is_connected(_on_mp_eviction_started):
+		NetworkManager.farm_eviction_started.connect(_on_mp_eviction_started)
+	if not NetworkManager.claim_box_synced.is_connected(_on_mp_claim_box_synced):
+		NetworkManager.claim_box_synced.connect(_on_mp_claim_box_synced)
+	if not NetworkManager.face_trade_synced.is_connected(_on_mp_face_trade_synced):
+		NetworkManager.face_trade_synced.connect(_on_mp_face_trade_synced)
+	if not NetworkManager.private_farm_synced.is_connected(_on_mp_private_farm_synced):
+		NetworkManager.private_farm_synced.connect(_on_mp_private_farm_synced)
 	_on_mp_sleep_votes_changed(NetworkManager.sleep_ready_count, NetworkManager.sleep_total_online)
+
+	# 10-second eviction countdown banner (M2)
+	_eviction_panel = PanelContainer.new()
+	_eviction_panel.name = "FarmEvictionBanner"
+	_eviction_panel.visible = false
+	_eviction_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_eviction_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_eviction_panel.offset_left = -260.0
+	_eviction_panel.offset_right = 260.0
+	_eviction_panel.offset_top = 18.0
+	_eviction_panel.offset_bottom = 58.0
+	var ev_st := StyleBoxFlat.new()
+	ev_st.bg_color = Color(0.56, 0.14, 0.10, 0.94)
+	ev_st.border_color = Color(1.0, 0.78, 0.42, 0.96)
+	ev_st.set_border_width_all(2)
+	ev_st.set_corner_radius_all(8)
+	ev_st.content_margin_left = 14
+	ev_st.content_margin_right = 14
+	ev_st.content_margin_top = 6
+	ev_st.content_margin_bottom = 6
+	_eviction_panel.add_theme_stylebox_override("panel", ev_st)
+	_eviction_label = Label.new()
+	_eviction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_eviction_label.add_theme_font_size_override("font_size", 15)
+	_eviction_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.85, 1.0))
+	_eviction_panel.add_child(_eviction_label)
+	root_ctrl.add_child(_eviction_panel)
+
+	# Compact MP social / claim box / farm permissions quick bar under TopRightBar
+	_mp_quick_bar = HBoxContainer.new()
+	_mp_quick_bar.name = "MPQuickBar"
+	_mp_quick_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_mp_quick_bar.offset_left = -336.0
+	_mp_quick_bar.offset_right = -14.0
+	_mp_quick_bar.offset_top = 192.0
+	_mp_quick_bar.offset_bottom = 224.0
+	_mp_quick_bar.alignment = BoxContainer.ALIGNMENT_END
+	_mp_quick_bar.add_theme_constant_override("separation", 6)
+	var btn_social := Button.new()
+	btn_social.text = "好友"
+	btn_social.custom_minimum_size = Vector2(72, 30)
+	btn_social.pressed.connect(func() -> void:
+		var m = preload("res://scripts/ui/social_hub_modal.gd").new()
+		get_parent().add_child(m)
+		m.open_modal()
+	)
+	_mp_quick_bar.add_child(btn_social)
+	_mp_claim_btn = Button.new()
+	_mp_claim_btn.text = "待领箱"
+	_mp_claim_btn.custom_minimum_size = Vector2(84, 30)
+	_mp_claim_btn.pressed.connect(func() -> void:
+		var m = preload("res://scripts/ui/claim_box_modal.gd").new()
+		get_parent().add_child(m)
+		m.open_modal()
+	)
+	_mp_quick_bar.add_child(_mp_claim_btn)
+	_mp_farm_btn = Button.new()
+	_mp_farm_btn.text = "农场权限"
+	_mp_farm_btn.custom_minimum_size = Vector2(92, 30)
+	_mp_farm_btn.pressed.connect(func() -> void:
+		if not GameState.current_farm_owner_uid.is_empty() and GameState.current_farm_owner_uid != GameState.local_player_uid:
+			NetworkManager.send_visit_farm(GameState.local_player_uid, "cottage_yard")
+		else:
+			var m = preload("res://scripts/ui/farm_permissions_modal.gd").new()
+			get_parent().add_child(m)
+			m.open_modal()
+	)
+	_mp_quick_bar.add_child(_mp_farm_btn)
+	root_ctrl.add_child(_mp_quick_bar)
+	_on_mp_claim_box_synced(GameState.local_claim_box)
 
 	# The welcome arrives before any world HUD exists, so the notice is queued
 	# and flushed here (the first HUD that comes up for the joined world).
@@ -914,6 +1271,40 @@ func _exit_tree() -> void:
 		NetworkManager.sleep_votes_changed.disconnect(_on_mp_sleep_votes_changed)
 	if NetworkManager.online_count_changed.is_connected(_on_mp_online_count_changed):
 		NetworkManager.online_count_changed.disconnect(_on_mp_online_count_changed)
+	if NetworkManager.farm_eviction_started.is_connected(_on_mp_eviction_started):
+		NetworkManager.farm_eviction_started.disconnect(_on_mp_eviction_started)
+	if NetworkManager.claim_box_synced.is_connected(_on_mp_claim_box_synced):
+		NetworkManager.claim_box_synced.disconnect(_on_mp_claim_box_synced)
+	if NetworkManager.face_trade_synced.is_connected(_on_mp_face_trade_synced):
+		NetworkManager.face_trade_synced.disconnect(_on_mp_face_trade_synced)
+	if NetworkManager.private_farm_synced.is_connected(_on_mp_private_farm_synced):
+		NetworkManager.private_farm_synced.disconnect(_on_mp_private_farm_synced)
+
+
+func _on_mp_eviction_started(_owner_uid: String, seconds: float) -> void:
+	GameState.farm_eviction_seconds = seconds
+
+
+func _on_mp_claim_box_synced(entries: Array) -> void:
+	if _mp_claim_btn != null:
+		_mp_claim_btn.text = "待领箱(%d)" % entries.size() if entries.size() > 0 else "待领箱"
+
+
+func _on_mp_private_farm_synced(owner_uid: String, _farm_view: Dictionary) -> void:
+	if _mp_farm_btn != null:
+		var visiting := (not owner_uid.is_empty() and owner_uid != GameState.local_player_uid)
+		_mp_farm_btn.text = "回自家农场" if visiting else "农场权限"
+
+
+func _on_mp_face_trade_synced(session: Dictionary) -> void:
+	if bool(session.get("closed", false)):
+		return
+	if GameState.has_open_modal() and get_parent().get_node_or_null("ActiveFaceTradeModal") != null:
+		return
+	var ft = preload("res://scripts/ui/face_trade_modal.gd").new()
+	ft.name = "ActiveFaceTradeModal"
+	get_parent().add_child(ft)
+	ft.open_trade(session)
 
 
 func _on_mp_online_count_changed(_count: int) -> void:

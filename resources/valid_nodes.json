@@ -5,6 +5,7 @@
 			"interior_bed",
 			"interior_bookshelf",
 			"interior_table",
+			"interior_tv",
 			"interior_wardrobe"
 		],
 		"flowers": [],
@@ -18,6 +19,7 @@
 			"interior_bed": "facility",
 			"interior_bookshelf": "facility",
 			"interior_table": "facility",
+			"interior_tv": "facility",
 			"interior_wardrobe": "facility"
 		},
 		"plots": []
@@ -25,7 +27,8 @@
 	"cottage_yard": {
 		"chests": [],
 		"facilities": [
-			"yard_mailbox"
+			"yard_mailbox",
+			"yard_shared_chest"
 		],
 		"flowers": [
 			"yard_flower_1",
@@ -202,6 +205,7 @@
 			"yard_sapling_1": "tree",
 			"yard_sapling_2": "tree",
 			"yard_sapling_3": "tree",
+			"yard_shared_chest": "facility",
 			"yard_spruce_1": "tree",
 			"yard_spruce_2": "tree",
 			"yard_spruce_3": "tree",
@@ -224,7 +228,8 @@
 			"lake_islet_chest"
 		],
 		"facilities": [
-			"lake_festival_stall"
+			"lake_festival_stall",
+			"lake_fishing_derby_board"
 		],
 		"flowers": [
 			"lake_flower_1",
@@ -359,6 +364,7 @@
 			"lake_fish_5": "fish_spot",
 			"lake_fish_6": "fish_spot",
 			"lake_fish_7": "fish_spot",
+			"lake_fishing_derby_board": "facility",
 			"lake_forest_oak_1": "tree",
 			"lake_forest_oak_2": "tree",
 			"lake_forest_oak_3": "tree",
@@ -568,7 +574,8 @@
 		"chests": [],
 		"facilities": [
 			"station_community_center",
-			"station_festival_stall"
+			"station_festival_stall",
+			"station_minecart"
 		],
 		"flowers": [
 			"station_flower_1",
@@ -679,6 +686,7 @@
 			"station_dig_3": "dig",
 			"station_dig_4": "dig",
 			"station_festival_stall": "facility",
+			"station_minecart": "facility",
 			"station_path_cherry_1": "tree",
 			"station_path_cherry_2": "tree",
 			"station_path_cherry_3": "tree",
@@ -877,6 +885,23 @@
 		},
 		"plots": []
 	},
+	"tiny_city": {
+		"chests": [],
+		"facilities": [
+			"city_minecart"
+		],
+		"flowers": [],
+		"gather": [],
+		"kinds": {
+			"facility": [
+				"wood"
+			]
+		},
+		"kinds_by_id": {
+			"city_minecart": "facility"
+		},
+		"plots": []
+	},
 	"tiny_ski": {
 		"chests": [
 			"ski_summit_chest"
@@ -905,7 +930,8 @@
 			"woods_mine_chest"
 		],
 		"facilities": [
-			"woods_campfire"
+			"woods_campfire",
+			"woods_minecart"
 		],
 		"flowers": [
 			"woods_flower_1",
@@ -1111,6 +1137,7 @@
 			"woods_forest_oak_1": "tree",
 			"woods_forest_oak_2": "tree",
 			"woods_mine_chest": "chest",
+			"woods_minecart": "facility",
 			"woods_mush_b1": "forage",
 			"woods_mush_b2": "forage",
 			"woods_mush_b3": "forage",
@@ -1154,8 +1181,18 @@
 			"market_festival_stall",
 			"market_fish_market",
 			"market_hero_statue",
+			"market_minecart",
+			"market_player_stall_0",
+			"market_player_stall_1",
+			"market_player_stall_2",
+			"market_player_stall_3",
+			"market_player_stall_4",
+			"market_player_stall_5",
+			"market_player_stall_6",
+			"market_player_stall_7",
 			"market_quest_board",
 			"market_seed_shop",
+			"market_trade_board",
 			"market_water_trough",
 			"market_well"
 		],
@@ -1273,6 +1310,15 @@
 			"market_forest_oak_2": "tree",
 			"market_forest_oak_3": "tree",
 			"market_hero_statue": "facility",
+			"market_minecart": "facility",
+			"market_player_stall_0": "facility",
+			"market_player_stall_1": "facility",
+			"market_player_stall_2": "facility",
+			"market_player_stall_3": "facility",
+			"market_player_stall_4": "facility",
+			"market_player_stall_5": "facility",
+			"market_player_stall_6": "facility",
+			"market_player_stall_7": "facility",
 			"market_quest_board": "facility",
 			"market_sapling_1": "tree",
 			"market_sapling_2": "tree",
@@ -1281,6 +1327,7 @@
 			"market_spruce_1": "tree",
 			"market_spruce_2": "tree",
 			"market_spruce_3": "tree",
+			"market_trade_board": "facility",
 			"market_tree_1": "tree",
 			"market_tree_2": "tree",
 			"market_tree_3": "tree",
