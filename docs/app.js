@@ -92,17 +92,17 @@
   ];
 
   const MAPS = [
-    { name: "橡树小屋庭院", id: "cottage_yard", cat: "private", tag: "私人农场", desc: "联机按人隔离的私人农场庭院，含农田、自由开垦草地、牧场动物、出货箱与双人共享仓库。" },
-    { name: "橡树小屋室内", id: "cottage_interior", cat: "private", tag: "私人室内", desc: "休息日结存档、12 道菜谱料理灶台、电视天气/运势/食谱频道、衣橱换装与室内装修。" },
-    { name: "风车集市", id: "windmill_market", cat: "event", tag: "商业 / 丰收祭", desc: "8 个玩家实体摆摊位、全服交易市场板、铁匠铺、种子铺、每日委托板与秋季丰收祭会场。" },
-    { name: "镜湖浅滩", id: "mirror_lake", cat: "event", tag: "水域 / 灯会", desc: "多人个人结算垂钓点、镜湖钓鱼大赛报名板、圆舟湖心寻宝与夏季夏夜灯会会场。" },
-    { name: "林间小站", id: "station_path", cat: "event", tag: "枢纽 / 花祭", desc: "社区中心 6 大收集包实景修复区、矿车快速传送枢纽与春季花祭会场。" },
-    { name: "云顶滑雪场", id: "tiny_ski", cat: "event", tag: "雪山 / 排行榜", desc: "索道缆车登顶、6 道红蓝回转旗门计时赛、雪怪教练与全服 Top-20 持久化滑雪榜。" },
-    { name: "微风松林", id: "whispering_woods", cat: "public", tag: "公共森林", desc: "多人探索、个人木材/蘑菇采集、合作稀有矿脉、清除荆棘与林间木工坊。" },
-    { name: "松林矿洞", id: "mine", cat: "public", tag: "组队副本", desc: "土岩/冰晶/熔岩无限矿层、电梯与梯子、服务端权威怪物与每 5 层组队首领独立掉落。" },
-    { name: "溪流花谷", id: "stream_valley", cat: "public", tag: "公共野外", desc: "沿河垂钓点、季节野花采集、钓客柳叔与采风画师。" },
-    { name: "星光山丘", id: "starlight_hill", cat: "public", tag: "高地 / 星光夜", desc: "观景高地、水晶矿脉与冬季星光夜祭典会场。" },
-    { name: "晴空微缩小镇", id: "tiny_city", cat: "public", tag: "公共小镇", desc: "杂货铺（浓缩咖啡与精选种子）、城乡鲜食快递订单。" },
+    { name: "橡树小屋庭院", id: "cottage_yard", cat: "private", tag: "私人农场", img: "screenshots/world_cottage_yard.jpg", desc: "联机按人隔离的私人农场庭院，含农田、自由开垦草地、牧场动物、出货箱与双人共享仓库。" },
+    { name: "橡树小屋室内", id: "cottage_interior", cat: "private", tag: "私人室内", img: "screenshots/world_cottage_interior.jpg", desc: "休息日结存档、12 道菜谱料理灶台、电视天气/运势/食谱频道、衣橱换装与室内装修。" },
+    { name: "风车集市", id: "windmill_market", cat: "event", tag: "商业 / 丰收祭", img: "screenshots/mp_windmill_stalls.jpg", desc: "8 个玩家实体摆摊位、全服交易市场板、铁匠铺、种子铺、每日委托板与秋季丰收祭会场。" },
+    { name: "镜湖浅滩", id: "mirror_lake", cat: "event", tag: "水域 / 灯会", img: "screenshots/world_mirror_lake.jpg", desc: "多人个人结算垂钓点、镜湖钓鱼大赛报名板、圆舟湖心寻宝与夏季夏夜灯会会场。" },
+    { name: "林间小站", id: "station_path", cat: "event", tag: "枢纽 / 花祭", img: "screenshots/world_station_path.jpg", desc: "社区中心 6 大收集包实景修复区、矿车快速传送枢纽与春季花祭会场。" },
+    { name: "云顶滑雪场", id: "tiny_ski", cat: "event", tag: "雪山 / 排行榜", img: "screenshots/world_tiny_ski.jpg", desc: "索道缆车登顶、6 道红蓝回转旗门计时赛、雪怪教练与全服 Top-20 持久化滑雪榜。" },
+    { name: "微风松林", id: "whispering_woods", cat: "public", tag: "公共森林", img: "screenshots/world_whispering_woods.jpg", desc: "多人探索、个人木材/蘑菇采集、合作稀有矿脉、清除荆棘与林间木工坊。" },
+    { name: "松林矿洞", id: "mine", cat: "public", tag: "组队副本", img: "screenshots/world_mine.jpg", desc: "土岩/冰晶/熔岩无限矿层、电梯与梯子、服务端权威怪物与每 5 层组队首领独立掉落。" },
+    { name: "溪流花谷", id: "stream_valley", cat: "public", tag: "公共野外", img: "screenshots/world_stream_valley.jpg", desc: "沿河垂钓点、季节野花采集、钓客柳叔与采风画师。" },
+    { name: "星光山丘", id: "starlight_hill", cat: "public", tag: "高地 / 星光夜", img: "screenshots/world_starlight_hill.jpg", desc: "观景高地、水晶矿脉与冬季星光夜祭典会场。" },
+    { name: "晴空微缩小镇", id: "tiny_city", cat: "public", tag: "公共小镇", img: "screenshots/world_tiny_city.jpg", desc: "杂货铺（浓缩咖啡与精选种子）、城乡鲜食快递订单。" },
   ];
 
   const CROPS = [
@@ -156,8 +156,15 @@
 
   const GALLERY = [
     { src: "screenshots/world_cottage_yard.jpg", cat: "world", cap: "橡树小屋庭院：私人农场、牧场围栏、出货箱与双人共享仓库" },
+    { src: "screenshots/world_cottage_interior.jpg", cat: "world", cap: "橡树小屋室内：料理灶台、电视机、衣橱换装与卧室休息" },
     { src: "screenshots/mp_windmill_stalls.jpg", cat: "world", cap: "风车集市：8 个玩家实体摆摊位与全服交易市场板" },
     { src: "screenshots/world_mirror_lake.jpg", cat: "world", cap: "镜湖浅滩：多人垂钓点、湖心宝箱与钓鱼大赛报名板" },
+    { src: "screenshots/world_station_path.jpg", cat: "world", cap: "林间小站：社区中心修复区与春季花祭会场" },
+    { src: "screenshots/world_whispering_woods.jpg", cat: "world", cap: "微风松林：多人探索、林木采集与合作稀有矿脉" },
+    { src: "screenshots/world_mine.jpg", cat: "world", cap: "松林矿洞：无限矿层、权威怪物与每 5 层首领挑战" },
+    { src: "screenshots/world_stream_valley.jpg", cat: "world", cap: "溪流花谷：沿河垂钓、野花采集与溪畔写生" },
+    { src: "screenshots/world_starlight_hill.jpg", cat: "world", cap: "星光山丘：秋日高地观景与冬季星光夜会场" },
+    { src: "screenshots/world_tiny_city.jpg", cat: "world", cap: "晴空微缩小镇：杂货铺咖啡与城乡快递订单" },
     { src: "screenshots/world_tiny_ski.jpg", cat: "world", cap: "云顶滑雪场：雪怪教练、红蓝回转旗门与雪山赛道" },
     { src: "screenshots/mp_social_hub.jpg", cat: "mp", cap: "M1 联机好友与串门中心（唯一好友码 + 名片检索）" },
     { src: "screenshots/mp_farm_perms.jpg", cat: "mp", cap: "M2 私人农场权限、访问模式、10 秒请离与收获分成" },
@@ -373,13 +380,19 @@
       .map((m) => {
         const cls = m.cat === "private" ? "tag-private" : m.cat === "event" ? "tag-event" : "tag-public";
         return `
-          <article class="map-card">
-            <div class="map-card-top">
-              <h3>${m.name}</h3>
-              <span class="tag ${cls}">${m.tag}</span>
+          <article class="map-card" data-lightbox="${m.img}" data-caption="${m.name}（${m.id}）— ${m.desc}">
+            <div class="map-thumb-wrap">
+              <img src="${m.img}" alt="${m.name} 实机画面" loading="lazy" />
+              <span class="map-zoom-badge">🔍 点击查看大图</span>
             </div>
-            <p>${m.desc}</p>
-            <span class="map-id">${m.id}</span>
+            <div class="map-card-body">
+              <div class="map-card-top">
+                <h3>${m.name}</h3>
+                <span class="tag ${cls}">${m.tag}</span>
+              </div>
+              <p>${m.desc}</p>
+              <span class="map-id">${m.id}</span>
+            </div>
           </article>
         `;
       })
