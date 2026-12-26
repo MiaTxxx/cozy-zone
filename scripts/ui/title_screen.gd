@@ -778,7 +778,7 @@ func open_multiplayer_modal() -> void:
 	_remember_focus(multiplayer_sign_btn)
 	var prefs := NetworkManager.load_client_connect_prefs()
 	mp_host_input.text = str(prefs.get("host", NetworkManager.DEFAULT_HOST))
-	mp_port_input.text = str(prefs.get("port", NetworkManager.DEFAULT_PORT))
+	mp_port_input.text = str(prefs.get("port", NetworkManager.DEFAULT_CLIENT_PORT))
 	mp_password_input.text = str(prefs.get("password", ""))
 	mp_password_input.secret = true
 	mp_reveal_btn.text = "显示"

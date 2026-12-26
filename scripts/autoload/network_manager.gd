@@ -4,6 +4,7 @@ enum NetMode { SINGLEPLAYER, CLIENT, DEDICATED_SERVER }
 
 const PROTOCOL_VERSION := 1
 const DEFAULT_PORT := 7777
+const DEFAULT_CLIENT_PORT := 7778
 # Ship-time default lobby so players never have to type an IP. Override per user
 # in user://mp_client.cfg, and per launch from the title-screen modal.
 const DEFAULT_HOST := "8.139.5.28"
@@ -426,10 +427,10 @@ func set_identity_profile(display_name: String, gender: String, outfit_style: St
 func load_client_connect_prefs() -> Dictionary:
 	var cfg := ConfigFile.new()
 	if cfg.load(CLIENT_CFG_PATH) != OK:
-		return {"host": DEFAULT_HOST, "port": DEFAULT_PORT, "password": ""}
+		return {"host": DEFAULT_HOST, "port": DEFAULT_CLIENT_PORT, "password": ""}
 	return {
 		"host": str(cfg.get_value("connection", "host", DEFAULT_HOST)),
-		"port": int(cfg.get_value("connection", "port", DEFAULT_PORT)),
+		"port": int(cfg.get_value("connection", "port", DEFAULT_CLIENT_PORT)),
 		"password": str(cfg.get_value("connection", "password", "")),
 	}
 

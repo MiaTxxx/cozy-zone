@@ -578,4 +578,24 @@
     }
     tick();
   }
+
+  // ---------------- Live Go Server Health Poll (best-effort; skips mixed-content silently) ----------------
+  const liveStatus = document.getElementById("server-live-status");
+  const liveMeta = document.getElementById("server-live-meta");
+  if (liveStatus && window.location.protocol !== "https:") {
+    fetch("http://8.139.5.28:7778/health", { mode: "cors" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || d.status !== "ok") return;
+        const seasonMap = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+        const sCn = seasonMap[d.season] || d.season;
+        const hh = String(Math.floor((d.clock_minutes || 360) / 60)).padStart(2, "0");
+        const mm = String((d.clock_minutes || 360) % 60).padStart(2, "0");
+        liveStatus.textContent = `Go 高并发服在线 · 当前 ${d.online_players}/${d.max_players} 人`;
+        if (liveMeta) {
+          liveMeta.textContent = `第 ${d.year} 年${sCn} ${d.day} 日 ${hh}:${mm} · 内存 ${(d.mem_alloc_mb || 0.5).toFixed(1)} MB`;
+        }
+      })
+      .catch(() => {});
+  }
 })();

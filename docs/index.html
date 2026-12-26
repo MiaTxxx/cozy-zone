@@ -31,7 +31,7 @@
 
       <div class="nav-cta">
         <a class="btn btn-outline btn-sm" href="https://github.com/MiaTxxx/cozy-zone" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Setup_v0.4.0.exe">⬇️ 下载游戏 v0.4.0</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe">⬇️ 下载游戏 v0.4.1</a>
       </div>
     </div>
   </header>
@@ -44,9 +44,9 @@
         <div class="hero-grid">
           <div>
             <div class="hero-badge-row">
-              <span class="pill">Godot 4.7.2 · 纯 GDScript</span>
-              <span class="pill gold">混合联机 M1–M5 已上线</span>
-              <span class="pill">ENet UDP 7777</span>
+              <span class="pill">Godot 4.7.2 + Go 独立服</span>
+              <span class="pill gold">v0.4.1 · 200人高并发</span>
+              <span class="pill">WebSocket 7778 / ENet 7777</span>
             </div>
             <h1>
               一座可以<span>一起种田、摆摊与探险</span>的温柔山谷
@@ -57,18 +57,18 @@
               在公共世界公平采集、组队挑战首领、实体摆摊离线寄售。
             </p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Setup_v0.4.0.exe">⬇️ 下载 Windows 安装包（v0.4.0）</a>
-              <a class="btn btn-wood" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Portable_v0.4.0_win64.zip">📦 绿色免安装便携版</a>
+              <a class="btn btn-primary" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe">⬇️ 下载 Windows 安装包（v0.4.1）</a>
+              <a class="btn btn-wood" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Portable_v0.4.1_win64.zip">📦 绿色免安装便携版</a>
               <a class="btn btn-outline" href="https://github.com/MiaTxxx/cozy-zone/releases/latest" target="_blank" rel="noopener">Release 详情</a>
             </div>
 
             <div class="server-card">
               <div class="server-card-top">
-                <span class="server-dot">公网独立测试服运行中（无需口令）</span>
-                <span style="font-size:0.8rem;color:var(--ink-muted);">标题画面 → 联机共游</span>
+                <span class="server-dot" id="server-live-status">公网 Go 高并发服运行中（支持 200 人 · 7.6 MB 内存 · 无需口令）</span>
+                <span style="font-size:0.8rem;color:var(--ink-muted);" id="server-live-meta">客户端已预填 · 点击联机共游直连</span>
               </div>
               <div class="server-addr-row">
-                <span class="server-addr" id="server-endpoint">8.139.5.28 : 7777</span>
+                <span class="server-addr" id="server-endpoint">8.139.5.28 : 7778</span>
                 <button class="btn btn-outline btn-sm" type="button" data-copy="8.139.5.28">复制服务器 IP</button>
               </div>
             </div>
@@ -293,13 +293,13 @@
         <div class="card" style="margin-bottom:20px;border-color:var(--meadow);background:linear-gradient(135deg,#fffcf3 0%,#eef7f0 100%);">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
             <div>
-              <span class="pill">最新版本 · v0.4.0（Windows 64 位）</span>
-              <h3 style="margin:8px 0 4px;font-size:1.3rem;">直接下载开玩 · 内置单人模式 + 公网混合联机</h3>
-              <p style="margin:0;">安装完成后点「联机共游」填 <code>8.139.5.28</code>（端口 <code>7777</code>，口令留空）即可进入公网服务器，也可直接创建单人存档离线游玩。</p>
+              <span class="pill">最新版本 · v0.4.1（Windows 64 位 · 默认直连 Go 200人服）</span>
+              <h3 style="margin:8px 0 4px;font-size:1.3rem;">直接下载开玩 · 内置单人模式 + Go 高并发混合联机</h3>
+              <p style="margin:0;">安装完成后点「联机共游」已默认填入 <code>8.139.5.28 : 7778</code>（Go 独立服，支持 200 人在线），无需任何配置一键进服。</p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;">
-              <a class="btn btn-primary" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Setup_v0.4.0.exe">⬇️ 下载安装程序（180 MB）</a>
-              <a class="btn btn-wood" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Portable_v0.4.0_win64.zip">📦 下载绿色便携版（192 MB）</a>
+              <a class="btn btn-primary" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe">⬇️ 下载安装程序（v0.4.1）</a>
+              <a class="btn btn-wood" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Portable_v0.4.1_win64.zip">📦 下载绿色便携版（v0.4.1）</a>
             </div>
           </div>
         </div>

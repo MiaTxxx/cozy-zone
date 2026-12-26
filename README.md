@@ -7,16 +7,15 @@
 *私人农场隔离串门 · 公共世界公平共游 · 实体摆摊与离线寄售 · 四季生态与山谷奇遇*
 
 <p>
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20v0.4.0-16A34A?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows v0.4.0" /></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20v0.4.1-16A34A?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows v0.4.1" /></a>
   <a href="https://miatxxx.github.io/cozy-zone/"><img src="https://img.shields.io/badge/Website-miatxxx.github.io%2Fcozy--zone-E6A23C?style=for-the-badge&logo=githubpages&logoColor=white" alt="Official Website" /></a>
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2-478CBF?style=for-the-badge&logo=godotengine&logoColor=white" alt="Godot 4.7.2" />
-  <img src="https://img.shields.io/badge/Language-GDScript-355570?style=for-the-badge" alt="GDScript" />
-  <img src="https://img.shields.io/badge/Multiplayer-ENet%20UDP%20Hybrid-2E8B57?style=for-the-badge" alt="Hybrid Multiplayer" />
+  <img src="https://img.shields.io/badge/Server-Go%201.27%20%7C%20200%20Players%20%7C%207.6MB-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go Server" />
   <img src="https://img.shields.io/badge/World-11%20Maps%20%7C%204%20Seasons-D97706?style=for-the-badge" alt="11 Maps" />
 </p>
 
 <p>
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Setup_v0.4.0.exe"><b>⬇️ 下载 Windows 安装包 (v0.4.0)</b></a> •
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe"><b>⬇️ 下载 Windows 安装包 (v0.4.1)</b></a> •
   <a href="https://miatxxx.github.io/cozy-zone/"><b>🌐 访问官网（GitHub Pages）</b></a> •
   <a href="#-实机画面一览">实机画面</a> •
   <a href="#-核心玩法系统">核心玩法</a> •
@@ -282,8 +281,8 @@ flowchart TD
 ## 🚀 快速开始与自建独立服
 
 ### 0. 普通玩家直接下载（无需安装 Godot）
-- **Windows 安装包（推荐）**：[CozyZone_Setup_v0.4.0.exe](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Setup_v0.4.0.exe)（180 MB，含中文向导与桌面快捷方式）
-- **Windows 绿色免安装版**：[CozyZone_Portable_v0.4.0_win64.zip](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.0/CozyZone_Portable_v0.4.0_win64.zip)（192 MB，解压直接双击运行）
+- **Windows 安装包（推荐）**：[CozyZone_Setup_v0.4.1.exe](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe)（含中文向导与桌面快捷方式，默认直连 Go 200 人独立服 `8.139.5.28:7778`）
+- **Windows 绿色免安装版**：[CozyZone_Portable_v0.4.1_win64.zip](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Portable_v0.4.1_win64.zip)（解压直接双击 `CozyZone.exe` 运行）
 - **全部发布版本**：[GitHub Releases](https://github.com/MiaTxxx/cozy-zone/releases)
 
 ### 1. 开发者本地源码运行
