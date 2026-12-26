@@ -3,6 +3,7 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -249,4 +250,155 @@ func TestWebSocketLiveConcurrency(t *testing.T) {
 	// Close server cleanly before t.TempDir() runs so disconnect saves finish on Windows.
 	ts.Close()
 	time.Sleep(80 * time.Millisecond)
+}
+
+func TestAntiCheatHardening(t *testing.T) {
+	// 1. ValidateMove: normal step, cadence throttle, teleport reject, NaN/Inf clamp
+	nx, ny, allow, violated := server.ValidateMove(100, 100, 1000, 120, 110, 1100)
+	if !allow || violated || nx != 120 || ny != 110 {
+		t.Fatalf("normal move rejected: nx=%v ny=%v allow=%v violated=%v", nx, ny, allow, violated)
+	}
+	nx, ny, allow, violated = server.ValidateMove(120, 110, 1100, 125, 110, 1110)
+	if allow || violated || nx != 120 || ny != 110 {
+		t.Fatalf("sub-35ms cadence should drop without violation: allow=%v violated=%v", allow, violated)
+	}
+	nx, ny, allow, violated = server.ValidateMove(120, 110, 1100, 1020, 110, 1200)
+	if !allow || !violated || nx != 120 || ny != 110 {
+		t.Fatalf("teleport should retain prev pos and flag violated: nx=%v ny=%v violated=%v", nx, ny, violated)
+	}
+	cx, cy := server.ClampWorldPos(math.NaN(), math.Inf(1))
+	if cx != 240 || cy != 190 {
+		t.Fatalf("NaN/Inf not sanitized: cx=%v cy=%v", cx, cy)
+	}
+	cx, cy = server.ClampWorldPos(99999, -99999)
+	if cx != server.MaxWorldPos || cy != -server.MaxWorldPos {
+		t.Fatalf("bounds not clamped: cx=%v cy=%v", cx, cy)
+	}
+
+	// 2. SanitizeChat: strip newlines, bidi overrides, zero-width chars, enforce 120-rune cap
+	clean := server.SanitizeChat("hello\nworld\r\t\u202Espoof\u200B!")
+	if strings.ContainsAny(clean, "\n\r\t\u202E\u200B") || !strings.Contains(clean, "hello world") {
+		t.Fatalf("chat not sanitized: %q", clean)
+	}
+	longChat := server.SanitizeChat(strings.Repeat("星", 200))
+	if len([]rune(longChat)) != server.MaxChatRunes {
+		t.Fatalf("chat rune cap failed: got %d", len([]rune(longChat)))
+	}
+
+	// 3. RateLimiter sliding window
+	rl := server.NewRateLimiter()
+	if !rl.Allow("b", 1000, 500, 2) || !rl.Allow("b", 1100, 500, 2) {
+		t.Fatal("first 2 hits should pass")
+	}
+	if rl.Allow("b", 1200, 500, 2) {
+		t.Fatal("3rd hit inside window must be blocked")
+	}
+	if !rl.Allow("b", 1600, 500, 2) {
+		t.Fatal("hit after window expiry should pass")
+	}
+
+	// 4. Catalog valid_nodes.json whitelist + procedural mine rocks
+	srv, err := server.New(t.TempDir(), "", 200)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	if !srv.Cat.IsNodeAllowed("mirror_lake", "lake_fish_1", "gather", 1) {
+		t.Fatal("expected mirror_lake lake_fish_1 allowed")
+	}
+	if !srv.Cat.IsNodeAllowed("mirror_lake", "lake_flower_1", "flowers", 1) {
+		t.Fatal("expected mirror_lake lake_flower_1 allowed")
+	}
+	if !srv.Cat.IsNodeAllowed("mirror_lake", "lake_islet_chest", "chests", 1) {
+		t.Fatal("expected mirror_lake lake_islet_chest allowed")
+	}
+	if srv.Cat.IsNodeAllowed("mirror_lake", "fake_node_999", "gather", 1) {
+		t.Fatal("spoofed node_id must be rejected")
+	}
+	if srv.Cat.IsNodeAllowed("cottage_yard", "lake_fish_1", "gather", 1) {
+		t.Fatal("cross-scene node_id must be rejected")
+	}
+	if !srv.Cat.IsNodeAllowed("mine", "mine_5_rock_0", "gather", 5) {
+		t.Fatal("valid procedural mine rock should be allowed")
+	}
+	if srv.Cat.IsNodeAllowed("mine", "mine_5_rock_99", "gather", 5) || srv.Cat.IsNodeAllowed("mine", "mine_6_rock_0", "gather", 5) {
+		t.Fatal("out-of-range or wrong-floor mine rock must be rejected")
+	}
+
+	// 5. Live WebSocket end-to-end anti-cheat enforcement + /health counter
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", srv.HandleWS)
+	mux.HandleFunc("/health", srv.HandleHealth)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+
+	send := func(msgType string, payload map[string]any) {
+		t.Helper()
+		if err := conn.WriteJSON(server.Envelope{Type: msgType, Payload: payload}); err != nil {
+			t.Fatalf("write %s: %v", msgType, err)
+		}
+	}
+	waitType := func(want string) server.Envelope {
+		t.Helper()
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		for {
+			var env server.Envelope
+			if err := conn.ReadJSON(&env); err != nil {
+				t.Fatalf("read waiting for %s: %v", want, err)
+			}
+			if env.Type == want {
+				return env
+			}
+		}
+	}
+
+	send("hello", map[string]any{
+		"player_uid":  "ac_tester_uid_0001",
+		"auth_token":  "ac_tester_token_0001_abcdef",
+		"player_name": "安全测试员",
+	})
+	waitType("welcome")
+
+	// Enter mirror_lake, try spoofed gather, then real gather + immediate replay (cooldown block)
+	send("enter_zone", map[string]any{"scene_id": "mirror_lake", "x": 100, "y": 100})
+	waitType("zone_snapshot")
+	send("gather_complete", map[string]any{"node_id": "fake_spoof_node", "reward_item": "diamond", "reward_amount": 99})
+	send("gather_complete", map[string]any{"node_id": "lake_fish_1", "reward_item": "river_carp", "reward_amount": 1, "cooldown_sec": 60})
+	waitType("player_delta") // Real first gather succeeds
+	send("gather_complete", map[string]any{"node_id": "lake_fish_1", "reward_item": "river_carp", "reward_amount": 1, "cooldown_sec": 60})
+	waitType("player_delta") // Second immediate hit blocked by personal cooldown
+
+	// Teleport attempt (> 1500 px after 50ms)
+	time.Sleep(55 * time.Millisecond)
+	send("player_state", map[string]any{"x": 2000, "y": 2000, "dir_idx": 0, "anim_idx": 0, "state_bits": 0})
+
+	// Mine floor anti-jump: jump straight to floor 999 -> must clamp to MineDeepest+1 (floor 2)
+	send("enter_zone", map[string]any{"scene_id": "mine", "floor_num": 999, "x": 200, "y": 180})
+	snap := waitType("zone_snapshot")
+	if snap.Payload["zone_key"] != "mine:2" {
+		t.Fatalf("mine floor anti-jump failed: got zone_key=%v, want mine:2", snap.Payload["zone_key"])
+	}
+
+	// Verify /health exposes anticheat_blocks >= 4 (spoof node + cooldown replay + teleport + mine jump)
+	resp, err := http.Get(ts.URL + "/health")
+	if err != nil {
+		t.Fatalf("health: %v", err)
+	}
+	var h map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&h)
+	resp.Body.Close()
+	blocks, _ := h["anticheat_blocks"].(float64)
+	if blocks < 4 {
+		t.Fatalf("expected anticheat_blocks >= 4, got %v (health=%+v)", blocks, h)
+	}
+
+	_ = conn.Close()
+	ts.Close()
+	time.Sleep(100 * time.Millisecond)
 }

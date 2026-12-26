@@ -3,6 +3,7 @@ package catalog
 import (
 	_ "embed"
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -25,19 +26,27 @@ type FestivalDef struct {
 	Gift  string `json:"gift"`
 }
 
+type SceneValidNodes struct {
+	Gather    []string          `json:"gather"`
+	Flowers   []string          `json:"flowers"`
+	Chests    []string          `json:"chests"`
+	Plots     []string          `json:"plots"`
+	KindsByID map[string]string `json:"kinds_by_id"`
+}
+
 type Catalog struct {
-	ProtocolVersion   int                     `json:"protocol_version"`
-	FarmMaxStage      int                     `json:"farm_max_stage"`
-	ClockStartMinutes int                     `json:"clock_start_minutes"`
-	ClockEndMinutes   int                     `json:"clock_end_minutes"`
-	DaysPerSeason     int                     `json:"days_per_season"`
-	Seasons           []string                `json:"seasons"`
-	FarmCrops         map[string]CropDef      `json:"farm_crops"`
-	ItemNames         map[string]string       `json:"item_names"`
-	ItemSellPrices    map[string]int          `json:"item_sell_prices"`
-	DefaultInventory  map[string]int          `json:"default_inventory"`
-	Festivals         map[string]FestivalDef  `json:"festivals"`
-	ValidNodes        map[string]any          `json:"valid_nodes"`
+	ProtocolVersion   int                        `json:"protocol_version"`
+	FarmMaxStage      int                        `json:"farm_max_stage"`
+	ClockStartMinutes int                        `json:"clock_start_minutes"`
+	ClockEndMinutes   int                        `json:"clock_end_minutes"`
+	DaysPerSeason     int                        `json:"days_per_season"`
+	Seasons           []string                   `json:"seasons"`
+	FarmCrops         map[string]CropDef         `json:"farm_crops"`
+	ItemNames         map[string]string          `json:"item_names"`
+	ItemSellPrices    map[string]int             `json:"item_sell_prices"`
+	DefaultInventory  map[string]int             `json:"default_inventory"`
+	Festivals         map[string]FestivalDef     `json:"festivals"`
+	ValidNodes        map[string]SceneValidNodes `json:"valid_nodes"`
 }
 
 var Default *Catalog
@@ -127,4 +136,58 @@ func (c *Catalog) IsCrossSeasonProtected(plotID string, ownerOffline, hasGreenho
 		return true
 	}
 	return !strings.HasPrefix(plotID, "market_")
+}
+
+// IsNodeAllowed checks valid_nodes.json (or procedural mine_<floor>_rock_<idx>) so a
+// modified client cannot spoof nonexistent node IDs or harvest from another map.
+func (c *Catalog) IsNodeAllowed(sceneID, nodeID, category string, mineFloor int) bool {
+	if nodeID == "" {
+		return false
+	}
+	if sceneID == "mine" {
+		if category != "gather" {
+			return false
+		}
+		parts := strings.Split(nodeID, "_")
+		if len(parts) != 4 || parts[0] != "mine" || parts[2] != "rock" {
+			return false
+		}
+		fl, err1 := strconv.Atoi(parts[1])
+		idx, err2 := strconv.Atoi(parts[3])
+		if err1 != nil || err2 != nil || fl != mineFloor {
+			return false
+		}
+		maxRocks := 8 + min(8, max(1, mineFloor)/3)
+		return idx >= 0 && idx < maxRocks
+	}
+	sc, ok := c.ValidNodes[sceneID]
+	if !ok {
+		return false
+	}
+	var list []string
+	switch category {
+	case "gather":
+		list = sc.Gather
+	case "flowers":
+		list = sc.Flowers
+	case "chests":
+		list = sc.Chests
+	case "plots":
+		list = sc.Plots
+	default:
+		return false
+	}
+	for _, id := range list {
+		if id == nodeID {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Catalog) NodeKind(sceneID, nodeID string) string {
+	if sc, ok := c.ValidNodes[sceneID]; ok {
+		return sc.KindsByID[nodeID]
+	}
+	return ""
 }

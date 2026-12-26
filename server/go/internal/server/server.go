@@ -80,35 +80,39 @@ type Envelope struct {
 }
 
 type Client struct {
-	PeerID    int64
-	UID       string
-	ZoneKey   string
-	FarmOwner string
-	Live      LiveState
-	Rec       *PlayerRecord
-	conn      *websocket.Conn
-	sendCh    chan []byte
+	PeerID          int64
+	UID             string
+	ZoneKey         string
+	FarmOwner       string
+	Live            LiveState
+	LastStateMs     int64
+	SpeedViolations int
+	Limiter         *RateLimiter
+	Rec             *PlayerRecord
+	conn            *websocket.Conn
+	sendCh          chan []byte
 }
 
 type Server struct {
-	mu         sync.Mutex
-	Cat        *catalog.Catalog
-	Store      *store.DiskStore
-	World      WorldState
-	Social     *social.Service
-	Farm       *farm.Service
-	MineCombat *world.MineCombat
-	Events     *world.PublicEvents
-	Market     *market.Service
+	mu              sync.Mutex
+	Cat             *catalog.Catalog
+	Store           *store.DiskStore
+	World           WorldState
+	Social          *social.Service
+	Farm            *farm.Service
+	MineCombat      *world.MineCombat
+	Events          *world.PublicEvents
+	Market          *market.Service
 
-	Password   string
-	MaxPlayers int
-	Clients    map[int64]*Client
-	PeerByUID  map[string]int64
-	peerSeq    atomic.Int64
-	rng        *rand.Rand
-	upgrader   websocket.Upgrader
-	startedAt  time.Time
+	Password        string
+	MaxPlayers      int
+	Clients         map[int64]*Client
+	PeerByUID       map[string]int64
+	AntiCheatBlocks atomic.Int64
+	peerSeq         atomic.Int64
+	rng             *rand.Rand
+	upgrader        websocket.Upgrader
+	startedAt       time.Time
 }
 
 func New(saveDir, password string, maxPlayers int) (*Server, error) {
@@ -416,12 +420,14 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(MaxWSMessageBytes)
 	pid := s.peerSeq.Add(1)
 	cl := &Client{
-		PeerID: pid,
-		conn:   conn,
-		sendCh: make(chan []byte, 128),
-		Live:   LiveState{X: 240, Y: 190},
+		PeerID:  pid,
+		Limiter: NewRateLimiter(),
+		conn:    conn,
+		sendCh:  make(chan []byte, 128),
+		Live:    LiveState{X: 240, Y: 190},
 	}
 
 	// Writer goroutine
@@ -561,6 +567,14 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 	if cl.Rec == nil {
 		return
 	}
+	nowMs := time.Now().UnixMilli()
+	if cl.Limiter == nil {
+		cl.Limiter = NewRateLimiter()
+	}
+	if env.Type != "player_state" && !cl.Limiter.Allow("general", nowMs, 10_000, 120) {
+		s.AntiCheatBlocks.Add(1)
+		return
+	}
 
 	switch env.Type {
 	case "enter_zone":
@@ -577,7 +591,16 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 		fl := intField(d, "floor_num", 1)
 		cl.ZoneKey = scene
 		if scene == "mine" {
-			cl.Rec.MineFloor = max(1, min(999, fl))
+			// Anti-jump guard: cannot jump deeper than MineDeepest + 1!
+			reqFl := max(1, min(MaxMineFloorNum, fl))
+			allowedFl := min(reqFl, max(1, s.World.MineDeepest)+1)
+			if allowedFl != reqFl {
+				s.AntiCheatBlocks.Add(1)
+			}
+			cl.Rec.MineFloor = allowedFl
+			if allowedFl > s.World.MineDeepest {
+				s.World.MineDeepest = allowedFl
+			}
 			cl.ZoneKey = fmt.Sprintf("mine:%d", cl.Rec.MineFloor)
 		}
 		if scene == "cottage_yard" || scene == "cottage_interior" {
@@ -603,8 +626,9 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 			cl.FarmOwner = ""
 			s.Farm.CancelEviction(cl.PeerID)
 		}
-		cl.Live.X = floatField(d, "x", 240)
-		cl.Live.Y = floatField(d, "y", 190)
+		cx, cy := ClampWorldPos(floatField(d, "x", 240), floatField(d, "y", 190))
+		cl.Live.X, cl.Live.Y = cx, cy
+		cl.LastStateMs = nowMs
 		peers := []map[string]any{}
 		for _, other := range s.Clients {
 			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
@@ -613,10 +637,26 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 			}
 		}
 		s.sendLocked(cl, "zone_snapshot", map[string]any{"zone_key": cl.ZoneKey, "peers": peers})
+		if scene == "mine" {
+			mons := s.MineCombat.EnsureFloor(cl.Rec.MineFloor, int64(cl.Rec.MineFloor*997+s.World.CurrentDay))
+			s.sendLocked(cl, "mine_monsters_state", map[string]any{"floor": cl.Rec.MineFloor, "monsters": s.serializeMonsters(mons)})
+		}
 
 	case "player_state":
-		cl.Live.X = floatField(d, "x", cl.Live.X)
-		cl.Live.Y = floatField(d, "y", cl.Live.Y)
+		nx, ny, allowRelay, violated := ValidateMove(
+			cl.Live.X, cl.Live.Y, cl.LastStateMs,
+			floatField(d, "x", cl.Live.X), floatField(d, "y", cl.Live.Y),
+			nowMs,
+		)
+		if !allowRelay {
+			return
+		}
+		if violated {
+			cl.SpeedViolations++
+			s.AntiCheatBlocks.Add(1)
+		}
+		cl.LastStateMs = nowMs
+		cl.Live.X, cl.Live.Y = nx, ny
 		cl.Live.DirIdx = intField(d, "dir_idx", cl.Live.DirIdx)
 		cl.Live.AnimIdx = intField(d, "anim_idx", cl.Live.AnimIdx)
 		cl.Live.StateBits = intField(d, "state_bits", cl.Live.StateBits)
@@ -630,13 +670,13 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 		}
 
 	case "chat":
-		txt := strings.TrimSpace(strField(d, "text"))
-		if txt == "" {
+		if !cl.Limiter.Allow("chat", nowMs, ChatCooldownMs, 1) {
+			s.AntiCheatBlocks.Add(1)
 			return
 		}
-		runes := []rune(txt)
-		if len(runes) > 120 {
-			txt = string(runes[:120])
+		txt := SanitizeChat(strField(d, "text"))
+		if txt == "" {
+			return
 		}
 		for _, other := range s.Clients {
 			s.sendLocked(other, "chat", map[string]any{
@@ -645,8 +685,184 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 		}
 
 	case "lookup_player":
+		if !cl.Limiter.Allow("lookup", nowMs, 10_000, 15) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
 		cards := s.Social.Lookup(cl.UID, strField(d, "query_type"), strField(d, "value"), s.onlineUIDSetLocked())
 		s.sendLocked(cl, "lookup_result", map[string]any{"cards": cards})
+
+	case "gather_complete":
+		if !cl.Limiter.Allow("reward", nowMs, 10_000, 24) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		nodeID := strField(d, "node_id")
+		sceneID := cl.Rec.CurrentSceneID
+		if !s.Cat.IsNodeAllowed(sceneID, nodeID, "gather", cl.Rec.MineFloor) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		kind := s.Cat.NodeKind(sceneID, nodeID)
+		if kind == "" {
+			kind = strField(d, "kind")
+		}
+		rewardItem := strField(d, "reward_item")
+		if !s.Cat.IsValidItem(rewardItem) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		amt := max(1, min(6, intField(d, "reward_amount", 1)))
+		cdSec := int64(max(5, min(300, intField(d, "cooldown_sec", 45))))
+		nowUnix := time.Now().Unix()
+		if cl.Rec.PersonalGatherCooldowns == nil {
+			cl.Rec.PersonalGatherCooldowns = map[string]int64{}
+		}
+		if exp := cl.Rec.PersonalGatherCooldowns[nodeID]; exp > nowUnix {
+			s.AntiCheatBlocks.Add(1)
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("该资源正在恢复，还需 %d 秒", exp-nowUnix)})
+			return
+		}
+		if kind == "ore" {
+			// Co-op rare ore: reward ALL actual hitters, bystanders get 0!
+			participants := s.MineCombat.ConsumeOreParticipants(nodeID, cl.UID)
+			for _, puid := range participants {
+				if ppid, on := s.PeerByUID[puid]; on {
+					if pcl, ok := s.Clients[ppid]; ok && pcl.Rec != nil {
+						if pcl.Rec.PersonalGatherCooldowns == nil {
+							pcl.Rec.PersonalGatherCooldowns = map[string]int64{}
+						}
+						pcl.Rec.PersonalGatherCooldowns[nodeID] = nowUnix + cdSec
+						pcl.Rec.Inventory[rewardItem] += amt
+						pcl.Rec.Skills["mining"] += 4
+						s.sendLocked(pcl, "player_delta", map[string]any{
+							"inventory_items": map[string]int{rewardItem: pcl.Rec.Inventory[rewardItem]},
+							"_toast":          fmt.Sprintf("合作采矿成功：%s +%d", s.Cat.ItemName(rewardItem), amt),
+						})
+					}
+				}
+			}
+			return
+		}
+		// Personal resources (fish_spot, tree, forage, dig, bramble): independent per player!
+		cl.Rec.PersonalGatherCooldowns[nodeID] = nowUnix + cdSec
+		cl.Rec.Inventory[rewardItem] += amt
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{rewardItem: cl.Rec.Inventory[rewardItem]},
+			"_toast":          fmt.Sprintf("获得：%s +%d", s.Cat.ItemName(rewardItem), amt),
+		})
+
+	case "pick_flower":
+		if !cl.Limiter.Allow("reward", nowMs, 10_000, 24) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		fid := strField(d, "flower_id")
+		if !s.Cat.IsNodeAllowed(cl.Rec.CurrentSceneID, fid, "flowers", cl.Rec.MineFloor) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		if cl.Rec.PersonalPickedFlowers == nil {
+			cl.Rec.PersonalPickedFlowers = map[string]bool{}
+		}
+		if cl.Rec.PersonalPickedFlowers[fid] {
+			return
+		}
+		cl.Rec.PersonalPickedFlowers[fid] = true
+		cl.Rec.Inventory["wildflower"]++
+		cl.Rec.Skills["foraging"] += 3
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{"wildflower": cl.Rec.Inventory["wildflower"]},
+			"_toast":          "采摘山野花 +1",
+		})
+
+	case "open_chest":
+		if !cl.Limiter.Allow("reward", nowMs, 10_000, 24) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		cid := strField(d, "chest_id")
+		if !s.Cat.IsNodeAllowed(cl.Rec.CurrentSceneID, cid, "chests", cl.Rec.MineFloor) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		if cl.Rec.PersonalOpenedChests == nil {
+			cl.Rec.PersonalOpenedChests = map[string]bool{}
+		}
+		if cl.Rec.PersonalOpenedChests[cid] {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "你已经领取过这个公共宝箱了"})
+			return
+		}
+		rewardItem := strField(d, "reward_item")
+		if !s.Cat.IsValidItem(rewardItem) {
+			rewardItem = "crystal_gem"
+		}
+		amt := max(1, min(5, intField(d, "reward_amount", 1)))
+		coins := max(0, min(100, intField(d, "reward_coins", 25)))
+		cl.Rec.PersonalOpenedChests[cid] = true
+		cl.Rec.Inventory[rewardItem] += amt
+		cl.Rec.Coins += coins
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":           cl.Rec.Coins,
+			"inventory_items": map[string]int{rewardItem: cl.Rec.Inventory[rewardItem]},
+			"_toast":          fmt.Sprintf("开启公共宝箱：%s +%d · 金币 +%d", s.Cat.ItemName(rewardItem), amt, coins),
+		})
+
+	case "ore_hit":
+		nodeID := strField(d, "node_id")
+		if s.Cat.IsNodeAllowed(cl.Rec.CurrentSceneID, nodeID, "gather", cl.Rec.MineFloor) {
+			s.MineCombat.RecordOreHit(nodeID, cl.UID)
+		}
+
+	case "mine_hit_monster":
+		if !cl.Limiter.Allow("reward", nowMs, 10_000, 40) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		fl := intField(d, "floor_num", cl.Rec.MineFloor)
+		if cl.Rec.CurrentSceneID != "mine" || fl != cl.Rec.MineFloor {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		mid := strField(d, "monster_id")
+		dmg := intField(d, "damage", 10)
+		s.MineCombat.EnsureFloor(fl, int64(fl*997+s.World.CurrentDay))
+		ok, killed, mon, rewards := s.MineCombat.HitMonster(fl, mid, cl.UID, world.Vec2{X: cl.Live.X, Y: cl.Live.Y}, dmg)
+		if !ok {
+			return
+		}
+		if killed {
+			for puid, rw := range rewards {
+				if ppid, on := s.PeerByUID[puid]; on {
+					if pcl, exists := s.Clients[ppid]; exists && pcl.Rec != nil {
+						invD := map[string]int{}
+						for ik, iv := range rw.Items {
+							pcl.Rec.Inventory[ik] += iv
+							invD[ik] = pcl.Rec.Inventory[ik]
+						}
+						pcl.Rec.Coins += rw.Coins
+						pcl.Rec.Skills["combat"] += rw.CombatXP
+						tag := "击败矿洞怪物！"
+						if mon != nil && mon.IsBoss {
+							tag = fmt.Sprintf("击败首领 %s！", mon.Name)
+						}
+						s.sendLocked(pcl, "player_delta", map[string]any{
+							"coins":           pcl.Rec.Coins,
+							"inventory_items": invD,
+							"_toast":          fmt.Sprintf("%s 获得独立掉落与金币 +%d", tag, rw.Coins),
+						})
+					}
+				}
+			}
+		}
+		payload := s.serializeMonsters(s.MineCombat.FloorMonsters[fl])
+		zkey := fmt.Sprintf("mine:%d", fl)
+		for _, other := range s.Clients {
+			if other.ZoneKey == zkey {
+				s.sendLocked(other, "mine_monsters_state", map[string]any{"floor": fl, "monsters": payload})
+			}
+		}
 
 	case "friend_action":
 		act := strField(d, "action")
@@ -732,6 +948,8 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 		cl.FarmOwner = owner
 		cl.Rec.CurrentSceneID = scene
 		cl.Rec.CurrentFarmOwnerUID = owner
+		cl.Live.X, cl.Live.Y = 240, 190
+		cl.LastStateMs = 0
 		s.sendLocked(cl, "private_farm_sync", map[string]any{
 			"owner_uid":    owner,
 			"farm_view":    s.buildFarmViewLocked(f, cl.UID),
@@ -934,6 +1152,10 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 		s.sendLocked(cl, "player_delta", map[string]any{"_toast": "浇水完成"})
 
 	case "market_action":
+		if !cl.Limiter.Allow("market", nowMs, 10_000, 25) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
 		act := strField(d, "action")
 		switch act {
 		case "claim_stall":
@@ -1219,6 +1441,8 @@ func (s *Server) Tick(nowUnix, nowMs int64) {
 			cl.FarmOwner = cl.UID
 			cl.Rec.CurrentSceneID = "cottage_yard"
 			cl.Rec.CurrentFarmOwnerUID = cl.UID
+			cl.Live.X, cl.Live.Y = 240, 190
+			cl.LastStateMs = 0
 			home := s.GetOrLoadFarmLocked(cl.UID)
 			s.sendLocked(cl, "private_farm_sync", map[string]any{
 				"owner_uid":    cl.UID,
@@ -1257,6 +1481,24 @@ func (s *Server) SaveAll() {
 	}
 }
 
+func (s *Server) serializeMonsters(mons map[string]*world.Monster) []map[string]any {
+	out := make([]map[string]any, 0, len(mons))
+	for _, m := range mons {
+		out = append(out, map[string]any{
+			"id":        m.ID,
+			"archetype": m.Archetype,
+			"is_boss":   m.IsBoss,
+			"name":      m.Name,
+			"x":         m.Pos.X,
+			"y":         m.Pos.Y,
+			"hp":        m.HP,
+			"max_hp":    m.MaxHP,
+			"alive":     m.Alive,
+		})
+	}
+	return out
+}
+
 func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -1264,18 +1506,19 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	runtime.ReadMemStats(&ms)
 	s.mu.Lock()
 	payload := map[string]any{
-		"status":         "ok",
-		"engine":         "cozyzone-go",
-		"online_players": len(s.Clients),
-		"max_players":    s.MaxPlayers,
-		"year":           s.World.CurrentYear,
-		"season":         s.World.CurrentSeason,
-		"day":            s.World.CurrentDay,
-		"clock_minutes":  s.World.ClockMinutes,
-		"weather":        s.World.CurrentWeather,
-		"listings_count": len(s.Market.Listings),
-		"mem_alloc_mb":   float64(ms.Alloc) / 1048576.0,
-		"uptime_sec":     int64(time.Since(s.startedAt).Seconds()),
+		"status":           "ok",
+		"engine":           "cozyzone-go",
+		"online_players":   len(s.Clients),
+		"max_players":      s.MaxPlayers,
+		"year":             s.World.CurrentYear,
+		"season":           s.World.CurrentSeason,
+		"day":              s.World.CurrentDay,
+		"clock_minutes":    s.World.ClockMinutes,
+		"weather":          s.World.CurrentWeather,
+		"listings_count":   len(s.Market.Listings),
+		"anticheat_blocks": s.AntiCheatBlocks.Load(),
+		"mem_alloc_mb":     float64(ms.Alloc) / 1048576.0,
+		"uptime_sec":       int64(time.Since(s.startedAt).Seconds()),
 	}
 	s.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(payload)

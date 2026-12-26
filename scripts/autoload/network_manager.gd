@@ -2374,6 +2374,9 @@ func sync_farm_plot(plot_id: String, plot_dict: Dictionary) -> void:
 func send_gather_complete(node_id: String, kind: String, variant: String, reward_item: String, reward_amount: int, cooldown_sec: float) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
+	if _ws_active:
+		_ws_send("gather_complete", {"node_id": node_id, "kind": kind, "variant": variant, "reward_item": reward_item, "reward_amount": reward_amount, "cooldown_sec": int(cooldown_sec)})
+		return
 	req_gather_complete.rpc_id(1, node_id, kind, variant, reward_item, reward_amount, cooldown_sec)
 
 
@@ -2469,6 +2472,9 @@ func sync_gather_cooldown(node_id: String, cooldown_sec: float) -> void:
 func send_pick_flower(flower_id: String) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
+	if _ws_active:
+		_ws_send("pick_flower", {"flower_id": flower_id})
+		return
 	req_pick_flower.rpc_id(1, flower_id)
 
 
@@ -2516,6 +2522,9 @@ func sync_flower_picked(flower_id: String) -> void:
 
 func send_open_chest(chest_id: String, reward_item: String, reward_amount: int, reward_coins: int) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
+		return
+	if _ws_active:
+		_ws_send("open_chest", {"chest_id": chest_id, "reward_item": reward_item, "reward_amount": reward_amount, "reward_coins": reward_coins})
 		return
 	req_open_chest.rpc_id(1, chest_id, reward_item, reward_amount, reward_coins)
 
@@ -4505,6 +4514,9 @@ func _broadcast_private_farm_plot(owner_uid: String, plot_id: String, plot_dict:
 
 func send_ore_hit(node_id: String) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("ore_hit", {"node_id": node_id})
+			return
 		req_ore_hit.rpc_id(1, node_id)
 
 
@@ -4521,6 +4533,9 @@ func req_ore_hit(node_id: String) -> void:
 
 func send_mine_hit_monster(floor_num: int, monster_id: String, damage: int) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("mine_hit_monster", {"floor_num": floor_num, "monster_id": monster_id, "damage": damage})
+			return
 		req_mine_hit_monster.rpc_id(1, floor_num, monster_id, damage)
 
 
@@ -4922,5 +4937,13 @@ func _handle_ws_message(env: Dictionary) -> void:
 			rpc_face_trade_sync(d.get("session", {}) as Dictionary)
 		"public_events_sync":
 			rpc_public_events_sync(d)
+		"mine_monsters_state":
+			var mons: Array = []
+			for raw_m in (d.get("monsters", []) as Array):
+				if typeof(raw_m) == TYPE_DICTIONARY:
+					var m := (raw_m as Dictionary).duplicate(true)
+					m["pos"] = Vector2(float(m.get("x", 208.0)), float(m.get("y", 176.0)))
+					mons.append(m)
+			rpc_mine_monsters_state(int(d.get("floor", GameState.mine_floor)), mons)
 		"player_delta":
 			rpc_sync_player_delta(d)
