@@ -1,0 +1,31 @@
+[Unit]
+Description=Cozy Zone High-Concurrency Go Dedicated Server (Hybrid Multiplayer, WebSocket)
+After=network-online.target
+Wants=network-online.target
+Conflicts=
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cozyzone
+Group=cozyzone
+WorkingDirectory=/opt/cozyzone
+ExecStart=/opt/cozyzone/cozyzone-go-server --port=7778 --max-players=200 --save-dir=/var/lib/cozyzone-go
+
+# Go static binary uses ~10-25 MB RAM for 200 concurrent players
+MemoryMax=160M
+MemoryHigh=128M
+CPUWeight=40
+Nice=2
+
+Restart=always
+RestartSec=3
+LimitNOFILE=8192
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

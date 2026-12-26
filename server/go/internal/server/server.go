@@ -1,0 +1,1282 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"math/rand"
+	"net/http"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"cozyzone-server/internal/catalog"
+	"cozyzone-server/internal/claimbox"
+	"cozyzone-server/internal/farm"
+	"cozyzone-server/internal/market"
+	"cozyzone-server/internal/social"
+	"cozyzone-server/internal/store"
+	"cozyzone-server/internal/world"
+)
+
+const (
+	MaxOfflineDaysCap     = 3
+	SecondsPerOfflineDay  = 3600
+	DefaultMaxPlayers     = 200
+)
+
+type WorldState struct {
+	CurrentYear            int    `json:"current_year"`
+	CurrentSeason          string `json:"current_season"`
+	CurrentDay             int    `json:"current_day"`
+	ClockMinutes           int    `json:"clock_minutes"`
+	CurrentWeather         string `json:"current_weather"`
+	MineDeepest            int    `json:"mine_deepest"`
+	ServerEmptySinceUnix   int64  `json:"server_empty_since_unix"`
+	ServerOfflineDaysDone  int    `json:"server_offline_days_settled"`
+	ServerFestivalPaused   bool   `json:"server_festival_paused"`
+}
+
+type PlayerRecord struct {
+	PlayerUID               string               `json:"player_uid"`
+	AuthToken               string               `json:"auth_token"`
+	FriendCode              string               `json:"friend_code"`
+	PlayerName              string               `json:"player_name"`
+	PlayerGender            string               `json:"player_gender"`
+	PlayerOutfitStyle       string               `json:"player_outfit_style"`
+	PlayerHairStyle         string               `json:"player_hair_style"`
+	CurrentSceneID          string               `json:"current_scene_id"`
+	CurrentFarmOwnerUID     string               `json:"current_farm_owner_uid"`
+	MineFloor               int                  `json:"mine_floor"`
+	Coins                   int                  `json:"coins"`
+	Energy                  float64              `json:"energy"`
+	MaxEnergy               float64              `json:"max_energy"`
+	Health                  float64              `json:"health"`
+	MaxHealth               float64              `json:"max_health"`
+	Fullness                float64              `json:"fullness"`
+	Inventory               map[string]int       `json:"inventory"`
+	Skills                  map[string]int       `json:"skills"`
+	ClaimBox                []claimbox.Entry     `json:"claim_box"`
+	PersonalGatherCooldowns map[string]int64     `json:"personal_gather_cooldowns"`
+	PersonalPickedFlowers   map[string]bool      `json:"personal_picked_flowers"`
+	PersonalOpenedChests    map[string]bool      `json:"personal_opened_chests"`
+}
+
+type LiveState struct {
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	DirIdx    int     `json:"dir_idx"`
+	AnimIdx   int     `json:"anim_idx"`
+	StateBits int     `json:"state_bits"`
+}
+
+type Envelope struct {
+	Type    string         `json:"t"`
+	Payload map[string]any `json:"d,omitempty"`
+}
+
+type Client struct {
+	PeerID    int64
+	UID       string
+	ZoneKey   string
+	FarmOwner string
+	Live      LiveState
+	Rec       *PlayerRecord
+	conn      *websocket.Conn
+	sendCh    chan []byte
+}
+
+type Server struct {
+	mu         sync.Mutex
+	Cat        *catalog.Catalog
+	Store      *store.DiskStore
+	World      WorldState
+	Social     *social.Service
+	Farm       *farm.Service
+	MineCombat *world.MineCombat
+	Events     *world.PublicEvents
+	Market     *market.Service
+
+	Password   string
+	MaxPlayers int
+	Clients    map[int64]*Client
+	PeerByUID  map[string]int64
+	peerSeq    atomic.Int64
+	rng        *rand.Rand
+	upgrader   websocket.Upgrader
+	startedAt  time.Time
+}
+
+func New(saveDir, password string, maxPlayers int) (*Server, error) {
+	cat, err := catalog.Load()
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.New(saveDir)
+	if err != nil {
+		return nil, err
+	}
+	if maxPlayers <= 0 {
+		maxPlayers = DefaultMaxPlayers
+	}
+	srv := &Server{
+		Cat:        cat,
+		Store:      st,
+		World:      WorldState{CurrentYear: 1, CurrentSeason: "spring", CurrentDay: 1, ClockMinutes: cat.ClockStartMinutes, CurrentWeather: "sunny", MineDeepest: 1},
+		Social:     social.New(),
+		Farm:       farm.New(),
+		MineCombat: world.NewMineCombat(),
+		Events:     world.NewPublicEvents(),
+		Market:     market.New(),
+		Password:   password,
+		MaxPlayers: maxPlayers,
+		Clients:    map[int64]*Client{},
+		PeerByUID:  map[string]int64{},
+		rng:        rand.New(rand.NewSource(time.Now().UnixNano())),
+		upgrader:   websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }},
+		startedAt:  time.Now(),
+	}
+	_, _ = st.LoadWorld(&srv.World)
+	_, _ = st.LoadSocial(srv.Social)
+	srv.Social.EnsureMaps()
+	_, _ = st.LoadMarket(srv.Market)
+	srv.Market.EnsureMaps()
+	_, _ = st.LoadEvents(srv.Events)
+	srv.Events.EnsureMaps()
+	return srv, nil
+}
+
+func (s *Server) defaultPlayer(uid, token, name, gender, outfit, hair string) *PlayerRecord {
+	inv := map[string]int{}
+	for k, v := range s.Cat.DefaultInventory {
+		inv[k] = v
+	}
+	inv["carrot_seed"] = 15
+	inv["wood"] = 5
+	inv["honey_pastry"] = 3
+	if gender != "girl" {
+		gender = "boy"
+	}
+	if outfit != "sunnyside" {
+		outfit = "classic"
+	}
+	if hair == "" {
+		hair = "curlyhair"
+	}
+	return &PlayerRecord{
+		PlayerUID:               uid,
+		AuthToken:               token,
+		PlayerName:              name,
+		PlayerGender:            gender,
+		PlayerOutfitStyle:       outfit,
+		PlayerHairStyle:         hair,
+		CurrentSceneID:          "cottage_yard",
+		CurrentFarmOwnerUID:     uid,
+		MineFloor:               1,
+		Coins:                   50,
+		Energy:                  270,
+		MaxEnergy:               270,
+		Health:                  100,
+		MaxHealth:               100,
+		Fullness:                100,
+		Inventory:               inv,
+		Skills:                  map[string]int{"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0},
+		ClaimBox:                []claimbox.Entry{},
+		PersonalGatherCooldowns: map[string]int64{},
+		PersonalPickedFlowers:   map[string]bool{},
+		PersonalOpenedChests:    map[string]bool{},
+	}
+}
+
+func (s *Server) GetOrLoadFarmLocked(ownerUID string) *farm.Farm {
+	if f, ok := s.Farm.Farms[ownerUID]; ok {
+		f.EnsureMaps()
+		return f
+	}
+	f := farm.DefaultFarm(ownerUID)
+	_, _ = s.Store.LoadFarm(ownerUID, f)
+	f.OwnerUID = ownerUID
+	f.EnsureMaps()
+	s.Farm.Farms[ownerUID] = f
+	return f
+}
+
+func (s *Server) DepositClaimBoxLocked(targetUID, source, note string, coins int, items map[string]int) {
+	entry := claimbox.NewEntry(source, note, coins, items)
+	if pid, online := s.PeerByUID[targetUID]; online {
+		if cl, ok := s.Clients[pid]; ok && cl.Rec != nil {
+			cl.Rec.ClaimBox = append(cl.Rec.ClaimBox, entry)
+			_ = s.Store.SavePlayer(targetUID, cl.Rec)
+			s.sendLocked(cl, "claim_box_sync", map[string]any{"entries": cl.Rec.ClaimBox})
+			return
+		}
+	}
+	var off PlayerRecord
+	if ok, _ := s.Store.LoadPlayer(targetUID, &off); ok {
+		off.ClaimBox = append(off.ClaimBox, entry)
+		_ = s.Store.SavePlayer(targetUID, &off)
+	}
+}
+
+// ---------------- M3: Empty-Server Slow Time & Festival Pause ----------------
+
+func (s *Server) MarkEmptyNow(nowUnix int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.markEmptyLocked(nowUnix)
+}
+
+func (s *Server) markEmptyLocked(nowUnix int64) {
+	if len(s.Clients) > 0 {
+		return
+	}
+	if s.World.ServerEmptySinceUnix <= 0 {
+		s.World.ServerEmptySinceUnix = nowUnix
+		s.World.ServerOfflineDaysDone = 0
+		s.World.ServerFestivalPaused = s.Cat.IsFestivalDay(s.World.CurrentSeason, s.World.CurrentDay)
+		_ = s.Store.SaveWorld(&s.World)
+	}
+}
+
+func (s *Server) CatchupEmptyOfflineTime(nowUnix int64, playerReturning bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.catchupEmptyLocked(nowUnix, playerReturning)
+}
+
+func (s *Server) catchupEmptyLocked(nowUnix int64, playerReturning bool) int {
+	if s.World.ServerEmptySinceUnix <= 0 {
+		return 0
+	}
+	elapsed := max(int64(0), nowUnix-s.World.ServerEmptySinceUnix)
+	targetDays := min(MaxOfflineDaysCap, int(elapsed/SecondsPerOfflineDay))
+	toSettle := max(0, targetDays-s.World.ServerOfflineDaysDone)
+	if toSettle > 0 {
+		for i := 0; i < toSettle; i++ {
+			if !s.World.ServerFestivalPaused {
+				if s.Cat.IsFestivalDay(s.World.CurrentSeason, s.World.CurrentDay) {
+					// Already left mid-festival -> preserve exact clock_minutes!
+					s.World.ServerFestivalPaused = true
+				} else {
+					y, sea, d := s.Cat.NextDate(s.World.CurrentYear, s.World.CurrentSeason, s.World.CurrentDay)
+					s.World.CurrentYear, s.World.CurrentSeason, s.World.CurrentDay = y, sea, d
+					s.World.ClockMinutes = s.Cat.ClockStartMinutes
+					if s.Cat.IsFestivalDay(sea, d) {
+						s.World.ServerFestivalPaused = true
+					}
+				}
+			}
+			// Private farms continue settling daily up to the shared 3-day cap!
+			s.settleAllFarmsLocked()
+			s.World.ServerOfflineDaysDone++
+		}
+		_ = s.Store.SaveWorld(&s.World)
+	}
+	if playerReturning {
+		s.World.ServerEmptySinceUnix = 0
+		s.World.ServerOfflineDaysDone = 0
+		s.World.ServerFestivalPaused = false
+		_ = s.Store.SaveWorld(&s.World)
+	}
+	return toSettle
+}
+
+func (s *Server) settleAllFarmsLocked() {
+	uids := map[string]bool{}
+	for _, u := range s.Store.ListFarmUIDs() {
+		uids[u] = true
+	}
+	for u := range s.Farm.Farms {
+		uids[u] = true
+	}
+	for u := range uids {
+		f := s.GetOrLoadFarmLocked(u)
+		_, ownerOnline := s.PeerByUID[u]
+		farm.SettleDay(f, s.Cat, s.World.CurrentSeason, s.World.CurrentWeather, !ownerOnline, s.rng)
+		_ = s.Store.SaveFarm(u, f)
+	}
+}
+
+// ---------------- Networking & HTTP Endpoints ----------------
+
+func (s *Server) sendLocked(cl *Client, msgType string, data map[string]any) {
+	if cl == nil || cl.sendCh == nil {
+		return
+	}
+	b, err := json.Marshal(Envelope{Type: msgType, Payload: data})
+	if err != nil {
+		return
+	}
+	select {
+	case cl.sendCh <- b:
+	default:
+	}
+}
+
+func (s *Server) peersShareZone(a, b *Client) bool {
+	if a.ZoneKey != b.ZoneKey {
+		return false
+	}
+	if a.ZoneKey == "cottage_yard" || a.ZoneKey == "cottage_interior" {
+		return a.FarmOwner == b.FarmOwner
+	}
+	return true
+}
+
+func (s *Server) avatarState(cl *Client) map[string]any {
+	return map[string]any{
+		"peer_id":             cl.PeerID,
+		"player_uid":          cl.UID,
+		"friend_code":         cl.Rec.FriendCode,
+		"player_name":         cl.Rec.PlayerName,
+		"player_gender":       cl.Rec.PlayerGender,
+		"player_outfit_style": cl.Rec.PlayerOutfitStyle,
+		"player_hair_style":   cl.Rec.PlayerHairStyle,
+		"x":                   cl.Live.X,
+		"y":                   cl.Live.Y,
+		"dir_idx":             cl.Live.DirIdx,
+		"anim_idx":            cl.Live.AnimIdx,
+		"state_bits":          cl.Live.StateBits,
+	}
+}
+
+func (s *Server) onlineUIDSetLocked() map[string]bool {
+	out := make(map[string]bool, len(s.PeerByUID))
+	for uid := range s.PeerByUID {
+		out[uid] = true
+	}
+	return out
+}
+
+func (s *Server) buildFarmViewLocked(f *farm.Farm, viewerUID string) map[string]any {
+	isOwner := viewerUID == f.OwnerUID
+	perms := f.GetPerms(viewerUID)
+	if isOwner {
+		perms = farm.FriendPerms{CanVisit: true, CanWater: true, CanPlant: true, CanHarvest: true, CanDecorate: true, AllowOffline: true}
+	}
+	view := map[string]any{
+		"owner_uid":        f.OwnerUID,
+		"owner_name":       s.Social.DisplayName(f.OwnerUID),
+		"is_owner":         isOwner,
+		"perms":            perms,
+		"farm_plots":       f.FarmPlots,
+		"tilled_plots":     f.TilledPlots,
+		"plot_fertilizers": f.PlotFertilizers,
+		"placed_machines":  f.PlacedMachines,
+		"farmhouse_level":  f.FarmhouseLevel,
+		"farm_buildings":   f.FarmBuildings,
+	}
+	if isOwner {
+		view["access"] = f.Access
+		view["friend_perms"] = f.FriendPerms
+		view["harvest_rules"] = f.HarvestRules
+	}
+	return view
+}
+
+func (s *Server) liquidatePairLocked(ownerUID, friendUID string) {
+	f := s.GetOrLoadFarmLocked(ownerUID)
+	liq := s.Farm.ExecuteLiquidation(f, friendUID)
+	_ = s.Store.SaveFarm(ownerUID, f)
+	if !liq.HasItems {
+		return
+	}
+	if len(liq.OwnerItems) > 0 {
+		s.DepositClaimBoxLocked(ownerUID, "chest_liquidation", fmt.Sprintf("与 %s 的共享仓库清算退回", s.Social.DisplayName(friendUID)), 0, liq.OwnerItems)
+	}
+	if len(liq.FriendItems) > 0 {
+		s.DepositClaimBoxLocked(friendUID, "chest_liquidation", fmt.Sprintf("与 %s 的共享仓库清算退回", s.Social.DisplayName(ownerUID)), 0, liq.FriendItems)
+	}
+}
+
+func (s *Server) evictUnauthorizedLocked(f *farm.Farm) {
+	_, ownerOnline := s.PeerByUID[f.OwnerUID]
+	nowMs := time.Now().UnixMilli()
+	for pid, cl := range s.Clients {
+		if cl.FarmOwner != f.OwnerUID || cl.UID == f.OwnerUID {
+			continue
+		}
+		ok, _, _ := s.Farm.CanEnter(f, cl.UID, s.Social.AreFriends(cl.UID, f.OwnerUID), ownerOnline)
+		if !ok && !s.Farm.IsEvicting(pid) {
+			s.Farm.StartEviction(pid, f.OwnerUID, cl.UID, nowMs)
+			s.sendLocked(cl, "farm_eviction_start", map[string]any{
+				"owner_uid": f.OwnerUID,
+				"seconds":   float64(farm.EvictionDurationMs) / 1000.0,
+			})
+		}
+	}
+}
+
+func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	pid := s.peerSeq.Add(1)
+	cl := &Client{
+		PeerID: pid,
+		conn:   conn,
+		sendCh: make(chan []byte, 128),
+		Live:   LiveState{X: 240, Y: 190},
+	}
+
+	// Writer goroutine
+	go func() {
+		defer conn.Close()
+		for msg := range cl.sendCh {
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				return
+			}
+		}
+	}()
+
+	defer s.handleDisconnect(cl)
+	for {
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		var env Envelope
+		if err := json.Unmarshal(raw, &env); err != nil {
+			continue
+		}
+		s.handleMessage(cl, env)
+	}
+}
+
+func (s *Server) handleDisconnect(cl *Client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, registered := s.Clients[cl.PeerID]; registered {
+		// Cancel active face-to-face trade
+		if ft := s.Market.FindTradeForPeer(cl.PeerID); ft != nil {
+			cancelled := s.Market.CancelFaceTrade(ft.TradeID)
+			s.pushFaceTradeLocked(cancelled)
+		}
+		// Disconnect during 10s eviction -> return straight home on reconnect!
+		if s.Farm.IsEvicting(cl.PeerID) && cl.Rec != nil {
+			cl.Rec.CurrentFarmOwnerUID = cl.UID
+			cl.Rec.CurrentSceneID = "cottage_yard"
+			s.Farm.CancelEviction(cl.PeerID)
+		}
+		if cl.Rec != nil {
+			_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		}
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				s.sendLocked(other, "peer_left", map[string]any{"peer_id": cl.PeerID})
+			}
+		}
+		delete(s.Clients, cl.PeerID)
+		if s.PeerByUID[cl.UID] == cl.PeerID {
+			delete(s.PeerByUID, cl.UID)
+		}
+		for _, other := range s.Clients {
+			s.sendLocked(other, "online_count", map[string]any{"count": len(s.Clients)})
+		}
+		if len(s.Clients) == 0 {
+			s.markEmptyLocked(time.Now().Unix())
+		}
+		log.Printf("[GoServer] Peer %d (%s) disconnected (online=%d)", cl.PeerID, cl.UID, len(s.Clients))
+	}
+	close(cl.sendCh)
+}
+
+func strField(d map[string]any, k string) string {
+	if v, ok := d[k]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			return s
+		}
+		return fmt.Sprint(v)
+	}
+	return ""
+}
+
+func intField(d map[string]any, k string, def int) int {
+	v, ok := d[k]
+	if !ok || v == nil {
+		return def
+	}
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	default:
+		return def
+	}
+}
+
+func floatField(d map[string]any, k string, def float64) float64 {
+	v, ok := d[k]
+	if !ok || v == nil {
+		return def
+	}
+	if f, ok := v.(float64); ok {
+		return f
+	}
+	return def
+}
+
+func boolField(d map[string]any, k string) bool {
+	if v, ok := d[k]; ok {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return false
+}
+
+func (s *Server) pushFaceTradeLocked(ft *market.FaceTrade) {
+	if ft == nil {
+		return
+	}
+	b, _ := json.Marshal(ft)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	for _, pid := range []int64{ft.PeerA, ft.PeerB} {
+		if cl, ok := s.Clients[pid]; ok {
+			s.sendLocked(cl, "face_trade_sync", map[string]any{"session": m})
+		}
+	}
+}
+
+func (s *Server) handleMessage(cl *Client, env Envelope) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := env.Payload
+	if d == nil {
+		d = map[string]any{}
+	}
+
+	if env.Type == "hello" {
+		s.handleHelloLocked(cl, d)
+		return
+	}
+	if cl.Rec == nil {
+		return
+	}
+
+	switch env.Type {
+	case "enter_zone":
+		scene := strField(d, "scene_id")
+		if scene == "" {
+			return
+		}
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				s.sendLocked(other, "peer_left", map[string]any{"peer_id": cl.PeerID})
+			}
+		}
+		cl.Rec.CurrentSceneID = scene
+		fl := intField(d, "floor_num", 1)
+		cl.ZoneKey = scene
+		if scene == "mine" {
+			cl.Rec.MineFloor = max(1, min(999, fl))
+			cl.ZoneKey = fmt.Sprintf("mine:%d", cl.Rec.MineFloor)
+		}
+		if scene == "cottage_yard" || scene == "cottage_interior" {
+			owner := cl.FarmOwner
+			if owner == "" {
+				owner = cl.UID
+			}
+			f := s.GetOrLoadFarmLocked(owner)
+			_, ownerOnline := s.PeerByUID[owner]
+			ok, _, _ := s.Farm.CanEnter(f, cl.UID, s.Social.AreFriends(cl.UID, owner), ownerOnline)
+			if !ok {
+				owner = cl.UID
+				f = s.GetOrLoadFarmLocked(owner)
+			}
+			cl.FarmOwner = owner
+			cl.Rec.CurrentFarmOwnerUID = owner
+			s.sendLocked(cl, "private_farm_sync", map[string]any{
+				"owner_uid":    owner,
+				"farm_view":    s.buildFarmViewLocked(f, cl.UID),
+				"switch_scene": false,
+			})
+		} else {
+			cl.FarmOwner = ""
+			s.Farm.CancelEviction(cl.PeerID)
+		}
+		cl.Live.X = floatField(d, "x", 240)
+		cl.Live.Y = floatField(d, "y", 190)
+		peers := []map[string]any{}
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				peers = append(peers, s.avatarState(other))
+				s.sendLocked(other, "peer_joined", map[string]any{"peer_id": cl.PeerID, "avatar": s.avatarState(cl)})
+			}
+		}
+		s.sendLocked(cl, "zone_snapshot", map[string]any{"zone_key": cl.ZoneKey, "peers": peers})
+
+	case "player_state":
+		cl.Live.X = floatField(d, "x", cl.Live.X)
+		cl.Live.Y = floatField(d, "y", cl.Live.Y)
+		cl.Live.DirIdx = intField(d, "dir_idx", cl.Live.DirIdx)
+		cl.Live.AnimIdx = intField(d, "anim_idx", cl.Live.AnimIdx)
+		cl.Live.StateBits = intField(d, "state_bits", cl.Live.StateBits)
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				s.sendLocked(other, "remote_state", map[string]any{
+					"peer_id": cl.PeerID, "x": cl.Live.X, "y": cl.Live.Y,
+					"dir_idx": cl.Live.DirIdx, "anim_idx": cl.Live.AnimIdx, "state_bits": cl.Live.StateBits,
+				})
+			}
+		}
+
+	case "chat":
+		txt := strings.TrimSpace(strField(d, "text"))
+		if txt == "" {
+			return
+		}
+		runes := []rune(txt)
+		if len(runes) > 120 {
+			txt = string(runes[:120])
+		}
+		for _, other := range s.Clients {
+			s.sendLocked(other, "chat", map[string]any{
+				"peer_id": cl.PeerID, "name": cl.Rec.PlayerName, "text": txt, "zone_key": cl.ZoneKey,
+			})
+		}
+
+	case "lookup_player":
+		cards := s.Social.Lookup(cl.UID, strField(d, "query_type"), strField(d, "value"), s.onlineUIDSetLocked())
+		s.sendLocked(cl, "lookup_result", map[string]any{"cards": cards})
+
+	case "friend_action":
+		act := strField(d, "action")
+		target := strField(d, "target_uid")
+		msg := ""
+		switch act {
+		case "request":
+			_, msg = s.Social.SendRequest(cl.UID, target)
+		case "accept":
+			_, msg = s.Social.RespondRequest(cl.UID, target, true)
+		case "reject":
+			_, msg = s.Social.RespondRequest(cl.UID, target, false)
+		case "remove":
+			var ok bool
+			ok, msg = s.Social.RemoveFriend(cl.UID, target)
+			if ok {
+				s.liquidatePairLocked(cl.UID, target)
+				s.liquidatePairLocked(target, cl.UID)
+			}
+		}
+		_ = s.Store.SaveSocial(s.Social)
+		online := s.onlineUIDSetLocked()
+		s.sendLocked(cl, "social_sync", s.Social.Snapshot(cl.UID, online))
+		if msg != "" {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+		}
+		if tpid, ok := s.PeerByUID[target]; ok {
+			if tcl, ok2 := s.Clients[tpid]; ok2 {
+				s.sendLocked(tcl, "social_sync", s.Social.Snapshot(target, online))
+			}
+		}
+
+	case "claim_box_take":
+		res := claimbox.Claim(cl.Rec.ClaimBox, strField(d, "entry_id"))
+		if !res.OK {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "待领箱中没有可领取的物品"})
+			return
+		}
+		cl.Rec.ClaimBox = res.Remaining
+		cl.Rec.Coins += res.Coins
+		invDelta := map[string]int{}
+		for k, v := range res.Items {
+			cl.Rec.Inventory[k] += v
+			invDelta[k] = cl.Rec.Inventory[k]
+		}
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "claim_box_sync", map[string]any{"entries": cl.Rec.ClaimBox})
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins": cl.Rec.Coins, "inventory_items": invDelta,
+			"_toast": fmt.Sprintf("已领取 %d 笔待领结算（金币 +%d）", res.ClaimedCount, res.Coins),
+		})
+
+	case "visit_farm":
+		owner := strField(d, "owner_uid")
+		if owner == "" {
+			owner = cl.UID
+		}
+		scene := strField(d, "scene_id")
+		if scene != "cottage_interior" {
+			scene = "cottage_yard"
+		}
+		f := s.GetOrLoadFarmLocked(owner)
+		_, ownerOnline := s.PeerByUID[owner]
+		ok, reason, msg := s.Farm.CanEnter(f, cl.UID, s.Social.AreFriends(cl.UID, owner), ownerOnline)
+		if !ok {
+			if reason == "need_apply" {
+				if opid, on := s.PeerByUID[owner]; on {
+					if ocl, ok2 := s.Clients[opid]; ok2 {
+						s.sendLocked(ocl, "player_delta", map[string]any{"_toast": fmt.Sprintf("%s 申请串门访问你的农场", cl.Rec.PlayerName)})
+					}
+				}
+			}
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			return
+		}
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				s.sendLocked(other, "peer_left", map[string]any{"peer_id": cl.PeerID})
+			}
+		}
+		s.Farm.CancelEviction(cl.PeerID)
+		cl.ZoneKey = scene
+		cl.FarmOwner = owner
+		cl.Rec.CurrentSceneID = scene
+		cl.Rec.CurrentFarmOwnerUID = owner
+		s.sendLocked(cl, "private_farm_sync", map[string]any{
+			"owner_uid":    owner,
+			"farm_view":    s.buildFarmViewLocked(f, cl.UID),
+			"switch_scene": true,
+		})
+
+	case "farm_config":
+		f := s.GetOrLoadFarmLocked(cl.UID)
+		act := strField(d, "action")
+		switch act {
+		case "set_access_mode":
+			mode := strField(d, "mode")
+			s.Farm.SetAccessMode(f, mode)
+			if mode == "closed" {
+				s.evictUnauthorizedLocked(f)
+			}
+		case "set_permanent_pass":
+			fid := strField(d, "friend_uid")
+			g := boolField(d, "granted")
+			s.Farm.SetPermanentPass(f, fid, g)
+			if !g {
+				s.evictUnauthorizedLocked(f)
+			}
+		case "set_friend_perms":
+			fid := strField(d, "friend_uid")
+			p := f.GetPerms(fid)
+			if pm, ok := d["perms"].(map[string]any); ok {
+				if v, ok := pm["can_visit"].(bool); ok {
+					p.CanVisit = v
+					if !v {
+						s.Farm.RevokeTicket(cl.UID, fid)
+					}
+				}
+				if v, ok := pm["can_water"].(bool); ok { p.CanWater = v }
+				if v, ok := pm["can_plant"].(bool); ok { p.CanPlant = v }
+				if v, ok := pm["can_harvest"].(bool); ok { p.CanHarvest = v }
+				if v, ok := pm["can_decorate"].(bool); ok { p.CanDecorate = v }
+				if v, ok := pm["allow_offline"].(bool); ok { p.AllowOffline = v }
+			}
+			f.FriendPerms[fid] = p
+			s.evictUnauthorizedLocked(f)
+		case "set_harvest_rule":
+			fid := strField(d, "friend_uid")
+			prev := f.GetHarvestRule(fid)
+			nm := strField(d, "mode")
+			if nm == "" {
+				nm = "proxy"
+			}
+			if prev.Mode == "shared" && nm != "shared" {
+				s.liquidatePairLocked(cl.UID, fid)
+			}
+			f.HarvestRules[fid] = farm.HarvestRule{Mode: nm, VisitorPct: max(0, min(100, intField(d, "visitor_pct", 30)))}
+		case "preview_liquidation":
+			fid := strField(d, "friend_uid")
+			prev := s.Farm.PreviewLiquidation(f, fid)
+			s.sendLocked(cl, "chest_liquidation_preview", map[string]any{
+				"owner_uid": cl.UID, "friend_uid": fid, "preview": prev,
+			})
+			return
+		case "execute_liquidation":
+			fid := strField(d, "friend_uid")
+			s.liquidatePairLocked(cl.UID, fid)
+			f.HarvestRules[fid] = farm.HarvestRule{Mode: "proxy"}
+		}
+		_ = s.Store.SaveFarm(cl.UID, f)
+		s.sendLocked(cl, "private_farm_sync", map[string]any{
+			"owner_uid": cl.UID, "farm_view": s.buildFarmViewLocked(f, cl.UID), "switch_scene": false,
+		})
+
+	case "shared_chest_op":
+		if s.Farm.IsEvicting(cl.PeerID) {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "访问权限已被撤销，无法存取仓库"})
+			return
+		}
+		owner := strField(d, "owner_uid")
+		fid := strField(d, "friend_uid")
+		op := strField(d, "op")
+		iid := strField(d, "item_id")
+		amt := intField(d, "amount", 1)
+		f := s.GetOrLoadFarmLocked(owner)
+		switch op {
+		case "deposit":
+			if cl.Rec.Inventory[iid] < amt {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包中该物品数量不足"})
+				return
+			}
+			if ok, msg := s.Farm.DepositChest(f, cl.UID, fid, iid, amt); !ok {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+				return
+			}
+			cl.Rec.Inventory[iid] -= amt
+			_ = s.Store.SaveFarm(owner, f)
+			s.sendLocked(cl, "player_delta", map[string]any{"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]}, "_toast": "已存入共享仓库"})
+		case "withdraw":
+			ok, taken, msg := s.Farm.WithdrawChest(f, cl.UID, fid, iid, amt)
+			if !ok {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+				return
+			}
+			cl.Rec.Inventory[iid] += taken
+			_ = s.Store.SaveFarm(owner, f)
+			s.sendLocked(cl, "player_delta", map[string]any{"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]}, "_toast": fmt.Sprintf("已取出 ×%d", taken)})
+		}
+		if ok, view, msg := s.Farm.ChestView(f, cl.UID, fid); ok {
+			s.sendLocked(cl, "shared_chest_sync", view)
+		} else {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+		}
+
+	case "private_farm_action":
+		owner := strField(d, "owner_uid")
+		if owner == "" {
+			owner = cl.UID
+		}
+		plotID := strField(d, "plot_id")
+		cropID := strField(d, "crop_id")
+		f := s.GetOrLoadFarmLocked(owner)
+		isFr := s.Social.AreFriends(cl.UID, owner)
+		plot := f.FarmPlots[plotID]
+		if plot == nil {
+			if ok, msg := s.Farm.CanPerform(f, cl.UID, cl.PeerID, "can_plant", isFr); !ok {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+				return
+			}
+			crop, ok := s.Cat.FarmCrops[cropID]
+			if !ok || cl.Rec.Inventory[crop.SeedItem] < 1 {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": "种子不足"})
+				return
+			}
+			cl.Rec.Inventory[crop.SeedItem]--
+			f.FarmPlots[plotID] = &farm.PlotState{Crop: cropID, Stage: 0, PlantedBy: cl.UID}
+			_ = s.Store.SaveFarm(owner, f)
+			s.broadcastFarmPlotLocked(owner, plotID, f.FarmPlots[plotID])
+			s.sendLocked(cl, "player_delta", map[string]any{"inventory_items": map[string]int{crop.SeedItem: cl.Rec.Inventory[crop.SeedItem]}, "_toast": "已播下" + crop.Name + "种子"})
+			return
+		}
+		if plot.Stage >= s.Cat.FarmMaxStage {
+			if ok, msg := s.Farm.CanPerform(f, cl.UID, cl.PeerID, "can_harvest", isFr); !ok {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+				return
+			}
+			crop, ok := s.Cat.FarmCrops[plot.Crop]
+			if !ok {
+				return
+			}
+			if crop.Regrow > 0 {
+				plot.Stage = max(0, s.Cat.FarmMaxStage-crop.Regrow)
+				plot.Growth = 0
+				plot.Watered = false
+			} else {
+				delete(f.FarmPlots, plotID)
+			}
+			cl.Rec.Skills["farming"] += 2
+			qCoins := 0
+			if s.rng.Float64() < 0.12 {
+				qCoins = 3
+			}
+			if cl.UID == owner {
+				cl.Rec.Inventory[crop.ProduceItem]++
+				cl.Rec.Inventory[crop.SeedItem]++
+				cl.Rec.Coins += qCoins
+				_ = s.Store.SaveFarm(owner, f)
+				s.broadcastFarmPlotLocked(owner, plotID, f.FarmPlots[plotID])
+				s.sendLocked(cl, "player_delta", map[string]any{
+					"coins": cl.Rec.Coins,
+					"inventory_items": map[string]int{
+						crop.ProduceItem: cl.Rec.Inventory[crop.ProduceItem],
+						crop.SeedItem:    cl.Rec.Inventory[crop.SeedItem],
+					},
+					"_toast": "收获：" + crop.Name + " ×1",
+				})
+			} else {
+				sp := s.Farm.SettleFriendHarvest(f, cl.UID, crop.ProduceItem, crop.SeedItem, 1, qCoins)
+				invDelta := map[string]int{}
+				for k, v := range sp.VisitorItems {
+					cl.Rec.Inventory[k] += v
+					invDelta[k] = cl.Rec.Inventory[k]
+				}
+				cl.Rec.Coins += sp.VisitorCoins
+				if len(sp.OwnerItems) > 0 || sp.OwnerCoins > 0 {
+					s.DepositClaimBoxLocked(owner, "farm_"+sp.Mode, fmt.Sprintf("好友 %s 在你农场收获的份额与留种", cl.Rec.PlayerName), sp.OwnerCoins, sp.OwnerItems)
+				}
+				_ = s.Store.SaveFarm(owner, f)
+				s.broadcastFarmPlotLocked(owner, plotID, f.FarmPlots[plotID])
+				s.sendLocked(cl, "player_delta", map[string]any{
+					"coins": cl.Rec.Coins, "inventory_items": invDelta,
+					"_toast": fmt.Sprintf("帮好友收获：%s（%s）", crop.Name, sp.Mode),
+				})
+			}
+			return
+		}
+		if ok, msg := s.Farm.CanPerform(f, cl.UID, cl.PeerID, "can_water", isFr); !ok {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			return
+		}
+		plot.Watered = true
+		cl.Rec.Skills["farming"]++
+		_ = s.Store.SaveFarm(owner, f)
+		s.broadcastFarmPlotLocked(owner, plotID, plot)
+		s.sendLocked(cl, "player_delta", map[string]any{"_toast": "浇水完成"})
+
+	case "market_action":
+		act := strField(d, "action")
+		switch act {
+		case "claim_stall":
+			_, msg := s.Market.ClaimStall(strField(d, "stall_id"), cl.UID, cl.Rec.PlayerName, strField(d, "title"))
+			_ = s.Store.SaveMarket(s.Market)
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+		case "list":
+			iid := strField(d, "item_id")
+			qty := intField(d, "qty", 1)
+			price := intField(d, "unit_price", 10)
+			sid := strField(d, "stall_id")
+			ok, _, msg := s.Market.CreateListing(s.Cat, cl.UID, cl.Rec.PlayerName, cl.Rec.Inventory, iid, qty, price, sid)
+			if ok {
+				_ = s.Store.SaveMarket(s.Market)
+				_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+				s.sendLocked(cl, "player_delta", map[string]any{
+					"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+					"_toast":          fmt.Sprintf("已上架 %s ×%d（单价 %dG，支持离线寄售）", s.Cat.ItemName(iid), qty, price),
+				})
+			} else {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			}
+		case "buy":
+			lid := strField(d, "listing_id")
+			qty := intField(d, "qty", 1)
+			res := s.Market.BuyListing(cl.UID, &cl.Rec.Coins, cl.Rec.Inventory, lid, qty)
+			if res.OK {
+				s.DepositClaimBoxLocked(res.SellerUID, "market_sale", fmt.Sprintf("%s 购买了你的 %s ×%d", cl.Rec.PlayerName, s.Cat.ItemName(res.ItemID), res.Qty), res.TotalCost, nil)
+				_ = s.Store.SaveMarket(s.Market)
+				_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+				s.sendLocked(cl, "player_delta", map[string]any{
+					"coins":           cl.Rec.Coins,
+					"inventory_items": map[string]int{res.ItemID: cl.Rec.Inventory[res.ItemID]},
+					"_toast":          fmt.Sprintf("购买成功：%s ×%d（-%dG）", s.Cat.ItemName(res.ItemID), res.Qty, res.TotalCost),
+				})
+			} else {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": res.Message})
+			}
+		case "cancel":
+			ok, iid, qty, msg := s.Market.CancelListing(cl.UID, strField(d, "listing_id"))
+			if ok {
+				s.DepositClaimBoxLocked(cl.UID, "market_cancel", fmt.Sprintf("撤单退回：%s ×%d", s.Cat.ItemName(iid), qty), 0, map[string]int{iid: qty})
+				_ = s.Store.SaveMarket(s.Market)
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": "已撤单，余货已退回待领箱"})
+			} else {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			}
+		}
+		s.sendLocked(cl, "market_snapshot", map[string]any{
+			"listings": s.Market.Search(s.Cat, strField(d, "query"), strField(d, "stall_filter"), strField(d, "sort_by")),
+			"stalls":   s.Market.StallsSnapshot(),
+		})
+
+	case "face_trade_action":
+		act := strField(d, "action")
+		switch act {
+		case "open":
+			tuid := strField(d, "target_uid")
+			tpid, on := s.PeerByUID[tuid]
+			if !on {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": "对方当前不在线"})
+				return
+			}
+			tcl := s.Clients[tpid]
+			ok, ft, msg := s.Market.OpenFaceTrade(cl.PeerID, cl.UID, cl.Rec.PlayerName, tcl.PeerID, tcl.UID, tcl.Rec.PlayerName)
+			if !ok {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+				return
+			}
+			s.pushFaceTradeLocked(ft)
+		case "offer":
+			items := map[string]int{}
+			if raw, ok := d["items"].(map[string]any); ok {
+				for k, v := range raw {
+					if f, ok := v.(float64); ok && int(f) > 0 {
+						items[k] = int(f)
+					}
+				}
+			}
+			ok, ft, msg := s.Market.UpdateFaceOffer(strField(d, "trade_id"), cl.PeerID, cl.Rec.Coins, cl.Rec.Inventory, intField(d, "coins", 0), items)
+			if ok {
+				s.pushFaceTradeLocked(ft)
+			} else if msg != "" {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			}
+		case "confirm":
+			tid := strField(d, "trade_id")
+			ft := s.Market.FindTradeForPeer(cl.PeerID)
+			if ft == nil || ft.TradeID != tid {
+				return
+			}
+			ca, cb := s.Clients[ft.PeerA], s.Clients[ft.PeerB]
+			if ca == nil || cb == nil {
+				s.Market.CancelFaceTrade(tid)
+				return
+			}
+			ok, committed, updated, msg := s.Market.ConfirmFaceTrade(tid, cl.PeerID, &ca.Rec.Coins, ca.Rec.Inventory, &cb.Rec.Coins, cb.Rec.Inventory)
+			if committed {
+				_ = s.Store.SavePlayer(ca.UID, ca.Rec)
+				_ = s.Store.SavePlayer(cb.UID, cb.Rec)
+				s.sendLocked(ca, "player_delta", map[string]any{"coins": ca.Rec.Coins, "inventory": ca.Rec.Inventory, "_toast": msg})
+				s.sendLocked(cb, "player_delta", map[string]any{"coins": cb.Rec.Coins, "inventory": cb.Rec.Inventory, "_toast": msg})
+			} else if !ok && msg != "" {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": msg})
+			}
+			s.pushFaceTradeLocked(updated)
+		case "cancel":
+			if c := s.Market.CancelFaceTrade(strField(d, "trade_id")); c != nil {
+				s.pushFaceTradeLocked(c)
+			}
+		}
+
+	case "public_event_action":
+		act := strField(d, "action")
+		switch act {
+		case "ski_finish":
+			t := floatField(d, "time_sec", 0)
+			if ok, rank := s.Events.RecordSkiTime(cl.UID, cl.Rec.PlayerName, t, fmt.Sprintf("%s %d日", s.World.CurrentSeason, s.World.CurrentDay)); ok {
+				_ = s.Store.SaveEvents(s.Events)
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("滑雪成绩 %.2f 秒已登记（当前第 %d 名）", t, rank)})
+			}
+		case "start_fishing_derby":
+			if s.Events.StartDerby(time.Now().Unix(), 180) {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": "镜湖钓鱼大赛开始！3 分钟内比拼最大渔获！"})
+			}
+		case "derby_catch":
+			s.Events.RecordDerbyCatch(cl.UID, cl.Rec.PlayerName, intField(d, "cm", 20), boolField(d, "legend"))
+		case "festival_score":
+			fkey := fmt.Sprintf("%d_%s", s.World.CurrentYear, s.World.CurrentSeason)
+			s.Events.SubmitFestivalScore(fkey, cl.UID, cl.Rec.PlayerName, intField(d, "score", 0))
+			_ = s.Store.SaveEvents(s.Events)
+		}
+		s.sendLocked(cl, "public_events_sync", map[string]any{
+			"ski_leaderboard": s.Events.SkiLeaderboard,
+			"derby_active":    s.Events.DerbyActive,
+			"festival_board":  s.Events.FestivalBoard,
+		})
+	}
+}
+
+func (s *Server) broadcastFarmPlotLocked(ownerUID, plotID string, plot *farm.PlotState) {
+	for _, other := range s.Clients {
+		if other.FarmOwner == ownerUID {
+			var p any = map[string]any{}
+			if plot != nil {
+				p = plot
+			}
+			s.sendLocked(other, "farm_plot_sync", map[string]any{"plot_id": plotID, "plot": p})
+		}
+	}
+}
+
+func (s *Server) handleHelloLocked(cl *Client, d map[string]any) {
+	if s.Password != "" && strField(d, "password") != s.Password {
+		s.sendLocked(cl, "reject", map[string]any{"reason": "房间口令错误"})
+		return
+	}
+	uid := store.SanitizeUID(strField(d, "player_uid"))
+	token := strings.TrimSpace(strField(d, "auth_token"))
+	if len(uid) < 8 || len(token) < 16 {
+		s.sendLocked(cl, "reject", map[string]any{"reason": "玩家身份凭证无效"})
+		return
+	}
+	if len(s.Clients) >= s.MaxPlayers {
+		s.sendLocked(cl, "reject", map[string]any{"reason": "服务器已满"})
+		return
+	}
+	// If server was empty, settle offline slow days before first player joins!
+	if len(s.Clients) == 0 {
+		s.catchupEmptyLocked(time.Now().Unix(), true)
+	}
+
+	var rec PlayerRecord
+	loaded, _ := s.Store.LoadPlayer(uid, &rec)
+	if loaded {
+		if rec.AuthToken != "" && rec.AuthToken != token {
+			s.sendLocked(cl, "reject", map[string]any{"reason": "身份令牌校验失败"})
+			return
+		}
+	} else {
+		rec = *s.defaultPlayer(uid, token, strField(d, "player_name"), strField(d, "player_gender"), strField(d, "player_outfit_style"), strField(d, "player_hair_style"))
+	}
+	// Kick duplicate login cleanly
+	if oldPID, dup := s.PeerByUID[uid]; dup && oldPID != cl.PeerID {
+		if oldCl, ok := s.Clients[oldPID]; ok {
+			s.sendLocked(oldCl, "reject", map[string]any{"reason": "账号已在其他设备登录"})
+			_ = oldCl.conn.Close()
+		}
+	}
+	finalName, collided := s.Social.AllocateUniqueName(rec.PlayerName, uid)
+	rec.PlayerName = finalName
+	rec.FriendCode = s.Social.RegisterOrUpdate(uid, rec.FriendCode, rec.PlayerName, rec.PlayerGender, rec.PlayerOutfitStyle, rec.PlayerHairStyle)
+	if rec.Inventory == nil {
+		rec.Inventory = map[string]int{}
+	}
+	if rec.Skills == nil {
+		rec.Skills = map[string]int{"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
+	}
+	if rec.ClaimBox == nil {
+		rec.ClaimBox = []claimbox.Entry{}
+	}
+
+	scene := rec.CurrentSceneID
+	if scene == "" {
+		scene = "cottage_yard"
+		rec.CurrentSceneID = scene
+	}
+	farmOwner := ""
+	if scene == "cottage_yard" || scene == "cottage_interior" {
+		farmOwner = rec.CurrentFarmOwnerUID
+		if farmOwner == "" {
+			farmOwner = uid
+		}
+		f := s.GetOrLoadFarmLocked(farmOwner)
+		_, ownerOnline := s.PeerByUID[farmOwner]
+		if ok, _, _ := s.Farm.CanEnter(f, uid, s.Social.AreFriends(uid, farmOwner), ownerOnline); !ok {
+			farmOwner = uid
+		}
+		rec.CurrentFarmOwnerUID = farmOwner
+	}
+	cl.UID = uid
+	cl.Rec = &rec
+	cl.ZoneKey = scene
+	if scene == "mine" {
+		cl.ZoneKey = fmt.Sprintf("mine:%d", max(1, rec.MineFloor))
+	}
+	cl.FarmOwner = farmOwner
+	s.Clients[cl.PeerID] = cl
+	s.PeerByUID[uid] = cl.PeerID
+	_ = s.Store.SavePlayer(uid, cl.Rec)
+	_ = s.Store.SaveSocial(s.Social)
+
+	peers := []map[string]any{}
+	for _, other := range s.Clients {
+		if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+			peers = append(peers, s.avatarState(other))
+			s.sendLocked(other, "peer_joined", map[string]any{"peer_id": cl.PeerID, "avatar": s.avatarState(cl)})
+		}
+	}
+	welcome := map[string]any{
+		"peer_id":       cl.PeerID,
+		"world":         s.World,
+		"player":        cl.Rec,
+		"zone_key":      cl.ZoneKey,
+		"zone_peers":    peers,
+		"online_count":  len(s.Clients),
+		"name_collided": collided,
+		"social":        s.Social.Snapshot(uid, s.onlineUIDSetLocked()),
+		"claim_box":     cl.Rec.ClaimBox,
+		"public_events": map[string]any{
+			"ski_leaderboard": s.Events.SkiLeaderboard,
+			"derby_active":    s.Events.DerbyActive,
+			"festival_board":  s.Events.FestivalBoard,
+		},
+	}
+	if farmOwner != "" {
+		f := s.GetOrLoadFarmLocked(farmOwner)
+		welcome["farm_owner_uid"] = farmOwner
+		welcome["farm_view"] = s.buildFarmViewLocked(f, uid)
+	}
+	s.sendLocked(cl, "welcome", welcome)
+	for _, other := range s.Clients {
+		if other.PeerID != cl.PeerID {
+			s.sendLocked(other, "online_count", map[string]any{"count": len(s.Clients)})
+		}
+	}
+	log.Printf("[GoServer] Player '%s' (uid=%s, code=%s, peer=%d) joined %s (online=%d)",
+		rec.PlayerName, uid, rec.FriendCode, cl.PeerID, cl.ZoneKey, len(s.Clients))
+}
+
+func (s *Server) Tick(nowUnix, nowMs int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// 1. Poll 10-second farm evictions
+	for _, ev := range s.Farm.PollExpiredEvictions(nowMs) {
+		if cl, ok := s.Clients[ev.PeerID]; ok {
+			for _, other := range s.Clients {
+				if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+					s.sendLocked(other, "peer_left", map[string]any{"peer_id": cl.PeerID})
+				}
+			}
+			cl.ZoneKey = "cottage_yard"
+			cl.FarmOwner = cl.UID
+			cl.Rec.CurrentSceneID = "cottage_yard"
+			cl.Rec.CurrentFarmOwnerUID = cl.UID
+			home := s.GetOrLoadFarmLocked(cl.UID)
+			s.sendLocked(cl, "private_farm_sync", map[string]any{
+				"owner_uid":    cl.UID,
+				"farm_view":    s.buildFarmViewLocked(home, cl.UID),
+				"switch_scene": true,
+			})
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "访问时间已结束，已返回你的私人农场（已获物品均已保留）"})
+		}
+	}
+	// 2. Finish fishing derby if due
+	if done, rewards := s.Events.FinishDerbyIfDue(nowUnix); done {
+		for uid, rw := range rewards {
+			s.DepositClaimBoxLocked(uid, "contest_reward", fmt.Sprintf("镜湖钓鱼大赛第 %d 名奖励", rw.Rank), rw.Coins, rw.Items)
+		}
+	}
+	// 3. Empty-server slow time advancement
+	if len(s.Clients) == 0 {
+		s.catchupEmptyLocked(nowUnix, false)
+	}
+}
+
+func (s *Server) SaveAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.Store.SaveWorld(&s.World)
+	_ = s.Store.SaveSocial(s.Social)
+	_ = s.Store.SaveMarket(s.Market)
+	_ = s.Store.SaveEvents(s.Events)
+	for _, cl := range s.Clients {
+		if cl.Rec != nil {
+			_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		}
+	}
+	for uid, f := range s.Farm.Farms {
+		_ = s.Store.SaveFarm(uid, f)
+	}
+}
+
+func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	s.mu.Lock()
+	payload := map[string]any{
+		"status":         "ok",
+		"engine":         "cozyzone-go",
+		"online_players": len(s.Clients),
+		"max_players":    s.MaxPlayers,
+		"year":           s.World.CurrentYear,
+		"season":         s.World.CurrentSeason,
+		"day":            s.World.CurrentDay,
+		"clock_minutes":  s.World.ClockMinutes,
+		"weather":        s.World.CurrentWeather,
+		"listings_count": len(s.Market.Listings),
+		"mem_alloc_mb":   float64(ms.Alloc) / 1048576.0,
+		"uptime_sec":     int64(time.Since(s.startedAt).Seconds()),
+	}
+	s.mu.Unlock()
+	_ = json.NewEncoder(w).Encode(payload)
+}

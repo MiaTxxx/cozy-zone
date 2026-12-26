@@ -221,6 +221,11 @@ var cached_face_trade: Dictionary = {}
 var cached_farm_config: Dictionary = {}
 var cached_shared_chest: Dictionary = {}
 var cached_public_events: Dictionary = {}
+# Dual-transport Go WebSocket client (used when port == 7778 or host starts with ws:// / wss://)
+var _ws_peer: WebSocketPeer = null
+var _ws_active: bool = false
+var _ws_peer_id: int = 1
+var _ws_hello_sent: bool = false
 var _mine_rng := RandomNumberGenerator.new()
 # uid -> msec of the last successful collect, so a double tap cannot start a
 # batch right after collecting (the machine node has the same 350 ms guard).
@@ -332,6 +337,8 @@ func is_client() -> bool:
 func local_peer_id() -> int:
 	if mode == NetMode.SINGLEPLAYER:
 		return 1
+	if _ws_active:
+		return _ws_peer_id
 	return multiplayer.get_unique_id()
 
 
@@ -720,6 +727,26 @@ func connect_to_server(host: String, port: int, password: String, profile: Dicti
 	online_player_count = 0
 	current_zone_key = ""
 
+	var use_ws := (client_port == 7778) or client_host.begins_with("ws://") or client_host.begins_with("wss://")
+	if use_ws:
+		var ws_url := client_host
+		if not (ws_url.begins_with("ws://") or ws_url.begins_with("wss://")):
+			ws_url = "ws://%s:%d/ws" % [client_host, client_port]
+		elif not ws_url.ends_with("/ws"):
+			ws_url = ws_url.trim_suffix("/") + "/ws"
+		_ws_peer = WebSocketPeer.new()
+		var ws_err := _ws_peer.connect_to_url(ws_url)
+		if ws_err != OK:
+			_ws_peer = null
+			connection_failed.emit("无法连接到 Go 联机服（错误码 %d）" % ws_err)
+			return ws_err
+		_ws_active = true
+		_ws_hello_sent = false
+		_ws_peer_id = 1
+		mode = NetMode.CLIENT
+		mode_changed.emit(mode)
+		return OK
+
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(client_host, client_port)
 	if err != OK:
@@ -737,6 +764,12 @@ func disconnect_from_server(reason: String = "") -> void:
 	if was_mode == NetMode.DEDICATED_SERVER:
 		stop_dedicated_server()
 		return
+	if _ws_peer != null:
+		_ws_peer.close()
+		_ws_peer = null
+	_ws_active = false
+	_ws_hello_sent = false
+	_ws_peer_id = 1
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
@@ -1488,6 +1521,9 @@ func notify_zone_entered(scene_id: String, spawn_pos: Vector2, floor_num: int = 
 	var zkey := get_zone_key(scene_id, floor_num)
 	current_zone_key = zkey
 	remote_peers_in_zone.clear()
+	if _ws_active:
+		_ws_send("enter_zone", {"scene_id": scene_id, "x": spawn_pos.x, "y": spawn_pos.y, "floor_num": floor_num})
+		return
 	rpc_enter_zone.rpc_id(1, scene_id, zkey, spawn_pos, floor_num)
 
 
@@ -1608,6 +1644,9 @@ func rpc_sync_online_count(count: int) -> void:
 
 func send_player_state(pos: Vector2, dir_idx: int, anim_idx: int, state_bits: int) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
+		return
+	if _ws_active:
+		_ws_send("player_state", {"x": pos.x, "y": pos.y, "dir_idx": dir_idx, "anim_idx": anim_idx, "state_bits": state_bits})
 		return
 	rpc_player_state.rpc_id(1, pos, dir_idx, anim_idx, state_bits)
 
@@ -1770,6 +1809,9 @@ func send_chat_message(raw_text: String) -> bool:
 	if now_ms - _last_client_chat_ms < int(CHAT_COOLDOWN_SEC * 1000.0):
 		return false
 	_last_client_chat_ms = now_ms
+	if _ws_active:
+		_ws_send("chat", {"text": text})
+		return true
 	rpc_send_chat.rpc_id(1, text)
 	return true
 
@@ -3938,21 +3980,33 @@ func _build_farm_client_view(farm: Dictionary, viewer_uid: String) -> Dictionary
 
 func send_social_refresh() -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("friend_action", {"action": "refresh", "target_uid": ""})
+			return
 		req_friend_action.rpc_id(1, "refresh", "")
 
 
 func send_lookup_player(query_type: String, value: String) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("lookup_player", {"query_type": query_type, "value": value})
+			return
 		req_lookup_player.rpc_id(1, query_type, value)
 
 
 func send_friend_action(action: String, target_uid: String) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("friend_action", {"action": action, "target_uid": target_uid})
+			return
 		req_friend_action.rpc_id(1, action, target_uid)
 
 
 func send_claim_box_take(entry_id: String = "__all__") -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("claim_box_take", {"entry_id": entry_id})
+			return
 		req_claim_box_take.rpc_id(1, entry_id)
 
 
@@ -4057,21 +4111,35 @@ func rpc_claim_box_sync(entries: Array) -> void:
 
 func send_visit_farm(owner_uid: String, scene_id: String = "cottage_yard") -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("visit_farm", {"owner_uid": owner_uid, "scene_id": scene_id})
+			return
 		req_visit_farm.rpc_id(1, owner_uid, scene_id)
 
 
 func send_farm_config(action: String, payload: Dictionary) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			var d := payload.duplicate(true)
+			d["action"] = action
+			_ws_send("farm_config", d)
+			return
 		req_farm_config.rpc_id(1, action, payload)
 
 
 func send_shared_chest_op(owner_uid: String, friend_uid: String, op: String, item_id: String = "", amount: int = 1) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("shared_chest_op", {"owner_uid": owner_uid, "friend_uid": friend_uid, "op": op, "item_id": item_id, "amount": amount})
+			return
 		req_shared_chest_op.rpc_id(1, owner_uid, friend_uid, op, item_id, amount)
 
 
 func send_private_farm_action(owner_uid: String, plot_id: String, crop_id: String) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("private_farm_action", {"owner_uid": owner_uid, "plot_id": plot_id, "crop_id": crop_id})
+			return
 		req_private_farm_action.rpc_id(1, owner_uid, plot_id, crop_id)
 
 
@@ -4505,6 +4573,11 @@ func rpc_mine_monsters_state(floor_num: int, monsters: Array) -> void:
 
 func send_public_event_action(action: String, payload: Dictionary = {}) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			var d := payload.duplicate(true)
+			d["action"] = action
+			_ws_send("public_event_action", d)
+			return
 		req_public_event_action.rpc_id(1, action, payload)
 
 
@@ -4556,16 +4629,29 @@ func rpc_public_events_sync(payload: Dictionary) -> void:
 
 func send_market_query(query: String = "", stall_filter: String = "", sort_by: String = "price_asc") -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			_ws_send("market_action", {"action": "query", "query": query, "stall_filter": stall_filter, "sort_by": sort_by})
+			return
 		req_market_action.rpc_id(1, "query", {"query": query, "stall_filter": stall_filter, "sort_by": sort_by})
 
 
 func send_market_action(action: String, payload: Dictionary) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			var d := payload.duplicate(true)
+			d["action"] = action
+			_ws_send("market_action", d)
+			return
 		req_market_action.rpc_id(1, action, payload)
 
 
 func send_face_trade_action(action: String, payload: Dictionary) -> void:
 	if mode == NetMode.CLIENT and client_welcome_received:
+		if _ws_active:
+			var d := payload.duplicate(true)
+			d["action"] = action
+			_ws_send("face_trade_action", d)
+			return
 		req_face_trade_action.rpc_id(1, action, payload)
 
 
@@ -4724,3 +4810,116 @@ func rpc_face_trade_sync(session: Dictionary) -> void:
 		return
 	cached_face_trade = session.duplicate(true)
 	face_trade_synced.emit(cached_face_trade)
+
+
+# ---------------------------------------------------------------------------
+# Go Dedicated Server WebSocket Transport Pump (port 7778 or ws:// / wss://)
+# ---------------------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if not _ws_active or _ws_peer == null:
+		return
+	_ws_peer.poll()
+	var st := _ws_peer.get_ready_state()
+	if st == WebSocketPeer.STATE_OPEN:
+		if not _ws_hello_sent:
+			_ws_hello_sent = true
+			client_connected = true
+			_ws_send("hello", {
+				"protocol_version": PROTOCOL_VERSION,
+				"password": client_password,
+				"player_uid": str(client_identity.get("player_uid", "")),
+				"auth_token": str(client_identity.get("auth_token", "")),
+				"player_name": str(client_profile.get("player_name", "旅人")),
+				"player_gender": str(client_profile.get("player_gender", "boy")),
+				"player_outfit_style": str(client_profile.get("player_outfit_style", "classic")),
+				"player_hair_style": str(client_profile.get("player_hair_style", "curlyhair")),
+			})
+		while _ws_peer.get_available_packet_count() > 0:
+			var raw := _ws_peer.get_packet().get_string_from_utf8()
+			var parsed: Variant = JSON.parse_string(raw)
+			if typeof(parsed) == TYPE_DICTIONARY:
+				_handle_ws_message(parsed as Dictionary)
+	elif st == WebSocketPeer.STATE_CLOSED:
+		var had_welcome := client_welcome_received
+		disconnect_from_server()
+		if had_welcome:
+			disconnected_from_server.emit("与 Go 服务器断开连接")
+		else:
+			connection_failed.emit("无法连接到 Go 联机服或连接已关闭")
+
+
+func _ws_send(msg_type: String, payload: Dictionary = {}) -> void:
+	if not _ws_active or _ws_peer == null or _ws_peer.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	_ws_peer.send_text(JSON.stringify({"t": msg_type, "d": payload}))
+
+
+func _ws_normalize_avatar(raw: Dictionary) -> Dictionary:
+	var a := raw.duplicate(true)
+	if not a.has("pos"):
+		a["pos"] = Vector2(float(a.get("x", 240.0)), float(a.get("y", 190.0)))
+	return a
+
+
+func _handle_ws_message(env: Dictionary) -> void:
+	var t := str(env.get("t", ""))
+	var d_raw: Variant = env.get("d", {})
+	var d: Dictionary = d_raw if typeof(d_raw) == TYPE_DICTIONARY else {}
+	match t:
+		"welcome":
+			_ws_peer_id = int(d.get("peer_id", 1))
+			var zpeers: Array = []
+			for raw_p in (d.get("zone_peers", []) as Array):
+				if typeof(raw_p) == TYPE_DICTIONARY:
+					zpeers.append(_ws_normalize_avatar(raw_p as Dictionary))
+			d["zone_peers"] = zpeers
+			rpc_welcome(d)
+		"reject":
+			rpc_reject(str(d.get("reason", "连接被拒绝")))
+		"zone_snapshot":
+			var zpeers2: Array = []
+			for raw_p in (d.get("peers", []) as Array):
+				if typeof(raw_p) == TYPE_DICTIONARY:
+					zpeers2.append(_ws_normalize_avatar(raw_p as Dictionary))
+			rpc_zone_snapshot(str(d.get("zone_key", "")), zpeers2)
+		"peer_joined":
+			rpc_peer_joined(int(d.get("peer_id", -1)), _ws_normalize_avatar(d.get("avatar", {}) as Dictionary))
+		"peer_left":
+			rpc_peer_left(int(d.get("peer_id", -1)))
+		"remote_state":
+			rpc_remote_player_state(
+				int(d.get("peer_id", -1)),
+				Vector2(float(d.get("x", 240.0)), float(d.get("y", 190.0))),
+				int(d.get("dir_idx", 0)),
+				int(d.get("anim_idx", 0)),
+				int(d.get("state_bits", 0))
+			)
+		"online_count":
+			rpc_sync_online_count(int(d.get("count", 1)))
+		"chat":
+			rpc_chat_broadcast(int(d.get("peer_id", -1)), str(d.get("name", "旅人")), str(d.get("text", "")), str(d.get("zone_key", "")))
+		"lookup_result":
+			rpc_lookup_player_result(d.get("cards", []) as Array)
+		"social_sync":
+			rpc_social_sync(d)
+		"claim_box_sync":
+			rpc_claim_box_sync(d.get("entries", []) as Array)
+		"private_farm_sync":
+			rpc_private_farm_sync(str(d.get("owner_uid", "")), d.get("farm_view", {}) as Dictionary, bool(d.get("switch_scene", false)))
+		"farm_plot_sync":
+			sync_farm_plot(str(d.get("plot_id", "")), d.get("plot", {}) as Dictionary)
+		"farm_eviction_start":
+			rpc_farm_eviction_start(str(d.get("owner_uid", "")), float(d.get("seconds", 10.0)))
+		"shared_chest_sync":
+			rpc_shared_chest_sync(d)
+		"chest_liquidation_preview":
+			rpc_chest_liquidation_preview(str(d.get("owner_uid", "")), str(d.get("friend_uid", "")), d.get("preview", {}) as Dictionary)
+		"market_snapshot":
+			rpc_market_snapshot(d)
+		"face_trade_sync":
+			rpc_face_trade_sync(d.get("session", {}) as Dictionary)
+		"public_events_sync":
+			rpc_public_events_sync(d)
+		"player_delta":
+			rpc_sync_player_delta(d)
