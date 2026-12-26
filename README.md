@@ -7,6 +7,7 @@
 *私人农场隔离串门 · 公共世界公平共游 · 实体摆摊与离线寄售 · 四季生态与山谷奇遇*
 
 <p>
+  <a href="https://miatxxx.github.io/cozy-zone/"><img src="https://img.shields.io/badge/Website-miatxxx.github.io%2Fcozy--zone-E6A23C?style=for-the-badge&logo=githubpages&logoColor=white" alt="Official Website" /></a>
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2-478CBF?style=for-the-badge&logo=godotengine&logoColor=white" alt="Godot 4.7.2" />
   <img src="https://img.shields.io/badge/Language-GDScript-355570?style=for-the-badge" alt="GDScript" />
   <img src="https://img.shields.io/badge/Multiplayer-ENet%20UDP%20Hybrid-2E8B57?style=for-the-badge" alt="Hybrid Multiplayer" />
@@ -15,6 +16,7 @@
 </p>
 
 <p>
+  <a href="https://miatxxx.github.io/cozy-zone/"><b>🌐 访问官网（GitHub Pages）</b></a> •
   <a href="#-实机画面一览">实机画面</a> •
   <a href="#-核心玩法系统">核心玩法</a> •
   <a href="#-混合联机模式m1m5">混合联机</a> •

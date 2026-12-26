@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cozy Zone · 温柔田园 — 2D 像素风田园生活模拟与混合联机 RPG</title>
+  <meta name="description" content="基于 Godot 4.7.2 打造的 2D 像素风田园生活模拟与混合联机 RPG：私人农场串门授权、双人共享仓库、公共世界公平结算、实体摆摊离线寄售与 11 张山谷大地图。" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <img src="favicon.png" alt="Cozy Zone 图标" />
+        <span>
+          Cozy Zone · 温柔田园
+          <small>Godot 4.7.2 · Hybrid Multiplayer RPG</small>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#multiplayer">混合联机</a>
+        <a href="#simulators">分成模拟</a>
+        <a href="#world">11 张地图</a>
+        <a href="#encyclopedia">田园图鉴</a>
+        <a href="#gallery">实机画廊</a>
+        <a href="#deploy">游玩与开服</a>
+      </nav>
+
+      <div class="nav-cta">
+        <a class="btn btn-outline btn-sm" href="https://github.com/MiaTxxx/cozy-zone" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a class="btn btn-primary btn-sm" href="#deploy">立即联机</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main id="top">
+    <section class="hero">
+      <canvas id="petal-canvas" aria-hidden="true"></canvas>
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="hero-badge-row">
+              <span class="pill">Godot 4.7.2 · 纯 GDScript</span>
+              <span class="pill gold">混合联机 M1–M5 已上线</span>
+              <span class="pill">ENet UDP 7777</span>
+            </div>
+            <h1>
+              一座可以<span>一起种田、摆摊与探险</span>的温柔山谷
+            </h1>
+            <p class="hero-lead">
+              在 <strong>Cozy Zone（温柔田园）</strong> 中，每位玩家都拥有独立存档的私人农场，
+              既能邀请好友串门协种、按比例精确分成或共建双人共享仓库，也能随时前往风车集市、镜湖、森林、矿洞与雪山，
+              在公共世界公平采集、组队挑战首领、实体摆摊离线寄售。
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#deploy">快速开始 / 连服指南</a>
+              <a class="btn btn-wood" href="#multiplayer">探索混合联机机制</a>
+              <a class="btn btn-outline" href="https://github.com/MiaTxxx/cozy-zone" target="_blank" rel="noopener">查看源码 ★</a>
+            </div>
+
+            <div class="server-card">
+              <div class="server-card-top">
+                <span class="server-dot">公网独立测试服运行中（无需口令）</span>
+                <span style="font-size:0.8rem;color:var(--ink-muted);">标题画面 → 联机共游</span>
+              </div>
+              <div class="server-addr-row">
+                <span class="server-addr" id="server-endpoint">8.139.5.28 : 7777</span>
+                <button class="btn btn-outline btn-sm" type="button" data-copy="8.139.5.28">复制服务器 IP</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-frame">
+            <img
+              id="hero-main-img"
+              src="screenshots/world_cottage_yard.jpg"
+              alt="橡树小屋庭院实机画面"
+              data-lightbox="screenshots/world_cottage_yard.jpg"
+              data-caption="橡树小屋庭院（私人农场）：农田、牧场围栏、出货箱与双人共享仓库"
+            />
+            <div class="hero-caption-bar">
+              <span id="hero-main-cap">橡树小屋庭院（私人农场）：农田、牧场与双人共享仓库</span>
+              <span>点击大图放大查看</span>
+            </div>
+            <div class="hero-thumbs" id="hero-thumbs"></div>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <div class="stat-num">11</div>
+            <div class="stat-label">山谷扩展地图</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">20</div>
+            <div class="stat-label">四季作物与连收</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">21</div>
+            <div class="stat-label">水域鱼类图鉴</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">8 × 5</div>
+            <div class="stat-label">工具与五阶强化</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">8 摊位</div>
+            <div class="stat-label">实体摆摊离线寄售</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">56 / 56</div>
+            <div class="stat-label">联机规则全自动验收</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Pillars -->
+    <section class="section alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Why Cozy Zone</span>
+          <h2>单人沉淀治愈，联机公平克制</h2>
+          <p>完整保留经典田园 RPG 的单人节奏，同时用服务端权威设计解决传统联机农场“抢资源、偷仓库、掉线枯死、改价诈骗”四大痛点。</p>
+        </div>
+
+        <div class="cards-3">
+          <article class="card">
+            <div class="card-icon">🏡</div>
+            <h3>独立私人农场 · 串门可控</h3>
+            <p>每座农场独立存档与可见性隔离；进门模式与 6 项操作权限分开管理，撤销进门立即禁操并触发 10 秒温和请离。</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⚖️</div>
+            <h3>公共资源不抢占 · 参与即有奖</h3>
+            <p>钓鱼、花草、木材与公共宝箱按人独立结算；稀有矿石与矿洞每 5 层首领仅对实际参与者独立发奖，旁观者零白嫖。</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">🌙</div>
+            <h3>离线作物保护 · 空服节日暂停</h3>
+            <p>离线作物跨季不枯萎、缺水暂停生长；全服无人时现实 1 小时推进 1 游戏日（上限 3 天），遇节日自动停在当日 06:00。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hybrid Multiplayer Deep Dive -->
+    <section class="section" id="multiplayer">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Hybrid Multiplayer · M1–M5</span>
+          <h2>混合联机五大系统全景</h2>
+          <p>所有经济、权限、托管库存与首领掉落均由无界面独立服（<code>DedicatedServer</code>）权威校验并原子写盘。</p>
+        </div>
+
+        <div class="tabs" id="mp-tabs" role="tablist"></div>
+
+        <div class="mp-showcase">
+          <div class="card" id="mp-detail-card"></div>
+          <div class="mp-shot-box">
+            <img id="mp-shot-img" src="screenshots/mp_social_hub.jpg" alt="联机界面截图" />
+            <div class="mp-shot-cap" id="mp-shot-cap"></div>
+          </div>
+        </div>
+
+        <!-- Interactive Simulators -->
+        <div class="sim-grid" id="simulators">
+          <div class="sim-card">
+            <span class="pill gold">M2 实算器 · 余数累计</span>
+            <h3 style="margin:10px 0 4px;color:var(--oak);">收获按比例分成模拟器</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              完全复刻服务端 <code>PrivateFarmService.settle_friend_harvest()</code> 整数余数累计公式：留种 100% 归主人，经验与委托归劳作者。
+            </p>
+            <div class="sim-controls">
+              <div class="sim-field">
+                <label for="sim-pct">好友分成比例 (<span id="sim-pct-val">30</span>%)</label>
+                <input id="sim-pct" type="range" min="0" max="100" step="5" value="30" />
+              </div>
+              <div class="sim-field">
+                <label for="sim-qty">累计收获南瓜数</label>
+                <input id="sim-qty" type="number" min="1" max="500" value="10" />
+              </div>
+              <div class="sim-field">
+                <label for="sim-coins">累计品质奖励金币</label>
+                <input id="sim-coins" type="number" min="0" max="5000" value="10" />
+              </div>
+            </div>
+            <div class="sim-result" id="split-result"></div>
+            <div class="sim-note" id="split-note"></div>
+          </div>
+
+          <div class="sim-card">
+            <span class="pill">M2 实算器 · 三桶溯源</span>
+            <h3 style="margin:10px 0 4px;color:var(--oak);">独立双人共享仓库清算预览</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              同种物品叠放仍独立追踪三桶来源；解除共享或删好友时个人存入原路退回，共同收成平分（奇数 +1 归主人），发往双方待领箱。
+            </p>
+            <div class="sim-controls">
+              <div class="sim-field">
+                <label for="chest-shared">共同收成</label>
+                <input id="chest-shared" type="number" min="0" max="999" value="5" />
+              </div>
+              <div class="sim-field">
+                <label for="chest-owner">主人存入</label>
+                <input id="chest-owner" type="number" min="0" max="999" value="2" />
+              </div>
+              <div class="sim-field">
+                <label for="chest-friend">好友存入</label>
+                <input id="chest-friend" type="number" min="0" max="999" value="3" />
+              </div>
+            </div>
+            <div class="sim-result" id="chest-result"></div>
+            <div class="sim-note">
+              取出保护顺序：先消耗「共同收成」→ 再消耗「本人存入」；严禁取走对方个人存入。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11-Map World Atlas -->
+    <section class="section alt" id="world">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Valley Atlas · 11 Zones</span>
+          <h2>十一张山谷地图导览</h2>
+          <p>全户外地图均已扩展至约 5–7 倍面积，配备围栏与建筑真实物理碰撞、自动防卡死脱困与四季动态光影。</p>
+        </div>
+
+        <div class="tabs" id="map-filter-tabs">
+          <button class="tab-btn active" type="button" data-map-filter="all">全部场景 (11)</button>
+          <button class="tab-btn" type="button" data-map-filter="private">私人农场 (2)</button>
+          <button class="tab-btn" type="button" data-map-filter="public">公共探索与交易 (5)</button>
+          <button class="tab-btn" type="button" data-map-filter="event">节庆与赛事会场 (4)</button>
+        </div>
+
+        <div class="atlas-grid" id="atlas-grid"></div>
+      </div>
+    </section>
+
+    <!-- Gameplay Encyclopedia -->
+    <section class="section" id="encyclopedia">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Field Guide</span>
+          <h2>田园生活百科图鉴</h2>
+          <p>涵盖 20 种四季作物、8 件五阶成长工具、12 道料理与定时 Buff、6 件矿洞饰品与 6 大社区中心收集包。</p>
+        </div>
+
+        <div class="tabs" id="guide-tabs">
+          <button class="tab-btn active" type="button" data-guide="crops">🌱 四季作物 (20)</button>
+          <button class="tab-btn" type="button" data-guide="tools">⚒️ 工具成长线 (8)</button>
+          <button class="tab-btn" type="button" data-guide="cooking">🍲 料理与 Buff (12)</button>
+          <button class="tab-btn" type="button" data-guide="gear">💍 装备与收集包</button>
+        </div>
+
+        <div id="guide-body"></div>
+      </div>
+    </section>
+
+    <!-- Screenshot Gallery -->
+    <section class="section alt" id="gallery">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Live Screenshots · 1280×720</span>
+          <h2>全实机画面画廊</h2>
+          <p>全部画面由 Godot 4.7.2 实机渲染截取，点击任意卡片可放大浏览。</p>
+        </div>
+
+        <div class="tabs" id="gallery-tabs">
+          <button class="tab-btn active" type="button" data-gal="all">全部画面 (9)</button>
+          <button class="tab-btn" type="button" data-gal="world">世界风貌 (4)</button>
+          <button class="tab-btn" type="button" data-gal="mp">混合联机面板 (5)</button>
+        </div>
+
+        <div class="gallery-grid" id="gallery-grid"></div>
+      </div>
+    </section>
+
+    <!-- Play, Self-Host & QA -->
+    <section class="section" id="deploy">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Play · Self-Host · Verify</span>
+          <h2>立即游玩、自建独立服与自动化校验</h2>
+          <p>零外部数据库依赖，一份 Godot 4.7.2 项目即可作为客户端游玩，也可在 2核2G Linux 服务器以 ~155 MB 内存常驻运行。</p>
+        </div>
+
+        <div class="cards-2">
+          <div class="card">
+            <h3>1. 本地运行与加入联机</h3>
+            <p>克隆仓库并用 Godot 4.7.2 启动，在标题界面选择「联机共游」输入 <code>8.139.5.28</code>（端口 <code>7777</code>，口令留空）即可进服。</p>
+            <div class="code-box">
+              <button class="copy-mini" type="button" data-copy="git clone https://github.com/MiaTxxx/cozy-zone.git&#10;cd cozy-zone&#10;godot --path .">复制</button>
+              <pre>git clone https://github.com/MiaTxxx/cozy-zone.git
+cd cozy-zone
+godot --path .</pre>
+            </div>
+            <p style="margin-top:12px;">本机一键启动无界面独立服（支持同机双开或局域网/组网联机）：</p>
+            <div class="code-box">
+              <button class="copy-mini" type="button" data-copy="godot --headless --path . -- --dedicated-server --port=7777 --max-players=16 --save-dir=user://local_mp_server">复制</button>
+              <pre>godot --headless --path . -- \
+  --dedicated-server --port=7777 --max-players=16 \
+  --save-dir=user://local_mp_server</pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>2. Linux 独立服部署与自动化验收</h3>
+            <p>导出 <code>cozyzone_server.pck</code> 上传至 Linux 服务器并配合 <code>deploy/cozyzone-server.service</code> 守护运行（需放行 UDP 7777）：</p>
+            <div class="code-box">
+              <button class="copy-mini" type="button" data-copy="godot --headless --path . --export-pack &quot;Linux Dedicated Server&quot; build/server/cozyzone_server.pck">复制</button>
+              <pre>godot --headless --path . \
+  --export-pack "Linux Dedicated Server" build/server/cozyzone_server.pck</pre>
+            </div>
+            <p style="margin-top:12px;">仓库内置全量无头自动化测试（核心回归 + 56 项混合联机验收 + 全地图寻路校验）：</p>
+            <div class="code-box">
+              <button class="copy-mini" type="button" data-copy="godot --headless --path . -s res://tools/verify_game.gd&#10;godot --headless --path . -s res://tools/verify_hybrid_mp.gd&#10;godot --headless --path . -s res://tools/playtest_scene_targets.gd">复制</button>
+              <pre>godot --headless --path . -s res://tools/verify_game.gd
+godot --headless --path . -s res://tools/verify_hybrid_mp.gd
+godot --headless --path . -s res://tools/playtest_scene_targets.gd</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>🌾 Cozy Zone · 温柔田园</strong> — Built with Godot 4.7.2 & GDScript
+      </div>
+      <div>
+        <a href="https://github.com/MiaTxxx/cozy-zone" target="_blank" rel="noopener">GitHub 源码</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/MiaTxxx/cozy-zone/blob/main/deploy/README_SERVER.md" target="_blank" rel="noopener">独立服运维指南</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/MiaTxxx/cozy-zone/issues" target="_blank" rel="noopener">提交反馈</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="关闭预览">✕</button>
+    <div class="lightbox-inner">
+      <img id="lightbox-img" src="" alt="" />
+      <div class="lightbox-cap" id="lightbox-cap"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
