@@ -128,6 +128,10 @@ func save_game(player_pos: Vector2, path: String = "") -> bool:
 		"placed_machines": GameState.placed_machines.duplicate(true),
 		"machine_counter": GameState.machine_counter,
 		"heart_events_seen": GameState.heart_events_seen.duplicate(),
+		"received_mails": GameState.received_mails.duplicate(),
+		"read_mails": GameState.read_mails.duplicate(true),
+		"claimed_mails": GameState.claimed_mails.duplicate(true),
+		"discovered_npc_tastes": GameState.discovered_npc_tastes.duplicate(true),
 	}
 	return _atomic_write_json(path, data)
 
@@ -890,6 +894,28 @@ func load_game(path: String = "") -> Dictionary:
 		for raw_event in (data["heart_events_seen"] as Array):
 			if typeof(raw_event) == TYPE_STRING:
 				GameState.heart_events_seen.append(str(raw_event))
+	GameState.received_mails.clear()
+	if data.has("received_mails") and typeof(data["received_mails"]) == TYPE_ARRAY:
+		for rm in (data["received_mails"] as Array):
+			if typeof(rm) == TYPE_STRING and not (str(rm) in GameState.received_mails):
+				GameState.received_mails.append(str(rm))
+	GameState.read_mails = {}
+	if data.has("read_mails") and typeof(data["read_mails"]) == TYPE_DICTIONARY:
+		for mk in (data["read_mails"] as Dictionary).keys():
+			GameState.read_mails[str(mk)] = bool(data["read_mails"][mk])
+	GameState.claimed_mails = {}
+	if data.has("claimed_mails") and typeof(data["claimed_mails"]) == TYPE_DICTIONARY:
+		for ck in (data["claimed_mails"] as Dictionary).keys():
+			GameState.claimed_mails[str(ck)] = bool(data["claimed_mails"][ck])
+	GameState.discovered_npc_tastes = {}
+	if data.has("discovered_npc_tastes") and typeof(data["discovered_npc_tastes"]) == TYPE_DICTIONARY:
+		for nk in (data["discovered_npc_tastes"] as Dictionary).keys():
+			var raw_list: Variant = data["discovered_npc_tastes"][nk]
+			if typeof(raw_list) == TYPE_ARRAY:
+				var cleaned: Array[String] = []
+				for ri in (raw_list as Array):
+					cleaned.append(str(ri))
+				GameState.discovered_npc_tastes[str(nk)] = cleaned
 	GameState.placed_machines.clear()
 	if data.has("placed_machines") and typeof(data["placed_machines"]) == TYPE_ARRAY:
 		for raw_machine in (data["placed_machines"] as Array):
@@ -1294,6 +1320,10 @@ func serialize_local_player_record(player_uid: String, auth_token: String, playe
 		"total_shipped_gold": GameState.total_shipped_gold,
 		"times_passed_out": GameState.times_passed_out,
 		"heart_events_seen": GameState.heart_events_seen.duplicate(),
+		"received_mails": GameState.received_mails.duplicate(),
+		"read_mails": GameState.read_mails.duplicate(true),
+		"claimed_mails": GameState.claimed_mails.duplicate(true),
+		"discovered_npc_tastes": GameState.discovered_npc_tastes.duplicate(true),
 		"personal_story_flags": personal_flags,
 	}
 

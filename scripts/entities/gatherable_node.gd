@@ -1186,6 +1186,11 @@ func interact(player_node: Node2D) -> void:
 			_top_world_node().add_child(tv)
 			tv.call("open_tv")
 			return
+		if facility_story_id == "facility_mailbox" and DisplayServer.get_name() != "headless":
+			var mb_mail := preload("res://scripts/ui/mailbox_modal.gd").new()
+			_top_world_node().add_child(mb_mail)
+			mb_mail.call("open_mailbox")
+			return
 		if facility_story_id == "facility_minecart":
 			var mc := preload("res://scripts/ui/minecart_modal.gd").new()
 			_top_world_node().add_child(mc)
@@ -1292,6 +1297,8 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				hits_left = tree_remaining
 				_show_hit_bar()
 				AudioManager.play_sfx("axe_chop", 0.90, 1.08)
+				if player_node != null and player_node.has_method("trigger_impact_juice"):
+					player_node.trigger_impact_juice(1.8, 0.025)
 				_play_hit_shake(0.11, 2.0, hit_dir)
 				var canopy_h := _tree_canopy_height()
 				var canopy_pos := global_position + Vector2(0, -canopy_h)
@@ -1331,6 +1338,8 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				hits_left = ore_remaining
 				_show_hit_bar()
 				AudioManager.play_sfx("pickaxe_hit", 0.92, 1.12)
+				if player_node != null and player_node.has_method("trigger_impact_juice"):
+					player_node.trigger_impact_juice(2.0, 0.026)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
 				GameState.toast_requested.emit("敲击矿脉：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
@@ -1374,6 +1383,8 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				hits_left = boulder_remaining
 				_show_hit_bar()
 				AudioManager.play_sfx("pickaxe_hit", 0.95, 1.14)
+				if player_node != null and player_node.has_method("trigger_impact_juice"):
+					player_node.trigger_impact_juice(1.9, 0.024)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
 				GameState.toast_requested.emit("锤击石块：碎石飞溅 (%d/%d)" % [hits_left, max_hits])

@@ -225,9 +225,9 @@ func _refresh() -> void:
 			status = " · 💕 恋人"
 	_sub_lbl.text = "%s%s  (%d/2500)%s" % ["♥".repeat(clampi(hearts, 0, 10)), "♡".repeat(clampi(10 - hearts, 0, 10)), GameState.get_npc_friendship(_npc_id), status]
 	var loved_names: Array[String] = []
-	for lid in GameState.NPC_LOVED_GIFTS.get(_npc_id, []):
+	for lid in GameState.get_discovered_loved_gifts(_npc_id):
 		loved_names.append(str(GameState.ITEM_NAMES.get(str(lid), str(lid))))
-	_loved_lbl.text = "已知最爱：" + ("、".join(loved_names) if not loved_names.is_empty() else "待探索")
+	_loved_lbl.text = "已知最爱：" + ("、".join(loved_names) if not loved_names.is_empty() else "???（送礼或阅读来信探索）")
 	var pp := _portrait_path(_npc_id)
 	if ResourceLoader.exists(pp):
 		_portrait.texture = load(pp) as Texture2D

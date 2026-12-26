@@ -269,6 +269,20 @@ func _add_torch(pos: Vector2) -> void:
 	fire.sprite_frames = sf
 	fire.play("default")
 	add_child(fire)
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var glow := Sprite2D.new()
+	glow.texture = _get_warm_glow_texture()
+	glow.material = mat
+	glow.position = pos + Vector2(0, -2)
+	glow.z_index = 3
+	glow.scale = Vector2(2.6, 2.2)
+	glow.modulate = Color(1.0, 0.72, 0.34, 0.42)
+	add_child(glow)
+	var tw := glow.create_tween().set_loops()
+	tw.tween_property(glow, "scale", Vector2(2.85, 2.40), 0.75).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(glow, "scale", Vector2(2.45, 2.10), 0.85).set_trans(Tween.TRANS_SINE)
 
 
 func _random_floor_pos(avoid: Vector2, w: int, h: int) -> Vector2:

@@ -652,7 +652,14 @@ func _on_start_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	GameState.reset_new_game(player_name_input.text, _selected_gender, GameState.current_season, "", true)
 	GameState.set_player_appearance(_selected_outfit_style, _selected_hair_style)
-	SceneManager.transition_to("station_path", "DefaultSpawn", false)
+	if DisplayServer.get_name() == "headless":
+		SceneManager.transition_to("station_path", "DefaultSpawn", false)
+		return
+	var cutscene := preload("res://scripts/ui/intro_cutscene.gd").new()
+	get_tree().root.add_child(cutscene)
+	cutscene.finished.connect(func() -> void:
+		SceneManager.transition_to("station_path", "DefaultSpawn", false)
+	)
 
 
 func _on_continue_pressed() -> void:

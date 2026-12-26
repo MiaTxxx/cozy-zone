@@ -179,6 +179,9 @@ func take_damage(amount: int, from_pos: Vector2 = Vector2.ZERO) -> void:
 	if NetworkManager.is_client() and not server_monster_id.is_empty():
 		_hit_flash = 0.12
 		AudioManager.play_sfx("slime_hit", 0.92, 1.14)
+		var hit_p_mp := _nearest_player()
+		if hit_p_mp != null and hit_p_mp.has_method("trigger_impact_juice"):
+			hit_p_mp.trigger_impact_juice(2.1, 0.03)
 		var p_mp := get_parent()
 		if p_mp != null:
 			ToolVfxHelper.spawn_floating_text(p_mp, global_position + Vector2(0, -12), "-%d" % amount, Color(1.0, 0.45, 0.38, 1.0), 13)
@@ -192,6 +195,9 @@ func take_damage(amount: int, from_pos: Vector2 = Vector2.ZERO) -> void:
 		_hp_bar_fill.size.x = 18.0 * ratio
 		_hp_bar_fill.color = Color(0.32, 0.88, 0.42, 1.0) if ratio > 0.5 else Color(0.94, 0.32, 0.28, 1.0)
 	AudioManager.play_sfx("slime_hit", 0.92, 1.14)
+	var hit_p := _nearest_player()
+	if hit_p != null and hit_p.has_method("trigger_impact_juice"):
+		hit_p.trigger_impact_juice(2.1, 0.03)
 	var parent := get_parent()
 	if parent != null:
 		ToolVfxHelper.spawn_arc_debris(parent, ToolVfxHelper._get_slime_droplet_texture(), global_position + Vector2(0, -6), 5, 14.0, 10.0, 12.0, 0.34, Color(1.0, 1.0, 1.0, 0.95), 3.0)

@@ -1,12 +1,13 @@
 extends CanvasLayer
 
 const STATIONS := [
-	{"scene": "station_path", "title": "林间小站", "desc": "社区中心 · 春季花祭广场"},
+	{"scene": "cottage_yard", "title": "橡树小屋庭院", "desc": "你的私人农场 · 橡树小屋与出货箱"},
+	{"scene": "station_path", "title": "林间小站", "desc": "社区礼堂 · 春季花祭广场"},
 	{"scene": "whispering_woods", "title": "微风松林", "desc": "深邃矿洞入口 · 樵夫营地"},
 	{"scene": "windmill_market", "title": "风车集市", "desc": "种子铺 · 铁匠铺 · 委托板"},
 	{"scene": "tiny_city", "title": "晴空小镇", "desc": "杂货铺 · 城乡快递站"},
 ]
-const REPAIR_COST := 300
+const REPAIR_COST := 120
 
 var _paused_world: bool = false
 var _modal_open: bool = false
@@ -38,12 +39,7 @@ func _build_ui() -> void:
 	panel.offset_right = 280.0
 	panel.offset_top = -205.0
 	panel.offset_bottom = 205.0
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.98, 0.94, 0.85, 1.0)
-	st.border_color = Color(0.46, 0.28, 0.14, 1.0)
-	st.set_border_width_all(3)
-	st.set_corner_radius_all(12)
-	panel.add_theme_stylebox_override("panel", st)
+	preload("res://scripts/ui/harvest_skin.gd").paper(panel)
 	root.add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -78,7 +74,7 @@ func _build_ui() -> void:
 
 
 func is_unlocked() -> bool:
-	return GameState.is_bundle_completed("mining") or bool(GameState.get_flag("minecart_unlocked", false))
+	return GameState.is_bundle_completed("mining") or bool(GameState.get_flag("minecart_unlocked", false)) or GameState.bundles_completed.size() >= 2
 
 
 func open_minecart() -> void:

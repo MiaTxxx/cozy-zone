@@ -148,19 +148,19 @@ func TestHybridMultiplayerM1ToM5(t *testing.T) {
 	// --- M5: Stall + Global Market Shared Escrow, Atomic Last-Item Buy, Anti-Scam Face Trade ---
 	sellerInv := map[string]int{"pumpkin": 5}
 	srv.Market.ClaimStall("stall_0", "uid_seller", "南瓜老板", "阿云南瓜摊")
-	ok, lst, _ := srv.Market.CreateListing(srv.Cat, "uid_seller", "南瓜老板", sellerInv, "pumpkin", 1, 18, "stall_0")
+	ok, lst, _ := srv.Market.CreateListing(srv.Cat, "uid_seller", "南瓜老板", sellerInv, "pumpkin", 1, 65, "stall_0")
 	if !ok || sellerInv["pumpkin"] != 4 {
 		t.Fatal("listing escrow failed")
 	}
 	found := srv.Market.Search(srv.Cat, "南瓜", "", "price_asc")
-	if len(found) != 1 || found[0].RefPrice != 11 || found[0].UnitPrice != 18 {
+	if len(found) != 1 || found[0].RefPrice != 48 || found[0].UnitPrice != 65 {
 		t.Fatalf("market search ref price mismatch: %+v", found)
 	}
 	c1, c2 := 500, 500
 	inv1, inv2 := map[string]int{}, map[string]int{}
 	r1 := srv.Market.BuyListing("uid_b1", &c1, inv1, lst.ListingID, 1)
 	r2 := srv.Market.BuyListing("uid_b2", &c2, inv2, lst.ListingID, 1)
-	if !r1.OK || r2.OK || c1 != 482 || c2 != 500 {
+	if !r1.OK || r2.OK || c1 != 435 || c2 != 500 {
 		t.Fatalf("concurrent last-item buy failed: r1=%+v r2=%+v c1=%d c2=%d", r1, r2, c1, c2)
 	}
 	_, ft, _ := srv.Market.OpenFaceTrade(1, "uid_b1", "甲", 2, "uid_b2", "乙")
@@ -174,7 +174,7 @@ func TestHybridMultiplayerM1ToM5(t *testing.T) {
 	srv.Market.UpdateFaceOffer(ft.TradeID, 2, c2, inv2, 25, nil)
 	srv.Market.ConfirmFaceTrade(ft.TradeID, 1, &c1, inv1, &c2, inv2)
 	_, committed, _, _ := srv.Market.ConfirmFaceTrade(ft.TradeID, 2, &c1, inv1, &c2, inv2)
-	if !committed || c1 != 507 || c2 != 475 || inv2["pumpkin"] != 1 {
+	if !committed || c1 != 460 || c2 != 475 || inv2["pumpkin"] != 1 {
 		t.Fatalf("face trade atomic swap mismatch: c1=%d c2=%d inv2=%v", c1, c2, inv2)
 	}
 }

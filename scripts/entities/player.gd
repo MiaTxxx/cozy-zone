@@ -3,9 +3,9 @@ extends CharacterBody2D
 const Motion := preload("res://scripts/utils/character_motion.gd")
 const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 
-const MOVE_SPEED := 72.0
-const BOAT_MOVE_SPEED := 84.0
-const SKI_MOVE_SPEED := 124.0
+const MOVE_SPEED := 108.0
+const BOAT_MOVE_SPEED := 116.0
+const SKI_MOVE_SPEED := 136.0
 const SKI_DOWNHILL_VEL := Vector2(0.0, 38.0)
 const STEP_INTERVAL := 0.32
 const BOAT_TEX := preload("res://assets/sprites/props/sunnyside/coracle_water_strip4.png")
@@ -303,7 +303,7 @@ func _physics_process(delta: float) -> void:
 		if input_vec.length() > 0.01:
 			var move_speed := MOVE_SPEED * GameState.get_move_speed_multiplier() * (0.55 if GameState.energy <= 0.0 else 1.0)
 			if Input.is_key_pressed(KEY_SHIFT) and GameState.energy > 0.0 and not (GameState.current_scene_id in ["cottage_interior"]):
-				move_speed *= 1.30
+				move_speed *= 1.37
 			velocity = input_vec.normalized() * move_speed
 			_update_facing(input_vec)
 			_update_finder_position()
@@ -837,7 +837,7 @@ func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable 
 	if on_hit.is_valid():
 		if _hit_tween != null and _hit_tween.is_valid():
 			_hit_tween.kill()
-		var hit_delay := minf(0.14, maxf(0.05, lock_sec * 0.42))
+		var hit_delay := minf(0.08, maxf(0.04, lock_sec * 0.36))
 		_hit_tween = create_tween()
 		_hit_tween.tween_interval(hit_delay)
 		_hit_tween.tween_callback(on_hit)
@@ -945,17 +945,36 @@ func _tool_action_duration(tool_id: String, target: Node = null) -> float:
 		return 1.25
 	match tool_id:
 		"axe":
-			return 0.36
+			return 0.24
 		"pickaxe":
-			return 0.34
+			return 0.22
 		"shovel":
-			return 0.40
+			return 0.24
 		"rod":
-			return 0.42
-		"sword":
 			return 0.28
+		"sword":
+			return 0.20
 		_:
-			return 0.32
+			return 0.22
+
+
+func trigger_impact_juice(shake_px: float = 2.0, hitstop_sec: float = 0.028) -> void:
+	if camera != null:
+		var cam_tw := create_tween()
+		cam_tw.tween_property(camera, "offset", Vector2(shake_px, -shake_px * 0.6), 0.035)
+		cam_tw.tween_property(camera, "offset", Vector2(-shake_px * 0.8, shake_px * 0.5), 0.04)
+		cam_tw.tween_property(camera, "offset", Vector2.ZERO, 0.055)
+	if sprite != null:
+		var sp_tw := create_tween()
+		sp_tw.tween_property(sprite, "scale", Vector2(1.06, 0.94), 0.04)
+		sp_tw.tween_property(sprite, "scale", Vector2.ONE, 0.07)
+	if hitstop_sec > 0.0 and DisplayServer.get_name() != "headless" and is_inside_tree():
+		var prev_scale := Engine.time_scale
+		if prev_scale >= 0.95:
+			Engine.time_scale = 0.15
+			get_tree().create_timer(hitstop_sec, true, false, true).timeout.connect(func() -> void:
+				Engine.time_scale = prev_scale
+			)
 
 
 func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:

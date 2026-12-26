@@ -8,6 +8,9 @@ var is_spouse: bool = false
 var _sprite: AnimatedSprite2D = null
 var _marker: Label = null
 var _heart_tween: Tween = null
+var _home_pos: Vector2 = Vector2.ZERO
+var _stroll_timer: float = 1.8
+var _stroll_target: Vector2 = Vector2.ZERO
 
 
 func setup(p_npc_id: String, p_activity: String, p_spouse: bool = false) -> void:
@@ -18,6 +21,8 @@ func setup(p_npc_id: String, p_activity: String, p_spouse: bool = false) -> void
 
 func _ready() -> void:
 	add_to_group("giftable_npcs")
+	_home_pos = position
+	_stroll_target = position
 	collision_layer = 8
 	collision_mask = 1
 
@@ -69,7 +74,29 @@ func get_interaction_prompt() -> String:
 	return "与%s聊天（%s）· %s" % [GameState.get_npc_name(npc_id), activity, GameState.get_npc_heart_text(npc_id)]
 
 
-func interact(_player_node: Node2D) -> void:
+func _physics_process(delta: float) -> void:
+	if DialogueManager.is_active or get_tree().paused:
+		velocity = Vector2.ZERO
+		return
+	_stroll_timer -= delta
+	if _stroll_timer <= 0.0:
+		_stroll_timer = randf_range(3.2, 6.0)
+		_stroll_target = _home_pos + Vector2(randf_range(-18.0, 18.0), randf_range(-10.0, 10.0))
+	var delta_p := _stroll_target - position
+	if delta_p.length() > 3.0:
+		velocity = delta_p.normalized() * 18.0
+		if _sprite != null and absf(delta_p.x) > 1.0:
+			_sprite.flip_h = delta_p.x < 0.0
+		move_and_slide()
+	else:
+		velocity = Vector2.ZERO
+
+
+func interact(player_node: Node2D) -> void:
+	if _sprite != null and player_node != null:
+		var dx := player_node.global_position.x - global_position.x
+		if absf(dx) > 2.0:
+			_sprite.flip_h = dx < 0.0
 	if npc_id == "companion":
 		DialogueManager.start_story("companion_yard_greet")
 	else:

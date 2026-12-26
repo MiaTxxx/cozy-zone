@@ -128,6 +128,8 @@ func _ready() -> void:
 	_setup_community_restoration()
 	_setup_visiting_npcs()
 	_setup_festival_banners()
+	_setup_mailbox_badge()
+	_setup_singleplayer_visibility()
 	_setup_multiplayer_world()
 	call_deferred("_unstuck_player_if_embedded")
 	call_deferred("_try_heart_event")
@@ -216,10 +218,10 @@ func _refresh_community_restoration() -> void:
 
 const VISITING_SPOTS := {
 	"station_path": [Vector2(660, 520), Vector2(730, 528), Vector2(580, 505), Vector2(780, 500), Vector2(695, 558), Vector2(615, 555)],
-	"windmill_market": [Vector2(420, 420), Vector2(465, 430), Vector2(510, 425), Vector2(390, 455), Vector2(540, 455)],
-	"mirror_lake": [Vector2(450, 390), Vector2(505, 405), Vector2(380, 415), Vector2(560, 395), Vector2(420, 440)],
-	"stream_valley": [Vector2(440, 390), Vector2(500, 400), Vector2(560, 385)],
-	"starlight_hill": [Vector2(360, 300), Vector2(410, 315), Vector2(460, 300), Vector2(320, 330), Vector2(495, 330), Vector2(405, 348)],
+	"windmill_market": [Vector2(760, 500), Vector2(820, 515), Vector2(885, 510), Vector2(730, 560), Vector2(910, 565)],
+	"mirror_lake": [Vector2(745, 445), Vector2(815, 455), Vector2(880, 440), Vector2(770, 485), Vector2(845, 480)],
+	"stream_valley": [Vector2(560, 495), Vector2(620, 515), Vector2(675, 495)],
+	"starlight_hill": [Vector2(765, 445), Vector2(815, 455), Vector2(865, 440), Vector2(790, 490), Vector2(845, 485), Vector2(740, 475)],
 	"cottage_interior": [Vector2(384, 210)],
 }
 
@@ -252,6 +254,63 @@ func _setup_visiting_npcs() -> void:
 		ysort.add_child(v)
 		existing_ids[nid] = true
 		slot_idx += 1
+
+
+var _mailbox_badge: Label = null
+
+
+func _setup_mailbox_badge() -> void:
+	if scene_id != "cottage_yard":
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for ch in ysort.get_children():
+		if str(ch.get("facility_story_id")) == "facility_mailbox" and ch is Node2D:
+			var lbl := Label.new()
+			lbl.name = "UnreadMailBadge"
+			lbl.text = "✉"
+			lbl.position = Vector2(-7, -30)
+			lbl.add_theme_font_size_override("font_size", 14)
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72, 1.0))
+			lbl.add_theme_color_override("font_outline_color", Color(0.32, 0.16, 0.06, 1.0))
+			lbl.add_theme_constant_override("outline_size", 3)
+			ch.add_child(lbl)
+			_mailbox_badge = lbl
+			GameState.state_changed.connect(_refresh_mailbox_badge)
+			_refresh_mailbox_badge()
+			break
+
+
+func _refresh_mailbox_badge() -> void:
+	if _mailbox_badge == null or not is_instance_valid(_mailbox_badge):
+		return
+	var cnt := GameState.get_unread_mail_count()
+	_mailbox_badge.visible = cnt > 0
+	if cnt > 0:
+		_mailbox_badge.text = "✉%d" % cnt
+
+
+func _setup_singleplayer_visibility() -> void:
+	if NetworkManager.is_multiplayer():
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	for ch in ysort.get_children():
+		var fid_v: Variant = ch.get("facility_story_id")
+		if fid_v == null:
+			continue
+		var fid := str(fid_v)
+		if fid in ["facility_market_board", "facility_shared_chest", "facility_fishing_derby"] or fid.begins_with("facility_player_stall_"):
+			if ch is CanvasItem:
+				(ch as CanvasItem).visible = false
+			if ch is Area2D:
+				(ch as Area2D).monitoring = false
+				(ch as Area2D).monitorable = false
+			if ch is CollisionObject2D:
+				(ch as CollisionObject2D).collision_layer = 0
+				(ch as CollisionObject2D).collision_mask = 0
 
 
 func _setup_festival_banners() -> void:

@@ -305,9 +305,10 @@ func _test_m5_stalls_market_and_face_trade(save_dir: String) -> void:
 	_check(bool(lst["ok"]) and int((seller["inventory"] as Dictionary)["pumpkin"]) == 4, "Listing escrows 1 pumpkin from seller inventory")
 	var lid := str(lst["listing"]["listing_id"])
 
+	var pumpkin_ref := int(_gs.ITEM_SELL_PRICES.get("pumpkin", 11))
 	var search_all: Array = tm.search_listings("南瓜", "", "price_asc")
-	_check(search_all.size() == 1 and int(search_all[0]["ref_price"]) == 11 and int(search_all[0]["unit_price"]) == 18 and str(search_all[0]["stall_id"]) == "stall_0",
-		"Stall & Global Market share single escrowed listing with ref_price=11G, unit_price=18G")
+	_check(search_all.size() == 1 and int(search_all[0]["ref_price"]) == pumpkin_ref and int(search_all[0]["unit_price"]) == 18 and str(search_all[0]["stall_id"]) == "stall_0",
+		"Stall & Global Market share single escrowed listing with ref_price=%dG, unit_price=18G" % pumpkin_ref)
 
 	var b1_res: Dictionary = tm.buy_listing(buyer1, lid, 1)
 	var b2_res: Dictionary = tm.buy_listing(buyer2, lid, 1)

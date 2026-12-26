@@ -21,7 +21,9 @@ func interact(_player_node: Node2D) -> void:
 		NetworkManager.send_ship_all()
 		AudioManager.play_sfx("ui_click")
 		return
-	# The authored 田园出货与补给木箱 node (instant sell + the one-time 7-seed
-	# bundle + its paid refill) had no caller: the crate shipped silently and the
-	# content was unreachable. In single player the crate *is* that menu.
-	DialogueManager.start_story("facility_shipping_crate")
+	if DisplayServer.get_name() == "headless":
+		DialogueManager.start_story("facility_shipping_crate")
+		return
+	var modal := preload("res://scripts/ui/shipping_bin_modal.gd").new()
+	get_tree().root.add_child(modal)
+	modal.open_bin()

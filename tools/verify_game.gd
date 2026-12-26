@@ -654,7 +654,7 @@ func _test_player_body_guards() -> void:
 	Input.action_release("move_right")
 	Input.action_release("move_down")
 	await physics_frame
-	_assert_true(absf(diag.length() - 72.0) < 0.6, "Player diagonal speed stays at MOVE_SPEED (got %.2f)" % diag.length())
+	_assert_true(absf(diag.length() - float(body_player.MOVE_SPEED)) < 0.6, "Player diagonal speed stays at MOVE_SPEED (got %.2f)" % diag.length())
 	_assert_true(absf(absf(diag.x) - absf(diag.y)) < 0.5, "Player diagonal components stay equal")
 	_assert_true(body_player.velocity == Vector2.ZERO, "Player stops when movement input is released")
 
@@ -9909,7 +9909,7 @@ func _test_daily_reset_guards() -> void:
 	_assert_eq(gs.current_season, "spring", "Locked season does not flip on day-28 sleep")
 	_assert_eq(gs.current_day, 1, "Locked calendar wraps day 28 to 1")
 	_assert_true(gs.farm_plots.has("market_plot_radish"), "Locked season does not wither the in-season market crop")
-	_assert_eq(int(gs.get_farm_plot("market_plot_radish").get("stage", -1)), 1, "Locked-season sleep still runs the farm day")
+	_assert_eq(int(gs.get_farm_plot("market_plot_radish").get("stage", -1)), 2, "Locked-season sleep still runs the farm day (fast-grow radish +2)")
 
 	# A-2: with the cycle on, the same sleep still enters summer and withers the
 	# spring market crop (the fix must not soften the normal seasonal rule).
@@ -10181,7 +10181,7 @@ func _test_dialogue_ui_guards() -> void:
 	_assert_true(not box._is_typing, "the interact key skips the typewriter")
 	_assert_eq(dm._current_story_id, "companion_yard_greet", "skipping the text never picks a choice")
 	await process_frame
-	_assert_eq(box.choices_box.get_child_count(), 11, "the eleven companion offers build eleven rows")
+	_assert_eq(box.choices_box.get_child_count(), 10, "the ten companion offers build ten rows (modern essay removed)")
 	var first_row: Button = root.gui_get_focus_owner() as Button
 	_assert_true(first_row != null and box.choices_box.is_ancestor_of(first_row), "the first offer is focused")
 	key.call(KEY_E, true)
@@ -10216,7 +10216,7 @@ func _test_dialogue_ui_guards() -> void:
 		joy.call(JOY_BUTTON_DPAD_DOWN, false)
 		await process_frame
 	var last_row: Button = root.gui_get_focus_owner() as Button
-	_assert_true(last_row != null and last_row.text.begins_with("▸ 聊聊那个"), "the D-pad reaches the last offer")
+	_assert_true(last_row != null and last_row.text.begins_with("▸ 一起聊聊"), "the D-pad reaches the last offer")
 	_assert_true(scroll.scroll_vertical > 0, "navigating past the fold scrolls the list")
 	_assert_true(scroll.get_global_rect().end.y <= box.panel.get_global_rect().end.y + 0.5, "the scrolled list stays inside the panel")
 	joy.call(JOY_BUTTON_A, true)
@@ -10225,7 +10225,7 @@ func _test_dialogue_ui_guards() -> void:
 	joy.call(JOY_BUTTON_A, false)
 	await process_frame
 	await process_frame
-	_assert_eq(dm._current_story_id, "story_midnight_goodnight", "A confirms the row the player navigated to")
+	_assert_eq(dm._current_story_id, "companion_yard_chat", "A confirms the row the player navigated to")
 	dm.force_close()
 	await process_frame
 
@@ -14265,12 +14265,13 @@ func _test_calendar_snow_and_ecology() -> void:
 	var shipped_moved: int = gs.ship_all_sellable()
 	_assert_eq(shipped_moved, 5, "ship_all_sellable moves 5 sellable items")
 	_assert_eq(gs.get_shipping_pending_count(), 5, "Shipping bin holds 5 pending items")
-	_assert_eq(gs.get_shipping_pending_value(), 28, "Pending shipping value is 28 gold")
+	var expected_ship := 2 * int(gs.ITEM_SELL_PRICES["carrot"]) + 3 * int(gs.ITEM_SELL_PRICES["wood"])
+	_assert_eq(gs.get_shipping_pending_value(), expected_ship, "Pending shipping value matches 2 carrots + 3 wood (%d gold)" % expected_ship)
 	var coins_before_ship := int(gs.coins)
 	gs.sleep_to_next_day()
 	var ship_report: Dictionary = gs.last_shipping_report
-	_assert_eq(int(ship_report.get("total", 0)), 28, "Sleep shipping report totals 28 gold")
-	_assert_eq(gs.coins, coins_before_ship + 28, "Shipping pays out on sleep")
+	_assert_eq(int(ship_report.get("total", 0)), expected_ship, "Sleep shipping report totals %d gold" % expected_ship)
+	_assert_eq(gs.coins, coins_before_ship + expected_ship, "Shipping pays out on sleep")
 	_assert_eq(gs.get_shipping_pending_count(), 0, "Shipping bin clears after payout")
 
 	# Save v4 year & day persistence
@@ -14389,7 +14390,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(clock_day_lbl != null and "周一" in clock_day_lbl.text, "HUD clock shows weekday")
 	_assert_true(luck_icon_node != null and "运气" in luck_icon_node.tooltip_text, "HUD luck icon tooltip shows daily luck")
 	_assert_true(energy_lbl != null and "270" in energy_lbl.text, "HUD energy label shows 270")
-	_assert_true(energy_bar != null and not bool(energy_bar.get("vertical")) and is_equal_approx(float(energy_bar.get("max_value")), 270.0), "HUD energy bar is horizontal with max 270")
+	_assert_true(energy_bar != null and bool(energy_bar.get("vertical")) and is_equal_approx(float(energy_bar.get("max_value")), 270.0), "HUD energy bar is vertical with max 270")
 	var hunger_bar := hud.get_node_or_null("Root/VitalityDock/FullnessPanel/FullnessBar") as Control
 	_assert_true(hunger_bar != null and is_equal_approx(float(hunger_bar.get("max_value")),100.0), "HUD fullness has max 100")
 	var health_lbl := hud.get_node_or_null("Root/VitalityDock/HealthPanel/HealthLabel") as Label
@@ -14398,7 +14399,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(hud_hotbar != null and hud_hotbar.get_child_count() == 4, "HUD hotbar has 4 slots")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0") != null, "HUD hotbar builds slot 0")
 	_assert_true(health_lbl != null and "100" in health_lbl.text, "HUD health label shows 100")
-	_assert_true(health_bar_node != null and not bool(health_bar_node.get("vertical")) and is_equal_approx(float(health_bar_node.get("max_value")), 100.0), "HUD health bar is horizontal with max 100")
+	_assert_true(health_bar_node != null and bool(health_bar_node.get("vertical")) and is_equal_approx(float(health_bar_node.get("max_value")), 100.0), "HUD health bar is vertical with max 100")
 	var clock_bar_node := hud.get_node_or_null("Root/ClockPanel/MainRow/ClockBar") as Control
 	_assert_true(clock_bar_node != null and is_equal_approx(float(clock_bar_node.get("ratio")), 0.0), "HUD clock dial starts at ratio 0.0 at 06:00")
 	var summary_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
@@ -15558,7 +15559,7 @@ func _test_farm_plot_seeding_visuals() -> void:
 	interior.queue_free()
 	await process_frame
 
-	# Midnight goodnight story integration (BedRed, YardMailbox, Companion chat & evening greet)
+	# Modern smartphone essay was intentionally removed from mailbox/bed/companion menus in favor of the daily mail system.
 	var sd := load("res://scripts/utils/story_data.gd")
 	for entry_id in ["facility_bed", "facility_mailbox", "companion_yard_chat"]:
 		var entry_node: Dictionary = sd.get_story(entry_id)
@@ -15567,7 +15568,7 @@ func _test_farm_plot_seeding_visuals() -> void:
 			if str(ch.get("next_id", "")) == "story_midnight_goodnight":
 				has_link = true
 				break
-		_assert_true(has_link, "%s offers story_midnight_goodnight choice" % entry_id)
+		_assert_true(not has_link, "%s no longer exposes out-of-place story_midnight_goodnight choice" % entry_id)
 	gs.set_clock(20 * 60 + 30)
 	var eve_greet: Dictionary = sd.get_story("companion_yard_greet")
 	var has_eve_link := false
@@ -15575,7 +15576,7 @@ func _test_farm_plot_seeding_visuals() -> void:
 		if str(ch.get("next_id", "")) == "story_midnight_goodnight":
 			has_eve_link = true
 			break
-	_assert_true(has_eve_link, "Evening companion_yard_greet exposes story_midnight_goodnight")
+	_assert_true(not has_eve_link, "Evening companion_yard_greet no longer exposes story_midnight_goodnight")
 	var mn_story: Dictionary = sd.get_story("story_midnight_goodnight")
 	var mn_pages: Array = mn_story.get("pages", [])
 	_assert_eq(mn_pages.size(), 9, "story_midnight_goodnight has all 9 pages")

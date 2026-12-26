@@ -83,12 +83,32 @@ const NPC_LOVED_GIFTS := {
 const MAX_QUEST_HISTORY := 24
 
 const QUEST_TEMPLATES := [
-	{"type": "ship", "title": "出货达人", "target": 6, "unit": "件物产", "coins": 90, "item": "carrot_seed", "amount": 2},
-	{"type": "harvest", "title": "新鲜收成", "target": 2, "unit": "份作物", "coins": 70, "item": "cabbage_seed", "amount": 2},
-	{"type": "chop", "title": "木料补给", "target": 1, "unit": "棵大树", "coins": 80, "item": "wood", "amount": 5},
-	{"type": "fish", "title": "柳叔的鱼篓", "target": 1, "unit": "条鱼", "coins": 85, "item": "fish", "amount": 1},
-	{"type": "mine", "title": "碎石样本", "target": 2, "unit": "处矿岩", "coins": 95, "item": "iron_ore", "amount": 2},
-	{"type": "gift", "title": "友情的问候", "target": 1, "unit": "份礼物", "coins": 60, "item": "wildflower", "amount": 2},
+	{"type": "ship", "title": "周伯的车站补给", "requester": "老站长·周伯", "requester_id": "station_master", "flavor": "候车亭茶水间快见底了，能帮忙出货几件新鲜山谷特产吗？", "target": 6, "unit": "件物产", "coins": 90, "item": "carrot_seed", "amount": 2},
+	{"type": "ship", "title": "小城的橱窗上新", "requester": "杂货店长·小城", "requester_id": "city_grocer", "flavor": "晴空小镇的客人都在点名找微风山谷的好货，多出点货吧！", "target": 5, "unit": "件物产", "coins": 95, "item": "city_coffee", "amount": 1},
+	{"type": "ship", "title": "阿速的加急货箱", "requester": "快递员·阿速", "requester_id": "city_courier", "flavor": "今天有一批乡村礼盒要打包发进城，拜托帮我凑齐货源！", "target": 4, "unit": "件物产", "coins": 85, "item": "parsnip_seed", "amount": 3},
+	{"type": "harvest", "title": "梅婶的鲜蔬浓汤", "requester": "茶点奶奶·梅婶", "requester_id": "grandma", "flavor": "厨房里少了点刚摘下来的嫩菜，摘几份给我熬汤吧！", "target": 2, "unit": "份作物", "coins": 75, "item": "cabbage_seed", "amount": 2},
+	{"type": "harvest", "title": "阿禾的田园巡查", "requester": "农场姑娘·阿禾", "requester_id": "farmer", "flavor": "一起比比看谁今天的收成更水灵，收获完记得找我记分！", "target": 2, "unit": "份作物", "coins": 80, "item": "quality_fertilizer", "amount": 1},
+	{"type": "harvest", "title": "杏儿的花露试炼", "requester": "花匠·杏儿", "requester_id": "florist", "flavor": "想试着把新鲜蔬菜和花瓣混着做香露，能帮我收获一点吗？", "target": 2, "unit": "份作物", "coins": 80, "item": "sunflower_seed", "amount": 2},
+	{"type": "chop", "title": "阿木的修桥木料", "requester": "樵夫·阿木", "requester_id": "lumberjack", "flavor": "溪谷边有块护栏松动了，帮忙去松林伐棵树补点木料！", "target": 1, "unit": "棵大树", "coins": 80, "item": "wood", "amount": 6},
+	{"type": "chop", "title": "梅婶的壁炉柴火", "requester": "茶点奶奶·梅婶", "requester_id": "grandma", "flavor": "夜里山谷起了凉风，帮忙准备点结实的柴火暖暖屋子。", "target": 1, "unit": "棵大树", "coins": 75, "item": "honey_pastry", "amount": 1},
+	{"type": "chop", "title": "阿锻的风箱木框", "requester": "铁匠·阿锻", "requester_id": "blacksmith", "flavor": "炉边木架有点烤焦了，砍棵树给我换根新梁木！", "target": 1, "unit": "棵大树", "coins": 90, "item": "coal", "amount": 3},
+	{"type": "fish", "title": "柳叔的鱼篓", "requester": "钓客·柳叔", "requester_id": "angler", "flavor": "老夫今天光顾着打盹啦，帮我去溪边或镜湖钓条鲜鱼交差吧！", "target": 1, "unit": "条鱼", "coins": 85, "item": "bait", "amount": 3},
+	{"type": "fish", "title": "咕噜的河鲜加餐", "requester": "蘑菇哥布林·咕噜", "requester_id": "goblin", "flavor": "咕噜噜！好想尝尝亮晶晶的小鱼干，钓到一条就给你发大奖励！", "target": 1, "unit": "条鱼", "coins": 85, "item": "mushroom_blue", "amount": 2},
+	{"type": "fish", "title": "白团的雪山鱼汤", "requester": "雪山雪怪·白团", "requester_id": "yeti", "flavor": "白团在雪山上从来没见过活蹦乱跳的鱼呢，好想看一条呀。", "target": 1, "unit": "条鱼", "coins": 95, "item": "hot_cocoa", "amount": 1},
+	{"type": "mine", "title": "阿锻的矿石样本", "requester": "铁匠·阿锻", "requester_id": "blacksmith", "flavor": "最近想试试新的锻造配比，帮我去砸两块矿岩取点样本。", "target": 2, "unit": "处矿岩", "coins": 95, "item": "iron_ore", "amount": 2},
+	{"type": "mine", "title": "咔咔的清障巡逻", "requester": "矿洞小骷髅·咔咔", "requester_id": "skeleton", "flavor": "咔咔！矿口又滚下几块大石头挡路啦，帮忙挥镐敲碎吧！", "target": 2, "unit": "处矿岩", "coins": 90, "item": "geode", "amount": 1},
+	{"type": "mine", "title": "沈墨的矿物颜料", "requester": "画师·沈墨", "requester_id": "painter", "flavor": "听说矿岩里研碎的石粉能调出最通透的灰蓝色，拜托帮我采点。", "target": 2, "unit": "处矿岩", "coins": 95, "item": "crystal_gem", "amount": 1},
+	{"type": "gift", "title": "友情的问候", "requester": "花匠·杏儿", "requester_id": "florist", "flavor": "把一朵花或一份小礼物送给任意一位邻居，让今天变得更温柔吧！", "target": 1, "unit": "份礼物", "coins": 65, "item": "wildflower", "amount": 2},
+	{"type": "gift", "title": "传递山谷温度", "requester": "老站长·周伯", "requester_id": "station_master", "flavor": "大伙儿平时都忙着各自的小日子，你去送份小礼替大家联络感情呗。", "target": 1, "unit": "份礼物", "coins": 70, "item": "floral_tea", "amount": 1},
+	{"type": "gift", "title": "晴空人情调研", "requester": "快递员·阿速", "requester_id": "city_courier", "flavor": "替我试试看山谷里哪位邻里最爱收惊喜礼物，回头写进我的派件日记！", "target": 1, "unit": "份礼物", "coins": 70, "item": "city_coffee", "amount": 1},
+]
+
+const SPECIAL_STORY_QUESTS := [
+	{"id": "sq_zhou_watch", "title": "【剧情】周伯的旧怀表", "npc": "老站长·周伯", "desc": "与周伯达到 2 心，听他讲述最后一班蒸汽列车的往事并点亮至少 1 枚心石。"},
+	{"id": "sq_shen_sketch", "title": "【剧情】沈墨的四季写生", "npc": "画师·沈墨", "desc": "在溪流花谷把旧站台明信片拿给沈墨看，帮助他找回动笔的初心。"},
+	{"id": "sq_forge_hammer", "title": "【剧情】阿锻的赤铜锻锤", "npc": "铁匠·阿锻", "desc": "深入松林矿洞到达 5 层以上，并将阿锻的好感度提升至 4 心了解师父旧事。"},
+	{"id": "sq_xinger_flower", "title": "【剧情】杏儿的星露花束", "npc": "花匠·杏儿", "desc": "将杏儿好感度提升至 4 心并收到她寄来的《暖阳葵花果挞》秘方信件。"},
+	{"id": "sq_yeti_soup", "title": "【剧情】白团的山下暖汤", "npc": "雪山雪怪·白团", "desc": "带一份暖呼呼的料理前往云顶滑雪场送给白团，成为雪山守护者的朋友。"},
 ]
 const MACHINE_ITEMS: Array[String] = [
 	"furnace", "keg", "preserves_jar", "sprinkler", "scarecrow", "wood_chest",
@@ -644,17 +664,17 @@ const ITEM_ICONS := {
 	"decor_aquarium": "res://assets/sprites/interior/furniture/decor_aquarium.png",
 }
 const ITEM_SELL_PRICES := {
-	"carrot": 8,
-	"cabbage": 9,
-	"pumpkin": 11,
-	"sunflower": 10,
-	"beetroot": 9,
-	"cauliflower": 12,
-	"kale": 10,
-	"parsnip": 8,
-	"potato": 9,
-	"radish": 8,
-	"wheat": 10,
+	"carrot": 24,
+	"cabbage": 30,
+	"pumpkin": 48,
+	"sunflower": 34,
+	"beetroot": 30,
+	"cauliflower": 52,
+	"kale": 32,
+	"parsnip": 20,
+	"potato": 28,
+	"radish": 22,
+	"wheat": 26,
 	"egg": 6,
 	"milk": 8,
 	"wool": 9,
@@ -677,8 +697,8 @@ const ITEM_SELL_PRICES := {
 	"city_coffee": 15,
 	"iron_bar": 68,
 	"gold_bar": 120,
-	"wine": 90,
-	"jelly": 55,
+	"wine": 195,
+	"jelly": 130,
 	"pumpkin_soup": 42,
 	"glazed_carrot": 30,
 	"fish_chowder": 48,
@@ -689,8 +709,8 @@ const ITEM_SELL_PRICES := {
 	"ghostfish": 36, "ice_pip": 78, "lava_eel": 110,
 	"legend_spring_king": 240, "legend_crimson_fin": 260, "legend_autumn_emperor": 280, "legend_glacier_leviathan": 320,
 	"copper_ore": 9, "coal": 8, "iridium_ore": 55, "copper_bar": 48, "iridium_bar": 240, "geode": 18, "omni_geode": 45,
-	"strawberry": 28, "garlic": 15, "blueberry": 34, "melon": 42, "tomato": 22, "corn": 26, "cranberry": 38, "eggplant": 20, "yam": 24,
-	"mayonnaise": 45, "cheese": 58, "cloth": 82, "wild_honey": 65,
+	"strawberry": 54, "garlic": 30, "blueberry": 46, "melon": 64, "tomato": 36, "corn": 38, "cranberry": 50, "eggplant": 36, "yam": 40,
+	"mayonnaise": 65, "cheese": 85, "cloth": 110, "wild_honey": 85,
 	"hot_cocoa": 36, "festival_trophy": 180,
 }
 const KEEPSAKE_SHORT_NAMES := {
@@ -710,7 +730,7 @@ const TOOL_META := {
 	"harvest": {"name": "采收篮", "icon": "res://assets/ui/tools/harvest.png", "desc": "采收成熟作物、野果或照料动物"},
 	"axe": {"name": "伐木斧", "icon": "res://assets/ui/tools/axe.png", "desc": "连续挥斧砍伐高大树木 (3~4击倒树)"},
 	"pickaxe": {"name": "采矿镐", "icon": "res://assets/ui/tools/pickaxe.png", "desc": "挥镐敲碎乱石、石柱与矿脉 (2~3击)"},
-	"shovel": {"name": "寻宝铲", "icon": "res://assets/ui/tools/shovel.png", "desc": "挖掘地面闪光土坑寻宝"},
+	"shovel": {"name": "开垦锄", "icon": "res://assets/ui/tools/shovel.png", "desc": "开垦农田或挖掘闪光土坑寻宝"},
 	"rod": {"name": "垂钓竿", "icon": "res://assets/ui/tools/rod.png", "desc": "向闪光水面抛竿垂钓上钩"},
 	"sword": {"name": "练习木剑", "icon": "res://assets/ui/tools/sword.png", "desc": "挥剑劈砍荆棘灌木或切磋骷髅"},
 }
@@ -752,12 +772,12 @@ const FARM_CROPS := {
 	"beetroot": {"name": "甜菜", "short": "🫜", "seed_item": "beetroot_seed", "produce_item": "beetroot", "season": "summer"},
 	"cauliflower": {"name": "花椰菜", "short": "🥦", "seed_item": "cauliflower_seed", "produce_item": "cauliflower", "season": "spring"},
 	"kale": {"name": "羽衣甘蓝", "short": "🥬", "seed_item": "kale_seed", "produce_item": "kale", "season": "summer", "regrow": 2},
-	"parsnip": {"name": "防风草", "short": "🥕", "seed_item": "parsnip_seed", "produce_item": "parsnip", "season": "spring"},
+	"parsnip": {"name": "防风草", "short": "🥕", "seed_item": "parsnip_seed", "produce_item": "parsnip", "season": "spring", "fast_grow": true},
 	"potato": {"name": "土豆", "short": "🥔", "seed_item": "potato_seed", "produce_item": "potato", "season": "spring"},
-	"radish": {"name": "樱桃萝卜", "short": "🌶️", "seed_item": "radish_seed", "produce_item": "radish", "season": "spring"},
+	"radish": {"name": "樱桃萝卜", "short": "🌶️", "seed_item": "radish_seed", "produce_item": "radish", "season": "spring", "fast_grow": true},
 	"wheat": {"name": "小麦", "short": "🌾", "seed_item": "wheat_seed", "produce_item": "wheat", "season": "summer"},
 	"strawberry": {"name": "草莓", "short": "🍓", "seed_item": "strawberry_seed", "produce_item": "strawberry", "season": "spring", "regrow": 2},
-	"garlic": {"name": "大蒜", "short": "🧄", "seed_item": "garlic_seed", "produce_item": "garlic", "season": "spring"},
+	"garlic": {"name": "大蒜", "short": "🧄", "seed_item": "garlic_seed", "produce_item": "garlic", "season": "spring", "fast_grow": true},
 	"blueberry": {"name": "蓝莓", "short": "🫐", "seed_item": "blueberry_seed", "produce_item": "blueberry", "season": "summer", "regrow": 2},
 	"melon": {"name": "甜瓜", "short": "🍈", "seed_item": "melon_seed", "produce_item": "melon", "season": "summer"},
 	"tomato": {"name": "番茄", "short": "🍅", "seed_item": "tomato_seed", "produce_item": "tomato", "season": "summer", "regrow": 2},
@@ -911,7 +931,7 @@ const FOOD_FULLNESS := {
 	"triple_espresso":10, "spicy_eel":55, "seafoam_pudding":45, "miners_treat":50,
 	"hot_cocoa":28,
 }
-const HUNGER_PER_TICK := 3.0 * CLOCK_TICK_MINUTES / 60.0
+const HUNGER_PER_TICK := 1.5 * CLOCK_TICK_MINUTES / 60.0
 var fullness := 100.0:
 	set(value):
 		var old := fullness
@@ -919,10 +939,10 @@ var fullness := 100.0:
 		if old != fullness:
 			fullness_changed.emit(fullness)
 			if old > 20 and fullness <= 20:
-				toast_requested.emit("有点饿了 · 按 X 进食，或到溪谷采摘红莓")
+				toast_requested.emit("有点饿了 · 吃点料理可恢复「精神饱满」体力减免效果")
 
-func effort_cost(base: float, fed: float) -> float:
-	return base * (1.2 if fed <= 0 else 1.0)
+func effort_cost(base: float, _fed: float) -> float:
+	return base
 
 func food_message(item: String, stamina: float, fed: float) -> String:
 	return "%s · 体力 +%s  饱腹 +%s" % [ITEM_NAMES.get(item,item),snappedf(stamina,0.01),snappedf(fed,0.01)]
@@ -943,6 +963,10 @@ var inventory_order: Array[String] = []
 var hotbar_ids: Array[String] = []
 var placed_machines: Array[Dictionary] = []
 var heart_events_seen: Array[String] = []
+var received_mails: Array[String] = []
+var read_mails: Dictionary = {}
+var claimed_mails: Dictionary = {}
+var discovered_npc_tastes: Dictionary = {}
 var machine_counter: int = 0
 var shipping_bin: Dictionary = {}
 var last_shipping_report: Dictionary = {}
@@ -1050,10 +1074,15 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 		hotbar_ids.append("")
 	placed_machines.clear()
 	heart_events_seen.clear()
+	received_mails.clear()
+	read_mails.clear()
+	claimed_mails.clear()
+	discovered_npc_tastes.clear()
 	machine_counter = 0
 	if grant_starter_kit:
-		inventory["carrot_seed"] = 15
-		inventory["wood"] = 5
+		inventory["carrot_seed"] = 10
+		inventory["parsnip_seed"] = 10
+		inventory["wood"] = 10
 		inventory["honey_pastry"] = 3
 	inventory_order.sort_custom(func(a: String, b: String) -> bool:
 		var ca := int(inventory.get(a, 0)) > 0
@@ -1078,7 +1107,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	equipped_boots = ""
 	chosen_professions = {}
 	active_buffs = {}
-	coins = 20
+	coins = 100 if grant_starter_kit else 20
 	active_tool = "seed"
 	player_outfit_style = "classic"
 	player_hair_style = "curlyhair"
@@ -1103,7 +1132,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	times_passed_out = 0
 	total_shipped_gold = 0
 	tool_levels = {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
-	owned_tools = STARTER_TOOLS.duplicate()
+	owned_tools = (["seed", "water", "harvest", "axe", "pickaxe", "shovel"] as Array[String]).duplicate() if grant_starter_kit else STARTER_TOOLS.duplicate()
 	skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
 	npc_friendship = {}
 	npc_gifts_today = {}
@@ -1125,6 +1154,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	server_offline_days_settled = 0
 	server_festival_paused = false
 	generate_daily_quests(true)
+	check_and_deliver_daily_mail(false)
 	_update_window_title()
 	affection_changed.emit(affection)
 	coins_changed.emit(coins)
@@ -2401,10 +2431,11 @@ func _advance_watered_crops() -> bool:
 			continue
 		var plots := plot as Dictionary
 		if bool(plots.get("watered", false)) and int(plots.get("stage", 0)) < FARM_MAX_STAGE:
-			var step := 1
+			var crop_info: Dictionary = FARM_CROPS.get(str(plots.get("crop", "")), {})
+			var step := 2 if bool(crop_info.get("fast_grow", false)) else 1
 			var fert := str(plots.get("fertilizer", plot_fertilizers.get(str(plot_id), "")))
 			if fert == "speed_gro" and _weather_rng.randf() < 0.35:
-				step = 2
+				step += 1
 			var next_stage := mini(int(plots.get("stage", 0)) + step, FARM_MAX_STAGE)
 			plots["stage"] = next_stage
 			plots["growth"] = 0.0
@@ -2654,7 +2685,9 @@ func generate_daily_quests(force: bool = false) -> void:
 			"id": "quest_%d_%d_%d_%s" % [current_year, maxi(0, SEASONS.find(current_season)), current_day, qtype],
 			"type": qtype,
 			"title": str(tpl["title"]),
-			"desc": "交付 %d %s" % [target, str(tpl["unit"])],
+			"requester": str(tpl.get("requester", "山谷邻里")),
+			"requester_id": str(tpl.get("requester_id", "")),
+			"desc": ("%s — 交付 %d %s" % [str(tpl.get("flavor", "")), target, str(tpl["unit"])]) if not str(tpl.get("flavor", "")).is_empty() else ("交付 %d %s" % [target, str(tpl["unit"])]),
 			"target": target,
 			# Also write the co-op schema. The server's snapshot sanitizer only
 			# knows goal/reward, so a synced local quest used to be clipped to
@@ -2772,6 +2805,9 @@ func advance_quests(type: String, amount: int = 1) -> void:
 				var item_amount := int(q.get("reward_amount", 0))
 				if not item_id.is_empty() and item_amount > 0:
 					add_item(item_id, item_amount)
+				var req_id := str(q.get("requester_id", ""))
+				if not req_id.is_empty():
+					add_npc_friendship(req_id, 25)
 				toast_requested.emit("委托完成：%s！奖励 %s" % [str(q.get("title", "")), get_quest_reward_text(q)])
 				quest_completed.emit(q)
 				AudioManager.play_sfx("affection_up", 1.0, 1.08)
@@ -3560,15 +3596,105 @@ func _pick_gift_item(npc_id: String) -> Dictionary:
 
 
 func get_npc_gift_reaction(npc_id: String, item_id: String) -> Dictionary:
+	var bank := preload("res://scripts/utils/npc_dialogue_bank.gd")
 	var loved: Array = NPC_LOVED_GIFTS.get(npc_id, [])
 	if item_id in loved:
-		return {"tier": "loved", "points": 80, "line": "哇！这正是我最喜欢的！太谢谢你啦！"}
+		discover_npc_taste(npc_id, item_id)
+		return {"tier": "loved", "points": 80, "line": format_story_text(bank.get_gift_line(npc_id, "loved"))}
 	var disliked: Array = NPC_DISLIKED_GIFTS.get(npc_id, [])
 	if item_id in disliked:
-		return {"tier": "disliked", "points": -20, "line": "呃……这个我不太用得上呢，还是谢谢你的心意。"}
+		return {"tier": "disliked", "points": -20, "line": format_story_text(bank.get_gift_line(npc_id, "disliked"))}
 	if item_id in GIFT_CANDIDATES or ENERGY_FOOD_RESTORE.has(item_id) or FARM_CROPS.has(item_id) or FISH_CATALOG.has(item_id):
-		return {"tier": "liked", "points": 45, "line": "好棒的礼物！我很喜欢，心情都变好了。"}
-	return {"tier": "neutral", "points": 20, "line": "谢谢你想到我，我会好好收下的。"}
+		return {"tier": "liked", "points": 45, "line": format_story_text(bank.get_gift_line(npc_id, "liked"))}
+	return {"tier": "neutral", "points": 20, "line": format_story_text(bank.get_gift_line(npc_id, "neutral"))}
+
+
+func discover_npc_taste(npc_id: String, item_id: String) -> void:
+	if npc_id.is_empty() or item_id.is_empty():
+		return
+	var cur: Array = discovered_npc_tastes.get(npc_id, [])
+	if not (item_id in cur):
+		cur.append(item_id)
+		discovered_npc_tastes[npc_id] = cur
+
+
+func get_discovered_loved_gifts(npc_id: String) -> Array:
+	return discovered_npc_tastes.get(npc_id, [])
+
+
+func check_and_deliver_daily_mail(show_toast: bool = true) -> int:
+	var cat := preload("res://scripts/utils/mail_catalog.gd")
+	var delivered := 0
+	for m in cat.LETTERS:
+		var mid := str(m.get("id", ""))
+		if mid.is_empty() or (mid in received_mails):
+			continue
+		if cat.is_eligible(m, self):
+			received_mails.append(mid)
+			var set_fl := str(m.get("set_flag", ""))
+			if not set_fl.is_empty():
+				story_flags[set_fl] = true
+			delivered += 1
+	if delivered > 0:
+		if show_toast:
+			toast_requested.emit("叮咚！橡木信箱收到了 %d 封新来信" % delivered)
+		state_changed.emit()
+	return delivered
+
+
+func get_unread_mail_count() -> int:
+	var cat := preload("res://scripts/utils/mail_catalog.gd")
+	var n := 0
+	for mid in received_mails:
+		var m: Dictionary = cat.get_letter(mid)
+		if m.is_empty():
+			continue
+		var has_att := int(m.get("reward_coins", 0)) > 0 or not (m.get("reward_items", {}) as Dictionary).is_empty() or not str(m.get("unlock_tool", "")).is_empty() or not str(m.get("unlock_recipe", "")).is_empty()
+		if not bool(read_mails.get(mid, false)) or (has_att and not bool(claimed_mails.get(mid, false))):
+			n += 1
+	return n
+
+
+func mark_mail_read(mail_id: String) -> void:
+	if mail_id.is_empty() or not (mail_id in received_mails):
+		return
+	if not bool(read_mails.get(mail_id, false)):
+		read_mails[mail_id] = true
+		state_changed.emit()
+
+
+func claim_mail_attachment(mail_id: String) -> Dictionary:
+	if not (mail_id in received_mails) or bool(claimed_mails.get(mail_id, false)):
+		return {"ok": false}
+	var cat := preload("res://scripts/utils/mail_catalog.gd")
+	var m: Dictionary = cat.get_letter(mail_id)
+	if m.is_empty():
+		return {"ok": false}
+	claimed_mails[mail_id] = true
+	read_mails[mail_id] = true
+	var c := int(m.get("reward_coins", 0))
+	if c > 0:
+		add_coins(c)
+	var ut := str(m.get("unlock_tool", ""))
+	if not ut.is_empty() and not has_tool(ut):
+		unlock_tool(ut)
+	var ur := str(m.get("unlock_recipe", ""))
+	if not ur.is_empty() and not (ur in unlocked_recipes):
+		unlocked_recipes.append(ur)
+		toast_requested.emit("学会新食谱：%s！" % ur)
+	var items: Dictionary = m.get("reward_items", {})
+	for k in items.keys():
+		add_item(str(k), int(items[k]))
+	var set_fl := str(m.get("set_flag", ""))
+	if not set_fl.is_empty():
+		story_flags[set_fl] = true
+	state_changed.emit()
+	return {"ok": true, "coins": c, "items": items, "tool": ut, "recipe": ur}
+
+
+func get_story_act_info() -> Dictionary:
+	var arcs := preload("res://scripts/utils/main_story_arcs.gd")
+	return arcs.get_act_info(self)
 
 
 func get_npc_current_location(npc_id: String) -> Dictionary:
@@ -3976,6 +4102,7 @@ func advance_day(days: int = 1, show_notice: bool = true) -> void:
 			season_changed.emit(current_season)
 	if season_wrapped:
 		_wither_out_of_season_crops()
+	check_and_deliver_daily_mail(show_notice or true)
 	date_changed.emit(current_year, current_season, current_day)
 	state_changed.emit()
 	if show_notice:

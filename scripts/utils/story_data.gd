@@ -34,12 +34,12 @@ static func get_story(story_id: String) -> Dictionary:
 					{
 						"speaker": "narrator",
 						"portrait": "",
-						"text": "列车缓缓驶离，微风带着青草与樱花的香气拂过站台。这就是属于你的「{game_title}」的第一页。"
+						"text": "蒸汽列车缓缓驶离，青草与樱瓣的香气漫过旧站台。你摸了摸口袋里外公留下的《橡木信封》与 100 金币启动积蓄，踏上了「{game_title} · 微风山谷」的第一页。"
 					},
 					{
 						"speaker": "player",
 						"portrait": "player",
-						"text": "呼……这里的空气真好。我是{player_name}，今天起就要在这片安静的田园开始新生活了。前面站台旁好像有人在等什么人？"
+						"text": "这里的风真温柔……我是{player_name}。行囊里装好了基础农具和春播种子，门前信箱也等着我去拆信。前面站台旁好像有人在等我？"
 					}
 				],
 				"set_flags": {"intro_seen": true},
@@ -127,6 +127,29 @@ static func get_story(story_id: String) -> Dictionary:
 		# =====================================================================
 		"companion_yard_greet":
 			return _build_companion_yard_greet()
+
+		"story_act1_hall_awakening":
+			return {
+				"pages": [
+					{
+						"speaker": "narrator",
+						"portrait": "",
+						"text": "铜钥匙轻轻转动，林间旧礼堂尘封的木门缓缓开启。几缕柔和的星光从屋梁缝隙落下，汇聚成一只跳跃的小光灵——那是山谷守护者「星谷灵」！"
+					},
+					{
+						"speaker": "station_master",
+						"portrait": "station_master",
+						"text": "天哪……外公当年在《四季手账》里画过的传说竟然是真的！只要把六枚「四季心石」重新点亮，荒废的礼堂、温室、矿车和老站台蒸汽列车都会重新苏醒！"
+					},
+					{
+						"speaker": "narrator",
+						"portrait": "",
+						"text": "【主线第一幕开启】前往「林间小站」旧礼堂贡献春耕、深矿、镜湖、林间、手作、星辉收集包，守护微风山谷吧！"
+					}
+				],
+				"set_flags": {"act1_hall_unlocked": true, "act1_awakening_seen": true},
+				"choices": []
+			}
 
 		"companion_yard_flower_thanks":
 			return {
@@ -726,7 +749,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{
 						"speaker": "farmer",
 						"portrait": "farmer",
-						"text": "播下后再按一次 E 浇水，等上约一百秒就会成熟。成熟后记得收获，作物会把种子还给你，就能一直种下去啦。"
+						"text": "播下后再按一次 E 浇水，等上约 3～5 个浇水日就会成熟。防风草和萝卜生长最快，记得每天起床先来照料田园哦！"
 					}
 				],
 				"give_items": [
@@ -853,17 +876,11 @@ static func get_story(story_id: String) -> Dictionary:
 						"sleep_next_day": true,
 						"next_id": "facility_bed_slept"
 					},
-					{
-						"text": "翻开枕边手记 · 读「凌晨两点的晚安」",
-						"next_id": "story_midnight_goodnight"
-					},
 					{"text": "先小憩片刻就好", "next_id": ""}
 				]
 			}
 		"facility_bed_slept":
-			var wake_text := "一夜安眠，清晨的微光穿过木窗照进小屋。今天是「{date_text}」，林间树木、山石与田园又焕然一新啦！"
-			if bool(GameState.get_flag("seen_midnight_goodnight", false)):
-				wake_text = "一夜安眠，清晨的微光落在枕边。想起那句「难道我们明天不见了？」——今天是「{date_text}」，快去把没讲完的故事接上吧！"
+			var wake_text := "一夜安眠，清晨的微光穿过木窗照进小屋。今天是「{date_text}」，快去看看门前信箱与田园吧！"
 			return {
 				"pages": [
 					{"speaker": "narrator", "portrait": "", "text": wake_text}
@@ -904,15 +921,13 @@ static func get_story(story_id: String) -> Dictionary:
 				"choices": []
 			}
 		"facility_mailbox":
+			var unread_cnt := GameState.get_unread_mail_count()
+			var mb_text := "打开橡木信箱，里面有 %d 封未读或含附赠的山谷来信！（已收 %d 封）" % [unread_cnt, GameState.received_mails.size()] if unread_cnt > 0 else "打开橡木信箱，所有山谷来信都已整齐读完啦。每天清晨记得再来看看。"
 			return {
 				"pages": [
-					{"speaker": "narrator", "portrait": "", "text": "打开橡木信箱，里面整齐收着邻里们寄来的暖心明信片与问候：「当前是{date_text}，{season_name}{weather_name}，欢迎常来集市与山丘散步！」"}
+					{"speaker": "narrator", "portrait": "", "text": mb_text}
 				],
 				"choices": [
-					{
-						"text": "打开信箱夹层里的《凌晨两点的晚安》手记",
-						"next_id": "story_midnight_goodnight"
-					},
 					{"text": "合上信箱", "next_id": ""}
 				]
 			}
@@ -1033,7 +1048,13 @@ static func _seasonal_weather_greeting(npc_id: String, base_text: String) -> Str
 		bond = "（你现在可是我最信赖的老朋友啦！）"
 	elif hearts >= 3:
 		bond = "（最近经常见到你，真开心！）"
-	return "%s%s\n%s" % [prefix, bond, base_text]
+	var bank := preload("res://scripts/utils/npc_dialogue_bank.gd")
+	var already_met := bool(GameState.get_flag("met_" + npc_id, false))
+	var line := base_text
+	if already_met:
+		var seed_n := GameState.current_day + GameState.current_year * 31 + int(GameState.clock_minutes / 240)
+		line = bank.get_daily_line(npc_id, seed_n)
+	return "%s%s\n%s" % [prefix, bond, line]
 
 
 static func _build_companion_yard_greet() -> Dictionary:
@@ -1108,11 +1129,6 @@ static func _build_companion_yard_greet() -> Dictionary:
 		"set_flags": {"future_chat_done": true},
 		"next_id": "companion_yard_chat"
 	})
-	if GameState.clock_minutes >= 20 * 60:
-		choices.append({
-			"text": "聊聊那个「凌晨两点打错晚安」的故事",
-			"next_id": "story_midnight_goodnight"
-		})
 
 	return {
 		"pages": [
@@ -1248,11 +1264,7 @@ static func _build_farmer_chat() -> Dictionary:
 static func _build_companion_yard_chat() -> Dictionary:
 	var aff := GameState.affection
 	var chat_choices := [
-		{
-			"text": "翻看那个「凌晨两点打错晚安」的温柔故事",
-			"next_id": "story_midnight_goodnight"
-		},
-		{"text": "先聊到这里就好", "next_id": ""}
+		{"text": "去樱树下看看今天的风", "next_id": ""}
 	]
 	if aff >= 8:
 		return {

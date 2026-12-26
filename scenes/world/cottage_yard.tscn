@@ -612,7 +612,7 @@ crop_id = "sunflower"
 
 [node name="FarmChickenA" type="Node2D" parent="YSortRoot" unique_id=564473337 instance=ExtResource("18_etiqf")]
 y_sort_enabled = true
-position = Vector2(1304, 656)
+position = Vector2(1304, 686)
 script = ExtResource("19_31vtj")
 animal_texture = ExtResource("20_hbcxi")
 wander_width = 20.0
@@ -652,7 +652,7 @@ animal_label = "绵绵羊"
 
 [node name="FarmCow" type="Node2D" parent="YSortRoot" unique_id=1095633220 instance=ExtResource("18_etiqf")]
 y_sort_enabled = true
-position = Vector2(1368, 648)
+position = Vector2(1368, 686)
 script = ExtResource("19_31vtj")
 animal_texture = ExtResource("23_8l7yw")
 wander_width = 18.0
@@ -662,7 +662,7 @@ animal_label = "花奶牛"
 
 [node name="FarmPig" type="Node2D" parent="YSortRoot" unique_id=789424740 instance=ExtResource("18_etiqf")]
 y_sort_enabled = true
-position = Vector2(1312, 648)
+position = Vector2(1312, 686)
 script = ExtResource("19_31vtj")
 animal_texture = ExtResource("24_nolap")
 wander_width = 14.0

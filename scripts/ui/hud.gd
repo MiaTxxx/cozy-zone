@@ -92,6 +92,7 @@ var _seed_badge_icon: TextureRect = null
 var _water_gauge_fill: ColorRect = null
 var _buff_bar: HBoxContainer = null
 var _buff_bar_accum: float = 0.0
+var _minimap: Control = null
 var _sleep_vote_panel: PanelContainer = null
 var _sleep_vote_label: Label = null
 var _eviction_panel: PanelContainer = null
@@ -147,6 +148,7 @@ func _ready() -> void:
 	_setup_pickup_feed()
 	_setup_onboarding_pill()
 	_setup_buff_bar()
+	_setup_minimap()
 	_setup_toast_anchor_guard()
 	set_process(true)
 
@@ -223,6 +225,15 @@ func _on_inventory_pickup_feed(item_id: String, new_count: int) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_property(pill, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(pill.queue_free)
+
+
+func _setup_minimap() -> void:
+	var root_ctrl := get_node_or_null("Root") as Control
+	if root_ctrl == null:
+		return
+	var mm := preload("res://scripts/ui/minimap_widget.gd").new()
+	root_ctrl.add_child(mm)
+	_minimap = mm
 
 
 func _setup_toast_anchor_guard() -> void:
@@ -362,7 +373,7 @@ func _refresh_onboarding_pill() -> void:
 	if _onboarding_pill == null or _onboarding_lbl == null:
 		return
 	var st := GameState.get_onboarding_status()
-	if bool(st.get("done", true)) or DialogueManager.is_active:
+	if bool(st.get("done", true)) or DialogueManager.is_active or (DisplayServer.get_name() != "headless" and bool(GameState.get_flag("met_companion", false))):
 		_onboarding_pill.visible = false
 		return
 	_onboarding_pill.visible = true
@@ -379,6 +390,8 @@ func _on_dialogue_started(_story_id: String) -> void:
 		_close_mp_chat_input()
 	if _mp_chat_panel != null:
 		_mp_chat_panel.visible = false
+	if _minimap != null:
+		_minimap.visible = false
 	if _sleep_vote_panel != null:
 		_sleep_vote_panel.visible = false
 	if action_row != null:
@@ -402,6 +415,8 @@ func _on_dialogue_finished(_story_id: String) -> void:
 		vitality_dock.visible = true
 	if _mp_chat_panel != null:
 		_mp_chat_panel.visible = true
+	if _minimap != null:
+		_minimap.visible = not bool(_minimap.call("is_user_hidden"))
 	if _sleep_vote_panel != null:
 		_on_mp_sleep_votes_changed(NetworkManager.sleep_ready_count, NetworkManager.sleep_total_online)
 	_refresh_onboarding_pill()
@@ -446,8 +461,8 @@ func _refresh() -> void:
 	if quest_label != null:
 		quest_label.text = GameState.get_active_quest_hint()
 		quest_label.tooltip_text = quest_label.text
-		if quest_label.text.length()>15:
-			quest_label.text = "新委托 ×%d · J 查看" % GameState.available_quests.size() if quest_label.text.begins_with("风车集市") else quest_label.text.left(8)+"…"+quest_label.text.right(6)
+		if quest_label.text.length() > 26:
+			quest_label.text = "新委托 ×%d · J 查看" % GameState.available_quests.size() if quest_label.text.begins_with("风车集市") else quest_label.text.left(24) + "…"
 	_quest_actionable = _has_actionable_quest()
 	_refresh_status_icons()
 	_refresh_tool_belt()
@@ -1384,6 +1399,27 @@ func _on_mp_chat_input_gui_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if k == KEY_H and not DialogueManager.is_active and not GameState.has_open_modal():
+			var tl := get_node_or_null("Root/TopLeftCard") as Control
+			if tl != null:
+				tl.visible = not tl.visible
+				AudioManager.play_sfx("ui_click", 0.96, 1.04, -5.0)
+			get_viewport().set_input_as_handled()
+			return
+		if k == KEY_TAB and _minimap != null and not DialogueManager.is_active and not GameState.has_open_modal():
+			if (event as InputEventKey).shift_pressed and _minimap.has_method("toggle_expanded"):
+				_minimap.call("toggle_expanded")
+			elif _minimap.has_method("toggle_hidden"):
+				_minimap.call("toggle_hidden")
+				if bool(_minimap.call("is_user_hidden")):
+					GameState.toast_requested.emit("已隐藏小地图（按 Tab 重新显示）")
+			get_viewport().set_input_as_handled()
+			return
+		if k == KEY_ESCAPE and _minimap != null and _minimap.has_method("close_expanded") and bool(_minimap.call("close_expanded")):
+			get_viewport().set_input_as_handled()
+			return
 	if not NetworkManager.is_client() or _mp_chat_input == null:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1408,34 +1444,49 @@ func _style_hud() -> void:
 	_hud_face.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC"])
 	_hud_face.font_weight = 700
 	_hud_face.fallbacks = [preload("res://assets/fonts/LXGWWenKaiLite-Medium.ttf")]
-	Harvest.place(vitality_dock,14,12,308,122)
-	Harvest.paper(vitality_dock,true)
+	# Stardew-minimalist HUD: clear the entire top-left corner in live play
+	# (press [H] anytime to toggle the detailed summary card), and render sleek
+	# vertical glass energy/health tubes in the bottom-right corner!
+	vitality_dock.anchor_left = 1.0
+	vitality_dock.anchor_right = 1.0
+	vitality_dock.anchor_top = 1.0
+	vitality_dock.anchor_bottom = 1.0
+	vitality_dock.offset_left = -126.0
+	vitality_dock.offset_right = -14.0
+	vitality_dock.offset_top = -172.0
+	vitality_dock.offset_bottom = -14.0
+	vitality_dock.remove_theme_stylebox_override("panel")
+	if vitality_dock is NinePatchRect:
+		(vitality_dock as NinePatchRect).texture = null
 	var food := Control.new()
 	food.name = "FullnessPanel"
 	vitality_dock.add_child(food)
 	food.add_child(food_bar)
 	food_bar.name = "FullnessBar"
 	food.add_child(food_amount)
-	var colors := [Color("ef6960"), Color("93cf68"),Color("ffc55c")]
+	var tube_colors := [Color("ef6960"), Color("62c852"), Color("f6b846")]
+	var emblems := ["H", "E", "F"]
+	var panels_arr: Array[Control] = [health_panel, energy_label.get_parent(), food]
+	var bars_arr: Array[StatBar] = [health_bar, energy_bar, food_bar]
+	var labels_arr: Array[Label] = [health_label, energy_label, food_amount]
 	for i in 3:
-		var row: Control = [health_panel,energy_label.get_parent(),food][i]
-		var bar: StatBar = [health_bar,energy_bar,food_bar][i]
-		var amount: Label = [health_label,energy_label,food_amount][i]
-		Harvest.place(row, 13, 10 + 34*i, 282, 34)
-		var stamp := Harvest.stamp(row, i, 0, 1, 32)
-		_set_symbol(stamp, i, 32)
-		var caption := Harvest.label(row, ["生命","体力","饱腹"][i], 38, 0, 49, 34, 20)
-		_readout(caption, 20, Color("fff7df"))
-		Harvest.place(bar, 89, 8, 132, 18)
-		bar.fill_color = colors[i]
-		bar.segment_count = 5
-		bar.border_color = Color("ebb778")
-		Harvest.place(amount, 222, 0, 60, 34)
+		var row: Control = panels_arr[i]
+		var bar: StatBar = bars_arr[i]
+		var amount: Label = labels_arr[i]
+		Harvest.place(row, 4 + i * 36, 0, 34, 158)
+		bar.vertical = true
+		bar.emblem_text = emblems[i]
+		bar.fill_color = tube_colors[i]
+		bar.segment_count = 8
+		Harvest.place(bar, 2, 0, 30, 134)
+		Harvest.place(amount, -2, 136, 38, 20)
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_readout(amount, 21, Color.WHITE)
+		_readout(amount, 12, Color.WHITE)
 	var card := $Root/TopLeftCard
-	Harvest.place(card, 14, 138, 308, 106)
+	Harvest.place(card, 14, 14, 308, 106)
 	Harvest.paper(card)
+	if DisplayServer.get_name() != "headless":
+		card.visible = false
 	_readout(title_area_label, 21, Color("224c38"))
 	_readout(quest_label, 18)
 	_readout(affection_label, 18)

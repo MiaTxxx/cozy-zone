@@ -8,7 +8,7 @@ import (
 const (
 	MaxWSMessageBytes int64   = 16 * 1024 // 16 KB max frame (prevents JSON OOM flood)
 	MaxWorldPos       float64 = 4096.0
-	MaxTrustedSpeed   float64 = 320.0 // px/s (matches Godot ENet guard)
+	MaxTrustedSpeed   float64 = 380.0 // px/s (matches buffed Godot movement + sprint/coffee)
 	MoveCheckSlack    float64 = 1.65
 	MoveCheckMinDt    float64 = 0.08
 	StateRelayMinMs   int64   = 35

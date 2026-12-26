@@ -44,6 +44,8 @@ var _paused_world := false
 # modal key, blocking every overlay for the rest of the session.
 var _modal_open := false
 var _tree: SceneTree = null
+var _story_banner: Control = null
+var _story_banner_lbl: Label = null
 
 
 func _ready() -> void:
@@ -168,6 +170,22 @@ func _journal_order() -> Array:
 	return running
 
 
+func _ensure_story_banner() -> void:
+	if _story_banner != null and is_instance_valid(_story_banner):
+		return
+	var vbox := get_node_or_null("Root/Panel/Margin/VBox") as VBoxContainer
+	if vbox == null:
+		return
+	_story_banner_lbl = Label.new()
+	_story_banner_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story_banner_lbl.add_theme_font_size_override("font_size", 14)
+	_story_banner_lbl.add_theme_color_override("font_color", Color(0.46, 0.24, 0.08, 1))
+	_story_banner = UiThemeHelper.wrap_row_card(_story_banner_lbl)
+	_story_banner.name = "StoryActBanner"
+	vbox.add_child(_story_banner)
+	vbox.move_child(_story_banner, mini(1, vbox.get_child_count() - 1))
+
+
 func _refresh() -> void:
 	if available_rows == null:
 		return
@@ -180,6 +198,13 @@ func _refresh() -> void:
 	_accept_buttons.clear()
 	_clear(available_rows)
 	_clear(active_rows)
+	if not is_board:
+		_ensure_story_banner()
+		var act_info: Dictionary = GameState.get_story_act_info()
+		_story_banner_lbl.text = "★ 主线[%s]：%s\n%s" % [str(act_info.get("act_title", "")), str(act_info.get("objective", "")), str(act_info.get("detail", ""))]
+		_story_banner.visible = true
+	elif _story_banner != null:
+		_story_banner.visible = false
 	var avail: Array = GameState.available_quests
 	if avail.is_empty():
 		var none_lbl := Label.new()

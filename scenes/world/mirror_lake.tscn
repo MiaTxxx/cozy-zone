@@ -363,7 +363,7 @@ script = ExtResource("16_fhfc0")
 
 [node name="LakeIsletChest" type="Area2D" parent="YSortRoot" unique_id=318347813 instance=ExtResource("12_ukyvk")]
 y_sort_enabled = true
-position = Vector2(912, 512)
+position = Vector2(904, 434)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("13_cispt")

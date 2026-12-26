@@ -7,15 +7,15 @@
 *私人农场隔离串门 · 公共世界公平共游 · 实体摆摊与离线寄售 · 四季生态与山谷奇遇*
 
 <p>
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20v0.4.1-16A34A?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows v0.4.1" /></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20v0.5.0-16A34A?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows v0.5.0" /></a>
   <a href="https://miatxxx.github.io/cozy-zone/"><img src="https://img.shields.io/badge/Website-miatxxx.github.io%2Fcozy--zone-E6A23C?style=for-the-badge&logo=githubpages&logoColor=white" alt="Official Website" /></a>
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2-478CBF?style=for-the-badge&logo=godotengine&logoColor=white" alt="Godot 4.7.2" />
-  <img src="https://img.shields.io/badge/Server-Go%201.27%20%7C%20200%20Players%20%7C%207.6MB-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go Server" />
+  <img src="https://img.shields.io/badge/Server-Go%201.27%20%7C%20200%20Players%20%7C%207.5MB-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go Server" />
   <img src="https://img.shields.io/badge/World-11%20Maps%20%7C%204%20Seasons-D97706?style=for-the-badge" alt="11 Maps" />
 </p>
 
 <p>
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe"><b>⬇️ 下载 Windows 安装包 (v0.4.1)</b></a> •
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe"><b>⬇️ 下载 Windows 安装包 (v0.5.0)</b></a> •
   <a href="https://miatxxx.github.io/cozy-zone/"><b>🌐 访问官网（GitHub Pages）</b></a> •
   <a href="#-实机画面一览">实机画面</a> •
   <a href="#-核心玩法系统">核心玩法</a> •
@@ -27,7 +27,7 @@
   <a href="#-自动化测试与构建">测试与构建</a>
 </p>
 
-<img src="docs/screenshots/world_cottage_yard.png" width="92%" alt="Cozy Zone 橡树小屋庭院实机画面" />
+<img src="docs/screenshots/world_cottage_yard.webp" width="92%" alt="Cozy Zone 橡树小屋庭院实机画面" />
 
 </div>
 
@@ -49,22 +49,32 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_cottage_yard.png" alt="橡树小屋庭院" /><br/>
-      <sub><b>橡树小屋庭院（私人农场）</b>：农田、牧场围栏、出货箱与双人共享仓库</sub>
+      <img src="docs/screenshots/world_cottage_yard.webp" alt="橡树小屋庭院" /><br/>
+      <sub><b>橡树小屋庭院（私人农场）</b>：极简竖条 HUD、实景小地图、农田与牧场围栏</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_windmill_stalls.png" alt="风车集市实体摊位" /><br/>
+      <img src="docs/screenshots/world_cottage_interior.webp" alt="橡树小屋室内" /><br/>
+      <sub><b>橡树小屋室内</b>：手绘原木地板、石砌壁炉、窗边阳光、灶台与电视</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/world_mine.webp" alt="松林矿洞" /><br/>
+      <sub><b>松林矿洞</b>：岩壁木梁、摇曳火把光晕、复古电梯与蓝色矿晶</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/mp_windmill_stalls.webp" alt="风车集市实体摊位" /><br/>
       <sub><b>风车集市</b>：8 个玩家实体摆摊位、全服交易市场板与委托板</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_mirror_lake.png" alt="镜湖浅滩" /><br/>
-      <sub><b>镜湖浅滩</b>：多人垂钓点、湖心宝箱、夏夜灯会与钓鱼大赛报名板</sub>
+      <img src="docs/screenshots/feat_mailbox.webp" alt="每日橡木信箱" /><br/>
+      <sub><b>每日橡木信箱</b>：36 封手写山谷来信与随信附赠（鱼竿 / 木剑 / 旧礼堂钥匙）</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/world_tiny_ski.png" alt="云顶滑雪场" /><br/>
-      <sub><b>云顶滑雪场</b>：雪怪教练、红蓝回转旗门与全服 Top-20 滑雪排行榜</sub>
+      <img src="docs/screenshots/cg_04_train.webp" alt="6 幕像素开场剧情" /><br/>
+      <sub><b>星露谷式 6 幕像素 CG 开场</b>：拆开外公信封，搭乘清晨蒸汽列车回到山谷</sub>
     </td>
   </tr>
 </table>
@@ -74,27 +84,27 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_social_hub.png" alt="好友中心与名片" /><br/>
+      <img src="docs/screenshots/mp_social_hub.webp" alt="好友中心与名片" /><br/>
       <sub><b>M1 好友与串门中心</b>：唯一好友码（CZ-XXXX-XXXX）、名片检索与待领箱入口</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_farm_perms.png" alt="私人农场权限与收获分成" /><br/>
+      <img src="docs/screenshots/mp_farm_perms.webp" alt="私人农场权限与收获分成" /><br/>
       <sub><b>M2 私人农场权限面板</b>：访问模式、6 项细粒度权限、10 秒请离与按好友收获分成</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_shared_chest.png" alt="独立双人共享仓库" /><br/>
+      <img src="docs/screenshots/mp_shared_chest.webp" alt="独立双人共享仓库" /><br/>
       <sub><b>M2 独立双人共享仓库</b>：同格物品区分共同收成 / 主人存入 / 好友存入，解除前可预览清算</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/mp_market_board.png" alt="全服交易市场" /><br/>
-      <sub><b>M5 全服交易市场</b>：与实体摊位共用托管库存，标注出货箱基础参考价并支持离线寄售</sub>
+      <img src="docs/screenshots/mp_market_board.webp" alt="全服交易市场" /><br/>
+      <sub><b>M5 全服交易市场</b>：与实体摊位共用托管库存，标注最新出货参考价（南瓜 48 G）</sub>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <img src="docs/screenshots/mp_face_trade.png" width="66%" alt="面对面安全交易" /><br/>
+      <img src="docs/screenshots/mp_face_trade.webp" width="66%" alt="面对面安全交易" /><br/>
       <sub><b>M5 面对面防骗交易</b>：双方透明核对金币与物品，任意修改立即重置双方确认状态，双确认原子交换</sub>
     </td>
   </tr>
@@ -106,18 +116,18 @@
 
 ### 1. 八件成长工具（5 阶强化）
 
-新开局携带农耕三件套（播种袋、洒水壶、采收篮），其余 5 件工具可在首次拜访对应村民时免费获赠，也可在风车集市铁匠铺补买，并可逐级强化：**木制 → 铜制 → 铁制 → 金制 → 铱制**（提升伤害、采伐/采矿效率、蓄水与连片浇水范围、降低体力消耗）。
+新开局直接携带 **100 G、10 防风草种子、10 胡萝卜种子、10 木材、3 蜂蜜茶点** 及前 6 件基础农具；垂钓竿与练习木剑分别于**第 2 天 / 第 4 天由门前信箱寄送解锁**，并可在铁匠铺逐级强化：**木制 → 铜制 → 铁制 → 金制 → 铱制**。
 
-| 槽位 | 工具 | 免费获取途径 | 铁匠铺补买 | 核心能力 |
+| 槽位 | 工具 | 获取途径 | 铁匠铺补买 | 核心能力 |
 | :---: | --- | --- | :---: | --- |
 | `1` | 播种袋 | 开局自带 | — | 播种当季种子 / 施用肥料 |
 | `2` | 洒水壶 | 开局自带 | — | 浇灌作物；升级后支持直线/大范围连片浇水 |
 | `3` | 采收篮 | 开局自带 | — | 采收成熟作物与牧场产出 |
-| `4` | 伐木斧 | 微风松林 · 樵夫阿木 | 120 G | 砍伐树木获取木材与林果、清理荆棘 |
-| `5` | 采矿镐 | 风车集市 · 铁匠阿锻 | 150 G | 敲碎岩石矿脉、复原自由开垦草地 |
-| `6` | 寻宝铲 | 小屋庭院 · 阿禾 | 100 G | 自由开垦草地为农田、挖掘闪光宝藏 |
-| `7` | 垂钓竿 | 溪流花谷 · 钓客柳叔 | 140 G | 河湖垂钓 21 种鱼类、挑战传奇鱼王与钓鱼宝箱 |
-| `8` | 练习木剑 | 松林矿洞口 · 守矿咔咔 | 80 G | 矿洞挥砍击退怪物与每 5 层首领 |
+| `4` | 伐木斧 | 开局自带 | 120 G | 砍伐树木获取木材与林果、清理荆棘 |
+| `5` | 采矿镐 | 开局自带 | 150 G | 敲碎岩石矿脉、复原自由开垦草地 |
+| `6` | 开垦锄 | 开局自带 | 100 G | 自由开垦草地为农田、挖掘闪光宝藏 |
+| `7` | 垂钓竿 | 第 2 天信箱获赠（钓客柳叔） | 140 G | 河湖垂钓 21 种鱼类、挑战传奇鱼王与钓鱼宝箱 |
+| `8` | 练习木剑 | 第 4 天信箱获赠（守矿咔咔） | 80 G | 矿洞挥砍击退怪物与每 5 层首领 |
 
 ### 2. 农耕生态、牧场与工坊加工
 
@@ -181,7 +191,7 @@
 1. **按比例分成（余数累计）示例**：好友分成 `30%`，分两次各帮主人摘 `5` 个南瓜（共 `10` 个南瓜 + `10` 枚品质金币）→ 好友精确获得 **3 个南瓜 + 3 金币**，农场主人获得 **7 个南瓜 + 7 金币 + 全部 10 份留种**；耕种经验与个人收获委托进度归实际劳作的好友。两位好友并发摘同一株成熟作物时，仅首位成功结算。
 2. **双人共享仓库隔离与清算示例**：小雨与主人共享仓库 A，阿明与主人共享仓库 B，两人严格互不可见；仓库内同种物品分三桶记录（`共同收成 / 主人存入 / 好友存入`），取出按「共同收成 → 本人存入」扣减，严禁取走对方个人存入；解除共享或删除好友前预览清单，确认后个人存入原路退回，共同收成平分（奇数多出 1 件归农场主人），发往双方待领箱。
 3. **空服缓慢推进与节日暂停示例**：春季 12 日最后一名玩家离开，现实 8 小时后有人回到服务器 → 公共日历自动停在 **春季 13 日 `06:00`（花祭）**，连续有水/喷头的私人农田最多推进 **3 天生长**；恢复正常计时后，已结算的天数不再重复扣减。若最后一人在春季 13 日 `11:40` 离开，回来后仍停在 `11:40`。
-4. **市场定价与并发抢购示例**：南瓜基础出货箱参考价 `11 G`，卖家在风车集市摊位标价 `18 G`（若低于 `11 G` 会触发低价确认弹窗）；摊位与全服交易市场共用该笔托管库存；卖家下线后两位买家并发抢购最后 1 件，仅第 1 位成交扣款 `18 G`，第 2 位失败且 `0` 扣款，货款自动落盘至卖家待领箱。
+4. **市场定价与并发抢购示例**：南瓜基础出货箱参考价 `48 G`，卖家在风车集市摊位标价 `65 G`（若低于 `48 G` 会触发低价确认弹窗）；摊位与全服交易市场共用该笔托管库存；卖家下线后两位买家并发抢购最后 1 件，仅第 1 位成交扣款 `65 G`，第 2 位失败且 `0` 扣款，货款自动落盘至卖家待领箱。
 
 </details>
 
@@ -281,8 +291,8 @@ flowchart TD
 ## 🚀 快速开始与自建独立服
 
 ### 0. 普通玩家直接下载（无需安装 Godot）
-- **Windows 安装包（推荐）**：[CozyZone_Setup_v0.4.1.exe](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Setup_v0.4.1.exe)（含中文向导与桌面快捷方式，默认直连 Go 200 人独立服 `8.139.5.28:7778`）
-- **Windows 绿色免安装版**：[CozyZone_Portable_v0.4.1_win64.zip](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.4.1/CozyZone_Portable_v0.4.1_win64.zip)（解压直接双击 `CozyZone.exe` 运行）
+- **Windows 安装包（推荐）**：[CozyZone_Setup_v0.5.0.exe](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe)（含中文向导与桌面快捷方式，默认直连 Go 200 人独立服 `8.139.5.28:7778`）
+- **Windows 绿色免安装版**：[CozyZone_Portable_v0.5.0_win64.zip](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip)（解压直接双击 `CozyZone.exe` 运行）
 - **全部发布版本**：[GitHub Releases](https://github.com/MiaTxxx/cozy-zone/releases)
 
 ### 1. 开发者本地源码运行
@@ -295,7 +305,7 @@ godot --path .
 ```
 
 ### 2. 加入联机服务器
-打开游戏 → 标题画面点击 **「联机共游」** → 填写服务器 IP、端口 `7777` 与口令（无口令留空）即可进入自己的私人农场或前往公共世界。
+打开游戏 → 标题画面点击 **「联机共游」** → 已预填公网 Go 高并发独立服 `8.139.5.28`（端口 `7778`，口令留空），一键直连进入自己的私人农场或公共世界。
 - 首次连服会在 `user://player_identity.json` 生成持久角色身份，断线重连自动恢复原角色、好友码与私人农场；**卸载或删除该文件前请先备份**。
 
 ### 3. 本机一键开服（同机双开 / 局域网 / 异地组网）
