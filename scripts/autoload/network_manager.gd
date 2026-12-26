@@ -154,6 +154,7 @@ var client_identity: Dictionary = {}
 # writes must then never touch the player's real user://player_identity.json.
 var identity_is_override: bool = false
 var client_connected: bool = false
+var _meal_pending := false
 var client_welcome_received: bool = false
 var current_zone_key: String = ""
 var remote_peers_in_zone: Dictionary = {} # peer_id -> Dictionary
@@ -656,6 +657,7 @@ func connect_to_server(host: String, port: int, password: String, profile: Dicti
 	identity_is_override = not identity_override.is_empty()
 	client_identity = identity_override.duplicate(true) if identity_is_override else get_or_create_identity()
 	client_connected = false
+	_meal_pending = false
 	client_welcome_received = false
 	remote_peers_in_zone.clear()
 	sleep_ready_count = 0
@@ -686,6 +688,7 @@ func disconnect_from_server(reason: String = "") -> void:
 		multiplayer.multiplayer_peer = null
 	mode = NetMode.SINGLEPLAYER
 	client_connected = false
+	_meal_pending = false
 	client_welcome_received = false
 	remote_peers_in_zone.clear()
 	sleep_ready_count = 0
@@ -976,6 +979,34 @@ func _node_id_allowed(peer_id: int, node_id: String, category: String) -> bool:
 
 # Plot ids are scene content like gather nodes: planting in an invented id would
 # let a client farm invisible plots (every non-market id counts as greenhouse).
+var _bed_positions := {}
+
+func _sprinkler_reaches(machine: Dictionary, plot_id: String) -> bool:
+	var scene := str(machine.get("scene_id",""))
+	if not _bed_positions.has(scene):
+		var beds := {}
+		var packed := load(SceneManager.SCENES[scene]["path"]) as PackedScene
+		var state := packed.get_state()
+		for i in state.get_node_count():
+			var instance := state.get_node_instance(i)
+			if instance == null or instance.resource_path != "res://scenes/entities/farm_plot.tscn":
+				continue
+			# Godot omits a plot_id that matches the exported default.
+			var bed := instance.instantiate()
+			var id := str(bed.get("plot_id"))
+			bed.free()
+			var pos := Vector2.INF
+			for j in state.get_node_property_count(i):
+				match state.get_node_property_name(i,j):
+					&"plot_id": id = str(state.get_node_property_value(i,j))
+					&"position": pos = state.get_node_property_value(i,j)
+			if not id.is_empty() and pos.is_finite():
+				beds[id] = pos
+		_bed_positions[scene] = beds
+	var origin := Vector2(machine["x"],machine["y"])
+	return _bed_positions[scene].has(plot_id) and origin.distance_to(_bed_positions[scene][plot_id]) <= 56.0
+
+
 func _plot_id_allowed(peer_id: int, plot_id: String) -> bool:
 	var table := _valid_nodes()
 	var scene_id := _peer_scene_id(peer_id)
@@ -1740,13 +1771,24 @@ func _rec_spend_coins(rec: Dictionary, amount: int) -> bool:
 	return true
 
 
+func tick_online_fullness() -> void:
+	for pid in peers_by_id:
+		if not _alive_peers.has(pid):
+			continue
+		var rec: Dictionary = peers_by_id[pid]
+		rec["fullness"] = maxf(0.0,_safe_float(rec.get("fullness",100.0),100.0)-GameState.HUNGER_PER_TICK)
+		_send_player_delta(pid,{"fullness":rec["fullness"]})
+
+
 func _rec_spend_energy(rec: Dictionary, amount: float) -> bool:
 	if amount <= 0.0:
 		return true
 	var cur := _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY)
 	if cur <= 0.0:
 		return false
-	rec["energy"] = maxf(0.0, cur - amount)
+	var fed := _safe_float(rec.get("fullness",100.0),100.0)
+	rec["energy"] = maxf(0.0, cur - GameState.effort_cost(amount,fed))
+	rec["fullness"] = maxf(0.0, fed - amount*0.25)
 	return true
 
 
@@ -1838,6 +1880,7 @@ func _rec_full_delta(rec: Dictionary) -> Dictionary:
 		"coins": _safe_int(rec.get("coins", 0)),
 		"inventory": (rec.get("inventory", {}) as Dictionary).duplicate(true),
 		"energy": _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY),
+			"fullness": _safe_float(rec.get("fullness",100.0),100.0),
 		"health": _safe_float(rec.get("health", GameState.MAX_HEALTH), GameState.MAX_HEALTH),
 		"skills": (rec.get("skills", {}) as Dictionary).duplicate(true),
 		"shipping_bin": (rec.get("shipping_bin", {}) as Dictionary).duplicate(true),
@@ -1865,10 +1908,14 @@ func _send_player_delta(peer_id: int, delta: Dictionary, toast: String = "") -> 
 func rpc_sync_player_delta(delta: Dictionary) -> void:
 	if mode != NetMode.CLIENT:
 		return
+	if delta.get("_meal_done",false):
+		_meal_pending = false
 	var toast_msg := str(delta.get("_toast", ""))
 	if delta.has("coins"):
 		GameState.coins = maxi(0, int(delta["coins"]))
 		GameState.coins_changed.emit(GameState.coins)
+	if delta.has("fullness"):
+		GameState.fullness = _safe_float(delta["fullness"],GameState.fullness)
 	if delta.has("energy"):
 		GameState.energy = clampf(float(delta["energy"]), 0.0, GameState.max_energy)
 		GameState.energy_changed.emit(GameState.energy, GameState.max_energy)
@@ -1980,14 +2027,14 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 # Authoritative Farm RPCs
 # ---------------------------------------------------------------------------
 
-func send_farm_action(plot_id: String, crop_id: String) -> void:
+func send_farm_action(plot_id: String, crop_id: String, sprinkler_uid := "") -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
-	req_farm_action.rpc_id(1, plot_id, crop_id)
+	req_farm_action.rpc_id(1, plot_id, crop_id, sprinkler_uid)
 
 
 @rpc("any_peer", "reliable")
-func req_farm_action(plot_id: String, crop_id: String) -> void:
+func req_farm_action(plot_id: String, crop_id: String, sprinkler_uid := "") -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
@@ -1998,6 +2045,14 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 		return
 	var rec: Dictionary = peers_by_id[sender_id]
 	var existing: Variant = GameState.farm_plots.get(plot_id, null)
+	if not sprinkler_uid.is_empty():
+		var machine := GameState.get_machine(sprinkler_uid)
+		if machine.get("machine_id")!="sprinkler" or machine.get("scene_id")!=_peer_scene_id(sender_id) or not _sprinkler_reaches(machine,plot_id):
+			return
+		if existing is Dictionary and not existing.is_empty() and int(existing.get("stage",0))<GameState.FARM_MAX_STAGE and not existing.get("watered",false):
+			existing["watered"] = true
+			_broadcast_farm_plot(plot_id,existing)
+		return
 
 	if existing == null or typeof(existing) != TYPE_DICTIONARY:
 		# Plant
@@ -2010,16 +2065,18 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 			_send_player_delta(sender_id, {}, "%s只能在%s播种，现在是%s" % [crop_name, GameState.get_season_name(crop_season), GameState.get_season_name()])
 			return
 		var seed_item := str(crop["seed_item"])
-		if not _rec_consume_item(rec, seed_item, 1):
-			_send_player_delta(sender_id, {}, "没有%s种子了，去找阿禾领取吧" % crop_name)
+		if GameState.farm_plots.size() >= MAX_FARM_PLOTS or _rec_get_item(rec,seed_item)<1:
+			_send_player_delta(sender_id, {}, "请检查种子和农田容量")
 			return
-		if GameState.farm_plots.size() >= MAX_FARM_PLOTS:
-			_send_player_delta(sender_id, {}, "农田记录已满")
+		if not _rec_spend_energy(rec,1.0):
+			_send_player_delta(sender_id, {}, "体力不足")
 			return
+		_rec_consume_item(rec,seed_item,1)
 		var plot_dict := {"crop": crop_id, "stage": 0, "growth": 0.0, "watered": false}
 		GameState.farm_plots[plot_id] = plot_dict
 		_broadcast_farm_plot(plot_id, plot_dict)
 		_send_player_delta(sender_id, {
+			"energy":rec["energy"], "fullness":rec["fullness"],
 			"inventory_items": {seed_item: _rec_get_item(rec, seed_item)},
 		}, "播下了%s种子，再按 E/F 浇水" % crop_name)
 		return
@@ -2087,7 +2144,7 @@ func req_farm_action(plot_id: String, crop_id: String) -> void:
 	var crop_d: Dictionary = GameState.FARM_CROPS.get(str(plot.get("crop", "")), {})
 	_broadcast_farm_plot(plot_id, plot)
 	_send_player_delta(sender_id, {
-		"energy": float(rec["energy"]),
+		"energy": float(rec["energy"]), "fullness":rec["fullness"],
 	}, "给%s浇了水" % str(crop_d.get("name", "作物")))
 
 
@@ -2780,6 +2837,11 @@ func sync_mine_slime_killed(floor_num: int, slime_idx: int) -> void:
 func send_player_action(action_type: String, payload: Dictionary = {}) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
+	if action_type == "eat_item":
+		if _meal_pending:
+			return
+		push_local_personal_snapshot()
+		_meal_pending = true
 	req_player_action.rpc_id(1, action_type, payload)
 
 
@@ -2964,21 +3026,36 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			_send_player_delta(sender_id, {
 				"inventory_items": inv_d,
 			}, "烹饪完成：%s ×1" % str(recipe.get("name", recipe_id)))
+		"effort":
+			# Mirror the local cost immediately so disconnecting before the next
+			# personal snapshot preserves both the effort and its hunger cost.
+			var base := clampf(_safe_float(payload.get("base",0.0)),0.0,8.0)
+			if base > 0 and _rec_spend_energy(rec,base):
+				_send_player_delta(sender_id,{"fullness":rec["fullness"]})
 		"eat_item":
 			var item_id := str(payload.get("item_id", ""))
 			if not GameState.ENERGY_FOOD_RESTORE.has(item_id):
+				_send_player_delta(sender_id,{"_meal_done":true})
 				return
-			if not _rec_consume_item(rec, item_id, 1):
+			var max_e := float(rec.get("max_energy",GameState.MAX_ENERGY))
+			var fed := _safe_float(rec.get("fullness",100.0),100.0)
+			if fed>=100.0 and float(rec.get("energy",max_e))>=max_e:
+				_send_player_delta(sender_id,{"_meal_done":true},"体力和饱腹已满")
 				return
-			var max_e := float(rec.get("max_energy", GameState.MAX_ENERGY))
+			if not _rec_consume_item(rec,item_id,1):
+				_send_player_delta(sender_id,{"_meal_done":true},"没有这种食物了")
+				return
+			rec["fullness"] = minf(100.0,fed+float(GameState.FOOD_FULLNESS[item_id]))
 			var cur_e := float(rec.get("energy", max_e))
 			var restore := float(GameState.ENERGY_FOOD_RESTORE[item_id])
 			var next_e := clampf(cur_e + restore, 0.0, max_e)
 			rec["energy"] = next_e
 			_send_player_delta(sender_id, {
 				"energy": next_e,
+				"_meal_done":true,
+				"fullness":rec["fullness"],
 				"inventory_items": {item_id: _rec_get_item(rec, item_id)},
-			}, "吃下%s，体力 +%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), int(round(next_e - cur_e))])
+			}, GameState.food_message(item_id,next_e-cur_e,float(rec["fullness"])-fed))
 		"gift":
 			# Gifts used to be settled only on the client, and the personal
 			# snapshot clips a friendship jump to +5: a 45/80-point gift reached
@@ -3169,6 +3246,9 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 
 
 func push_local_personal_snapshot() -> void:
+	# Keep an older local inventory from undoing the server's pending meal.
+	if _meal_pending:
+		return
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
 	var personal_flags: Dictionary = {}
@@ -3328,6 +3408,7 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 		var max_e: Variant = rec.get("max_energy", GameState.MAX_ENERGY)
 		var max_h: Variant = rec.get("max_health", GameState.MAX_HEALTH)
 		rec["energy"] = _safe_float(max_e, GameState.MAX_ENERGY)
+		rec["fullness"] = maxf(60.0,_safe_float(rec.get("fullness",100.0),100.0))
 		rec["health"] = _safe_float(max_h, GameState.MAX_HEALTH)
 		rec["npc_gifts_today"] = {}
 		rec["animals_cared_today"] = {}
@@ -3347,6 +3428,7 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 			"times_passed_out": _safe_int(rec.get("times_passed_out", 0)),
 			"shipping_bin": {},
 			"energy": _safe_float(rec.get("energy", GameState.MAX_ENERGY), GameState.MAX_ENERGY),
+			"fullness": _safe_float(rec.get("fullness",100.0),100.0),
 			"health": _safe_float(rec.get("health", GameState.MAX_HEALTH), GameState.MAX_HEALTH),
 			"npc_gifts_today": {},
 			"animals_cared_today": {},
@@ -3478,6 +3560,7 @@ func rpc_day_started(world_sync: Dictionary, personal_sync: Dictionary, report: 
 	GameState.shipping_bin = {}
 	# A peer/server value can arrive outside the bounds; clamp it here so the bars,
 	# the printed numbers and restore_energy() all agree on the real range.
+	GameState.fullness = _safe_float(personal_sync.get("fullness",100.0),100.0)
 	GameState.energy = clampf(float(personal_sync.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
 	GameState.health = clampf(float(personal_sync.get("health", GameState.max_health)), 0.0, GameState.max_health)
 	GameState.npc_gifts_today = {}

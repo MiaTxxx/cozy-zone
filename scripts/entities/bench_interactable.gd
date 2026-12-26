@@ -15,7 +15,9 @@ func interact(player_node: Node2D) -> void:
 		return
 
 	if player_node != null and player_node.has_method("enter_seat"):
-		player_node.call("enter_seat", global_position + Vector2(0, -2.5), "down", self, false)
+		# The front slat is level with the bench origin. Put the thighs on
+		# that edge so boots hang over the slat instead of resting on top.
+		player_node.call("enter_seat", global_position + Vector2(0, 6.4), "down", self, false)
 		# enter_seat refuses while boating/skiing. The sit toast and the vignette
 		# below must not run for a seat the player never took: a racer skiing past
 		# the bench would otherwise play (and pay the one-shot of) a sit story

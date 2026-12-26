@@ -263,14 +263,14 @@ func _test_scenes_structure() -> void:
 	var val := val_packed.instantiate()
 	var ground := val.get_node_or_null("GroundLayer") as TileMapLayer
 	_assert_true(ground != null, "stream_valley has GroundLayer")
-	var bridge_atlas := ground.get_cell_atlas_coords(Vector2i(19, 11))
+	var bridge_atlas := ground.get_cell_atlas_coords(Vector2i(52, 31))
 	_assert_eq(bridge_atlas, Vector2i(0, 3), "stream_valley bridge tile (0,3) placed at stream crossing")
 	var flowers_found := 0
 	var ysort_val := val.get_node_or_null("YSortRoot")
 	for c in ysort_val.get_children():
 		if str(c.name).begins_with("valley_flower_"):
 			flowers_found += 1
-	_assert_eq(flowers_found, 3, "stream_valley has 3 FlowerPickup nodes")
+	_assert_true(flowers_found >= 3, "stream_valley has >= 3 FlowerPickup nodes")
 	val.free()
 
 	# 3. cottage_yard
@@ -519,21 +519,21 @@ func _test_boat_guards() -> void:
 	var pier_player := boat_lake.get_node("YSortRoot/Player")
 
 	# The whole wooden pier must be a landing spot, not just a 42 px circle.
-	pier_player.global_position = Vector2(296.0, 247.2)
+	pier_player.global_position = Vector2(824.0, 567.2)
 	await physics_frame
 	pier_boat.call("interact", pier_player)
 	_assert_true(bool(pier_player.get("is_boating")), "CoracleBoat boards from the pier")
-	pier_player.global_position = Vector2(200.0, 248.0)
+	pier_player.global_position = Vector2(728.0, 568.0)
 	for _i in range(3):
 		await physics_frame
 	_assert_true(pier_boat.monitorable, "Boat is reachable anywhere on the wooden pier")
 	pier_boat.call("interact", pier_player)
 	_assert_true(not bool(pier_player.get("is_boating")), "Player can leave the boat anywhere on the pier")
-	_assert_true(pier_player.global_position.distance_to(Vector2(200.0, 248.0)) < 1.0, "Leaving on the pier does not teleport the rower")
+	_assert_true(pier_player.global_position.distance_to(Vector2(728.0, 568.0)) < 1.0, "Leaving on the pier does not teleport the rower")
 
 	# A cleared water_bounds export must fall back to the lake rect.
-	var lake_rect := Rect2(10.8 * 16.0, 10.8 * 16.0, 17.4 * 16.0, 9.4 * 16.0)
-	pier_player.global_position = Vector2(248.0, 120.0)
+	var lake_rect := Rect2(43.8 * 16.0, 30.8 * 16.0, 17.4 * 16.0, 9.4 * 16.0)
+	pier_player.global_position = Vector2(776.0, 440.0)
 	pier_boat.set("water_bounds", Rect2())
 	pier_boat.call("interact", pier_player)
 	await physics_frame
@@ -587,8 +587,8 @@ func _test_npc_actor_guards() -> void:
 	gs.set_clock(19 * 60)
 	await physics_frame
 	var smith_eve: Vector2 = smith_npc.call("get_schedule_target")
-	_assert_true(smith_eve.distance_to(Vector2(240, 175.2)) > 1.0, "Blacksmith evening spot avoids the market stall body")
-	_assert_true(smith_eve.distance_to(Vector2(200, 147.2)) < 0.5, "Blacksmith falls back to his post when the stroll spot is blocked")
+	_assert_true(smith_eve.distance_to(Vector2(768, 495.2)) > 1.0, "Blacksmith evening spot avoids the market stall body")
+	_assert_true(smith_eve.distance_to(Vector2(728, 467.2)) < 0.5, "Blacksmith falls back to his post when the stroll spot is blocked")
 	market_sched.queue_free()
 	await process_frame
 	var woods_sched := (load("res://scenes/world/whispering_woods.tscn") as PackedScene).instantiate()
@@ -598,7 +598,7 @@ func _test_npc_actor_guards() -> void:
 	var lumber_npc := woods_sched.get_node("YSortRoot/LumberjackNPC")
 	gs.set_clock(19 * 60)
 	await physics_frame
-	_assert_true(lumber_npc.call("get_schedule_target").distance_to(Vector2(504, 232)) > 1.0, "Lumberjack evening spot avoids the tree trunk")
+	_assert_true(lumber_npc.call("get_schedule_target").distance_to(Vector2(1000, 552)) > 1.0, "Lumberjack evening spot avoids the tree trunk")
 	woods_sched.queue_free()
 	await process_frame
 
@@ -768,8 +768,8 @@ func _test_player_body_guards() -> void:
 	_assert_eq(int(bed_player.get("collision_mask")), 1, "Waking restores world collision")
 	_assert_true(bed_player.global_position.distance_to(bed_stand) < 1.5, "Waking returns the player to the pre-bed spot")
 	var bed_cam := bed_player.get_node("Camera2D") as Camera2D
-	_assert_eq(bed_cam.limit_right, 18 * 16, "Interior camera limit_right matches the map width")
-	_assert_eq(bed_cam.limit_bottom, 13 * 16, "Interior camera limit_bottom matches the map height")
+	_assert_eq(bed_cam.limit_right, 48 * 16, "Interior camera limit_right matches the map width")
+	_assert_eq(bed_cam.limit_bottom, 34 * 16, "Interior camera limit_bottom matches the map height")
 	bed_room.queue_free()
 	await process_frame
 	_reset_ui_state()
@@ -1042,6 +1042,7 @@ func _test_spawn_clearance() -> void:
 		await physics_frame
 		var space: PhysicsDirectSpaceState2D = map.get_world_2d().direct_space_state
 		var label := str(path).get_file().get_basename()
+		_check_terrain_art(map, label, space)
 		var spawns := map.get_node_or_null("Spawns")
 		if spawns != null:
 			for child in spawns.get_children():
@@ -1060,6 +1061,37 @@ func _test_spawn_clearance() -> void:
 		map.queue_free()
 		await process_frame
 	await process_frame
+
+
+func _check_terrain_art(map: Node, id: String, space: PhysicsDirectSpaceState2D) -> void:
+	var art := map.get_node_or_null("TerrainArt") as TextureRect
+	_assert_true(art != null and art.texture != null, id + " loads painted terrain")
+	if art == null or art.texture == null:
+		return
+	var ground := map.get_node("GroundLayer") as TileMapLayer
+	var bounds := Vector2(map.get("map_width_tiles"), map.get("map_height_tiles")) * 16
+	_assert_eq(art.texture.resource_path, "res://assets/maps/%s.png" % id, id + " uses its own terrain")
+	_assert_eq(art.get_rect(), Rect2(Vector2.ZERO, bounds), id + " terrain covers the map")
+	_assert_true(art.visible and art.mouse_filter == Control.MOUSE_FILTER_IGNORE, id + " terrain leaves input to players")
+	_assert_true(not ground.visible and not map.get_node("DecorLayer").visible, id + " avoids drawing duplicate tiles")
+	if map.get("_season_shader_live"):
+		_assert_true(art.material != null and art.material == ground.material, id + " terrain follows the seasons")
+	if id == "cottage_yard":
+		var mailbox := map.get_node("YSortRoot/YardMailbox") as Area2D
+		_assert_true(mailbox.visible and not mailbox.get_node("MainSprite").visible, "Only the painted mailbox is drawn")
+		_assert_true(mailbox.monitorable and not mailbox.get_node("CollisionShape2D").disabled, "Mailbox remains interactive")
+	if id in ["stream_valley", "mirror_lake"]:
+		# A hidden TileMapLayer must still block water and leave the crossing open.
+		var query := PhysicsPointQueryParameters2D.new()
+		query.collision_mask = 1
+		var crossing := Vector2i(52, 31) if id == "stream_valley" else Vector2i(57, 35)
+		for cell in [crossing, crossing + Vector2i.UP, crossing + Vector2i.DOWN * 2]:
+			query.position = ground.to_global(ground.map_to_local(cell))
+			var blocked := false
+			for hit in space.intersect_point(query):
+				if hit.collider == ground:
+					blocked = true
+			_assert_eq(blocked, cell != crossing, "%s water collision at %s" % [id, cell])
 
 
 func _static_blocks_at(space: PhysicsDirectSpaceState2D, pos: Vector2) -> Array[String]:
@@ -1111,10 +1143,10 @@ func _test_mine_floor_guards() -> void:
 	for _i in range(3):
 		await physics_frame
 	var mine_player := first.get_node("YSortRoot/Player") as Node2D
-	_assert_true(mine_player.global_position.distance_to(Vector2(208, 96)) < 2.0,
+	_assert_true(mine_player.global_position.distance_to(Vector2(544, 144)) < 2.0,
 		"Floor 1 leaves the player at DefaultSpawn (got %s)" % str(mine_player.global_position))
 	_assert_true(mine_player.global_position.x >= 0.0 and mine_player.global_position.y >= 0.0
-		and mine_player.global_position.x <= 26 * 16 and mine_player.global_position.y <= 18 * 16,
+		and mine_player.global_position.x <= 68 * 16 and mine_player.global_position.y <= 48 * 16,
 		"Floor 1 keeps the player inside the chamber (got %s)" % str(mine_player.global_position))
 	gs.set_gather_cooldown("mine_1_rock_5", 9999.0)
 	first.queue_free()
@@ -1622,7 +1654,7 @@ func _test_mine_floor_reentry() -> void:
 			if used.has(deep.call("_safe_ladder_pos", tile)):
 				bad += 1
 	_assert_eq(bad, 0, "No out-of-bounds ladder report relocates onto an occupied tile")
-	_assert_eq(used.size(), 20, "Floor 200 caps at 16 rocks + 4 slimes")
+	_assert_eq(used.size(), 58, "Floor 200 caps at 48 rocks + 10 slimes")
 	deep.queue_free()
 	await process_frame
 	_reset_ui_state()
@@ -5299,6 +5331,17 @@ func _test_character_sprite_guards() -> void:
 				else:
 					expect = "res://assets/sprites/characters/%s_full_sheet.png" % gender
 				var sf: SpriteFrames = helper_script.load_player_frames(gender, outfit, hair)
+				var prefix := expect.trim_suffix("_full_sheet.png")
+				var actions := load(prefix + "_actions.png") as Texture2D
+				_assert_true(actions != null and actions.get_size() == Vector2(768, 2376),
+					prefix + " has nine tools with front, back and mirrorable side frames")
+				var actor: SpriteFrames = helper_script.load_actor_frames(gender, outfit, hair)
+				for pose in ["sit_", "sleep_", "row_", "ski_"]:
+					for direction in dirs:
+						var last := actor.get_frame_texture(pose + direction, 7) as AtlasTexture
+						_assert_true(last != null and last.atlas.resource_path == prefix + "_poses.png"
+							and last.region.size == Vector2(96, 88) and last.region.end.y <= last.atlas.get_height(),
+							prefix + " keeps appearance for " + pose + direction)
 				var tag := "%s/%s/%s" % [gender, outfit, hair]
 				_assert_eq(sf.get_animation_names().size(), 8, tag + " exposes 4 idle + 4 walk animations")
 				var idle0 := sf.get_frame_texture("idle_down", 0) as AtlasTexture
@@ -6507,7 +6550,7 @@ func _test_vehicle_portal_guards() -> void:
 	var van := city.get_node_or_null("YSortRoot/CityShuttleVan") as Node2D
 	_assert_true(city_player != null and van != null, "tiny_city has a player and a shuttle van")
 	if city_player != null and van != null:
-		city_player.global_position = Vector2(296, 260)
+		city_player.global_position = Vector2(792, 548)
 		await create_timer(0.4).timeout
 		var van_before: Vector2 = van.global_position
 		await create_timer(0.5).timeout
@@ -6517,7 +6560,7 @@ func _test_vehicle_portal_guards() -> void:
 		van_before = van.global_position
 		await create_timer(0.5).timeout
 		_assert_true(van_before.distance_to(van.global_position) < 1.0, "The shuttle yields to a pedestrian ahead of it")
-		city_player.global_position = Vector2(296, 260)
+		city_player.global_position = Vector2(792, 548)
 		van_before = van.global_position
 		await create_timer(0.5).timeout
 		_assert_true(van_before.distance_to(van.global_position) > 5.0, "The shuttle resumes once the road is clear")
@@ -7485,6 +7528,8 @@ func _test_tool_visual_guards() -> void:
 	tv_player.call("play_tool_action", "axe", 0.36)
 	await physics_frame
 	_assert_true(tv_held.visible, "Classic swing keeps the held tool visible")
+	_assert_true(tv_burst.visible and tv_burst.sprite_frames.get_frame_count("default") == 8,
+		"Classic swings now animate the body along with the held tool")
 	await create_timer(0.5).timeout
 	_assert_true(tv_held.visible and not bool(tv_player.get("_is_swinging_tool")), "Classic swing settles back to the rest pose")
 
@@ -7714,9 +7759,10 @@ func _test_slime_mine_combat_guards() -> void:
 		s.set("hp", 1)
 		s.call("take_damage", 9999)
 	await process_frame
-	_assert_eq(int(gs.coins) - coins0, 2, "A slime kill pays its coins once")
-	_assert_eq(int(gs.get_item_count("rock")) - rocks0, 1, "A slime kill pays its rock once")
-	_assert_eq(int(gs.get_skill_xp("combat")) - xp0, 5, "A slime kill pays its combat XP once")
+	var slime_n := slimes.size()
+	_assert_eq(int(gs.coins) - coins0, 2 * slime_n, "Each slime kill pays its coins once")
+	_assert_eq(int(gs.get_item_count("rock")) - rocks0, 1 * slime_n, "Each slime kill pays its rock once")
+	_assert_eq(int(gs.get_skill_xp("combat")) - xp0, 5 * slime_n, "Each slime kill pays its combat XP once")
 	farm.queue_free()
 	await process_frame
 
@@ -7735,7 +7781,7 @@ func _test_slime_mine_combat_guards() -> void:
 				shifted.append(key)
 	var coins1 := int(gs.coins)
 	_assert_eq(relive, 0, "A floor's killed slimes do not respawn on re-entry")
-	_assert_eq(coins1, coins0 + 2, "Re-entering the mine pays no extra slime coins")
+	_assert_eq(coins1, coins0 + 2 * slime_n, "Re-entering the mine pays no extra slime coins")
 	_assert_eq(shifted.size(), 0, "Skipping a dead slime does not reshuffle the floor's rocks (%s)" % str(shifted))
 	reentry.queue_free()
 	await process_frame
@@ -8830,7 +8876,8 @@ func _test_remote_player_state_guards() -> void:
 	# from its bits, so standing always clears sitting/lying/boating, and a far
 	# state snaps instead of gliding off the actor.
 	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 4}, true)
-	_assert_true(spr.scale.is_equal_approx(Vector2(0.41, 0.35)), "The sitting pose still applies")
+	_assert_true(spr.scale.is_equal_approx(Vector2.ONE*0.4) and spr.animation == "sit_down" and spr.offset.y == -35.0,
+		"Network updates use the seated frames at natural scale")
 	rp.call("apply_network_state", {"pos": Vector2(120.0, 120.0), "state_bits": 0}, true)
 	_assert_true(spr.scale.is_equal_approx(Vector2(0.4, 0.4)) and absf(spr.offset.y + 24.0) < 0.001,
 		"Standing clears the sitting pose and offset")
@@ -8995,6 +9042,18 @@ func _test_chair_seat_guards() -> void:
 	_assert_eq(int(p.collision_mask), 0, "Seated player drops collision")
 	_assert_eq(str(p.get("facing_dir_name")), "right", "WoodChair_1 seat_facing drives facing")
 	_assert_true(pl.visible and pl.text.contains("起身"), "Seated prompt is the stand-up prompt")
+	var sitting := p.get_node("AnimatedSprite2D") as AnimatedSprite2D
+	var left_seat := chair1.get_node("Sprite2D") as Sprite2D
+	var right_seat := chair2.get_node("Sprite2D") as Sprite2D
+	_assert_true(sitting.animation == "sit_right" and sitting.scale.is_equal_approx(Vector2.ONE*0.4),
+		"Chair uses the bent-knee side pose without flattening the head")
+	_assert_true(not left_seat.flip_h and right_seat.flip_h, "Chair backs face away from the table")
+	# The seat surface is 42 pixels from the top of the 80px chair sprite.
+	var cushion := left_seat.to_global(left_seat.offset + Vector2(4,2))
+	var contact := sitting.to_global(sitting.offset + Vector2(0,19))
+	_assert_true(cushion.distance_to(contact) < 1.0, "Hips meet the centre of the chair cushion")
+	var table := interior.get_node("YSortRoot/DiningTable") as Node2D
+	_assert_true(table.position.is_equal_approx((chair1.position + chair2.position)*0.5), "Dining table is centred between chairs")
 
 	# 2. A boating/skiing player is refused by enter_seat; seat state stays clean.
 	p.call("exit_seat", true)
@@ -10508,7 +10567,7 @@ func _test_camera_bounds_guards() -> void:
 				and visible.end.x <= bounds.end.x + 0.5 and visible.end.y <= bounds.end.y + 0.5,
 				"%s corner %s keeps the view inside the ground (view=%s)" % [scene_id, str(corner), str(visible)])
 		if scene_id == "cottage_interior":
-			_assert_true(cam.zoom.x > 4.0, "cottage_interior raises the authored 4x zoom just enough to fit")
+			_assert_true(is_equal_approx(cam.zoom.x, 4.0), "cottage_interior fits comfortably at its authored 4x zoom")
 		if scene_id == "cottage_yard":
 			_assert_true(is_equal_approx(cam.zoom.x, 3.0), "cottage_yard keeps its 3x camera")
 		map.queue_free()
@@ -10521,7 +10580,7 @@ func _test_camera_bounds_guards() -> void:
 	await physics_frame
 	var wplayer := wide.get_node("YSortRoot/Player") as CharacterBody2D
 	var wcam := wplayer.get_node("Camera2D") as Camera2D
-	var wbounds := Rect2(Vector2.ZERO, Vector2(40 * 16, 24 * 16))
+	var wbounds := Rect2(Vector2.ZERO, Vector2(106 * 16, 64 * 16))
 	for zoom in [2.0, 3.0, 4.0]:
 		wcam.zoom = Vector2(zoom, zoom)
 		wcam.reset_smoothing()
@@ -10551,8 +10610,8 @@ func _test_camera_bounds_guards() -> void:
 	root.add_child(next)
 	await process_frame
 	var next_cam := (next.get_node("YSortRoot/Player") as CharacterBody2D).get_node("Camera2D") as Camera2D
-	_assert_eq(next_cam.limit_right, 40 * 16, "Scene replacement rebuilds camera limit_right")
-	_assert_eq(next_cam.limit_bottom, 24 * 16, "Scene replacement rebuilds camera limit_bottom")
+	_assert_eq(next_cam.limit_right, 106 * 16, "Scene replacement rebuilds camera limit_right")
+	_assert_eq(next_cam.limit_bottom, 64 * 16, "Scene replacement rebuilds camera limit_bottom")
 	next.queue_free()
 	await process_frame
 
@@ -10594,6 +10653,8 @@ func _test_camera_bounds_guards() -> void:
 	await process_frame
 	await process_frame
 	var rs := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	rs.set("map_width_tiles", 18)
+	rs.set("map_height_tiles", 13)
 	root.add_child(rs)
 	await process_frame
 	await physics_frame
@@ -10614,13 +10675,15 @@ func _test_camera_bounds_guards() -> void:
 	await process_frame
 
 	# 4:3 (1024x768) has a TALLER canvas (1280x960): the vertical fit is what
-	# keeps the 13-tile room from showing void above/below its floor.
+	# keeps a small 13-tile room from showing void above/below its floor.
 	root.size = Vector2i(1024, 768)
 	await process_frame
 	await process_frame
 	var tall_canvas := root.get_visible_rect().size
 	_assert_true(tall_canvas.y > 900.0, "4:3 canvas is taller than the design viewport (got %s)" % str(tall_canvas))
 	var tall := (load("res://scenes/world/cottage_interior.tscn") as PackedScene).instantiate()
+	tall.set("map_width_tiles", 18)
+	tall.set("map_height_tiles", 13)
 	root.add_child(tall)
 	await process_frame
 	await physics_frame
@@ -12309,8 +12372,7 @@ func _test_lobby_guards() -> void:
 
 
 func _test_remote_player_poses() -> void:
-	# Observers must see the same pose the actor sees: sitting squashes onto the
-	# bench and lying stretches onto the bed, both with rotation 0.
+	# Observers must use the same contact points and scale as the local actor.
 	var packed := load("res://scenes/entities/remote_player.tscn") as PackedScene
 	_assert_true(packed != null, "remote_player scene loads")
 	var rp := packed.instantiate()
@@ -12322,11 +12384,11 @@ func _test_remote_player_poses() -> void:
 	_assert_true(spr.scale.is_equal_approx(base) and absf(spr.rotation) < 0.001 and spr.offset.y == -24.0,
 		"Remote standing pose is upright at 0.4 scale")
 	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 4}, true)
-	_assert_true(spr.scale.is_equal_approx(Vector2(0.41, 0.35)) and absf(spr.rotation) < 0.001,
-		"Remote sitting pose mirrors the local squash")
+	_assert_true(spr.scale.is_equal_approx(base) and absf(spr.rotation) < 0.001 and spr.offset.y == -35.0,
+		"Remote sitting pose keeps proportions and anchors hips above the floor")
 	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 8}, true)
-	_assert_true(spr.scale.is_equal_approx(Vector2(0.38, 0.36)) and absf(spr.rotation) < 0.001,
-		"Remote lying pose mirrors the local squash instead of rotating the sprite")
+	_assert_true(spr.scale.is_equal_approx(Vector2(0.38, 0.36)) and absf(spr.rotation) < 0.001 and spr.offset.y == -31.0,
+		"Remote sleeping pose rests its head on the pillow")
 	rp.call("apply_network_state", {"pos": Vector2.ZERO, "state_bits": 0}, true)
 	_assert_true(spr.scale.is_equal_approx(base) and spr.offset.y == -24.0, "Remote pose returns to standing")
 	rp.free()
@@ -12820,7 +12882,9 @@ func _test_shader_guards() -> void:
 	# script writes keeps its authored default for the whole session.
 	var table := [
 		["res://resources/shaders/seasonal_world.gdshader",
-			["res://scripts/world/world_map_base.gd"], ""],
+			["res://scripts/world/world_map_base.gd","res://scripts/world/weather_surfaces.gd"], ""],
+		["res://resources/shaders/rain_pool.gdshader",
+			["res://scripts/world/weather_surfaces.gd"], ""],
 		["res://resources/shaders/world_grade.gdshader",
 			["res://scripts/world/world_map_base.gd"], ""],
 		["res://resources/shaders/title_backdrop_alive.gdshader",
@@ -12861,7 +12925,7 @@ func _test_shader_guards() -> void:
 			_assert_true(not _shader_uniform_names(broken).has("wetness"), "uniform parser drops removed names")
 	for name in all_written:
 		_assert_true(all_declared.has(name),
-			"set_shader_parameter('%s') matches no uniform in the three seasonal shaders" % name)
+			"set_shader_parameter('%s') matches no uniform in the checked shaders" % name)
 
 	var tscn := _shader_read_text("res://scenes/ui/title_screen.tscn")
 	_assert_true("title_backdrop_alive.gdshader" in tscn, "title_screen.tscn uses the alive backdrop shader")
@@ -12936,7 +13000,7 @@ func _shader_uniform_names(src: String) -> Array[String]:
 		if idx <= 0:
 			continue
 		var name := rest.substr(idx + 1).strip_edges()
-		for sep in [" ", "=", ":"]:
+		for sep in [" ", "=", ":", ";"]:
 			var cut := name.find(sep)
 			if cut > 0:
 				name = name.substr(0, cut)
@@ -13514,12 +13578,12 @@ func _test_sunnyside_farmstead() -> void:
 	# 2. Farmstead scene layout
 	var yard := (load("res://scenes/world/cottage_yard.tscn") as PackedScene).instantiate()
 	root.add_child(yard)
-	_assert_eq(int(yard.get("map_width_tiles")), 56, "cottage_yard is 56 tiles wide")
-	_assert_eq(int(yard.get("map_height_tiles")), 30, "cottage_yard is 30 tiles tall")
-	var east_gate := (yard.get_node("DecorLayer") as TileMapLayer).get_cell_source_id(Vector2i(43, 11))
+	_assert_eq(int(yard.get("map_width_tiles")), 148, "cottage_yard is 148 tiles wide")
+	_assert_eq(int(yard.get("map_height_tiles")), 80, "cottage_yard is 80 tiles tall")
+	var east_gate := (yard.get_node("DecorLayer") as TileMapLayer).get_cell_source_id(Vector2i(89, 36))
 	_assert_eq(east_gate, -1, "The east farm fence has a path gate")
 	_assert_true((yard.get_node("YSortRoot").get_node_or_null("VillagerGrandma") != null), "The expanded yard keeps its villagers")
-	_assert_eq((yard.get_node("Portals/ToWindmillMarket") as Node2D).position, Vector2(21.5 * 16.0, 29.5 * 16.0), "The south market portal moved to the new edge")
+	_assert_eq((yard.get_node("Portals/ToWindmillMarket") as Node2D).position, Vector2(67.5 * 16.0, 79.5 * 16.0), "The south market portal moved to the new edge")
 	for node_name in [
 		"FarmerNPC", "FarmPlotCarrot", "FarmPlotCabbage", "FarmPlotPumpkin", "FarmPlotSunflower",
 		"FarmChickenA", "FarmChickenB", "FarmDuck", "FarmSheep", "FarmCow", "FarmSign",
@@ -14236,6 +14300,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	var total_boulders := 0
 	var total_brambles := 0
 	var seen_tree_variants: Dictionary = {}
+	var seen_canopies: Dictionary = {}
 	var min_tree_visual_h := 9999.0
 	for sid in outdoor_maps:
 		var sc := (load("res://scenes/world/%s.tscn" % sid) as PackedScene).instantiate()
@@ -14261,13 +14326,19 @@ func _test_calendar_snow_and_ecology() -> void:
 						tex_h = 34.0
 					elif tv_name == "forest_oak":
 						tex_h = 33.0
-					min_tree_visual_h = minf(min_tree_visual_h, tex_h * cs.y)
+					var style := str(child.get("canopy_style"))
+					seen_canopies[style] = true
+					var h := float(child.get("canopy_height"))
+					min_tree_visual_h = minf(min_tree_visual_h, h if h > 0 else tex_h * cs.y)
+					if style != "auto":
+						_assert_true(child.call("_canopy_region",style).has_area(), sid+" valid tree region "+style)
 				elif k == "boulder":
 					total_boulders += 1
 				elif k == "bramble":
 					total_brambles += 1
 		sc.free()
 	_assert_true(total_trees >= 35, "Outdoor maps contain >=35 choppable trees (found=%d)" % total_trees)
+	_assert_true(seen_canopies.size() >= 14, "Outdoor maps use at least fourteen distinct canopy silhouettes")
 	_assert_true(min_tree_visual_h >= 68.0, "Every tree visual height >= 68px (min=%.1f)" % min_tree_visual_h)
 	_assert_true(total_boulders >= 20, "Outdoor maps contain >=20 smashable boulders (found=%d)" % total_boulders)
 	_assert_true(total_brambles >= 10, "Outdoor maps contain >=10 slashable brambles (found=%d)" % total_brambles)
@@ -14298,14 +14369,16 @@ func _test_calendar_snow_and_ecology() -> void:
 	_assert_true(clock_day_lbl != null and "周一" in clock_day_lbl.text, "HUD clock shows weekday")
 	_assert_true(luck_icon_node != null and "运气" in luck_icon_node.tooltip_text, "HUD luck icon tooltip shows daily luck")
 	_assert_true(energy_lbl != null and "270" in energy_lbl.text, "HUD energy label shows 270")
-	_assert_true(energy_bar != null and bool(energy_bar.get("vertical")) and is_equal_approx(float(energy_bar.get("max_value")), 270.0), "HUD energy bar is vertical with max 270")
+	_assert_true(energy_bar != null and not bool(energy_bar.get("vertical")) and is_equal_approx(float(energy_bar.get("max_value")), 270.0), "HUD energy bar is horizontal with max 270")
+	var hunger_bar := hud.get_node_or_null("Root/VitalityDock/FullnessPanel/FullnessBar") as Control
+	_assert_true(hunger_bar != null and is_equal_approx(float(hunger_bar.get("max_value")),100.0), "HUD fullness has max 100")
 	var health_lbl := hud.get_node_or_null("Root/VitalityDock/HealthPanel/HealthLabel") as Label
 	var health_bar_node := hud.get_node_or_null("Root/VitalityDock/HealthPanel/HealthBar") as Control
 	var hud_hotbar := hud.get_node_or_null("Root/ActionRow/HotbarRow")
 	_assert_true(hud_hotbar != null and hud_hotbar.get_child_count() == 4, "HUD hotbar has 4 slots")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0") != null, "HUD hotbar builds slot 0")
 	_assert_true(health_lbl != null and "100" in health_lbl.text, "HUD health label shows 100")
-	_assert_true(health_bar_node != null and bool(health_bar_node.get("vertical")) and is_equal_approx(float(health_bar_node.get("max_value")), 100.0), "HUD health bar is vertical with max 100")
+	_assert_true(health_bar_node != null and not bool(health_bar_node.get("vertical")) and is_equal_approx(float(health_bar_node.get("max_value")), 100.0), "HUD health bar is horizontal with max 100")
 	var clock_bar_node := hud.get_node_or_null("Root/ClockPanel/MainRow/ClockBar") as Control
 	_assert_true(clock_bar_node != null and is_equal_approx(float(clock_bar_node.get("ratio")), 0.0), "HUD clock dial starts at ratio 0.0 at 06:00")
 	var summary_scene := load("res://scenes/ui/day_summary.tscn") as PackedScene
@@ -15108,7 +15181,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	market_scene.free()
 	if belt != null and belt.get_child_count() > 0:
 		var slot0 := belt.get_child(0) as Control
-		_assert_true(slot0.custom_minimum_size.x == 44.0 and slot0.custom_minimum_size.y == 44.0, "HUD ToolBelt slot uses unified 44x44 size")
+		_assert_true(slot0.custom_minimum_size == Vector2(60, 66), "HUD ToolBelt slot uses unified 60x66 size")
 	if hud != null:
 		var banner_label := hud.get_node_or_null("Root/ActiveToolBanner/ActiveToolLabel") as Label
 		_assert_true(banner_label != null and banner_label.clip_text, "Active tool banner clips instead of bleeding past its frame")
@@ -15210,15 +15283,15 @@ func _test_visual_polish() -> void:
 	_assert_true(tool_belt != null and tool_belt.get_child_count() == 8, "ActionRow has 8 tool slots")
 	_assert_true(hotbar != null and hotbar.get_child_count() == 4, "ActionRow has 4 hotbar slots")
 	var axe_slot := hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe") as Button
-	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 0.4), "Locked tool slot is dimmed at 40% in the belt")
+	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 1.0) and axe_slot.get_node("Lock").visible, "Locked tool keeps full contrast and displays a lock")
 	_assert_true(axe_slot != null and gs.get_tool_unlock_hint("axe") in axe_slot.tooltip_text, "Locked tool slot tooltip names where to get it")
 	gs.unlock_tool("axe")
 	hud.call("_refresh_tool_belt")
-	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 1.0), "Unlocked tool slot brightens back to full alpha")
+	_assert_true(axe_slot != null and is_equal_approx(axe_slot.modulate.a, 1.0) and not axe_slot.get_node("Lock").visible, "Unlocked tool hides the lock")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_axe/KeyLabel") != null, "Tool slots show key labels")
 	_assert_true(hud.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0/KeyLabel") != null, "Hotbar slots show key labels")
 	var top_card := hud.get_node_or_null("Root/TopLeftCard") as Control
-	_assert_true(top_card != null and top_card.size.x == 264.0 and top_card.size.y == 76.0, "TopLeftCard uses compact 264x76 layout")
+	_assert_true(top_card != null and top_card.size.x == 308.0 and top_card.size.y == 106.0, "TopLeftCard has space for three readable rows")
 	hud.queue_free()
 	await process_frame
 
@@ -15272,7 +15345,7 @@ func _test_visual_polish() -> void:
 	var npc_marker := yard_npc.get_node_or_null("MarkerLabel") as Label if yard_npc != null else null
 	_assert_true(npc_marker != null and is_equal_approx(npc_marker.scale.x, 1.0 / 3.0), "NPC marker label compensates the 3x camera")
 	var yard_bench := yard.get_node_or_null("YSortRoot/BenchInteractable") as Node2D
-	_assert_true(yard_bench != null and is_equal_approx(yard_bench.position.x, 27.5 * 16.0) and is_equal_approx(yard_bench.position.y, 10.0 * 16.0), "Yard bench moved beside the main road")
+	_assert_true(yard_bench != null and is_equal_approx(yard_bench.position.x, 73.5 * 16.0) and is_equal_approx(yard_bench.position.y, 35.0 * 16.0), "Yard bench moved beside the main road")
 	yard.queue_free()
 	await process_frame
 
@@ -15320,8 +15393,8 @@ func _test_visual_polish() -> void:
 	_assert_true(tool_banner != null and is_equal_approx(tool_banner.modulate.a, 0.0), "HUD ActiveToolBanner starts hidden (modulate.a == 0.0)")
 	var seed_slot := hud2.get_node_or_null("Root/ActionRow/ToolBelt/ToolSlot_seed") as Control
 	var hb0 := hud2.get_node_or_null("Root/ActionRow/HotbarRow/HotbarSlot_0") as Control
-	_assert_true(seed_slot != null and seed_slot.custom_minimum_size == Vector2(44, 44), "ToolSlot_seed is 44x44")
-	_assert_true(hb0 != null and hb0.custom_minimum_size == Vector2(44, 44), "HotbarSlot_0 is 44x44")
+	_assert_true(seed_slot != null and seed_slot.custom_minimum_size == Vector2(60, 66), "ToolSlot_seed is 60x66")
+	_assert_true(hb0 != null and hb0.custom_minimum_size == Vector2(60, 66), "HotbarSlot_0 is 60x66")
 	_assert_true(seed_slot != null and seed_slot.get_node_or_null("Disc") is NinePatchRect, "ToolSlot_seed Disc is NinePatchRect")
 	_assert_true(hb0 != null and hb0.get_node_or_null("Disc") is NinePatchRect, "HotbarSlot_0 Disc is NinePatchRect")
 	hud2.queue_free()
@@ -15375,7 +15448,7 @@ func _test_farm_plot_seeding_visuals() -> void:
 		"res://assets/sprites/farm/soil_wet_alt.png",
 	]:
 		var bed := load(bed_path) as Texture2D
-		_assert_true(bed != null and bed.get_width() == 16 and bed.get_height() == 12, "Farm bed texture is 16x12: " + bed_path)
+		_assert_true(bed != null and bed.get_size() == Vector2(64,48), "Farm bed texture is 64x48: " + bed_path)
 
 	var plot_scene := load("res://scenes/entities/farm_plot.tscn") as PackedScene
 	_assert_true(plot_scene != null, "farm_plot.tscn loads for seeding visuals")
@@ -15387,6 +15460,7 @@ func _test_farm_plot_seeding_visuals() -> void:
 	await process_frame
 
 	var soil := plot.get_node("SoilSprite") as Sprite2D
+	_assert_true(soil.texture.get_size()*soil.scale == Vector2(32,24), "Higher resolution soil preserves the 32x24 world footprint")
 	var crop := plot.get_node("CropSprite") as Sprite2D
 	var seed0_paths := {}
 
@@ -15401,13 +15475,13 @@ func _test_farm_plot_seeding_visuals() -> void:
 			var tex_path := crop.texture.resource_path
 			if stage == 0:
 				_assert_true(tex_path.ends_with("%s_seed0.png" % crop_id), "%s stage 0 uses distinct %s_seed0.png" % [crop_id, crop_id])
-				_assert_eq(crop.texture.get_width(), 16, "%s_seed0 is 16px wide matching bed" % crop_id)
-				_assert_eq(crop.texture.get_height(), 12, "%s_seed0 is 12px tall matching bed" % crop_id)
+				_assert_eq(crop.texture.get_width(), 64, "%s_seed0 matches 64px soil bed" % crop_id)
+				_assert_eq(crop.texture.get_height(), 48, "%s_seed0 matches 48px soil bed" % crop_id)
 				_assert_eq(crop.offset, soil.offset, "%s_seed0 aligns 1:1 inside soil bed" % crop_id)
 				seed0_paths[tex_path] = true
 			else:
 				_assert_true(tex_path.ends_with("%s_%02d.png" % [crop_id, stage]), "%s stage %d uses its Sunnyside growth art" % [crop_id, stage])
-				var base_y := (crop.offset.y + crop.texture.get_height() * 0.5) * 2.0
+				var base_y := (crop.offset.y + crop.texture.get_height() * 0.5) * 0.5
 				_assert_true(absf(base_y - 6.0) < 0.01, "%s stage %d roots inside soil centre (base=%.2f)" % [crop_id, stage, base_y])
 
 	_assert_eq(seed0_paths.size(), 4, "All 4 yard crops have distinct stage-0 sown seed sprites")
@@ -15607,11 +15681,11 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 	await process_frame
 	var y_ground := yard.get_node_or_null("GroundLayer") as TileMapLayer
 	var y_decor := yard.get_node_or_null("DecorLayer") as TileMapLayer
-	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(24, 11)), Vector2i(4, 6), "cottage_yard (24,11) uses T_DIRT_INNER_NW")
-	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(25, 11)), Vector2i(5, 6), "cottage_yard (25,11) uses T_DIRT_INNER_NE")
-	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(21, 12)), Vector2i(6, 6), "cottage_yard (21,12) uses T_DIRT_INNER_SW")
-	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(22, 12)), Vector2i(7, 6), "cottage_yard (22,12) uses T_DIRT_INNER_SE")
-	_assert_eq(y_decor.get_cell_atlas_coords(Vector2i(11, 17)), Vector2i(0, 8), "cottage_yard fence south end uses T_FENCE_END_S")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(70, 36)), Vector2i(4, 6), "cottage_yard (70,36) uses T_DIRT_INNER_NW")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(71, 36)), Vector2i(5, 6), "cottage_yard (71,36) uses T_DIRT_INNER_NE")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(67, 37)), Vector2i(6, 6), "cottage_yard (67,37) uses T_DIRT_INNER_SW")
+	_assert_eq(y_ground.get_cell_atlas_coords(Vector2i(68, 37)), Vector2i(7, 6), "cottage_yard (68,37) uses T_DIRT_INNER_SE")
+	_assert_eq(y_decor.get_cell_atlas_coords(Vector2i(57, 42)), Vector2i(0, 8), "cottage_yard fence south end uses T_FENCE_END_S")
 
 	var w_lights := yard.get_node_or_null("WorldLights") as Node2D
 	_assert_true(w_lights != null and w_lights.get_child_count() >= 5, "cottage_yard mounts WorldLights warm glow sprites")
@@ -15625,12 +15699,21 @@ func _test_stardew_hud_title_walk_and_map_polish() -> void:
 	# 4. Winter tree visuals & seasonal switching regression check
 	var yard_oak := yard.get_node_or_null("YSortRoot/OakTree_1")
 	var yard_oak_spr := yard_oak.get_node_or_null("MainSprite") as AnimatedSprite2D if yard_oak != null else null
+	var orchard := yard.get_node("YSortRoot/TimberTree_1/MainSprite") as AnimatedSprite2D
+	var spring_scale := orchard.scale
+	for season_anim in ["default", "winter"]:
+		_assert_eq(orchard.sprite_frames.get_frame_count(season_anim), 4, season_anim + " orchard idle frames")
+		var frame := orchard.sprite_frames.get_frame_texture(season_anim, 0) as AtlasTexture
+		_assert_true(frame != null and Rect2(Vector2.ZERO, frame.atlas.get_size()).encloses(frame.region), "Orchard tree fits atlas")
+		_assert_true(is_zero_approx(orchard.offset.y + 0.5 * frame.get_height()), "Orchard tree pivots at its roots")
 	_assert_true(yard_oak_spr != null and yard_oak_spr.sprite_frames.has_animation("winter"), "OakTree_1 has dedicated winter animation")
 	_assert_eq(str(yard_oak_spr.animation), "default", "OakTree_1 plays default canopy in spring")
 	_assert_true(yard_oak_spr.material != null, "OakTree_1 uses seasonal shader in spring")
 	gs.set_season("winter", false)
 	await process_frame
 	_assert_eq(str(yard_oak_spr.animation), "winter", "OakTree_1 switches to bare/snow winter animation in winter")
+	_assert_eq(orchard.scale, spring_scale, "Orchard tree keeps the same scale in snow")
+	_assert_eq(str(orchard.animation), "winter", "Orchard tree uses snowy row")
 	_assert_true(yard_oak_spr.material == null, "OakTree_1 bypasses bleaching shader in winter")
 	gs.set_season("spring", false)
 	await process_frame

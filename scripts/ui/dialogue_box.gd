@@ -24,7 +24,14 @@ var _choices_scroll: ScrollContainer = null
 @onready var continue_hint: Label = $RootControl/BottomMargin/Panel/Margin/HBox/ContentVBox/ContinueHint
 
 
+const Harvest = preload("res://scripts/ui/harvest_skin.gd")
+
 func _ready() -> void:
+	Harvest.paper(panel)
+	Harvest.font(speaker_label,21,Harvest.PINE)
+	Harvest.font(body_label,19)
+	body_label.add_theme_constant_override("line_spacing",4)
+	Harvest.font(continue_hint,16,Harvest.PINE)
 	panel.gui_input.connect(_on_panel_gui_input)
 	_wrap_choices_in_scroll()
 	hide_box()
@@ -124,6 +131,8 @@ func display_page(speaker: String, portrait_path: String, text: String, choices:
 
 
 func _process(delta: float) -> void:
+	if visible and continue_hint.visible:
+		continue_hint.text = "A 继续    B 离开" if GameState.using_pad else "E / 空格 继续    Esc 离开"
 	if not visible or not _is_typing:
 		return
 	_char_accum += delta * CHARS_PER_SEC
@@ -172,6 +181,7 @@ func _populate_choices() -> void:
 	choices_box.add_theme_constant_override("separation", 4 if dense else 6)
 	for i in range(_pending_choices.size()):
 		var btn := Button.new()
+		Harvest.button(btn,false,16)
 		btn.text = "▸ " + _pending_choices[i]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 27 if dense else 32)

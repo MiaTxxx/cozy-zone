@@ -128,7 +128,8 @@ static func spawn_bouncing_pickup(
 	tex: Texture2D,
 	origin: Vector2,
 	target_node: Node2D,
-	tint: Color = Color.WHITE
+	tint: Color = Color.WHITE,
+	icon_scale: float = 0.85
 ) -> void:
 	if parent == null or tex == null or not is_instance_valid(parent):
 		return
@@ -138,7 +139,7 @@ static func spawn_bouncing_pickup(
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.z_index = 20
 	sp.modulate = tint
-	sp.scale = Vector2(0.85, 0.85)
+	sp.scale = Vector2.ONE * icon_scale
 	parent.add_child(sp)
 	sp.global_position = origin
 

@@ -47,6 +47,7 @@ var _tree: SceneTree = null
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/harvest_skin.gd").paper($Root/Panel)
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_tree = get_tree()
@@ -183,7 +184,7 @@ func _refresh() -> void:
 	if avail.is_empty():
 		var none_lbl := Label.new()
 		none_lbl.text = "今日的委托已经全部接下或完成，明天再来看看吧。"
-		none_lbl.add_theme_font_size_override("font_size", 14)
+		none_lbl.add_theme_font_size_override("font_size", 16)
 		none_lbl.add_theme_color_override("font_color", Color(0.42, 0.32, 0.24, 1))
 		available_rows.add_child(none_lbl)
 	for raw in avail:
@@ -194,7 +195,7 @@ func _refresh() -> void:
 		var lbl := Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_font_size_override("font_size", 16)
 		lbl.add_theme_color_override("font_color", Color(0.3, 0.22, 0.14, 1))
 		lbl.text = _quest_line(q)
 		row.add_child(lbl)
@@ -217,20 +218,19 @@ func _refresh() -> void:
 	if GameState.active_quests.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = "还没有接受任何委托。"
-		empty_lbl.add_theme_font_size_override("font_size", 14)
+		empty_lbl.add_theme_font_size_override("font_size", 16)
 		empty_lbl.add_theme_color_override("font_color", Color(0.42, 0.32, 0.24, 1))
 		active_rows.add_child(empty_lbl)
 	for raw in _journal_order():
 		var q: Dictionary = raw
 		var lbl := Label.new()
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_font_size_override("font_size", 15)
 		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if _quest_done(q) else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
 		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
-	hint_label.text = ("接受委托后完成会立即发放金币与物品奖励。↑↓ / 十字键选中，A / Enter 接受，PgUp/PgDn 滚动，B / Esc 关闭。"
-		if is_board
-		else "↑↓ / 十字键滚动日志；新委托请到风车集市的委托板接取，B / Esc 关闭。")
+	hint_label.text = ("完成即领奖 · ↑↓ 选择    A / Enter 接受    B / Esc 关闭"
+		if is_board else "到风车集市委托板接取 · ↑↓ 滚动    B / Esc 关闭")
 	_restore_focus()
 
 

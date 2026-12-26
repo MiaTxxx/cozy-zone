@@ -204,7 +204,7 @@ func _water_nearby_plots_via_server() -> void:
 		# otherwise harvest a matured plot instead of watering it.
 		if bool(local_plot.get("watered", false)) or int(local_plot.get("stage", 0)) >= GameState.FARM_MAX_STAGE:
 			continue
-		NetworkManager.send_farm_action(plot_id, "")
+		NetworkManager.send_farm_action(plot_id, "",uid)
 
 
 func _water_nearby_plots() -> int:

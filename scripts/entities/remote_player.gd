@@ -1,5 +1,6 @@
 extends Node2D
 
+const Motion := preload("res://scripts/utils/character_motion.gd")
 const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 const BOAT_TEX := preload("res://assets/sprites/props/sunnyside/coracle_water_strip4.png")
 
@@ -23,8 +24,7 @@ var _interp_elapsed: float = INTERP_DURATION
 var _state_bits: int = 0
 var _anim_idx: int = 0
 var _name_base_font_size: int = 0
-var _tool_tex_cache: Dictionary = {}
-var _swing_tween: Tween = null
+var _motion: Motion
 var _chat_tween: Tween = null
 var _chat_hide_timer: float = 0.0
 # One player sheet becomes dozens of AtlasTexture slices (48 on the full sheet).
@@ -43,7 +43,8 @@ static var _frames_cache: Dictionary = {}
 
 func _ready() -> void:
 	_build_boat_frames()
-	_preload_tool_textures()
+	_motion = Motion.new()
+	add_child(_motion)
 	if held_tool_sprite != null:
 		held_tool_sprite.visible = false
 	if chat_bubble != null:
@@ -66,14 +67,6 @@ func _build_boat_frames() -> void:
 		at.region = Rect2(i * fw, 0, fw, fh)
 		frames.add_frame("row", at)
 	boat_sprite.sprite_frames = frames
-
-
-func _preload_tool_textures() -> void:
-	for tool_id in GameState.TOOL_ORDER:
-		var meta: Dictionary = GameState.TOOL_META.get(tool_id, {})
-		var path := str(meta.get("icon", ""))
-		if ResourceLoader.exists(path):
-			_tool_tex_cache[tool_id] = load(path) as Texture2D
 
 
 func setup(p_peer_id: int, state: Dictionary, camera_zoom: float = 3.0) -> void:
@@ -170,9 +163,11 @@ func _refresh_appearance() -> void:
 	var key := "%s|%s|%s" % [gender, outfit_style, hair_style]
 	var frames := _frames_cache.get(key, null) as SpriteFrames
 	if frames == null:
-		frames = SpriteHelper.load_player_frames(gender, outfit_style, hair_style)
+		frames = SpriteHelper.load_actor_frames(gender, outfit_style, hair_style)
 		_frames_cache[key] = frames
 	if sprite.sprite_frames != frames:
+		if _motion:
+			_motion.finish()
 		sprite.sprite_frames = frames
 	_play_current_anim()
 
@@ -200,6 +195,8 @@ func apply_network_state(state: Dictionary, snap: bool = false) -> void:
 	_anim_idx = int(state.get("anim_idx", 0))
 	_state_bits = int(state.get("state_bits", 0))
 
+	if (_state_bits & 15) != 0:
+		_motion.finish()
 	var is_boating := (_state_bits & 1) != 0
 	var is_sitting := (_state_bits & 4) != 0
 	var is_lying := (_state_bits & 8) != 0
@@ -212,15 +209,11 @@ func apply_network_state(state: Dictionary, snap: bool = false) -> void:
 		else:
 			boat_sprite.stop()
 	if sprite != null:
-		# Mirror the local poses: sitting squashes onto the bench, lying stretches
-		# out on the bed. Rotating the sprite for bed made observers see a body
-		# lying across the frame, unlike the sleeper's own screen.
-		if is_lying:
-			sprite.offset = Vector2(0.0, -15.0)
-			sprite.scale = Vector2(0.38, 0.36)
-		elif is_sitting:
-			sprite.offset = Vector2(0.0, -20.0)
-			sprite.scale = Vector2(0.41, 0.35)
+		var resting := is_sitting or is_lying
+		z_index = 1 if resting else 0
+		$Shadow.visible = not resting
+		if resting:
+			SpriteHelper.apply_rest_pose(sprite, is_lying)
 		else:
 			sprite.offset = Vector2(0.0, -24.0)
 			sprite.scale = Vector2(0.4, 0.4)
@@ -233,31 +226,26 @@ func _play_current_anim() -> void:
 		return
 	var prefix := "walk_" if _anim_idx == 1 else "idle_"
 	var anim := prefix + facing_dir_name
+	if _state_bits & 8:
+		anim = "sleep_down"
+	elif _state_bits & 4:
+		anim = "sit_"+facing_dir_name
+	elif _state_bits & 2:
+		anim = "ski_"+facing_dir_name
+	elif _state_bits & 1:
+		anim = ("row_" if _anim_idx==1 else "sit_")+facing_dir_name
 	if sprite.sprite_frames.has_animation(anim) and sprite.animation != anim:
 		sprite.play(anim)
 
 
 func play_tool_swing(tool_id: String, facing: Vector2) -> void:
-	if held_tool_sprite == null:
+	if (_state_bits & 15) != 0:
 		return
-	var tex: Texture2D = _tool_tex_cache.get(tool_id, null) as Texture2D
-	if tex == null:
-		return
-	held_tool_sprite.texture = tex
-	held_tool_sprite.visible = true
-	var dir_sign := -1.0 if facing.x < -0.1 else 1.0
-	held_tool_sprite.flip_h = (dir_sign < 0.0)
-	held_tool_sprite.position = Vector2(dir_sign * 7.0, -7.0)
-	held_tool_sprite.rotation = -dir_sign * 0.75
-	if _swing_tween != null and _swing_tween.is_valid():
-		_swing_tween.kill()
-	_swing_tween = create_tween()
-	_swing_tween.tween_property(held_tool_sprite, "rotation", dir_sign * 0.95, 0.16)
-	_swing_tween.tween_property(held_tool_sprite, "rotation", 0.0, 0.12)
-	_swing_tween.tween_callback(func() -> void:
-		if is_instance_valid(held_tool_sprite):
-			held_tool_sprite.visible = false
-	)
+	var dir := "down" if facing.y >= 0 else "up"
+	if absf(facing.x) > absf(facing.y):
+		dir = "left" if facing.x < 0 else "right"
+	var key := SpriteHelper.player_key(gender,outfit_style,hair_style)
+	_motion.start(sprite,held_tool_sprite,key,tool_id,dir,0.32)
 
 
 func show_chat_bubble(text: String) -> void:

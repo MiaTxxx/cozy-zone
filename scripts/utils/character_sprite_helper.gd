@@ -3,6 +3,18 @@ extends RefCounted
 const DIRECTIONS: Array[String] = ["down", "up", "left", "right"]
 
 
+# A seated frame is 96x88. The underside of the thighs sits at y=63,
+# six and a half world units above the player's floor anchor.
+const SEATED_OFFSET := Vector2(0, -35)
+const BED_OFFSET := Vector2(0, -31)
+
+
+static func apply_rest_pose(sprite: AnimatedSprite2D, lying: bool) -> void:
+	sprite.rotation = 0.0
+	sprite.offset = BED_OFFSET if lying else SEATED_OFFSET
+	sprite.scale = Vector2(0.38, 0.36) if lying else Vector2.ONE * 0.4
+
+
 static func load_gender_frames(gender: String) -> SpriteFrames:
 	var g := "girl" if gender == "girl" else "boy"
 	var full_path := "res://assets/sprites/characters/%s_full_sheet.png" % g
@@ -12,6 +24,46 @@ static func load_gender_frames(gender: String) -> SpriteFrames:
 			return build_full_player_frames(full_tex)
 	var tex := load("res://assets/sprites/characters/%s_sheet.png" % g) as Texture2D
 	return build_sprite_frames(tex)
+
+static func player_key(gender: String, outfit_style: String, hair_style: String) -> String:
+	var g := "girl" if gender=="girl" else "boy"
+	if hair_style not in ["bowlhair","shorthair","mophair","spikeyhair","curlyhair","longhair"]:
+		return g
+	if outfit_style=="sunnyside":
+		return "sunnyside_"+hair_style
+	return g if hair_style=="curlyhair" else "classic_%s_%s" % [g,hair_style]
+
+
+static func load_actor_frames(gender: String, outfit_style: String, hair_style: String) -> SpriteFrames:
+	var frames := load_player_frames(gender,outfit_style,hair_style)
+	var key := player_key(gender,outfit_style,hair_style)
+	var poses := load("res://assets/sprites/characters/%s_poses.png" % key) as Texture2D
+	var states := ["sit","sleep","row","ski"]
+	for i in states.size():
+		for d in DIRECTIONS.size():
+			add_pose(frames,states[i]+"_"+DIRECTIONS[d],poses,i*4+d,[3.5,2.8,10.0,9.0][i],true)
+	return frames
+
+
+static func add_pose(frames: SpriteFrames, anim: String, tex: Texture2D, row: int, speed: float, loop: bool) -> void:
+	frames.add_animation(anim)
+	frames.set_animation_speed(anim,speed)
+	frames.set_animation_loop(anim,loop)
+	for col in 8:
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = Rect2(col*96,row*88,96,88)
+		frames.add_frame(anim,at)
+
+
+static func load_worker_frames(id: String, work_name: String = "work") -> SpriteFrames:
+	var frames := load_character_frames(id)
+	frames.rename_animation("idle_down","idle")
+	var work := load("res://assets/sprites/characters/%s_work.png" % id) as Texture2D
+	add_pose(frames,work_name,work,0,8.0,false)
+	add_pose(frames,"hurt",work,1,14.0,false)
+	return frames
+
 
 static func load_player_frames(gender: String, outfit_style: String, hair_style: String) -> SpriteFrames:
 	var valid_hair := hair_style in [
@@ -110,7 +162,7 @@ static func build_full_player_frames(sheet: Texture2D) -> SpriteFrames:
 			var idle_atlas := AtlasTexture.new()
 			idle_atlas.atlas = sheet
 			idle_atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)
-			frames.add_frame(idle_anim, idle_atlas)
+			frames.add_frame(idle_anim, idle_atlas, [3.7, 2.2, 3.6, 0.52][col])
 
 		var walk_anim := "walk_" + dir_name
 		frames.add_animation(walk_anim)

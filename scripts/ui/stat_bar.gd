@@ -158,10 +158,7 @@ func _draw() -> void:
 	if vertical:
 		_draw_vertical_tube(w, h, ratio)
 		return
-	var shake := 0.0
-	if ratio <= low_threshold:
-		shake = sin(_pulse) * 1.2
-	var track := Rect2(1.0 + shake, 1.0, w - 2.0, h - 2.0)
+	var track := Rect2(1.0, 1.0, w - 2.0, h - 2.0)
 	draw_rect(Rect2(0, 0, w, h), Color(0.1, 0.07, 0.05, 0.9), true)
 	draw_rect(track, track_color, true)
 	draw_rect(Rect2(0, 0, w, h), border_color, false, 1.0)
@@ -170,7 +167,7 @@ func _draw() -> void:
 	if ratio > 0.0:
 		fill_w = maxf(1.0, track.size.x * ratio)
 	if fill_w > 0.0:
-		var color := low_color if ratio <= low_threshold else fill_color
+		var color := low_color.lightened(0.06 + 0.06 * sin(_pulse * 0.2)) if ratio <= low_threshold else fill_color
 		var fill_rect := Rect2(track.position.x, track.position.y, fill_w, track.size.y)
 		draw_rect(fill_rect, color, true)
 		draw_rect(Rect2(fill_rect.position.x, fill_rect.position.y, fill_w, maxf(1.0, fill_rect.size.y * 0.28)), Color(1, 1, 1, 0.22), true)

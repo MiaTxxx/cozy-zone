@@ -3,6 +3,21 @@ extends Area2D
 signal gathered(kind: String, variant: String, pos: Vector2)
 
 const TEX_STUMP := preload("res://assets/sprites/props/sunnyside/tree_stump.png")
+# Each region is centred on the trunk with its roots at the bottom edge.
+# Snow-covered counterparts use the same framing in the second row.
+const WOODLAND_REGIONS := {
+	"tree_01": Rect2(14, 40, 376, 376),
+	"tree_02": Rect2(411, 20, 302, 396),
+	"tree_spruce": Rect2(746, 0, 290, 416),
+	"tree_sapling": Rect2(1093, 10, 194, 406),
+	"forest_oak": Rect2(1313, 4, 460, 412),
+}
+const GROVE_CELL := Vector2(288,216)
+const GROVE := ["oak","birch","willow","spruce","cherry","pine","apple","poplar","dogwood"]
+# Art is independent of the harvest variant, which sets axe hits and yield.
+@export_enum("auto", "oak","birch","willow","spruce","cherry","pine","apple","poplar","dogwood","tree_01","tree_02","forest_oak","tree_sapling","tree_spruce") var canopy_style := "auto"
+@export var canopy_height := 0.0
+const WINTER_ROW := Vector2(0, 443)
 const TEX_CHEST_CLOSED := preload("res://assets/sprites/props/sunnyside/chest_closed.png")
 const TEX_CHEST_OPEN := preload("res://assets/sprites/props/sunnyside/chest_open.png")
 const TEX_GLINT_6 := preload("res://assets/sprites/vfx/glint_01_strip6.png")
@@ -126,7 +141,7 @@ func _compute_max_hits() -> int:
 
 
 func _add_ground_shadow() -> void:
-	if kind not in ["tree", "boulder", "bramble"] or get_node_or_null("Shadow") != null:
+	if (kind not in ["tree", "boulder", "bramble"] and variant != "dining_table") or get_node_or_null("Shadow") != null:
 		return
 	var shadow := SoftShadow.new()
 	shadow.name = "Shadow"
@@ -134,10 +149,15 @@ func _add_ground_shadow() -> void:
 	match kind:
 		"tree":
 			shadow.radius = Vector2(18, 6) * maxf(0.5, custom_scale.x)
+			if canopy_height>0:
+				shadow.radius = Vector2(0.14 if canopy_style in ["poplar","tree_sapling"] else 0.24,0.07)*canopy_height
 			if variant.begins_with("tall_"):
 				shadow.radius *= 1.2
 		"boulder":
 			shadow.radius = Vector2(10, 4)
+		"facility":
+			shadow.radius = Vector2(17, 4)
+			shadow.position.y = 0
 		_:
 			shadow.radius = Vector2(8, 3)
 	add_child(shadow)
@@ -192,6 +212,8 @@ func _tree_ready_offset() -> Vector2:
 
 
 func _tree_canopy_height() -> float:
+	if canopy_height>0:
+		return canopy_height*0.56
 	match variant:
 		"tall_pine":
 			return clampf(192.0 * custom_scale.y * 0.56, 40.0, 80.0)
@@ -208,7 +230,7 @@ func _tree_canopy_height() -> float:
 func _leaf_tint_for_tree() -> Color:
 	if GameState.current_season == "winter":
 		return Color(0.90, 0.96, 1.0, 0.94)
-	if variant in ["cherry_tree", "tall_cherry"]:
+	if canopy_style=="cherry" or (canopy_style=="auto" and variant in ["cherry_tree", "tall_cherry"]):
 		return Color(1.0, 0.72, 0.84, 0.96)
 	match GameState.current_season:
 		"autumn":
@@ -235,6 +257,37 @@ func _add_frames_to_anim(sf: SpriteFrames, anim_name: String, tex: Texture2D, co
 		at.region = Rect2(i * fw, 0, fw, fh)
 		sf.add_frame(anim_name, at)
 
+func _canopy_id() -> String:
+	if canopy_style != "auto":
+		return canopy_style
+	return "tree_01" if variant.is_empty() else variant
+
+func _canopy_region(tree_id: String) -> Rect2:
+	var cell := GROVE.find(tree_id)
+	if cell<0:
+		return WOODLAND_REGIONS.get(tree_id,Rect2())
+	return Rect2(Vector2(cell%3,floori(cell/3.0))*GROVE_CELL,GROVE_CELL)
+
+func _woodland_frames(region: Rect2) -> SpriteFrames:
+	var grove := canopy_style in GROVE
+	var atlas := load("res://assets/sprites/props/grove_seasons.png" if grove else "res://assets/sprites/props/woodland_trees.png") as Texture2D
+	var winter_shift := Vector2(0,3*GROVE_CELL.y) if grove else WINTER_ROW
+	var frames := SpriteFrames.new()
+	frames.add_animation("winter")
+	# Retain the two orchard trees' four-frame idle motion and seasonal pace.
+	var step := 1 if grove else 2
+	var sway := [0, step, 0, -step] if variant in ["tree_01", "tree_02", ""] else [0]
+	for anim in ["default", "winter"]:
+		frames.set_animation_speed(anim, 3.2 if anim == "winter" else 4.5)
+		for dx in sway:
+			var sprite := AtlasTexture.new()
+			sprite.atlas = atlas
+			sprite.region = Rect2(region.position + (winter_shift if anim == "winter" else Vector2.ZERO), region.size)
+			sprite.margin = Rect2(2 + dx, 0, 4, 0)
+			frames.add_frame(anim, sprite)
+	return frames
+
+
 func _setup_visuals() -> void:
 	main_sprite.scale = custom_scale
 	if stump_sprite != null:
@@ -246,14 +299,9 @@ func _setup_visuals() -> void:
 	match kind:
 		"tree":
 			var sf: SpriteFrames
-			if variant == "tree_01" or variant == "tree_02" or variant.is_empty():
-				var is_t2 := (variant == "tree_02")
-				var path := "res://assets/sprites/plants/tree_02_strip4.png" if is_t2 else "res://assets/sprites/plants/tree_01_strip4.png"
-				var tex := load(path) as Texture2D
-				sf = _make_strip_frames(tex, 4, 4.5, true)
-				var win_strip_path := "res://assets/sprites/props/winter/tree_02_winter_strip4.png" if is_t2 else "res://assets/sprites/props/winter/tree_01_winter_strip4.png"
-				if ResourceLoader.exists(win_strip_path):
-					_add_frames_to_anim(sf, "winter", load(win_strip_path) as Texture2D, 4, 3.2, true)
+			var tree_id := _canopy_id()
+			if tree_id in GROVE or WOODLAND_REGIONS.has(tree_id):
+				sf = _woodland_frames(_canopy_region(tree_id))
 			else:
 				var tree_paths := {
 					"tall_pine": "res://assets/sprites/props/tall/tall_pine.png",
@@ -261,9 +309,6 @@ func _setup_visuals() -> void:
 					"tall_cypress": "res://assets/sprites/props/tall/tall_cypress.png",
 					"tall_broadleaf": "res://assets/sprites/props/tall/tall_broadleaf.png",
 					"tall_cherry": "res://assets/sprites/props/tall/tall_cherry.png",
-					"tree_spruce": "res://assets/sprites/props/sunnyside/tree_spruce.png",
-					"tree_sapling": "res://assets/sprites/props/sunnyside/tree_sapling.png",
-					"forest_oak": "res://assets/sprites/props/sunnyside/forest_oak.png",
 					"oak_tree": "res://assets/sprites/props/oak_tree.png",
 					"cherry_tree": "res://assets/sprites/props/cherry_tree.png",
 				}
@@ -394,23 +439,37 @@ func _setup_visuals() -> void:
 				"water_trough": "res://assets/sprites/props/sunnyside/water_trough.png",
 				"bed_red": "res://assets/sprites/interior/bed_red.png",
 				"wardrobe": "res://assets/sprites/interior/wardrobe.png",
-				"dining_table": "res://assets/sprites/interior/dining_table.png",
+				"dining_table": "res://assets/sprites/interior/tea_table.png",
 				"bookshelf": "res://assets/sprites/interior/bookshelf.png",
 				"ski_snowman": "res://assets/sprites/ski/ski_snowman.png",
 				"community_chest": "res://assets/sprites/props/sunnyside/chest_closed.png",
 				"mailbox": "res://assets/sprites/props/mailbox.png",
 				"quest_board": "res://assets/sprites/props/quest_board.png",
-				"festival_stall": "res://assets/sprites/props/market_stall.png",
-				"seed_shop": "res://assets/sprites/props/market_stall.png",
+				"festival_stall": "res://assets/sprites/props/festival_stall.png",
+				"seed_shop": "res://assets/sprites/props/seed_shop.png",
+				"bakery": "res://assets/sprites/props/bakery.png",
+				"fish_market": "res://assets/sprites/props/fish_market.png",
 			}
 			var f_path := str(tex_map.get(variant, ""))
 			if not f_path.is_empty() and ResourceLoader.exists(f_path):
 				var f_tex := load(f_path) as Texture2D
 				main_sprite.sprite_frames = _make_strip_frames(f_tex, 1, 1.0, false)
-				# Stalls reuse the big market-stall art, so draw them at half size.
-				var f_scale := 0.5 if variant in ["festival_stall", "seed_shop"] else 1.0
+				var stall := variant in ["festival_stall", "seed_shop", "bakery", "fish_market"]
+				var f_scale := 0.5 if stall else 1.0
 				main_sprite.scale = Vector2(f_scale, f_scale)
 				main_sprite.offset = Vector2(0, -float(f_tex.get_height()) * 0.45 * f_scale)
+				if stall:
+					main_sprite.offset = Vector2(0, -34)
+					var counter := RectangleShape2D.new()
+					counter.size = Vector2(38, 10)
+					obstacle_shape.shape = counter
+				if variant == "dining_table":
+					main_sprite.scale = Vector2.ONE * 0.25
+					main_sprite.offset = Vector2(0, -32)
+					# Other facilities share the original obstacle shape.
+					var table_base := RectangleShape2D.new()
+					table_base.size = Vector2(28, 10)
+					obstacle_shape.shape = table_base
 				solid_obstacle = true
 			else:
 				main_sprite.visible = false
@@ -424,15 +483,14 @@ func _setup_visuals() -> void:
 		obstacle_shape.disabled = not solid_obstacle
 
 
-func _is_hires_winter_tree() -> bool:
-	return variant in ["tree_spruce", "forest_oak", "tree_sapling", "tree_01", "tree_02", ""]
-
-
 func _apply_tree_ready_transform() -> void:
 	var anim := _active_tree_anim()
-	if anim == "winter" and _is_hires_winter_tree():
-		main_sprite.scale = custom_scale * 0.5
-		main_sprite.offset = _tree_ready_offset() * 2.0
+	var tree_id := _canopy_id()
+	if tree_id in GROVE or WOODLAND_REGIONS.has(tree_id):
+		var region := _canopy_region(tree_id)
+		var size := Vector2.ONE*canopy_height if canopy_height>0 else custom_scale*(-2.0*_tree_ready_offset().y)
+		main_sprite.scale = size/region.size.y
+		main_sprite.offset = Vector2(0, -region.size.y * 0.5)
 	else:
 		main_sprite.scale = custom_scale
 		main_sprite.offset = _tree_ready_offset()
@@ -1011,6 +1069,27 @@ func _on_fishing_mini_exited(mini: Node) -> void:
 	_refresh_state()
 
 
+func _catch_tip() -> String:
+	var today := "%d_%s_%d" % [GameState.current_year, GameState.current_season, GameState.current_day]
+	if str(GameState.get_flag("courier_order_day", "")) == today:
+		return "今天已交单，剩余渔获可放进出货箱"
+	if GameState.get_item_count("fish") == 0:
+		return "去镜湖或溪谷钓鲜鱼，搭配小麦可交给晴空镇快递员"
+	if GameState.get_item_count("wheat") == 0:
+		return "再带一份小麦，到晴空镇找快递员交鲜食单可得 35 G"
+	return "已备齐鲜鱼和小麦，去晴空镇找快递员可得 35 G"
+
+
+func _catch_quote() -> String:
+	var total := 0
+	var prices := PackedStringArray()
+	for item in ["fish", "seashell", "starfish"]:
+		var price := int(GameState.ITEM_SELL_PRICES[item])
+		total += price * GameState.get_item_count(item)
+		prices.append("%s %d" % [GameState.ITEM_NAMES[item], price])
+	return "%s · 随身渔获共 %d G" % [" / ".join(prices), total]
+
+
 func interact(player_node: Node2D) -> void:
 	var eff_id := _effective_id()
 	if kind == "facility":
@@ -1021,6 +1100,9 @@ func interact(player_node: Node2D) -> void:
 			return
 		if facility_story_id == "facility_community_center":
 			_open_shop("res://scenes/ui/community_center.tscn")
+			return
+		if facility_story_id == "facility_fish_market":
+			DialogueManager.show_monologue(_catch_quote() + "\n" + _catch_tip(), "鱼市 · 出货估价")
 			return
 		if facility_story_id == "facility_stove":
 			_open_shop("res://scenes/ui/cooking_pot.tscn")

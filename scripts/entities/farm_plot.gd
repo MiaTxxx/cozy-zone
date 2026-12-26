@@ -9,7 +9,8 @@ const TEX_SOIL_WET := preload("res://assets/sprites/farm/soil_wet.png")
 const TEX_SOIL_WET_ALT := preload("res://assets/sprites/farm/soil_wet_alt.png")
 const TEX_SEEDLING := preload("res://assets/sprites/crops/seedling_mound.png")
 
-# Local-space Y of the soil bed's furrow centre (SoilSprite: 12px tall art, offset y=2, scale 2).
+# Local-space Y of the soil bed's furrow centre (SoilSprite: 48px tall art, offset y=8, scale 0.5).
+const ART_SCALE := 0.5
 const SOIL_FURROW_CENTER_Y := 6.0
 # Transparent rows baked below the mound inside fallback seedling_mound.png.
 const SEEDLING_BASE_PAD := 2.0
@@ -91,12 +92,12 @@ func _anchor_crop_sprite(stage: int = 1) -> void:
 	if crop_sprite == null or crop_sprite.texture == null:
 		return
 	if stage <= 0 and crop_sprite.texture != TEX_SEEDLING:
-		# <crop>_seed0.png is 16x12 aligned 1:1 with SoilSprite so seeds/sprouts sit dead-center inside the bed!
-		crop_sprite.offset = Vector2(0, 2)
+		# <crop>_seed0.png is 64x48 aligned 1:1 with SoilSprite so seeds/sprouts sit dead-center inside the bed!
+		crop_sprite.offset = soil_sprite.offset
 		return
 	var tex_h := float(crop_sprite.texture.get_height())
 	var base_pad := SEEDLING_BASE_PAD if crop_sprite.texture == TEX_SEEDLING else 0.0
-	crop_sprite.offset = Vector2(0, SOIL_FURROW_CENTER_Y / 2.0 - tex_h * 0.5 + base_pad)
+	crop_sprite.offset = Vector2(0, SOIL_FURROW_CENTER_Y / ART_SCALE - tex_h * 0.5 + base_pad)
 func _crop_name(crop: String = crop_id) -> String:
 	var meta: Dictionary = GameState.FARM_CROPS.get(crop, {})
 	return str(meta.get("name", crop))
@@ -142,17 +143,17 @@ func _play_plant_animation() -> void:
 	if soil_sprite != null:
 		if _soil_tween != null and _soil_tween.is_valid():
 			_soil_tween.kill()
-		soil_sprite.scale = Vector2(2.18, 1.80)
+		soil_sprite.scale = Vector2(1.09, 0.9) * ART_SCALE
 		_soil_tween = create_tween()
-		_soil_tween.tween_property(soil_sprite, "scale", Vector2(2.0, 2.0), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_soil_tween.tween_property(soil_sprite, "scale", Vector2.ONE * ART_SCALE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if crop_sprite != null:
 		if _plant_tween != null and _plant_tween.is_valid():
 			_plant_tween.kill()
-		crop_sprite.scale = Vector2(0.35, 0.25)
+		crop_sprite.scale = Vector2(0.175, 0.125) * ART_SCALE
 		crop_sprite.modulate.a = 0.0
 		_plant_tween = create_tween()
 		_plant_tween.set_parallel(true)
-		_plant_tween.tween_property(crop_sprite, "scale", Vector2(2.0, 2.0), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_plant_tween.tween_property(crop_sprite, "scale", Vector2.ONE * ART_SCALE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_plant_tween.tween_property(crop_sprite, "modulate:a", 1.0, 0.14)
 
 
@@ -164,9 +165,9 @@ func _play_grow_pop() -> void:
 	# Killing the plant tween above leaves the sprite frozen wherever its fade reached
 	# (often alpha 0), so a crop could stay invisible while still growing/harvestable.
 	crop_sprite.modulate.a = 1.0
-	crop_sprite.scale = Vector2(2.26, 1.78)
+	crop_sprite.scale = Vector2(1.13, 0.89) * ART_SCALE
 	_plant_tween = create_tween()
-	_plant_tween.tween_property(crop_sprite, "scale", Vector2(2.0, 2.0), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_plant_tween.tween_property(crop_sprite, "scale", Vector2.ONE * ART_SCALE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 func get_interaction_prompt() -> String:
 	var plot := GameState.get_farm_plot(plot_id)
 	if plot.is_empty():
@@ -280,7 +281,7 @@ func _execute_farm_action(player_node: Node2D) -> Dictionary:
 			if GameState.harvest_crop(plot_id):
 				GameState.add_skill_xp("farming", 8)
 				AudioManager.play_sfx("pickup_flower", 0.98, 1.03)
-				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _stage_texture(crop, GameState.FARM_MAX_STAGE), global_position + Vector2(0, -6), player_node)
+				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _stage_texture(crop, GameState.FARM_MAX_STAGE), global_position + Vector2(0, -6), player_node, Color.WHITE, 0.24)
 				used_tool = "harvest"
 				acted = true
 				_next_action_ms = now + HARVEST_REPEAT_GUARD_MSEC

@@ -1,5 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
+[ext_resource type="Texture2D" path="res://assets/maps/mine.png" id="terrain_art"]
 [ext_resource type="Script" path="res://scripts/world/mine_level.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="2"]
 [ext_resource type="TileSet" path="res://assets/tilesets/pastoral_tileset.tres" id="3"]
@@ -8,16 +9,26 @@
 y_sort_enabled = true
 script = ExtResource("1")
 scene_id = "mine"
-map_width_tiles = 26
-map_height_tiles = 18
+map_width_tiles = 68
+map_height_tiles = 48
 indoor_scene = true
 disable_ground_season_shader = true
 
+[node name="TerrainArt" type="TextureRect" parent="."]
+z_index = -2
+offset_right = 1088.0
+offset_bottom = 768.0
+mouse_filter = 2
+texture = ExtResource("terrain_art")
+expand_mode = 1
+
 [node name="GroundLayer" type="TileMapLayer" parent="."]
+visible = false
 scale = Vector2(0.5, 0.5)
 tile_set = ExtResource("3")
 
 [node name="DecorLayer" type="TileMapLayer" parent="."]
+visible = false
 scale = Vector2(0.5, 0.5)
 tile_set = ExtResource("3")
 
@@ -29,6 +40,6 @@ y_sort_enabled = true
 [node name="Spawns" type="Node2D" parent="."]
 
 [node name="DefaultSpawn" type="Marker2D" parent="Spawns"]
-position = Vector2(208, 96)
+position = Vector2(544, 144)
 
 [node name="Portals" type="Node2D" parent="."]

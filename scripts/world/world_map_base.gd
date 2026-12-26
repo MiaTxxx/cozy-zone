@@ -23,6 +23,7 @@ var _pause_menu: CanvasLayer = null
 var _backpack_modal: CanvasLayer = null
 var _player: CharacterBody2D = null
 var _weather_fx: CanvasLayer = null
+var _surfaces: Node2D
 var _season_material: ShaderMaterial = null
 var _season_weights: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0)
 var _target_season_weights: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0)
@@ -65,8 +66,13 @@ func _ready() -> void:
 	AudioManager.set_scene_audio(scene_id)
 	_player = get_node_or_null("YSortRoot/Player") as CharacterBody2D
 	_place_player()
+	_install_secret_places()
 
 	_apply_camera_bounds()
+	# The painted yard already includes the mailbox. Keep the Area2D and its
+	# obstacle active so the letter prompt and interaction still use this spot.
+	if has_node("TerrainArt") and has_node("YSortRoot/YardMailbox/MainSprite"):
+		$YSortRoot/YardMailbox/MainSprite.hide()
 	_setup_seasonal_world()
 	_setup_world_grade()
 	_setup_world_lights()
@@ -139,7 +145,7 @@ func _start_intro() -> void:
 		DialogueManager.start_story("intro_arrival")
 
 
-const CC_ANCHOR := Vector2(232, 211)
+const CC_ANCHOR := Vector2(712, 499)
 const CC_RESTORATION := {
 	"spring_crops": [
 		{"tex": "res://assets/sprites/interior/potted_sunflower.png", "offset": Vector2(-46, -10), "scale": 1.0},
@@ -198,6 +204,8 @@ func _refresh_community_restoration() -> void:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
+	if _surfaces != null:
+		_surfaces.update_weather(GameState.current_weather,delta)
 	_season_weights = _season_weights.lerp(_target_season_weights, clampf(delta * 1.8, 0.0, 1.0))
 	_wetness = lerpf(_wetness, _target_wetness, clampf(delta * 2.0, 0.0, 1.0))
 	_cloud_dim = lerpf(_cloud_dim, _target_cloud_dim, clampf(delta * 2.0, 0.0, 1.0))
@@ -242,13 +250,13 @@ func _setup_seasonal_world() -> void:
 	_season_shader_live = not disable_ground_season_shader and not indoor_scene
 	_sync_season_shader()
 
-	if not disable_ground_season_shader and not indoor_scene:
-		var ground := get_node_or_null("GroundLayer") as CanvasItem
-		if ground != null:
-			ground.material = _season_material
-		var decor := get_node_or_null("DecorLayer") as CanvasItem
-		if decor != null:
-			decor.material = _season_material
+	if _season_shader_live:
+		for layer_name in ["TerrainArt", "GroundLayer", "DecorLayer"]:
+			var layer := get_node_or_null(layer_name) as CanvasItem
+			if layer != null:
+				layer.material = _season_material
+				if layer_name == "TerrainArt" and scene_id in ["stream_valley", "mirror_lake"]:
+					layer.set_instance_shader_parameter("flowing_water", true)
 
 		var ysort := get_node_or_null("YSortRoot")
 		if ysort != null:
@@ -272,6 +280,10 @@ func _setup_seasonal_world() -> void:
 		legacy_petals.visible = false
 
 	if not indoor_scene:
+		_surfaces = preload("res://scripts/world/weather_surfaces.gd").new()
+		_surfaces.name = "WeatherSurfaces"
+		add_child(_surfaces)
+		_surfaces.setup(self)
 		_weather_fx = SeasonalWeatherFX.new()
 		_weather_fx.name = "SeasonalWeatherFX"
 		add_child(_weather_fx)
@@ -421,21 +433,23 @@ func _setup_world_lights() -> void:
 				continue
 			var n2d := child as Node2D
 			var cname := str(child.name)
-			if cname == "Cottage":
+			if cname.begins_with("Cottage"):
 				_add_warm_glow(n2d.position + Vector2(-16.0, -24.0), 0.92, Color(1.0, 0.78, 0.38, 1.0), false)
 				_add_warm_glow(n2d.position + Vector2(16.0, -24.0), 0.92, Color(1.0, 0.78, 0.38, 1.0), false)
 				_add_warm_glow(n2d.position + Vector2(0.0, -10.0), 0.78, Color(1.0, 0.82, 0.46, 1.0), false)
-			elif cname == "StationShelter":
+			elif cname.begins_with("StationShelter"):
 				_add_warm_glow(n2d.position + Vector2(-14.0, -18.0), 0.88, Color(1.0, 0.80, 0.42, 1.0), false)
 				_add_warm_glow(n2d.position + Vector2(14.0, -18.0), 0.88, Color(1.0, 0.80, 0.42, 1.0), false)
 			elif cname.begins_with("StoneLantern"):
 				_add_warm_glow(n2d.position + Vector2(0.0, -13.0), 0.90, Color(1.0, 0.78, 0.38, 1.0), false)
-			elif cname in ["WoodsCampfire", "HillCampfire", "Furnace"]:
+			elif cname in ["WoodsCampfire", "HillCampfire", "Furnace"] or cname.begins_with("Campfire"):
 				_add_warm_glow(n2d.position + Vector2(0.0, -6.0), 1.20, Color(1.0, 0.66, 0.28, 1.0), true)
-			elif cname == "WoodPavilion":
+			elif cname.begins_with("WoodPavilion"):
 				_add_warm_glow(n2d.position + Vector2(0.0, -24.0), 1.05, Color(1.0, 0.80, 0.44, 1.0), false)
-			elif cname == "Windmill":
+			elif cname.begins_with("Windmill"):
 				_add_warm_glow(n2d.position + Vector2(0.0, -22.0), 0.95, Color(1.0, 0.78, 0.40, 1.0), false)
+			elif cname.begins_with("Cabin") or cname.begins_with("Lodge") or cname.begins_with("Greenhouse"):
+				_add_warm_glow(n2d.position + Vector2(0.0, -22.0), 1.05, Color(1.0, 0.80, 0.42, 1.0), false)
 
 	_update_world_lights(GameState.clock_minutes)
 
@@ -633,6 +647,8 @@ func _on_remote_peer_joined(peer_id: int, peer_state: Dictionary) -> void:
 	var rp := REMOTE_PLAYER_SCENE.instantiate() as Node2D
 	rp.name = "RemotePeer_%d" % peer_id
 	_remote_players_root.add_child(rp)
+	if _surfaces:
+		_surfaces.register_walker(rp)
 	if rp.has_method("setup"):
 		rp.call("setup", peer_id, peer_state, _camera_zoom())
 	_remote_players[peer_id] = rp
@@ -911,6 +927,8 @@ func set_season_immediate(season_id: String) -> void:
 
 func set_weather_immediate(weather_id: String) -> void:
 	GameState.set_weather(weather_id, false)
+	if _surfaces != null:
+		_surfaces.update_weather(GameState.current_weather,0,true)
 	var w_params := _get_weather_shader_targets(GameState.current_weather)
 	_wetness = w_params.x
 	_target_wetness = w_params.x
@@ -922,6 +940,23 @@ func set_weather_immediate(weather_id: String) -> void:
 	if _weather_fx != null and _weather_fx.has_method("set_immediate_weather"):
 		_weather_fx.set_immediate_weather(GameState.current_weather)
 	AudioManager.set_scene_audio(scene_id)
+func _install_secret_places() -> void:
+	if _player == null:
+		return
+	var places = preload("res://scripts/world/secret_places.gd")
+	for i in places.STOPS:
+		var row: Array = places.ROOMS[i]
+		if row[0] != scene_id:
+			continue
+		var door := preload("res://scripts/entities/secret_door.gd").new()
+		door.name = "SecretDoor%d" % i
+		door.index = i
+		door.position = Vector2(row[1],row[2])
+		$YSortRoot.add_child(door)
+	var star := preload("res://scripts/entities/travel_star.gd").new()
+	_player.add_child(star)
+
+
 func _place_player() -> void:
 	if _player == null:
 		return

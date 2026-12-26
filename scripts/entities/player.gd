@@ -1,5 +1,6 @@
 extends CharacterBody2D
 
+const Motion := preload("res://scripts/utils/character_motion.gd")
 const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 
 const MOVE_SPEED := 72.0
@@ -51,20 +52,29 @@ var _last_sent_bits: int = -1
 @onready var prompt_label: Label = $PromptLabel
 @onready var prompt_icon: Sprite2D = $PromptIcon
 @onready var tool_flash: Sprite2D = $ToolFlash
-@onready var action_burst_sprite: AnimatedSprite2D = $ActionBurstSprite
+@onready var action_burst_sprite: Motion = $ActionBurstSprite
 @onready var camera: Camera2D = $Camera2D
 
 var _tool_tween: Tween = null
-var _swing_tween: Tween = null
-var _classic_lunge_tween: Tween = null
 var _hit_tween: Tween = null
 var _tool_tex_cache: Dictionary = {}
 var _dust_tex: Texture2D = null
 
+func _center_hint() -> void:
+	prompt_label.reset_size()
+	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
+
 func _ready() -> void:
+	var hint := preload("res://scripts/ui/harvest_skin.gd").box(Color("42291dec"),Color("e6b97a"),8,1)
+	hint.content_margin_left = 10
+	hint.content_margin_right = 10
+	prompt_label.add_theme_stylebox_override("normal",hint)
+	prompt_label.add_theme_constant_override("outline_size",1)
+	prompt_label.minimum_size_changed.connect(_center_hint)
+	_center_hint()
 	add_to_group("player")
 	_build_boat_frames()
-	_build_action_burst_frames()
+	action_burst_sprite.animation_finished.connect(_on_action_burst_finished)
 	_preload_tool_textures()
 	_refresh_appearance()
 	_refresh_held_tool()
@@ -95,7 +105,9 @@ func _apply_camera_scale() -> void:
 	if camera == null:
 		return
 	var z := maxf(0.01, camera.zoom.x)
-	prompt_label.scale = Vector2(1.0 / z, 1.0 / z)
+	var resting := is_sitting or is_lying_in_bed
+	prompt_label.scale = Vector2.ONE * ((0.78 if resting else 1.0) / z)
+	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
 	prompt_icon.scale = Vector2(2.4 / z, 2.4 / z)
 	if target_reticle != null:
 		target_reticle.set_size_scale(4.0 / z)
@@ -116,59 +128,28 @@ func _on_active_tool_changed(_tool_id: String) -> void:
 	if interaction_finder != null and not _is_control_blocked():
 		_refresh_interactable()
 
-func _get_tool_rest_transform() -> Dictionary:
-	match facing_dir_name:
-		"up":
-			return {"pos": Vector2(4.0, -7.0), "rot": -0.25, "flip": false, "z": -1, "scale": 0.45}
-		"left":
-			return {"pos": Vector2(-6.5, -6.0), "rot": 0.45, "flip": true, "z": 1, "scale": 0.45}
-		"right":
-			return {"pos": Vector2(6.5, -6.0), "rot": -0.45, "flip": false, "z": 1, "scale": 0.45}
-		_:
-			return {"pos": Vector2(6.5, -6.0), "rot": -0.25, "flip": false, "z": 1, "scale": 0.45}
-
-
-func _action_burst_running() -> bool:
-	return action_burst_sprite != null and action_burst_sprite.visible
-
-
 func _refresh_held_tool() -> void:
-	if held_tool_sprite == null:
+	if held_tool_sprite == null or action_burst_sprite.visible:
 		return
-	# play_tool_action() hides the held tool while the burst frames replace the
-	# body. Without this guard the next _sync_held_tool_pose() re-shows it (and
-	# a hotbar switch during the action calls this again) so the tool floats
-	# over the whole action animation.
-	if _action_burst_running():
-		held_tool_sprite.visible = false
-		return
-	if is_boating or is_skiing or is_sitting or is_lying_in_bed:
-		held_tool_sprite.visible = false
-		return
-	var tex: Texture2D = _tool_tex_cache.get(GameState.active_tool, null) as Texture2D
-	if tex == null:
-		held_tool_sprite.visible = false
-		return
-	held_tool_sprite.texture = tex
-	held_tool_sprite.visible = true
-	if not _is_swinging_tool:
-		var rest := _get_tool_rest_transform()
-		held_tool_sprite.position = rest["pos"]
-		held_tool_sprite.rotation = float(rest["rot"])
-		held_tool_sprite.flip_h = bool(rest["flip"])
-		held_tool_sprite.z_index = int(rest["z"])
-		held_tool_sprite.scale = Vector2.ONE * float(rest["scale"])
+	var id := GameState.active_tool
+	held_tool_sprite.visible = id in Motion.TOOLS and not (is_boating or is_skiing or is_sitting or is_lying_in_bed)
+	if held_tool_sprite.visible:
+		held_tool_sprite.texture = load(Motion.GEAR+id+".png")
+		_place_rest_tool(false)
+
 
 func _refresh_appearance() -> void:
 	if sprite == null:
 		return
-	sprite.sprite_frames = SpriteHelper.load_player_frames(
+	if action_burst_sprite.visible:
+		_on_action_burst_finished()
+	sprite.sprite_frames = SpriteHelper.load_actor_frames(
 		GameState.player_gender,
 		GameState.player_outfit_style,
 		GameState.player_hair_style
 	)
 	var anim_prefix := "walk_" if velocity.length() > 0.01 else "idle_"
-	var anim_name := anim_prefix + facing_dir_name
+	var anim_name := _resting_animation() if is_sitting or is_lying_in_bed else anim_prefix + facing_dir_name
 	if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(anim_name):
 		sprite.play(anim_name)
 
@@ -190,47 +171,15 @@ func _build_boat_frames() -> void:
 	boat_sprite.sprite_frames = frames
 
 
-func _build_action_burst_frames() -> void:
-	if action_burst_sprite == null:
-		return
-	var frames := SpriteFrames.new()
-	var specs := [
-		["axe", "res://assets/sprites/characters/action_axe_strip10.png", 10],
-		["mining", "res://assets/sprites/characters/action_mining_strip10.png", 10],
-		["dig", "res://assets/sprites/characters/action_dig_strip13.png", 13],
-		["casting", "res://assets/sprites/characters/action_casting_strip15.png", 15],
-		["caught", "res://assets/sprites/characters/action_caught_strip10.png", 10],
-		["hammer", "res://assets/sprites/characters/action_hammer_strip23.png", 23],
-		["sword", "res://assets/sprites/characters/action_sword_strip10.png", 10],
-		["watering", "res://assets/sprites/characters/action_watering_strip5.png", 5],
-	]
-	for spec in specs:
-		var anim_name := str(spec[0])
-		var path := str(spec[1])
-		var count := int(spec[2])
-		if not ResourceLoader.exists(path):
-			continue
-		var tex := load(path) as Texture2D
-		if tex == null:
-			continue
-		frames.add_animation(anim_name)
-		frames.set_animation_speed(anim_name, 14.0)
-		frames.set_animation_loop(anim_name, false)
-		for i in range(count):
-			var at := AtlasTexture.new()
-			at.atlas = tex
-			at.region = Rect2(i * 96, 0, 96, 64)
-			frames.add_frame(anim_name, at)
-	action_burst_sprite.sprite_frames = frames
-	action_burst_sprite.animation_finished.connect(_on_action_burst_finished)
-
-
 func _on_action_burst_finished() -> void:
-	if action_burst_sprite != null:
-		action_burst_sprite.visible = false
-	if sprite != null:
-		sprite.visible = true
+	action_burst_sprite.finish()
+	_is_swinging_tool = false
 	_refresh_held_tool()
+
+
+func _resting_animation() -> String:
+	return "sleep_down" if is_lying_in_bed else "sit_" + facing_dir_name
+
 
 func _on_dialogue_finished(_story_id: String) -> void:
 	_last_dialogue_end_msec = Time.get_ticks_msec()
@@ -275,9 +224,9 @@ func _physics_process(delta: float) -> void:
 		if not is_sitting and not is_lying_in_bed:
 			sprite.position = Vector2.ZERO
 			sprite.rotation = 0.0
-		if action_burst_sprite != null:
-			action_burst_sprite.visible = false
-		sprite.play("idle_" + facing_dir_name)
+		if action_burst_sprite.visible:
+			_on_action_burst_finished()
+		sprite.play(_resting_animation() if is_sitting or is_lying_in_bed else "idle_" + facing_dir_name)
 		prompt_label.visible = false
 		prompt_icon.visible = false
 		tool_flash.visible = false
@@ -314,9 +263,9 @@ func _physics_process(delta: float) -> void:
 			target_reticle.clear_target()
 		if held_tool_sprite != null:
 			held_tool_sprite.visible = false
-		prompt_label.text = "[WASD / E] 起身"
+		prompt_label.text = "[A] 起身" if GameState.using_pad else "[E] 起身"
 		prompt_label.visible = true
-		_rest_energy_accum += delta * (4.0 if is_lying_in_bed else 2.5)
+		_rest_energy_accum += delta * (4.0 if is_lying_in_bed else 2.5) * (0.75 if GameState.fullness <= 0 else 1.0)
 		if _rest_energy_accum >= 1.0:
 			var gain := floorf(_rest_energy_accum)
 			_rest_energy_accum -= gain
@@ -330,10 +279,10 @@ func _physics_process(delta: float) -> void:
 			velocity = input_vec.normalized() * BOAT_MOVE_SPEED
 			_update_facing(input_vec)
 			_update_finder_position()
-			sprite.play("walk_" + facing_dir_name)
+			sprite.play("row_" + facing_dir_name)
 		else:
 			velocity = Vector2.ZERO
-			sprite.play("idle_" + facing_dir_name)
+			sprite.play("sit_" + facing_dir_name)
 		if boat_sprite != null:
 			boat_sprite.flip_h = (facing_dir_name == "left")
 	elif is_skiing:
@@ -345,7 +294,7 @@ func _physics_process(delta: float) -> void:
 			facing = Vector2.DOWN
 			facing_dir_name = "down"
 		_update_finder_position()
-		sprite.play("walk_" + facing_dir_name)
+		sprite.play("ski_" + facing_dir_name)
 	elif _is_performing_action:
 		velocity = Vector2.ZERO
 		if sprite.visible:
@@ -437,27 +386,34 @@ func _tick_network_state_sync(delta: float, is_moving: bool) -> void:
 	NetworkManager.send_player_state(global_position, dir_idx, anim_idx, bits)
 
 func _sync_held_tool_pose(is_walking: bool) -> void:
-	if held_tool_sprite == null:
+	if action_burst_sprite.visible:
+		if is_boating or is_skiing:
+			_on_action_burst_finished()
 		return
-	if is_boating or is_skiing:
+	if is_boating or is_skiing or (has_node("Umbrella") and $Umbrella.visible):
 		held_tool_sprite.visible = false
 		return
 	if not held_tool_sprite.visible:
 		_refresh_held_tool()
-	if _is_swinging_tool:
-		return
-	var rest := _get_tool_rest_transform()
-	var base_pos: Vector2 = rest["pos"]
-	var base_rot: float = float(rest["rot"])
-	if is_walking and sprite != null:
-		var f := sprite.frame
-		base_pos.y += -1.0 if (f in [2, 3, 6, 7]) else 0.0
-		base_rot += 0.03 * (1.0 if f < 4 else -1.0)
-	held_tool_sprite.position = base_pos
-	held_tool_sprite.rotation = base_rot
-	held_tool_sprite.flip_h = bool(rest["flip"])
-	held_tool_sprite.z_index = int(rest["z"])
-	held_tool_sprite.scale = Vector2.ONE * float(rest["scale"])
+	if held_tool_sprite.visible:
+		_place_rest_tool(is_walking)
+
+
+func _place_rest_tool(is_walking: bool) -> void:
+	var id := GameState.active_tool
+	var side := facing_dir_name in ["left", "right"]
+	var sign_x := -1.0 if facing_dir_name=="left" else 1.0
+	var stride := cos(sprite.frame*PI/4.0) if is_walking else 0.0
+	var light := id in ["water","seed","harvest"]
+	var p := Vector2(4.35,-4.0+stride*1.25)
+	if side:
+		p = Vector2(0.5-3.9*stride,-4.0-absf(stride))
+	held_tool_sprite.flip_h = sign_x < 0
+	held_tool_sprite.position = p*Vector2(sign_x,1)
+	held_tool_sprite.rotation = sign_x*(0.1 if light else 0.95+stride*0.28)
+	held_tool_sprite.scale = Vector2.ONE*0.45
+	held_tool_sprite.offset = (Vector2(0.5,0.5)-Motion.pivot(id))*Motion.gear_size(id)*Vector2(sign_x,1)
+	held_tool_sprite.z_index = -1 if facing_dir_name=="up" else 1
 
 
 func _on_day_started_wake(_report: Dictionary) -> void:
@@ -490,7 +446,7 @@ func _ensure_bed_quilt_sprite() -> Sprite2D:
 	sp.texture = ImageTexture.create_from_image(img)
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.z_index = 2
-	sp.position = Vector2(0.0, 3.0)
+	sp.position = Vector2(0.0, -5.0)
 	sp.visible = false
 	add_child(sp)
 	_bed_quilt_sprite = sp
@@ -514,8 +470,11 @@ func enter_seat(seat_pos: Vector2, seat_facing: String = "down", seat_node: Node
 		return
 	if not is_sitting and not is_lying_in_bed:
 		_seat_return_pos = global_position
+	if action_burst_sprite.visible:
+		_on_action_burst_finished()
 	is_sitting = not lie_down
 	is_lying_in_bed = lie_down
+	_apply_camera_scale()
 	_active_seat = seat_node
 	_rest_energy_accum = 0.0
 	velocity = Vector2.ZERO
@@ -531,15 +490,8 @@ func enter_seat(seat_pos: Vector2, seat_facing: String = "down", seat_node: Node
 		sh.visible = false
 	if sprite != null:
 		sprite.position = Vector2.ZERO
-		sprite.rotation = 0.0
-		if lie_down:
-			sprite.offset = Vector2(0.0, -15.0)
-			sprite.scale = Vector2(0.38, 0.36)
-			sprite.play("idle_down")
-		else:
-			sprite.offset = Vector2(0.0, -20.0)
-			sprite.scale = Vector2(0.41, 0.35)
-			sprite.play("idle_" + facing_dir_name)
+		SpriteHelper.apply_rest_pose(sprite, lie_down)
+		sprite.play(_resting_animation())
 	var quilt := _ensure_bed_quilt_sprite()
 	quilt.visible = lie_down
 	if _seat_tween != null and _seat_tween.is_valid():
@@ -555,6 +507,7 @@ func exit_seat(instant: bool = false) -> void:
 	var was_lying := is_lying_in_bed
 	is_sitting = false
 	is_lying_in_bed = false
+	_apply_camera_scale()
 	_active_seat = null
 	_rest_energy_accum = 0.0
 	if was_lying and NetworkManager.is_client() and NetworkManager.local_sleep_ready:
@@ -569,6 +522,7 @@ func exit_seat(instant: bool = false) -> void:
 		sprite.scale = Vector2(0.4, 0.4)
 		sprite.position = Vector2.ZERO
 		sprite.rotation = 0.0
+		sprite.play("idle_" + facing_dir_name)
 	collision_mask = 1
 	z_index = 0
 	if _seat_tween != null and _seat_tween.is_valid():
@@ -586,6 +540,8 @@ func enter_boat(bounds: Rect2) -> void:
 	# coracle guards this too, but the state invariant belongs to the player).
 	if is_sitting or is_lying_in_bed:
 		exit_seat(true)
+	if action_burst_sprite.visible:
+		_on_action_burst_finished()
 	is_boating = true
 	is_skiing = false
 	boat_water_bounds = bounds
@@ -758,21 +714,21 @@ func _refresh_interactable() -> void:
 			prompt_label.text = prompt_text
 		else:
 			if matched:
-				prompt_label.text = "[左键/F] " + prompt_text
+				prompt_label.text = ("[A] " if GameState.using_pad else "[左键/F] ") + prompt_text
 			elif not sug.is_empty():
 				var hits_sfx := str(_active_target.call("get_hits_suffix")) if _active_target.has_method("get_hits_suffix") else ""
-				prompt_label.text = "[E/手柄A] 智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
+				prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + "智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
 			else:
-				prompt_label.text = "[E/手柄A] " + prompt_text
+				prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 	elif ("plot_id" in _active_target) or ("animal_id" in _active_target) or (str(_active_target.get("actor_id")) == "skeleton" and int(_active_target.get("sparring_hits_left")) > 0):
 		if matched:
-			prompt_label.text = "[左键/F] " + prompt_text
+			prompt_label.text = ("[A] " if GameState.using_pad else "[左键/F] ") + prompt_text
 		elif not sug.is_empty():
-			prompt_label.text = "[E/手柄A] %s · 需[%s]" % [prompt_text, sug]
+			prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + "%s · 需[%s]" % [prompt_text, sug]
 		else:
-			prompt_label.text = "[E/手柄A] " + prompt_text
+			prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 	else:
-		prompt_label.text = "[E/手柄A] " + prompt_text
+		prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 
 	if target_reticle != null:
 		target_reticle.clear_target()
@@ -817,26 +773,6 @@ func release_action_lock() -> void:
 	_is_performing_action = false
 
 
-func _burst_anim_for_tool(tool_id: String) -> String:
-	match tool_id:
-		"axe":
-			return "axe"
-		"pickaxe":
-			return "mining"
-		"shovel":
-			return "dig"
-		"rod":
-			return "casting"
-		"sword":
-			return "sword"
-		"water":
-			return "watering"
-		"hammer":
-			return "hammer"
-		_:
-			return ""
-
-
 func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable = Callable()) -> void:
 	if tool_id in GameState.TOOL_ORDER and GameState.active_tool != tool_id:
 		GameState.set_active_tool(tool_id)
@@ -856,73 +792,10 @@ func play_tool_action(tool_id: String, lock_sec: float = 0.32, on_hit: Callable 
 	if icon_tex != null:
 		play_tool_flash(icon_tex)
 
-	var burst_name := _burst_anim_for_tool(tool_id)
-	var use_burst := (
-		GameState.player_outfit_style == "sunnyside"
-		and not burst_name.is_empty()
-		and action_burst_sprite != null
-		and action_burst_sprite.sprite_frames != null
-		and action_burst_sprite.sprite_frames.has_animation(burst_name)
-		and not is_boating
-		and not is_skiing
-	)
-
-	if use_burst:
-		sprite.visible = false
-		if held_tool_sprite != null:
-			held_tool_sprite.visible = false
-		action_burst_sprite.flip_h = (facing_dir_name == "left")
-		action_burst_sprite.visible = true
-		action_burst_sprite.frame = 0
-		var fc := maxi(1, action_burst_sprite.sprite_frames.get_frame_count(burst_name))
-		action_burst_sprite.speed_scale = maxf(0.85, (float(fc) / maxf(0.24, lock_sec)) / 14.0)
-		action_burst_sprite.play(burst_name)
-	else:
-		if action_burst_sprite != null:
-			action_burst_sprite.visible = false
-		sprite.visible = true
-		if not is_boating and not is_skiing:
-			if _classic_lunge_tween != null and _classic_lunge_tween.is_valid():
-				_classic_lunge_tween.kill()
-			var swing_sign_c := -1.0 if facing_dir_name == "left" else 1.0
-			_classic_lunge_tween = create_tween()
-			_classic_lunge_tween.set_parallel(true)
-			_classic_lunge_tween.tween_property(sprite, "position", -facing * 1.5 + Vector2(0, -1.0), 0.08)
-			_classic_lunge_tween.tween_property(sprite, "rotation", -0.10 * swing_sign_c, 0.08)
-			_classic_lunge_tween.chain().set_parallel(true)
-			_classic_lunge_tween.tween_property(sprite, "position", facing * 2.5, 0.12).set_trans(Tween.TRANS_BACK)
-			_classic_lunge_tween.tween_property(sprite, "rotation", 0.12 * swing_sign_c, 0.12)
-			_classic_lunge_tween.chain().set_parallel(true)
-			_classic_lunge_tween.tween_property(sprite, "position", Vector2.ZERO, 0.12)
-			_classic_lunge_tween.tween_property(sprite, "rotation", 0.0, 0.12)
-
-		if held_tool_sprite != null and icon_tex != null and not is_boating and not is_skiing:
-			held_tool_sprite.texture = icon_tex
-			held_tool_sprite.visible = true
-			var rest := _get_tool_rest_transform()
-			var base_pos: Vector2 = rest["pos"]
-			var base_rot: float = float(rest["rot"])
-			var swing_sign := -1.0 if facing_dir_name == "left" else 1.0
-			held_tool_sprite.flip_h = bool(rest["flip"])
-			held_tool_sprite.z_index = 2 if facing_dir_name != "up" else -1
+	if not (is_boating or is_skiing or is_sitting or is_lying_in_bed):
+		var key := SpriteHelper.player_key(GameState.player_gender, GameState.player_outfit_style, GameState.player_hair_style)
+		if action_burst_sprite.start(sprite,held_tool_sprite,key,tool_id,facing_dir_name,lock_sec):
 			_is_swinging_tool = true
-			if _swing_tween != null and _swing_tween.is_valid():
-				_swing_tween.kill()
-			_swing_tween = create_tween()
-			_swing_tween.set_parallel(true)
-			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot - 0.95 * swing_sign, 0.09)
-			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.64, 0.64), 0.09)
-			_swing_tween.chain().set_parallel(true)
-			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot + 1.25 * swing_sign, 0.13).set_trans(Tween.TRANS_BACK)
-			_swing_tween.tween_property(held_tool_sprite, "position", base_pos + facing * 5.5, 0.13)
-			_swing_tween.chain().set_parallel(true)
-			_swing_tween.tween_property(held_tool_sprite, "rotation", base_rot, 0.11)
-			_swing_tween.tween_property(held_tool_sprite, "position", base_pos, 0.11)
-			_swing_tween.tween_property(held_tool_sprite, "scale", Vector2(0.45, 0.45), 0.11)
-			_swing_tween.chain().tween_callback(func() -> void:
-				_is_swinging_tool = false
-				_refresh_held_tool()
-			)
 
 	if tool_id == "sword" and get_parent() != null:
 		ToolVfxHelper.spawn_slash_arc(get_parent(), global_position, facing, Color(1.0, 0.94, 0.68, 0.95))

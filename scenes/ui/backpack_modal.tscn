@@ -64,7 +64,7 @@ theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 20
 
-[node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
+[node name="VBox" type="Control" parent="Root/CenterPanel/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -95,7 +95,7 @@ theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
 theme_override_colors/font_outline_color = Color(0.24, 0.1, 0.06, 1)
 theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 18
-text = "田园背包 · 物产图鉴与换装衣橱"
+text = "田园行囊"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -299,19 +299,19 @@ theme_override_constants/separation = 8
 custom_minimum_size = Vector2(120, 32)
 layout_mode = 2
 focus_mode = 2
-text = "食用所选"
+text = "食用"
 
 [node name="ShipButton" type="Button" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(140, 32)
 layout_mode = 2
 focus_mode = 2
-text = "选中所选出货"
+text = "放入出货箱"
 
 [node name="PlaceButton" type="Button" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(140, 32)
 layout_mode = 2
 focus_mode = 2
-text = "放置所选设备"
+text = "放置设备"
 
 [node name="ActionStatusLabel" type="Label" parent="Root/CenterPanel/Margin/VBox/ActionRow"]
 layout_mode = 2

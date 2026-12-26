@@ -36,6 +36,9 @@ func _ready() -> void:
 		interact_area.monitoring = false
 	if animal_texture == null:
 		return
+	if animal_texture.resource_path.ends_with("_stroll.png"):
+		sprite.scale = Vector2.ONE * 0.4
+		sprite.offset = Vector2(0,-18)
 	sprite.sprite_frames = _build_sprite_frames()
 	sprite.play("idle")
 	_pause_timer = randf_range(1.0, 3.0)
@@ -66,8 +69,13 @@ func _process(delta: float) -> void:
 	if sprite.sprite_frames == null:
 		return
 	if _pause_timer > 0.0:
+		if animal_texture.resource_path.ends_with("_stroll.png"):
+			sprite.frame = 2
+			sprite.pause()
 		_pause_timer -= delta
 		return
+	if not sprite.is_playing():
+		sprite.play("idle")
 	var direction := signf(_target_x - position.x)
 	if is_zero_approx(direction):
 		_pause_timer = randf_range(1.5, 4.0)

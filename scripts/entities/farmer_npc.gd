@@ -1,11 +1,6 @@
 extends CharacterBody2D
 
-const TEX_IDLE := preload("res://assets/sprites/characters/farmer_idle.png")
-const TEX_WATERING := preload("res://assets/sprites/characters/farmer_watering.png")
-const FRAME_SIZE := 48
-const IDLE_FRAME_COUNT := 9
-const WATERING_FRAME_COUNT := 5
-const FPS := 6.0
+const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 const WATER_INTERVAL_MIN := 6.0
 const WATER_INTERVAL_MAX := 10.0
 
@@ -22,36 +17,15 @@ func _ready() -> void:
 	# G next to the farm girl, the only NPC standing in the starting yard, answered
 	# "附近没有可以互赠礼物的人" and her friendship could never grow from gifts.
 	add_to_group("giftable_npcs")
-	sprite.sprite_frames = _build_sprite_frames()
+	sprite.scale = Vector2.ONE * 0.4
+	sprite.offset = Vector2(0,-24)
+	sprite.sprite_frames = SpriteHelper.load_worker_frames("farmer","water")
 	sprite.play("idle")
 	sprite.animation_finished.connect(_on_animation_finished)
 	GameState.state_changed.connect(_refresh_marker)
 	DialogueManager.dialogue_finished.connect(_on_dialogue_finished)
 	_water_timer = randf_range(WATER_INTERVAL_MIN, WATER_INTERVAL_MAX)
 	_refresh_marker()
-
-
-func _build_sprite_frames() -> SpriteFrames:
-	var frames := SpriteFrames.new()
-	frames.remove_animation("default")
-	frames.add_animation("idle")
-	frames.set_animation_speed("idle", FPS)
-	frames.set_animation_loop("idle", true)
-	for i in range(IDLE_FRAME_COUNT):
-		frames.add_frame("idle", _atlas_frame(TEX_IDLE, i))
-	frames.add_animation("water")
-	frames.set_animation_speed("water", FPS)
-	frames.set_animation_loop("water", false)
-	for i in range(WATERING_FRAME_COUNT):
-		frames.add_frame("water", _atlas_frame(TEX_WATERING, i))
-	return frames
-
-
-func _atlas_frame(texture: Texture2D, index: int) -> AtlasTexture:
-	var atlas := AtlasTexture.new()
-	atlas.atlas = texture
-	atlas.region = Rect2(index * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE)
-	return atlas
 
 
 func _process(delta: float) -> void:

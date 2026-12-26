@@ -59,6 +59,7 @@ func save_game(player_pos: Vector2, path: String = SAVE_PATH) -> bool:
 		"best_ski_time": GameState.best_ski_time,
 		"clock_minutes": GameState.clock_minutes,
 		"energy": GameState.energy,
+		"fullness": GameState.fullness,
 		"max_energy": GameState.max_energy,
 		"shipping_bin": GameState.shipping_bin.duplicate(true),
 		"times_passed_out": GameState.times_passed_out,
@@ -652,6 +653,7 @@ func load_game(path: String = SAVE_PATH) -> Dictionary:
 	GameState._clock_tick_accum = 0.0
 	GameState.max_energy = clampf(_safe_float(data.get("max_energy", GameState.MAX_ENERGY)), 50.0, 9999.0)
 	GameState.energy = clampf(_safe_float(data.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
+	GameState.fullness = _safe_float(data.get("fullness",100.0))
 	GameState.times_passed_out = maxi(0, _safe_int(data.get("times_passed_out", 0)))
 	GameState.total_shipped_gold = maxi(0, _safe_int(data.get("total_shipped_gold", 0)))
 	GameState.auto_day_cycle = _safe_bool(data.get("auto_day_cycle", true), true)
@@ -979,6 +981,7 @@ func create_default_player_record(player_uid: String, auth_token: String, profil
 	var inv := GameState.DEFAULT_INVENTORY.duplicate(true)
 	inv["carrot_seed"] = 15
 	inv["wood"] = 5
+	inv["honey_pastry"] = 3
 	var inv_order: Array[String] = []
 	for k in GameState.DEFAULT_INVENTORY.keys():
 		inv_order.append(str(k))
@@ -1009,6 +1012,7 @@ func create_default_player_record(player_uid: String, auth_token: String, profil
 		"active_tool": "seed",
 		"tool_levels": {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0},
 		"energy": GameState.MAX_ENERGY,
+		"fullness": 100.0,
 		"max_energy": GameState.MAX_ENERGY,
 		"health": GameState.MAX_HEALTH,
 		"max_health": GameState.MAX_HEALTH,
@@ -1054,6 +1058,7 @@ func serialize_local_player_record(player_uid: String, auth_token: String, playe
 		"active_tool": GameState.active_tool,
 		"tool_levels": GameState.tool_levels.duplicate(true),
 		"energy": GameState.energy,
+		"fullness": GameState.fullness,
 		"max_energy": GameState.max_energy,
 		"health": GameState.health,
 		"max_health": GameState.max_health,
@@ -1159,6 +1164,7 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 
 	GameState.max_energy = clampf(_safe_float(record.get("max_energy", GameState.MAX_ENERGY)), 50.0, 9999.0)
 	GameState.energy = clampf(_safe_float(record.get("energy", GameState.max_energy)), 0.0, GameState.max_energy)
+	GameState.fullness = _safe_float(record.get("fullness",100.0))
 	GameState.max_health = clampf(_safe_float(record.get("max_health", GameState.MAX_HEALTH)), 20.0, 9999.0)
 	GameState.health = clampf(_safe_float(record.get("health", GameState.max_health)), 0.0, GameState.max_health)
 
@@ -1348,7 +1354,7 @@ func _normalize_player_record(record: Dictionary) -> Dictionary:
 	for key in ["version", "coins", "mine_floor", "affection", "total_shipped_gold", "times_passed_out"]:
 		if out.has(key):
 			out[key] = _safe_int(out[key])
-	for key in ["energy", "max_energy", "health", "max_health"]:
+	for key in ["energy", "fullness", "max_energy", "health", "max_health"]:
 		if out.has(key):
 			out[key] = _safe_float(out[key])
 	if out.has("use_saved_pos"):

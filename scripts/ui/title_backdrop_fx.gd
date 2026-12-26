@@ -1,7 +1,7 @@
 extends Control
 
 const PIXEL_SNAP := 3.0
-const CHIMNEY_WORLD_UV := Vector2(0.775, 0.174)
+const CHIMNEY_WORLD_UV := Vector2(0.821, 0.135)
 
 var backdrop_node: TextureRect = null
 var petals_node: GPUParticles2D = null
@@ -102,7 +102,8 @@ func _world_uv_to_screen(world_uv: Vector2, view_size: Vector2) -> Vector2:
 	var zoom := 0.962 - 0.010 * sin(_time * 0.35)
 	var pan := Vector2(sin(_time * 0.28) * 0.013, cos(_time * 0.21) * 0.008)
 	var screen_uv := (world_uv - pan - center) / zoom + center
-	return screen_uv * view_size
+	var full := Vector2(1672,941)*maxf(view_size.x/1672.0,view_size.y/941.0)
+	return (screen_uv-Vector2(0.5,0.5))*full + view_size*0.5
 
 
 func _snap(v: Vector2) -> Vector2:
@@ -194,6 +195,21 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var view_size := _canvas_size()
 
+	var hub := _world_uv_to_screen(Vector2(1106.0/1672,222.0/941),view_size)
+	var sca := maxf(view_size.x/1672.0,view_size.y/941.0)/(0.962-0.010*sin(_time*0.35))
+	for arm in 4:
+		draw_set_transform(hub,_time*0.29+arm*PI/2.0+0.4,Vector2.ONE*sca)
+		draw_rect(Rect2(-4,-147,8,149),Color("522c20"))
+		draw_rect(Rect2(-2,-146,3,147),Color("cf8550"))
+		draw_colored_polygon(PackedVector2Array([Vector2(2,-143),Vector2(31,-143),Vector2(19,-43),Vector2(2,-43)]),Color("ffe4ac"))
+		draw_line(Vector2(31,-144),Vector2(19,-42),Color("713d27"),3.0,true)
+		for step in 6:
+			draw_line(Vector2(2,-143+step*20),Vector2(32-step*2.4,-143+step*20),Color("904826"),3.0,true)
+	draw_set_transform(hub,0,Vector2.ONE*sca)
+	draw_circle(Vector2.ZERO,16,Color("4a261b"))
+	draw_circle(Vector2.ZERO,11,Color("b36b37"))
+	draw_circle(Vector2(-2,-2),6,Color("ffda78"))
+	draw_set_transform(Vector2.ZERO)
 	# 1. Soft pixel clouds in upper sky
 	for c in _clouds:
 		var cp := _snap(Vector2(float(c["x"]), float(c["y"])))

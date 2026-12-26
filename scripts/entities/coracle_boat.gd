@@ -5,15 +5,15 @@ const TEX_ROD := preload("res://assets/ui/tools/rod.png")
 ## 镜湖的默认水域：water_bounds 忘了配置（0 尺寸）时用它兜底。
 ## 玩家代码只有在 rect 尺寸 > 0 时才夹取位置，所以这里绝不能把空矩形传下去，
 ## 否则划船会失去边界、直接划出地图。
-const DEFAULT_WATER_BOUNDS := Rect2(10.8 * 16.0, 10.8 * 16.0, 17.4 * 16.0, 9.4 * 16.0)
-## 木栈桥（镜湖 row14 x144..304）的范围，只有木头本身。水瓦片是实心的，
+const DEFAULT_WATER_BOUNDS := Rect2(43.8 * 16.0, 30.8 * 16.0, 17.4 * 16.0, 9.4 * 16.0)
+## 木栈桥（镜湖 row34 x672..832）的范围，只有木头本身。水瓦片是实心的，
 ## 落点压到水面上会把人塞进地形里，所以下船只认这块板子。
-const DEFAULT_DOCK_EXIT_RECT := Rect2(9.0 * 16.0, 14.0 * 16.0, 10.0 * 16.0, 2.0 * 16.0)
+const DEFAULT_DOCK_EXIT_RECT := Rect2(42.0 * 16.0, 34.0 * 16.0, 10.0 * 16.0, 2.0 * 16.0)
 ## 锚点附近这一圈也能下船（保留原来的手感）。
 const DOCK_REACH := 42.0
 
-@export var dock_pos: Vector2 = Vector2(18.5 * 16.0, 14.2 * 16.0)
-@export var land_exit_pos: Vector2 = Vector2(17.5 * 16.0, 14.5 * 16.0)
+@export var dock_pos: Vector2 = Vector2(51.5 * 16.0, 34.2 * 16.0)
+@export var land_exit_pos: Vector2 = Vector2(50.5 * 16.0, 34.5 * 16.0)
 @export var water_bounds: Rect2 = DEFAULT_WATER_BOUNDS
 @export var dock_exit_rect: Rect2 = DEFAULT_DOCK_EXIT_RECT
 

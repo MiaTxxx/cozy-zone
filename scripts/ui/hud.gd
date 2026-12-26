@@ -8,7 +8,7 @@ const SLOT_ACTIVE_TEX := preload("res://assets/ui/hud_slot_active_9slice.png")
 const SLOT_IDLE_TEX := preload("res://assets/ui/hud_slot_idle_9slice.png")
 const INDICATOR_TEX := preload("res://assets/ui/sunnyside/indicator.png")
 const SKI_FONT_ATLAS := preload("res://assets/sprites/ski/ski_font_atlas.png")
-const STATUS_ICON_ATLAS := preload("res://assets/ui/hud_status_icons.png")
+const STATUS_ICON_ATLAS := preload("res://assets/ui/orchard_status.png")
 const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 # Toasts are the one HUD surface that must stay readable while a full-screen
 # overlay is up: "金币不够" from a shop, the save/energy notices from the pause
@@ -69,7 +69,7 @@ var _quest_actionable: bool = false
 @onready var luck_icon: TextureRect = $Root/ClockPanel/MainRow/RightCol/TopStatusRow/LuckIcon
 @onready var gold_digits_label: Label = $Root/ClockPanel/MainRow/RightCol/GoldTray/HBox/GoldDigitsLabel
 @onready var clock_bar: DayClockBar = $Root/ClockPanel/MainRow/ClockBar
-@onready var vitality_dock: HBoxContainer = $Root/VitalityDock
+@onready var vitality_dock: Control = $Root/VitalityDock
 @onready var health_panel: Control = $Root/VitalityDock/HealthPanel
 @onready var energy_label: Label = $Root/VitalityDock/EnergyPanel/EnergyLabel
 @onready var energy_bar: StatBar = $Root/VitalityDock/EnergyPanel/EnergyBar
@@ -128,6 +128,7 @@ func _ready() -> void:
 	if backpack_btn != null:
 		backpack_btn.pressed.connect(_on_backpack_pressed)
 	settings_btn.pressed.connect(_on_settings_pressed)
+	_style_hud()
 	_setup_multiplayer_hud()
 	set_process(true)
 
@@ -219,7 +220,7 @@ func _refresh() -> void:
 		player_label.text = "主角：%s · 在线 %d 人" % [GameState.player_name, NetworkManager.get_online_player_count()]
 	else:
 		player_label.text = "主角：%s   伙伴：%s" % [GameState.player_name, GameState.get_companion_name()]
-	affection_label.text = "%s ♥%d" % [GameState.get_companion_name(), GameState.get_npc_hearts("companion")]
+	affection_label.text = "%s  %d" % [GameState.get_companion_name(), GameState.get_npc_hearts("companion")]
 	flower_label.text = "野花 %d" % GameState.get_item_count("wildflower")
 	if coin_label != null:
 		coin_label.text = "金币 %d" % GameState.coins
@@ -233,6 +234,9 @@ func _refresh() -> void:
 		farm_label.text = GameState.get_farm_summary()
 	if quest_label != null:
 		quest_label.text = GameState.get_active_quest_hint()
+		quest_label.tooltip_text = quest_label.text
+		if quest_label.text.length()>15:
+			quest_label.text = "新委托 ×%d · J 查看" % GameState.available_quests.size() if quest_label.text.begins_with("风车集市") else quest_label.text.left(8)+"…"+quest_label.text.right(6)
 	_quest_actionable = _has_actionable_quest()
 	_refresh_status_icons()
 	_refresh_tool_belt()
@@ -240,6 +244,53 @@ func _refresh() -> void:
 	_refresh_clock()
 	_refresh_energy()
 	_refresh_health()
+
+const BELT_EXTENT := Vector2(60, 66)
+const TOOL_SHEET := preload("res://assets/ui/orchard_tools.png")
+# Pixel bounds in the painted sheet. The gutters differ between columns.
+const TOOL_REGIONS := {
+	"seed": Rect2(35, 14, 352, 397),
+	"water": Rect2(405, 26, 427, 379),
+	"harvest": Rect2(853, 15, 388, 399),
+	"axe": Rect2(22, 424, 388, 381),
+	"pickaxe": Rect2(430, 435, 379, 371),
+	"shovel": Rect2(863, 416, 373, 407),
+	"rod": Rect2(18, 828, 372, 411),
+	"sword": Rect2(432, 835, 371, 405),
+	"lock": Rect2(869, 828, 348, 408),
+}
+
+func _belt_art(id: String, rect: Rect2) -> TextureRect:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = TOOL_SHEET
+	atlas.region = TOOL_REGIONS[id]
+	atlas.filter_clip = true
+	var art := TextureRect.new()
+	art.texture = atlas
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.position = rect.position
+	art.size = rect.size
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
+
+
+func _belt_key(slot: Button, key: String) -> void:
+	var cap := Label.new()
+	cap.name = "KeyLabel"
+	cap.text = key
+	cap.position = Vector2(3, 2)
+	cap.size = Vector2(21, 20)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cap.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Harvest.font(cap, 16, Color.WHITE)
+	cap.add_theme_font_override("font", ThemeDB.fallback_font)
+	cap.add_theme_stylebox_override("normal", Harvest.box(Color("483125"), Color.TRANSPARENT, 5, 0))
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(cap)
+
 
 func _build_hotbar() -> void:
 	if hotbar_row == null:
@@ -250,7 +301,7 @@ func _build_hotbar() -> void:
 	for i in range(GameState.HOTBAR_SIZE):
 		var slot := InventorySlotScript.new()
 		slot.name = "HotbarSlot_%d" % i
-		slot.custom_minimum_size = Vector2(44, 44)
+		slot.custom_minimum_size = BELT_EXTENT
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.flat = true
 		slot.focus_mode = Control.FOCUS_NONE
@@ -262,39 +313,23 @@ func _build_hotbar() -> void:
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.set_anchors_preset(Control.PRESET_CENTER)
-		icon.offset_left = -13.0
-		icon.offset_top = -13.0
-		icon.offset_right = 13.0
-		icon.offset_bottom = 13.0
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.position = Vector2(10, 22)
+		icon.size = Vector2(40, 40)
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(icon)
 		var count_lbl := Label.new()
 		count_lbl.name = "Count"
 		count_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		count_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		count_lbl.offset_top = -16.0
-		count_lbl.offset_right = -4.0
+		count_lbl.position = Vector2(24, 2)
+		count_lbl.size = Vector2(31, 20)
 		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count_lbl.add_theme_font_size_override("font_size", 11)
-		count_lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94, 1.0))
-		count_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
-		count_lbl.add_theme_constant_override("outline_size", 2)
+		Harvest.font(count_lbl, 15, Harvest.INK)
+		count_lbl.add_theme_font_override("font", ThemeDB.fallback_font)
 		count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(count_lbl)
-		var key_lbl := Label.new()
-		key_lbl.name = "KeyLabel"
-		key_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var hotbar_keys := ["9", "0", "-", "="]
-		key_lbl.text = hotbar_keys[i] if i < hotbar_keys.size() else str(i + 1)
-		key_lbl.position = Vector2(5, 3)
-		key_lbl.add_theme_font_size_override("font_size", 11)
-		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88, 1.0))
-		key_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
-		key_lbl.add_theme_constant_override("outline_size", 2)
-		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(key_lbl)
+		_belt_key(slot, ["9", "0", "-", "="][i])
 		hotbar_row.add_child(slot)
 		_hotbar_slots.append(slot)
 	_refresh_hotbar()
@@ -318,6 +353,7 @@ func _refresh_hotbar() -> void:
 		var count_lbl := slot.get_node_or_null("Count") as Label
 		if disc != null:
 			disc.texture = SLOT_ACTIVE_TEX if cnt > 0 else SLOT_IDLE_TEX
+			Harvest.slot(disc,false)
 			disc.modulate = Color.WHITE if cnt > 0 else Color(0.92, 0.88, 0.82, 0.65)
 		if icon != null:
 			if cnt > 0:
@@ -359,32 +395,51 @@ func _on_hotbar_swap_requested(from_kind: String, from_index: int, to_kind: Stri
 		_refresh_hotbar()
 
 
-func _set_atlas_region(tex_rect: TextureRect, col: int, row: int) -> void:
-	if tex_rect == null or STATUS_ICON_ATLAS == null:
-		return
-	var at := tex_rect.texture as AtlasTexture
-	if at == null or at.atlas != STATUS_ICON_ATLAS:
-		at = AtlasTexture.new()
-		at.atlas = STATUS_ICON_ATLAS
-		tex_rect.texture = at
-	at.region = Rect2(col * 16, row * 16, 16, 16)
+var _hud_face := SystemFont.new()
+var _weather_word := Label.new()
+var _symbols := {}
+
+func _symbol(index: int) -> AtlasTexture:
+	if not _symbols.has(index):
+		var art := AtlasTexture.new()
+		art.atlas = STATUS_ICON_ATLAS
+		var cell := STATUS_ICON_ATLAS.get_size() / 4.0
+		art.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell)
+		art.filter_clip = true
+		_symbols[index] = art
+	return _symbols[index]
+
+
+func _set_symbol(node: TextureRect, index: int, side: int) -> void:
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	node.custom_minimum_size = Vector2(side, side)
+	node.texture = _symbol(index)
+
+
+func _readout(label: Label, pixels: int, color := Color("352016")) -> void:
+	Harvest.font(label, pixels, color)
+	label.add_theme_font_override("font", _hud_face)
+	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
 
 func _refresh_status_icons() -> void:
 	var s_idx := maxi(0, GameState.SEASONS.find(GameState.current_season))
-	_set_atlas_region(season_icon, s_idx, 1)
+	_set_symbol(season_icon, [3, 8, 15, 12][s_idx], 27)
 	if season_icon != null:
 		season_icon.tooltip_text = GameState.get_season_name()
 
 	var w_idx := maxi(0, GameState.WEATHERS.find(GameState.current_weather))
-	_set_atlas_region(weather_icon, w_idx, 0)
+	_set_symbol(weather_icon, 8 + w_idx, 29)
+	_weather_word.text = ["晴天", "阴天", "下雨", "雷雨", "小雪", "大雪"][w_idx]
 	if weather_icon != null:
 		weather_icon.tooltip_text = "今天：%s · 明天：%s" % [GameState.get_weather_name(), GameState.get_tomorrow_weather_name()]
 
 	if luck_icon != null:
 		var is_good := GameState.daily_luck >= 0.05
 		var is_bad := GameState.daily_luck <= -0.05
-		_set_atlas_region(luck_icon, 4 if is_good else 5, 1)
+		_set_symbol(luck_icon, 14, 27)
 		luck_icon.modulate = Color(1, 1, 1, 1) if is_good else (Color(0.86, 0.62, 0.72, 1) if is_bad else Color(0.95, 0.94, 1.0, 1))
 		luck_icon.tooltip_text = GameState.get_luck_badge()
 
@@ -428,7 +483,7 @@ func _refresh_health() -> void:
 	health_label.add_theme_color_override("font_color", Color(1.0, 0.48, 0.44, 1.0) if ratio <= 0.3 else Color(1.0, 0.92, 0.90, 1.0))
 	if health_panel != null:
 		var in_danger := (cur_h < max_h_text) or (GameState.current_scene_id in ["mine", "whispering_woods"])
-		health_panel.modulate.a = 1.0 if in_danger else 0.78
+		health_panel.modulate.a = 1.0 if in_danger else 0.98
 func _on_health_changed(_value: float, _max_value: float) -> void:
 	_refresh_health()
 
@@ -554,7 +609,7 @@ func _build_tool_belt() -> void:
 		var meta: Dictionary = GameState.TOOL_META.get(tool_id, {})
 		var slot := Button.new()
 		slot.name = "ToolSlot_%s" % tool_id
-		slot.custom_minimum_size = Vector2(44, 44)
+		slot.custom_minimum_size = BELT_EXTENT
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.flat = true
 		slot.focus_mode = Control.FOCUS_NONE
@@ -565,39 +620,20 @@ func _build_tool_belt() -> void:
 		var disc := UiThemeHelper.make_slot_bg(false)
 		slot.add_child(disc)
 
-		var icon_rect := TextureRect.new()
+		var icon_rect := _belt_art(tool_id, Rect2(9, 22, 42, 41))
 		icon_rect.name = "ToolIcon"
-		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon_rect.set_anchors_preset(Control.PRESET_CENTER)
-		icon_rect.offset_left = -13.0
-		icon_rect.offset_top = -13.0
-		icon_rect.offset_right = 13.0
-		icon_rect.offset_bottom = 13.0
-		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon_path := str(meta.get("icon", ""))
-		if ResourceLoader.exists(icon_path):
-			icon_rect.texture = load(icon_path) as Texture2D
 		slot.add_child(icon_rect)
-
-		var key_lbl := Label.new()
-		key_lbl.name = "KeyLabel"
-		key_lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		key_lbl.text = str(idx + 1)
-		key_lbl.position = Vector2(5, 3)
-		key_lbl.add_theme_font_size_override("font_size", 11)
-		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88, 1.0))
-		key_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.06, 1.0))
-		key_lbl.add_theme_constant_override("outline_size", 2)
-		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(key_lbl)
+		_belt_key(slot, str(idx + 1))
+		var lock := _belt_art("lock", Rect2(39, 4, 17, 18))
+		lock.name = "Lock"
+		slot.add_child(lock)
 
 		var ind := TextureRect.new()
 		ind.name = "Indicator"
 		ind.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ind.texture = INDICATOR_TEX
 		ind.custom_minimum_size = Vector2(14, 10)
-		ind.position = Vector2(15, -5)
+		ind.position = Vector2(23, -5)
 		ind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ind.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ind.visible = false
@@ -623,9 +659,11 @@ func _refresh_tool_belt() -> void:
 		var slot := entry["slot"] as Button
 		if disc != null:
 			disc.texture = SLOT_ACTIVE_TEX if active else SLOT_IDLE_TEX
+			Harvest.slot(disc,active)
 			disc.modulate = Color.WHITE
 		if slot != null:
-			slot.modulate = Color(1, 1, 1, 1) if owned else Color(1, 1, 1, 0.4)
+			slot.get_node("Lock").visible = not owned
+			disc.modulate = Color.WHITE if owned else Color("e3e7ec")
 			slot.tooltip_text = str(entry["tip"]) if owned else "%s\n%s" % [str(entry["tip"]), GameState.get_tool_unlock_hint(tool_id)]
 		if ind != null:
 			ind.visible = active
@@ -635,9 +673,9 @@ func _refresh_tool_belt() -> void:
 		var tool_name := GameState.get_tool_display_name(GameState.active_tool)
 		var tool_desc := str(meta.get("desc", ""))
 		if tool_desc.is_empty():
-			active_tool_label.text = "【%d】%s · [F/左键/手柄A] 使用" % [idx + 1 if idx >= 0 else 1, tool_name]
+			active_tool_label.text = "【%d】%s · %s 使用" % [idx + 1 if idx >= 0 else 1, tool_name, "A" if GameState.using_pad else "F / 左键"]
 		else:
-			active_tool_label.text = "【%d】%s · %s · [F/左键/手柄A] 使用" % [idx + 1 if idx >= 0 else 1, tool_name, tool_desc]
+			active_tool_label.text = "【%d】%s · %s · %s 使用" % [idx + 1 if idx >= 0 else 1, tool_name, tool_desc, "A" if GameState.using_pad else "F / 左键"]
 
 func _get_ski_slash_texture() -> Texture2D:
 	if _ski_slash_tex != null:
@@ -746,7 +784,7 @@ func _refresh_energy() -> void:
 	energy_bar.set_values(GameState.energy, max_e)
 	var exhausted := cur_e <= 0
 	var low_e := not exhausted and float(cur_e) / max_e <= energy_bar.low_threshold
-	energy_label.text = "力竭" if exhausted else ("%d[X]" % cur_e if low_e else "%d" % cur_e)
+	energy_label.text = "力竭" if exhausted else str(cur_e)
 	energy_bar.tooltip_text = "体力 %d / %d · 按 [X] 进食" % [cur_e, max_e_text]
 	energy_label.add_theme_color_override(
 		"font_color",
@@ -766,7 +804,7 @@ func _setup_multiplayer_hud() -> void:
 		return
 
 	# Sleep vote banner. The bottom-center stack is already spoken for, from the
-	# window edge up: hotbar (-66..-20), active-tool banner (-114..-80), toast
+	# window edge up: hotbar (-86..-20), active-tool banner (-132..-98), toast
 	# pill (-204..-132). The old -132..-96 slot drew this bar straight through
 	# the upper half of the tool banner, so the vote text and the "【1】播种袋 ·
 	# [F/左键] 挥动" line landed on top of each other whenever someone switched
@@ -968,3 +1006,88 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not DialogueManager.is_active and not SceneManager.is_transitioning and not GameState.has_open_modal() and not get_tree().paused:
 				_open_mp_chat_input()
 				get_viewport().set_input_as_handled()
+
+const Harvest = preload("res://scripts/ui/harvest_skin.gd")
+var food_bar := StatBar.new()
+var food_amount := Label.new()
+
+func _style_hud() -> void:
+	Harvest.paper(toast_pill)
+	Harvest.font(toast_label,17,Harvest.PINE)
+	_hud_face.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC"])
+	_hud_face.font_weight = 700
+	_hud_face.fallbacks = [preload("res://assets/fonts/LXGWWenKaiLite-Medium.ttf")]
+	Harvest.place(vitality_dock,14,12,308,122)
+	Harvest.paper(vitality_dock,true)
+	var food := Control.new()
+	food.name = "FullnessPanel"
+	vitality_dock.add_child(food)
+	food.add_child(food_bar)
+	food_bar.name = "FullnessBar"
+	food.add_child(food_amount)
+	var colors := [Color("ef6960"), Color("93cf68"),Color("ffc55c")]
+	for i in 3:
+		var row: Control = [health_panel,energy_label.get_parent(),food][i]
+		var bar: StatBar = [health_bar,energy_bar,food_bar][i]
+		var amount: Label = [health_label,energy_label,food_amount][i]
+		Harvest.place(row, 13, 10 + 34*i, 282, 34)
+		var stamp := Harvest.stamp(row, i, 0, 1, 32)
+		_set_symbol(stamp, i, 32)
+		var caption := Harvest.label(row, ["生命","体力","饱腹"][i], 38, 0, 49, 34, 20)
+		_readout(caption, 20, Color("fff7df"))
+		Harvest.place(bar, 89, 8, 132, 18)
+		bar.fill_color = colors[i]
+		bar.segment_count = 5
+		bar.border_color = Color("ebb778")
+		Harvest.place(amount, 222, 0, 60, 34)
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_readout(amount, 21, Color.WHITE)
+	var card := $Root/TopLeftCard
+	Harvest.place(card, 14, 138, 308, 106)
+	Harvest.paper(card)
+	_readout(title_area_label, 21, Color("224c38"))
+	_readout(quest_label, 18)
+	_readout(affection_label, 18)
+	_readout(flower_label, 18)
+	var stats := affection_label.get_parent()
+	_set_symbol(stats.get_node("HeartIcon"), 0, 25)
+	_set_symbol(stats.get_node("FlowerIcon"), 3, 25)
+	stats.get_node("Spacer").custom_minimum_size.x = 18
+	Harvest.paper($Root/ClockPanel)
+	var col := $Root/ClockPanel/MainRow/RightCol
+	_readout(clock_day_label, 19)
+	_readout(clock_time_label, 23)
+	_readout(gold_digits_label, 20)
+	col.get_node("ClockTimeSlot").custom_minimum_size.y = 38
+	col.get_node("GoldTray").custom_minimum_size.y = 30
+	Harvest.paper(col.get_node("ClockTimeSlot"), false, true)
+	col.get_node("GoldTray").texture = null
+	_set_symbol(col.get_node("GoldTray/HBox/CoinIcon"), 7, 27)
+	var forecast := HBoxContainer.new()
+	forecast.alignment = BoxContainer.ALIGNMENT_CENTER
+	clock_bar.add_child(forecast)
+	Harvest.place(forecast, 0, 0, 90, 32)
+	weather_icon.reparent(forecast, false)
+	forecast.add_child(_weather_word)
+	_readout(_weather_word, 18, Harvest.PINE)
+	Harvest.paper(tool_belt_bg,true)
+	for i in 3:
+		var btn: Button = [quest_btn,backpack_btn,settings_btn][i]
+		Harvest.button(btn,false,18)
+		btn.add_theme_font_override("font", _hud_face)
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		btn.icon = _symbol(4+i)
+		btn.expand_icon = true
+		btn.custom_minimum_size = Vector2([110,114,94][i], 44)
+		btn.add_theme_constant_override("icon_max_width",29)
+		btn.text = ["委托 J","行囊 B","设置"][i]
+	GameState.fullness_changed.connect(_food_changed)
+	_food_changed(GameState.fullness)
+	_refresh_energy()
+	_refresh_health()
+
+func _food_changed(amount:float) -> void:
+	food_bar.set_values(amount,100)
+	food_amount.text = str(ceili(amount)) if amount>0 else "空腹"
+	food_bar.tooltip_text = "饱腹 %d / 100 · 按 X 进食" % ceili(amount)
+	food_amount.add_theme_color_override("font_color",Color("ffac70") if amount<=20 else Harvest.PAPER)

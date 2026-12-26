@@ -11,6 +11,9 @@ build/
 # Generated art caches used by the asset tooling
 tools/_raw_cache/
 tools/_preview/
+tools/_map_panels/
+tools/_mosaic_backup/
+tools/_orig_maps/
 
 # Screenshots written by tools/playtest_driver.gd (34 PNGs, ~9 MB per run)
 tools/_playtest/

@@ -46,6 +46,7 @@ func _ready() -> void:
 	ship_all_btn.pressed.connect(_on_ship_all)
 	place_btn.pressed.connect(_on_place_selected)
 	_build_outfit_buttons()
+	_style_bag()
 	_sync_filter_buttons()
 	_rebuild_grid()
 	GameState.state_changed.connect(_refresh_if_visible)
@@ -295,6 +296,7 @@ func _rebuild_hotbar() -> void:
 		slot.pressed.connect(_on_hotbar_clicked.bind(i))
 		slot.swap_requested.connect(_on_swap_requested)
 		var disc := UiThemeHelper.make_slot_bg(cnt > 0)
+		Harvest.slot(disc,cnt>0)
 		if cnt <= 0:
 			disc.modulate = Color(0.92, 0.88, 0.82, 0.65)
 		slot.add_child(disc)
@@ -435,7 +437,7 @@ func _rebuild_grid() -> void:
 		var slot := InventorySlotScript.new()
 		slot.name = "ItemSlot_%s" % item_id
 		slot.visible = _matches_filter(unlocked)
-		slot.custom_minimum_size = Vector2(82, 72)
+		slot.custom_minimum_size = Vector2(79, 66)
 		slot.flat = true
 		# Keyboard/gamepad: a focused slot selects on ui_accept, exactly like a
 		# mouse click. With the button mouse-only the bag could not be used at all.
@@ -446,6 +448,7 @@ func _rebuild_grid() -> void:
 
 		var is_selected := unlocked and item_id == _selected_item_id
 		var disc := UiThemeHelper.make_slot_bg(is_selected)
+		Harvest.slot(disc,is_selected)
 		if not unlocked:
 			disc.modulate = Color(0.76, 0.72, 0.66, 0.72)
 		slot.add_child(disc)
@@ -472,10 +475,10 @@ func _rebuild_grid() -> void:
 		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge_lbl.add_theme_font_size_override("font_size", 12)
 		badge_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.12, 0.08, 1.0))
-		badge_lbl.add_theme_constant_override("outline_size", 3)
+		badge_lbl.add_theme_constant_override("outline_size", 0)
 		if unlocked:
 			badge_lbl.text = "%s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)).left(4), cnt]
-			badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
+			badge_lbl.add_theme_color_override("font_color", Harvest.INK)
 		else:
 			badge_lbl.text = "?"
 			badge_lbl.add_theme_color_override("font_color", Color(0.8, 0.78, 0.82, 0.85))
@@ -491,6 +494,8 @@ func _rebuild_grid() -> void:
 		skills_label.text = "   ".join(skill_parts)
 	if friendship_label != null:
 		friendship_label.text = "友情：" + GameState.get_npc_friendship_summary()
+		friendship_label.tooltip_text = friendship_label.text
+		friendship_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	if coin_summary_label != null:
 		coin_summary_label.text = "金币 %d" % GameState.coins
 	if ship_all_btn != null:
@@ -505,7 +510,7 @@ func _rebuild_grid() -> void:
 		var sel_unlocked := (_selected_item_id in GameState.unlocked_codex) or sel_cnt > 0
 		_update_detail_text(_selected_item_id, sel_unlocked)
 	elif action_status_label != null:
-		action_status_label.text = "选中物品后可在此食用或出货。"
+		action_status_label.text = "选择物品查看用途"
 	if not focus_key.is_empty():
 		_focus_slot(focus_key)
 
@@ -567,6 +572,7 @@ func _refresh_slot_highlights() -> void:
 			continue
 		var slot_item_id := slot.name.trim_prefix("ItemSlot_")
 		var unlocked := (slot_item_id in GameState.unlocked_codex) or GameState.get_item_count(slot_item_id) > 0
+		Harvest.slot(disc,unlocked and slot_item_id==_selected_item_id)
 		disc.texture = UiThemeHelper.SLOT_ACTIVE_TEX if (unlocked and slot_item_id == _selected_item_id) else UiThemeHelper.SLOT_IDLE_TEX
 
 func _update_detail_text(item_id: String, unlocked: bool) -> void:
@@ -578,16 +584,63 @@ func _update_detail_text(item_id: String, unlocked: bool) -> void:
 		ship_btn.disabled = not unlocked or item_id in GameState.KEEPSAKE_SHORT_NAMES or item_id.ends_with("_seed") or not GameState.ITEM_SELL_PRICES.has(item_id) or GameState.get_item_count(item_id) <= 0
 	if place_btn != null:
 		place_btn.disabled = not unlocked or not GameState.is_machine_item(item_id) or GameState.get_item_count(item_id) <= 0
+	preview.texture = load(GameState.get_item_icon(item_id)) if unlocked and ResourceLoader.exists(GameState.get_item_icon(item_id)) else Harvest.icon(4)
 	if not unlocked:
-		detail_label.text = "尚未收录的神秘物产（?）——去森林、矿洞、镜湖、集市或滑雪场探索收集即可点亮图鉴！"
+		detail_label.text = "尚未收录\n\n探索各地，发现新物产。"
 		return
-	var title := str(GameState.ITEM_NAMES.get(item_id, item_id))
-	var cnt := GameState.get_item_count(item_id)
-	var price_str := "纪念信物（珍藏保留）"
+	var title := str(GameState.ITEM_NAMES.get(item_id,item_id))
+	var lines := PackedStringArray([title, "持有  × %d" % GameState.get_item_count(item_id)])
+	if item_id in GameState.FOOD_FULLNESS:
+		lines.append("体力 +%d    饱腹 +%d" % [GameState.ENERGY_FOOD_RESTORE[item_id],GameState.FOOD_FULLNESS[item_id]])
 	if item_id.ends_with("_seed"):
-		price_str = "田园/集市菜园种子（可在对应苗床按 E 播种）"
-	elif item_id == "wildflower":
-		price_str = "花匠调茶山花（保留供花谷茶叙使用）"
-	elif GameState.ITEM_SELL_PRICES.has(item_id):
-		price_str = "出货单价 %d 金币（可在出货木箱一键出售）" % int(GameState.ITEM_SELL_PRICES[item_id])
-	detail_label.text = "【%s】 当前持有：%d   ·   %s" % [title, cnt, price_str]
+		lines.append("在苗床按 E 播种")
+	elif item_id=="wildflower":
+		lines.append("可交给花匠调茶")
+	elif item_id in GameState.ITEM_SELL_PRICES:
+		lines.append("出货单价  %d 金币" % GameState.ITEM_SELL_PRICES[item_id])
+	elif not item_id in GameState.FOOD_FULLNESS:
+		lines.append("纪念信物 · 珍藏")
+	detail_label.text = "\n".join(lines)
+	action_status_label.text = "可食用" if not eat_btn.disabled else ("可出货" if not ship_btn.disabled else "")
+
+const Harvest = preload("res://scripts/ui/harvest_skin.gd")
+var preview:TextureRect
+
+func _style_bag() -> void:
+	var panel := $Root/CenterPanel
+	var v := panel.get_node("Margin/VBox")
+	panel.offset_left=-490
+	panel.offset_right=490
+	Harvest.paper(panel)
+	Harvest.skin_modal(panel)
+	var layout := {
+		"HeaderRow":[4,0,916,48], "FilterRow":[6,56,618,38],
+		"GridBoard":[4,103,630,307], "DetailBoard":[647,56,273,354],
+		"HotbarBoard":[4,418,312,60], "ActionRow":[334,426,586,42],
+		"OutfitBoard":[4,486,916,49], "SkillsBoard":[4,542,916,62]
+	}
+	for key in layout:
+		var dims:Array = layout[key]
+		Harvest.place(v.get_node(key),dims[0],dims[1],dims[2],dims[3])
+	var detail := v.get_node("DetailBoard")
+	preview = Harvest.stamp(detail,3,91,39,92)
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	Harvest.place(detail_label,14,157,245,171)
+	detail_label.text = "选择物品\n查看用途和数量"
+	detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	detail_label.add_theme_font_size_override("font_size",19)
+	detail_label.add_theme_constant_override("line_spacing",10)
+	Harvest.stamp(v,7,16,6,36)
+	v.get_node("HeaderRow/TitleBanner").size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	codex_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.get_node("HeaderRow/CoinBox/CoinIcon").texture = preload("res://assets/ui/meal_coin.png")
+	Harvest.font(v.get_node("HeaderRow/TitleBanner/TitleLabel"),22,Harvest.PINE)
+	Harvest.font(action_status_label,14)
+	for btn in [eat_btn,ship_btn,place_btn]:
+		btn.custom_minimum_size.x=105
+	for line in [skills_label,friendship_label]:
+		Harvest.font(line,14)
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.autowrap_mode = TextServer.AUTOWRAP_OFF
+		line.clip_text = true

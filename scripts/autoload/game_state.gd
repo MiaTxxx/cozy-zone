@@ -13,6 +13,7 @@ signal outfit_changed
 signal coins_changed(new_coins: int)
 signal codex_changed
 signal clock_changed(minutes: int)
+signal fullness_changed(value: float)
 signal energy_changed(value: float, max_value: float)
 signal day_started(report: Dictionary)
 signal passed_out(gold_lost: int)
@@ -296,9 +297,9 @@ const ITEM_NAMES := {
 const ITEM_ICONS := {
 	"wildflower": "res://assets/ui/tools/plant.png",
 	"valley_postcard": "res://assets/ui/sunnyside/confirm.png",
-	"floral_tea": "res://assets/ui/sunnyside/emotes/expression_love.png",
+	"floral_tea": "res://assets/ui/meal_floral_tea.png",
 	"season_sketch": "res://assets/sprites/interior/wall_painting.png",
-	"honey_pastry": "res://assets/ui/sunnyside/emotes/happiness_04.png",
+	"honey_pastry": "res://assets/ui/meal_honey_pastry.png",
 	"carrot_seed": "res://assets/ui/tools/seed.png",
 	"cabbage_seed": "res://assets/ui/tools/seed.png",
 	"pumpkin_seed": "res://assets/ui/tools/seed.png",
@@ -331,18 +332,18 @@ const ITEM_ICONS := {
 	"iron_ore": "res://assets/sprites/items/iron_ore.png",
 	"crystal_gem": "res://assets/sprites/items/crystal_gem.png",
 	"gold_ore": "res://assets/sprites/items/gold_ore.png",
-	"mushroom_blue": "res://assets/sprites/items/mushroom_blue.png",
-	"mushroom_red": "res://assets/sprites/items/mushroom_red.png",
-	"apple_berry": "res://assets/sprites/items/apple_berry.png",
+	"mushroom_blue": "res://assets/ui/meal_mushroom_blue.png",
+	"mushroom_red": "res://assets/ui/meal_mushroom_red.png",
+	"apple_berry": "res://assets/ui/meal_apple_berry.png",
 	"seashell": "res://assets/sprites/items/seashell.png",
 	"starfish": "res://assets/sprites/items/starfish.png",
 	"well_water": "res://assets/ui/tools/water.png",
-	"fried_egg": "res://assets/sprites/items/fried_egg.png",
-	"mushroom_stew": "res://assets/sprites/items/mushroom_blue.png",
+	"fried_egg": "res://assets/ui/meal_fried_egg.png",
+	"mushroom_stew": "res://assets/ui/meal_mushroom_stew.png",
 	"artisan_toolset": "res://assets/ui/tools/hammer.png",
 	"starlight_lantern": "res://assets/sprites/items/crystal_gem.png",
 	"town_crate_gift": "res://assets/sprites/farm/shipping_crate.png",
-	"city_coffee": "res://assets/sprites/interior/potted_sunflower.png",
+	"city_coffee": "res://assets/ui/meal_city_coffee.png",
 	"alpine_ski_medal": "res://assets/ui/tools/stopwatch.png",
 	"furnace": "res://assets/sprites/props/machines/furnace.png",
 	"keg": "res://assets/sprites/props/machines/keg.png",
@@ -491,6 +492,26 @@ var _weather_rng := RandomNumberGenerator.new()
 # --- Stardew-style clock / stamina / shipping ----------------------------
 var clock_minutes: int = CLOCK_START_MINUTES
 var _clock_tick_accum: float = 0.0
+const FOOD_FULLNESS := {
+	"apple_berry":15, "mushroom_red":12, "mushroom_blue":12, "honey_pastry":30,
+	"mushroom_stew":50, "fried_egg":35, "city_coffee":5, "floral_tea":8,
+}
+const HUNGER_PER_TICK := 3.0 * CLOCK_TICK_MINUTES / 60.0
+var fullness := 100.0:
+	set(value):
+		var old := fullness
+		fullness = clampf(value,0,100) if is_finite(value) else 100.0
+		if old != fullness:
+			fullness_changed.emit(fullness)
+			if old > 20 and fullness <= 20:
+				toast_requested.emit("有点饿了 · 按 X 进食，或到溪谷采摘红莓")
+
+func effort_cost(base: float, fed: float) -> float:
+	return base * (1.2 if fed <= 0 else 1.0)
+
+func food_message(item: String, stamina: float, fed: float) -> String:
+	return "%s · 体力 +%s  饱腹 +%s" % [ITEM_NAMES.get(item,item),snappedf(stamina,0.01),snappedf(fed,0.01)]
+
 var max_energy: float = MAX_ENERGY
 var energy: float = MAX_ENERGY
 var max_health: float = MAX_HEALTH
@@ -602,6 +623,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	if grant_starter_kit:
 		inventory["carrot_seed"] = 15
 		inventory["wood"] = 5
+		inventory["honey_pastry"] = 3
 	inventory_order.sort_custom(func(a: String, b: String) -> bool:
 		var ca := int(inventory.get(a, 0)) > 0
 		var cb := int(inventory.get(b, 0)) > 0
@@ -622,6 +644,7 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	best_ski_time = 0.0
 	clock_minutes = CLOCK_START_MINUTES
 	_clock_tick_accum = 0.0
+	fullness = 100.0
 	max_energy = MAX_ENERGY
 	energy = MAX_ENERGY
 	max_health = MAX_HEALTH
@@ -1147,6 +1170,8 @@ func tick_clock(delta: float) -> void:
 	while _clock_tick_accum >= REAL_SECONDS_PER_CLOCK_TICK:
 		_clock_tick_accum -= REAL_SECONDS_PER_CLOCK_TICK
 		clock_minutes += CLOCK_TICK_MINUTES
+		if not NetworkManager.is_client():
+			fullness -= HUNGER_PER_TICK
 		if clock_minutes >= CLOCK_END_MINUTES:
 			clock_minutes = CLOCK_END_MINUTES
 			clock_changed.emit(clock_minutes)
@@ -1165,7 +1190,11 @@ func spend_energy(amount: float) -> bool:
 	if energy <= 0.0:
 		toast_requested.emit("体力耗尽了……按 [X] 吃点东西恢复体力")
 		return false
-	energy = maxf(0.0, energy - amount)
+	energy = maxf(0.0, energy - effort_cost(amount,fullness))
+	if NetworkManager.is_client():
+		NetworkManager.send_player_action("effort", {"base":amount})
+	else:
+		fullness -= amount * 0.25
 	energy_changed.emit(energy, max_energy)
 	if energy <= 0.0:
 		toast_requested.emit("体力见底！再勉强活动会累倒的")
@@ -1183,33 +1212,19 @@ func restore_energy(amount: float) -> float:
 
 
 func eat_best_food() -> Dictionary:
-	if energy >= max_energy - 0.5:
-		toast_requested.emit("体力已经满了，食物留到明天再吃吧")
-		return {}
-	# The fast-eat order is derived from ENERGY_FOOD_RESTORE, not a second
-	# hand-written list: a hand-written one silently dropped 花草茶, so a bag
-	# holding only tea answered "没有可以吃的东西" while the backpack could eat it.
-	var foods: Array[String] = []
-	for raw_id in ENERGY_FOOD_RESTORE.keys():
-		foods.append(str(raw_id))
-	foods.sort_custom(func(a: String, b: String) -> bool:
-		var ea := float(ENERGY_FOOD_RESTORE[a])
-		var eb := float(ENERGY_FOOD_RESTORE[b])
-		if not is_equal_approx(ea, eb):
-			return ea > eb
-		return a < b
-	)
-	for item_id in foods:
-		if get_item_count(item_id) <= 0:
+	var best := ""
+	var best_gain := -1.0
+	for key in ENERGY_FOOD_RESTORE:
+		if get_item_count(key) <= 0:
 			continue
-		consume_item(item_id, 1)
-		var gained := restore_energy(float(ENERGY_FOOD_RESTORE.get(item_id, 10)))
-		var item_name := str(ITEM_NAMES.get(item_id, item_id))
-		toast_requested.emit("吃下%s，体力 +%d" % [item_name, int(round(gained))])
-		AudioManager.play_sfx("pickup_flower", 1.06, 1.14)
-		return {"item": item_id, "energy": gained}
-	toast_requested.emit("背包里没有可以吃的东西，去集市或厨房看看吧")
-	return {}
+		var gain := minf(max_energy-energy, ENERGY_FOOD_RESTORE[key]) + minf(100.0-fullness, FOOD_FULLNESS[key])
+		if gain > best_gain:
+			best = key
+			best_gain = gain
+	if best.is_empty():
+		toast_requested.emit("没有食物 · 溪谷有红莓可采")
+		return {}
+	return _eat(best)
 
 
 func set_health(value: float) -> void:
@@ -1271,16 +1286,26 @@ func record_mine_ladder(floor_num: int, pos: Vector2) -> void:
 
 
 func eat_item(item_id: String) -> float:
+	return float(_eat(item_id).get("energy",0.0))
+
+
+func _eat(item_id: String) -> Dictionary:
 	if not ENERGY_FOOD_RESTORE.has(item_id) or get_item_count(item_id) <= 0:
-		return 0.0
-	if energy >= max_energy - 0.5:
-		toast_requested.emit("体力已经满了，食物留到明天再吃吧")
-		return 0.0
-	consume_item(item_id, 1)
-	var gained := restore_energy(float(ENERGY_FOOD_RESTORE[item_id]))
-	toast_requested.emit("吃下%s，体力 +%d" % [str(ITEM_NAMES.get(item_id, item_id)), int(round(gained))])
-	AudioManager.play_sfx("pickup_flower", 1.04, 1.12)
-	return gained
+		return {}
+	if energy >= max_energy and fullness >= 100.0:
+		toast_requested.emit("体力和饱腹已满")
+		return {}
+	if NetworkManager.is_client() and NetworkManager.client_welcome_received:
+		NetworkManager.send_player_action("eat_item", {"item_id":item_id})
+		return {"item":item_id,"energy":0.0}
+	if not consume_item(item_id,1):
+		return {}
+	var before := fullness
+	fullness += float(FOOD_FULLNESS[item_id])
+	var gained := restore_energy(ENERGY_FOOD_RESTORE[item_id])
+	toast_requested.emit(food_message(item_id,gained,fullness-before))
+	AudioManager.play_sfx("pickup_flower",1.04,1.12)
+	return {"item":item_id,"energy":gained,"fullness":fullness-before}
 
 
 func ship_item(item_id: String, count: int = 0) -> int:
@@ -1324,7 +1349,7 @@ func use_hotbar_slot(index: int) -> bool:
 		toast_requested.emit("这个快捷栏格子里没有可用的物品")
 		return false
 	if ENERGY_FOOD_RESTORE.has(item_id):
-		return eat_item(item_id) > 0.0
+		return not _eat(item_id).is_empty()
 	if item_id.ends_with("_seed"):
 		set_active_tool("seed")
 		toast_requested.emit("已选中%s，靠近空苗床按 E/F 播种" % str(ITEM_NAMES.get(item_id, item_id)))
@@ -1466,6 +1491,7 @@ func _begin_new_day(report: Dictionary) -> void:
 	clock_minutes = CLOCK_START_MINUTES
 	_clock_tick_accum = 0.0
 	energy = max_energy
+	fullness = maxf(60.0,fullness)
 	health = max_health
 	gather_cooldowns.clear()
 	mine_ladders.clear()
@@ -1695,7 +1721,7 @@ func get_active_quest_hint() -> String:
 			var target := maxi(1, int(q.get("target", q.get("goal", 1))))
 			return "委托：%s（%d/%d）" % [str(q.get("title", "")), int(q.get("progress", 0)), target]
 	if not available_quests.is_empty():
-		return "委托板上有 %d 份新委托（风车集市，或按 J 查看）" % available_quests.size()
+		return "风车集市 · %d 份新委托 [J] 查看" % available_quests.size()
 	return "委托：今天没有新的委托"
 
 
@@ -2536,3 +2562,11 @@ func cycle_next_weather(show_notice: bool = true) -> void:
 func set_auto_weather_cycle(enabled: bool) -> void:
 	auto_weather_cycle = enabled
 	state_changed.emit()
+
+var using_pad := false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>0.4):
+		using_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		using_pad = false

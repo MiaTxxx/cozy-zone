@@ -306,6 +306,28 @@ func _run() -> void:
 	print("PLAYTEST blacksmith_friendship=", gs.get_npc_friendship("blacksmith"), " hearts=", gs.get_npc_hearts("blacksmith"))
 	await create_timer(0.6).timeout
 
+	for stall in ["MarketStall_2","MarketStall_1"]:
+		var booth := market.get_node("YSortRoot/"+stall)
+		player.global_position = booth.global_position + Vector2(0, 16)
+		player.call("_update_facing", Vector2.UP)
+		player.call("_update_finder_position")
+		_cam_reset()
+		await create_timer(0.4).timeout
+		await _tap(KEY_E)
+		await create_timer(0.5).timeout
+		if stall=="MarketStall_2":
+			await create_timer(1.6).timeout
+		await _shot("18_"+stall)
+		if stall=="MarketStall_2":
+			await _clear_dialogue()
+		if stall=="MarketStall_1":
+			var kitchen := _find_shop(market,"CookingPot")
+			if kitchen != null:
+				kitchen.call("_close")
+			else:
+				push_error("Bakery did not open")
+			await create_timer(0.25).timeout
+
 	var seed_shop_node := market.get_node("YSortRoot/MarketSeedShop")
 	player.global_position = seed_shop_node.global_position + Vector2(0, 16)
 	player.set("facing", Vector2.UP)
@@ -411,7 +433,7 @@ func _run() -> void:
 		_key(KEY_F, false)
 		await create_timer(0.35).timeout
 		await _shot("29_mine_rock_break")
-		print("PLAYTEST mine rocks cleared, ladder=", mine.get_node_or_null("YSortRoot/MineLadder") != null)
+		print("PLAYTEST mine rocks cleared=", mine.get("_rocks_cleared"), " ladder=", mine.get_node_or_null("YSortRoot/MineLadder") != null)
 	var elevator := _find_node_named(mine, "MineElevator")
 	if elevator != null:
 		player.global_position = elevator.global_position + Vector2(0, 16)

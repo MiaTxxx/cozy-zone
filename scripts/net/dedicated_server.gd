@@ -94,6 +94,7 @@ func _tick_server_clock(delta: float) -> void:
 	while _clock_accum >= GameState.REAL_SECONDS_PER_CLOCK_TICK:
 		_clock_accum -= GameState.REAL_SECONDS_PER_CLOCK_TICK
 		GameState.clock_minutes += GameState.CLOCK_TICK_MINUTES
+		NetworkManager.tick_online_fullness()
 		if GameState.clock_minutes >= GameState.CLOCK_END_MINUTES:
 			GameState.clock_minutes = GameState.CLOCK_END_MINUTES
 			_last_broadcast_clock = GameState.clock_minutes

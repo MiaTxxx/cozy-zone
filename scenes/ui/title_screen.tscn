@@ -1,7 +1,7 @@
 [gd_scene load_steps=19 format=3 uid="uid://dy3cgx887twy5"]
 
 [ext_resource type="Script" uid="uid://cm032sxuvubue" path="res://scripts/ui/title_screen.gd" id="1"]
-[ext_resource type="Texture2D" uid="uid://cbc58puh8w0xi" path="res://assets/ui/title_backdrop.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/dawn.png" id="2"]
 [ext_resource type="Texture2D" path="res://assets/ui/hud_wood_frame_9slice.png" id="3"]
 [ext_resource type="Texture2D" uid="uid://nlixcl84t2gt" path="res://assets/sprites/props/petal_particle.png" id="4"]
 [ext_resource type="Shader" uid="uid://ctfxu55irg7i4" path="res://resources/shaders/title_backdrop_alive.gdshader" id="5"]
@@ -115,6 +115,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2")
+expand_mode = 1
 stretch_mode = 6
 
 [node name="DynamicScenery" type="Control" parent="."]
@@ -188,7 +189,7 @@ visible = false
 layout_mode = 0
 text = "Cozy Zone"
 
-[node name="MenuSignRow" type="HBoxContainer" parent="MainMenuLayer"]
+[node name="MenuSignRow" type="VBoxContainer" parent="MainMenuLayer"]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -1178,7 +1179,7 @@ theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBox_wood_normal")
 theme_override_styles/pressed = SubResource("StyleBox_wood_pressed")
 theme_override_styles/hover = SubResource("StyleBox_wood_hover")
-text = "留在此处"
+text = "返回"
 
 [node name="MPConnectButton" type="Button" parent="MultiplayerModal/Panel/Margin/VBox/ActionRow"]
 custom_minimum_size = Vector2(230, 46)

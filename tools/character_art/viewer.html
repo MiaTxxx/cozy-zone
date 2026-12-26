@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozy Zone · 角色动作</title>
+<style>
+@font-face{font-family:Kai;src:url(../../../assets/fonts/LXGWWenKaiLite-Medium.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#f3eddb;color:#304c42;font:19px Kai,serif}
+main{max-width:1010px;margin:auto;padding:4vh 22px}
+header,.controls,.buttons{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:inherit} h1{font-size:30px;font-weight:normal} small{letter-spacing:3px;font:600 14px Georgia,serif}
+.panel{display:grid;grid-template-columns:1.3fr 1fr;border:1px solid #cdbf9f;background:#fff9e8;border-radius:18px;overflow:hidden;box-shadow:0 4px 0 #d9cfb6}
+.field{display:grid;place-items:center;background:#d5e7cc;background-image:radial-gradient(#f7f5cd,#bed6b6);min-height:310px}
+canvas{width:100%;image-rendering:pixelated}
+.controls{padding:24px;gap:18px}
+label{width:100%;display:grid;gap:8px}
+button,select{font:inherit;color:inherit;background:#fffdf5;padding:10px 14px;border:1px solid #c2b38b;border-radius:10px;cursor:pointer}
+button:hover{background:#f1e5c8}
+#play{background:#365c4e;color:white;min-width:90px}
+.buttons{width:100%;gap:6px}
+input{accent-color:#316552;width:100%}
+output{font:16px monospace}
+#cast{width:100%;border-radius:14px;margin-top:30px}
+@media(max-width:720px){.panel{grid-template-columns:1fr}.field{min-height:0}canvas{max-width:355px}.controls{padding:16px}h1{font-size:24px}}
+</style>
+<main>
+<header><h1><small>COZY ZONE</small>　角色动作</h1><a href="../maps/index.html">查看地图 ↗</a></header>
+<div class="panel">
+<div class="field"><canvas id="stage" width="108" height="94"></canvas></div>
+<div class="controls">
+<label>角色<select id="actor"></select></label>
+<label>动作<select id="action"></select></label>
+<label>朝向<select id="dir"></select></label>
+<div class="buttons"><button id="play">暂停</button><button id="prev">上一帧</button><button id="next">下一帧</button><output id="count"></output></div>
+<input type="range" min="0" max="7" step="1" value="0" id="seek" aria-label="帧数">
+</div></div>
+<img alt="小镇人物动态预览" id="cast" src="lineup.png">
+</main>
+<script>
+const gear=/*KEYS*/{}
+const $=id=>document.getElementById(id)
+const ctx=$('stage').getContext('2d')
+ctx.imageSmoothingEnabled=false
+const hair=['bowlhair','shorthair','mophair','spikeyhair','curlyhair','longhair']
+const styles=['圆刘海','短发','蓬松发','刺发','卷发','长发']
+const looks={}
+for(const g of ['boy','girl','sunnyside']){
+ hair.forEach((h,i)=>{
+  const key=g==='sunnyside'?g+'_'+h:i===4?g:'classic_'+g+'_'+h
+  looks[key]=({boy:'经典男生',girl:'经典女生',sunnyside:'像素背带装'})[g]+' · '+styles[i]
+ })
+}
+const villagers={station_master:'站长',painter:'画家',florist:'花艺师',grandma:'奶奶',farmer:'农场姑娘',angler:'钓客',blacksmith:'铁匠',lumberjack:'樵夫',city_courier:'快递员',city_grocer:'杂货店主',goblin:'哥布林',skeleton:'骷髅',yeti:'雪怪教练'}
+const walkers={city_boy:'小镇少年',skier_pink:'粉衣滑雪客',skier_green:'绿衣滑雪客'}
+const directions={down:'正面',up:'背面',left:'向左',right:'向右'}
+const common={idle:'待机',walk:'步行'}
+const specials={sit:'坐下',sleep:'休息',row:'划桨',ski:'滑雪'}
+const tools={axe:'挥斧',pickaxe:'采矿',shovel:'挖土',hammer:'锤击',sword:'挥剑',rod:'甩竿',water:'浇水',seed:'播种',harvest:'采收'}
+function options(id,data,initial){
+ $(id).replaceChildren(...Object.entries(data).map(([key,title])=>new Option(title,key)))
+ if(initial in data)$(id).value=initial
+}
+let frame=0,playing=true,stamp=0
+const cache={}
+function asset(name){
+ if(!cache[name]){
+  const img=new Image()
+  img.src='../../../assets/sprites/characters/'+name+'.png'
+  img.onload=draw
+  cache[name]=img
+ }
+ return cache[name]
+}
+function configure(){
+ const a=$('actor').value
+ const choices=a in looks?{...common,...tools,...specials}:a in walkers?{stroll:'移动'}:
+ ['station_master','painter','florist','grandma'].includes(a)?common:{...common,work:'工作',hurt:'受击'}
+ options('action',choices,$('action').value)
+ orient()
+}
+function orient(){
+ const m=$('action').value
+ options('dir',['work','hurt','stroll'].includes(m)?{fixed:'原始方向'}:m==='sleep'?{down:'正面'}:directions,$('dir').value)
+ $('seek').max=m==='idle'?3:7
+ frame=0
+ draw()
+}
+function draw(){
+ const a=$('actor').value,m=$('action').value,d=$('dir').value
+ const face=Object.keys(directions).indexOf(d)
+ const tool=m in tools
+ const norm=m in common||m==='stroll'
+ const width=norm?48:96,height=norm?64:88
+ const dir=d==='left'?'right':d
+ const row=tool?Object.keys(tools).indexOf(m)*3+['down','up','right'].indexOf(dir):
+ m in specials?Object.keys(specials).indexOf(m)*4+face:m in common?face+(m==='walk'?4:0):m==='hurt'?1:0
+ const img=asset(a+(tool?'_actions':m in specials?'_poses':m in common?'_full_sheet':m==='stroll'?'_stroll':'_work'))
+ ctx.clearRect(0,0,108,94)
+ ctx.save()
+ ctx.translate(54,46)
+ if(tool&&d==='left')ctx.scale(-1,1)
+ function held(){
+  if(!tool||a.startsWith('sunnyside'))return
+  const [x,y,angle]=gear[m].track[dir][frame], [px,py]=gear[m].pivot
+  const obj=asset('gear/'+m)
+  if(!obj.naturalWidth)return
+  ctx.save()
+  ctx.translate(x,y+30)
+  ctx.rotate(angle)
+  ctx.drawImage(obj,-obj.width*px,-obj.height*py)
+  ctx.restore()
+ }
+ if(d==='up')held()
+ if(img.naturalWidth)ctx.drawImage(img,frame*width,row*height,width,height,-width/2,-height/2,width,height)
+ if(d!=='up')held()
+ ctx.restore()
+ $('seek').value=frame
+ $('count').value=(frame+1)+' / '+(Number($('seek').max)+1)
+}
+function toggle(state){playing=state;$('play').textContent=state?'暂停':'播放';stamp=performance.now()}
+function step(n){const len=1+Number($('seek').max);frame=(frame+n+len)%len;draw()}
+$('actor').onchange=configure
+$('action').onchange=orient
+$('dir').onchange=draw
+$('play').onclick=()=>toggle(!playing)
+$('prev').onclick=()=>{toggle(false);step(-1)}
+$('next').onclick=()=>{toggle(false);step(1)}
+$('seek').oninput=()=>{toggle(false);frame=Number($('seek').value);draw()}
+options('actor',{...looks,...villagers,...walkers},'girl')
+options('dir',directions,'right')
+configure()
+$('action').value='axe'
+orient()
+function tick(time){
+ const delay=$('action').value==='idle'?[820,490,800,116][frame]:118
+ if(playing&&time-stamp>=delay){step(1);stamp=time}
+ requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)
+</script>
+</html>

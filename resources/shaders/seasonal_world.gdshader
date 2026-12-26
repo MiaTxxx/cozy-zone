@@ -9,6 +9,9 @@ uniform float wetness = 0.0;
 uniform float cloud_dim = 0.0;
 uniform float snow_frost = 0.0;
 uniform float sun_dapple = 1.0;
+uniform float accumulation = 0.0;
+instance uniform int snow_surface = 0; // 1 terrain, 2 tree, 3 town
+instance uniform bool flowing_water = false;
 
 varying vec4 v_modulate;
 varying vec2 v_world_pos;
@@ -16,6 +19,19 @@ varying vec2 v_world_pos;
 void vertex() {
 	v_modulate = COLOR;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+
+float snow_seed(vec2 cell) {
+	vec3 q = fract(cell.xyx * vec3(0.1031,0.1030,0.0973));
+	q += dot(q,q.yzx+33.33);
+	return fract((q.x+q.y)*q.z);
+}
+
+float snow_patch(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = smoothstep(vec2(0.0),vec2(1.0),fract(p));
+	return mix(mix(snow_seed(cell),snow_seed(cell+vec2(1,0)),f.x),
+		mix(snow_seed(cell+vec2(0,1)),snow_seed(cell+vec2(1,1)),f.x),f.y);
 }
 
 void fragment() {
@@ -91,6 +107,16 @@ void fragment() {
 		vec3 c_winter = clamp(win_col, vec3(0.0), vec3(1.0));
 		vec3 blended = c_spring * w.x + c_summer * w.y + c_autumn * w.z + c_winter * w.w;
 
+		// The painted river and lake replace animated atlas tiles. Keep highlights
+		// moving across the water without shifting the banks, pier or stone path.
+		if (flowing_water && m_water > 0.0) {
+			vec2 p = floor(v_world_pos * 2.0) * 0.5;
+			float wave = sin(p.y * 1.56 + p.x * 0.21 - anim_time * 2.4);
+			float crest = sin(p.x * 0.43 - p.y * 0.32 + anim_time * 1.7);
+			float glint = smoothstep(1.72, 1.98, wave + crest);
+			blended += vec3(0.19, 0.22, 0.19) * (glint + wave * 0.1) * m_water * (1.0 - w.w);
+		}
+
 		// World-space grass micro-biome color variation (eliminates 16px tile repetition)
 		float biome_wave = sin(v_world_pos.x * 0.018 + 0.7) * cos(v_world_pos.y * 0.022 - 0.4);
 		vec3 biome_tint = mix(vec3(0.955, 0.992, 1.032), vec3(1.045, 1.028, 0.958), 0.5 + 0.5 * biome_wave);
@@ -140,6 +166,37 @@ void fragment() {
 			blended = mix(blended, frost_grass, m_green * not_outline);
 			blended = mix(blended, frost_roof, m_roof * not_outline);
 			blended = mix(blended, frost_dirt, m_dirt * not_outline);
+		}
+
+		if (accumulation > 0.001 && snow_surface != 0) {
+			vec2 p = floor(v_world_pos);
+			float grain = fract(52.982 * fract(dot(p, vec2(0.06711, 0.00584))));
+			float drift = 0.60*snow_patch(p/vec2(24.0,14.0))
+				+ 0.33*snow_patch(p/vec2(6.0,4.0)) + grain*0.14;
+			float depth = accumulation;
+			if (snow_surface == 2) {
+				// Light-catching clusters on the boughs. Keep bark and dark gaps.
+				float foliage = max(smoothstep(-0.015,0.045,c.g-c.r), m_blossom);
+				float ridge = lum + drift*0.22 + depth*0.27;
+				float cap = smoothstep(0.86,0.95,ridge);
+				vec3 ice = mix(vec3(0.43,0.58,0.72),vec3(0.96,0.985,1.0),smoothstep(0.78,1.10,ridge));
+				blended = mix(blended,ice,foliage * smoothstep(0.0,0.38,depth)*(0.27*depth+0.73*cap));
+			} else {
+				bool town = snow_surface == 3;
+				float path = smoothstep(0.03,0.12,c.r-c.g);
+				float land = smoothstep(0.34,0.57,lum)*(1.0-smoothstep(0.02,0.11,c.b-c.r));
+				land *= 1.0-smoothstep(0.22,0.32,c.r-c.g);
+				if (town) {
+					land = smoothstep(0.22,0.50,lum)*(1.0-m_roof)*(1.0-smoothstep(0.06,0.14,c.b-c.r));
+					land *= mix(1.0,smoothstep(0.40,0.75,lum),smoothstep(0.23,0.44,c.g-c.b));
+					path = 0.8;
+				}
+				float cover = smoothstep(0.91,1.06,drift+depth*0.94-path*0.14);
+				float light = smoothstep(0.32,0.86,lum) * 0.72 + drift*0.28;
+				vec3 powder = mix(vec3(0.58,0.71,0.86),vec3(1.0),light);
+				powder += step(0.988,grain)*0.08;
+				blended = mix(blended,powder,land * (1.0-path*0.23) * mix(0.52*depth,0.98,cover)*smoothstep(0.0,0.25,depth));
+			}
 		}
 
 		COLOR = vec4(clamp(blended, vec3(0.0), vec3(1.0)), tex.a) * v_modulate;

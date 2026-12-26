@@ -51,6 +51,7 @@ func _draw_semicircle_poly(center: Vector2, radius: float, col: Color, steps: in
 		var a := PI + PI * float(i) / float(steps)
 		pts.append(center + Vector2(cos(a), sin(a)) * radius)
 	draw_colored_polygon(pts, col)
+	draw_arc(center, radius, PI, TAU, 64, col, 1.0, true)
 
 
 func dome_center() -> Vector2:
@@ -139,8 +140,8 @@ func _draw() -> void:
 	# Rotating brass clock hand + sun/moon tip
 	var marker := hand_marker_radius()
 	var tip := hand_tip()
-	draw_line(center, tip, Color(0.24, 0.16, 0.12, 0.95), 3.0)
-	draw_line(center, tip, Color(0.98, 0.84, 0.42, 1.0), 1.6)
+	draw_line(center, tip, Color(0.24, 0.16, 0.12, 0.95), 3.0, true)
+	draw_line(center, tip, Color(0.98, 0.84, 0.42, 1.0), 1.6, true)
 
 	if ratio < 0.72:
 		draw_circle(tip, marker, Color(0.24, 0.16, 0.12, 0.95))

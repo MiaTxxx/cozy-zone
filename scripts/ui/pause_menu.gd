@@ -35,6 +35,7 @@ var _syncing_ui: bool = false
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/harvest_skin.gd").skin_modal($Root)
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_wipe_button()

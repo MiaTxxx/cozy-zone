@@ -1,5 +1,6 @@
 extends CharacterBody2D
 
+const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 const TEX_CHAT := preload("res://assets/ui/sunnyside/emotes/expression_chat.png")
 const TEX_ALERT := preload("res://assets/ui/sunnyside/emotes/expression_alerted.png")
 const TEX_LOVE := preload("res://assets/ui/sunnyside/emotes/expression_love.png")
@@ -12,14 +13,6 @@ const TEX_REDBAR_00 := preload("res://assets/ui/sunnyside/bars/redbar_00.png")
 @export var actor_id: String = "blacksmith"
 @export var story_id: String = "npc_blacksmith_hub"
 @export var prompt_name: String = "交谈"
-@export var idle_texture: Texture2D = null
-@export var idle_frames: int = 8
-@export var work_texture: Texture2D = null
-@export var work_frames: int = 0
-@export var hurt_texture: Texture2D = null
-@export var hurt_frames: int = 0
-@export var sprite_scale: Vector2 = Vector2(0.85, 0.85)
-@export var sprite_offset: Vector2 = Vector2(0, -6)
 @export var flag_for_bang: String = ""
 @export var schedule_enabled: bool = true
 
@@ -43,41 +36,15 @@ func _ready() -> void:
 	# (layer 1) only: the player (layer 2) and other NPCs (layer 8) stay passable.
 	collision_mask = 1
 	_home_position = position
-	sprite.scale = sprite_scale
-	sprite.offset = sprite_offset
-	if idle_texture != null:
-		sprite.sprite_frames = _build_frames()
-		sprite.play("idle")
-		sprite.animation_finished.connect(_on_animation_finished)
+	sprite.scale = Vector2.ONE * float({"goblin":0.34, "yeti":0.51, "blacksmith":0.43}.get(actor_id,0.4))
+	sprite.offset = Vector2(0,-24)
+	sprite.sprite_frames = SpriteHelper.load_worker_frames(actor_id)
+	sprite.play("idle")
+	sprite.animation_finished.connect(_on_animation_finished)
 	_work_timer = randf_range(6.0, 10.0)
 	GameState.state_changed.connect(_refresh_marker)
 	GameState.day_started.connect(_on_day_started)
 	_refresh_marker()
-
-
-func _build_frames() -> SpriteFrames:
-	var sf := SpriteFrames.new()
-	if sf.has_animation("default"):
-		sf.remove_animation("default")
-	_add_strip_anim(sf, "idle", idle_texture, maxi(1, idle_frames), 6.0, true)
-	if work_texture != null and work_frames > 0:
-		_add_strip_anim(sf, "work", work_texture, work_frames, 8.0, false)
-	if hurt_texture != null and hurt_frames > 0:
-		_add_strip_anim(sf, "hurt", hurt_texture, hurt_frames, 12.0, false)
-	return sf
-
-
-func _add_strip_anim(sf: SpriteFrames, anim_name: String, tex: Texture2D, count: int, fps: float, loop: bool) -> void:
-	sf.add_animation(anim_name)
-	sf.set_animation_speed(anim_name, fps)
-	sf.set_animation_loop(anim_name, loop)
-	var fw := maxi(1, int(tex.get_width() / count))
-	var fh := tex.get_height()
-	for i in range(count):
-		var at := AtlasTexture.new()
-		at.atlas = tex
-		at.region = Rect2(i * fw, 0, fw, fh)
-		sf.add_frame(anim_name, at)
 
 
 func get_schedule_target() -> Vector2:
@@ -100,16 +67,14 @@ func get_schedule_target() -> Vector2:
 		"angler":
 			raw = [_home_position, _home_position + Vector2(0, 16), _home_position + Vector2(-24, 0), _home_position][phase]
 		"lumberjack":
-			raw = [_home_position, _home_position + Vector2(24, 0), _home_position + Vector2(32, 16), _home_position][phase]
+			raw = [_home_position, _home_position + Vector2(24, 0), _home_position + Vector2(-21, 23), _home_position][phase]
 		"goblin":
 			raw = [_home_position, _home_position, _home_position + Vector2(24, 4), _home_position][phase]
 	return _walkable_target(raw)
 
 
-# Stroll spots are hand-placed and two of the authored ones sit inside props (a
-# market stall, a felled tree). With the body now colliding with the world, walking
-# into those would wedge the actor against the prop forever, so a blocked spot
-# falls back to the actor's home post instead.
+# Props can block authored destinations. Fall back to the home post so the
+# actor does not keep walking into a trunk or a stall.
 func _walkable_target(target: Vector2) -> Vector2:
 	if _target_cache.has(target):
 		return _target_cache[target] as Vector2
@@ -145,18 +110,23 @@ func _physics_process(delta: float) -> void:
 	if not schedule_enabled or actor_id == "skeleton" or sparring_hits_left > 0:
 		return
 	if DialogueManager.is_active or SceneManager.is_transitioning or get_tree().paused:
+		sprite.play("idle")
 		velocity = Vector2.ZERO
 		return
 	var target := get_schedule_target()
 	var diff := target - position
 	if diff.length() <= 3.0:
 		position = target
+		if sprite.animation.begins_with("walk_"):
+			sprite.play("idle")
 		velocity = Vector2.ZERO
 		return
 	velocity = diff.normalized() * 14.0
 	move_and_slide()
-	if sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation("idle"):
-		sprite.play("idle")
+	var dir := "left" if diff.x < 0 else "right"
+	if absf(diff.y)>absf(diff.x):
+		dir = "up" if diff.y<0 else "down"
+	sprite.play("walk_"+dir)
 
 
 func _process(delta: float) -> void:
@@ -164,7 +134,7 @@ func _process(delta: float) -> void:
 		return
 	if sparring_hits_left > 0 or sprite.animation != "idle":
 		return
-	if work_texture == null or work_frames <= 0:
+	if DialogueManager.is_active or SceneManager.is_transitioning:
 		return
 	_work_timer -= delta
 	if _work_timer <= 0.0:
@@ -284,11 +254,12 @@ func _pop_emote(tex: Texture2D) -> void:
 	if _emote_tween != null and _emote_tween.is_valid():
 		_emote_tween.kill()
 	emote_sprite.texture = tex
-	emote_sprite.position = Vector2(0, -24)
+	var height := -41 if has_node("Umbrella") and $Umbrella.visible else -24
+	emote_sprite.position = Vector2(0, height)
 	emote_sprite.modulate.a = 1.0
 	emote_sprite.visible = true
 	_emote_tween = create_tween().set_parallel(true)
-	_emote_tween.tween_property(emote_sprite, "position:y", -31.0, 0.85)
+	_emote_tween.tween_property(emote_sprite, "position:y", height-7.0, 0.85)
 	_emote_tween.tween_property(emote_sprite, "modulate:a", 0.0, 0.85)
 	_emote_tween.chain().tween_callback(func() -> void:
 		if emote_sprite != null:

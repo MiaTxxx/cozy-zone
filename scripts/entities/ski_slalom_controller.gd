@@ -7,11 +7,11 @@ const TEX_FLAG_RED := preload("res://assets/sprites/ski/ski_flag_red.png")
 const TEX_FLAG_BLUE := preload("res://assets/sprites/ski/ski_flag_blue.png")
 const TEX_STOPWATCH := preload("res://assets/ui/tools/stopwatch.png")
 
-@export var gondola_bottom: Vector2 = Vector2(6.0 * 16.0, 21.0 * 16.0)
-@export var gondola_top: Vector2 = Vector2(6.0 * 16.0, 4.5 * 16.0)
-@export var summit_drop_pos: Vector2 = Vector2(15.5 * 16.0, 4.2 * 16.0)
-@export var race_start_pos: Vector2 = Vector2(18.5 * 16.0, 4.8 * 16.0)
-@export var finish_y: float = 23.0 * 16.0
+@export var gondola_bottom: Vector2 = Vector2(37.0 * 16.0, 60.0 * 16.0)
+@export var gondola_top: Vector2 = Vector2(37.0 * 16.0, 8.5 * 16.0)
+@export var summit_drop_pos: Vector2 = Vector2(46.5 * 16.0, 8.2 * 16.0)
+@export var race_start_pos: Vector2 = Vector2(49.5 * 16.0, 8.8 * 16.0)
+@export var finish_y: float = 61.5 * 16.0
 
 # Distance from a gate's centre to each of its two flag posts. Detection must use
 # the same span: a wider box (it used to be 28) overlapped the neighbouring
@@ -87,7 +87,7 @@ func _build_course_nodes() -> void:
 	var start_banner := Sprite2D.new()
 	start_banner.name = "StartBanner"
 	start_banner.texture = TEX_BANNER_START
-	start_banner.position = Vector2(18.5 * 16.0, 4.0 * 16.0) - position
+	start_banner.position = Vector2(49.5 * 16.0, 8.0 * 16.0) - position
 	start_banner.offset = Vector2(0, -6)
 	add_child(start_banner)
 
@@ -97,7 +97,7 @@ func _build_course_nodes() -> void:
 	start_area.mode = "start"
 	start_area.collision_layer = 4
 	start_area.collision_mask = 0
-	start_area.position = Vector2(18.5 * 16.0, 4.2 * 16.0) - position
+	start_area.position = Vector2(49.5 * 16.0, 8.2 * 16.0) - position
 	var s_shape := CollisionShape2D.new()
 	var s_circle := CircleShape2D.new()
 	s_circle.radius = 24.0
@@ -105,14 +105,14 @@ func _build_course_nodes() -> void:
 	start_area.add_child(s_shape)
 	add_child(start_area)
 
-	# 6 alternating red/blue slalom gates
+	# 6 alternating red/blue slalom gates across the grand piste
 	var gate_coords := [
-		Vector2(17.2 * 16.0, 7.2 * 16.0),
-		Vector2(19.8 * 16.0, 9.8 * 16.0),
-		Vector2(17.0 * 16.0, 12.4 * 16.0),
-		Vector2(19.6 * 16.0, 15.6 * 16.0),
-		Vector2(17.4 * 16.0, 18.4 * 16.0),
-		Vector2(19.2 * 16.0, 21.0 * 16.0),
+		Vector2(48.2 * 16.0, 14.5 * 16.0),
+		Vector2(50.8 * 16.0, 22.5 * 16.0),
+		Vector2(48.0 * 16.0, 30.5 * 16.0),
+		Vector2(50.6 * 16.0, 38.5 * 16.0),
+		Vector2(48.4 * 16.0, 46.5 * 16.0),
+		Vector2(50.2 * 16.0, 54.5 * 16.0),
 	]
 	_gate_centers.clear()
 	_gate_triggered.clear()
@@ -141,7 +141,7 @@ func _build_course_nodes() -> void:
 	var finish_banner := Sprite2D.new()
 	finish_banner.name = "FinishBanner"
 	finish_banner.texture = TEX_BANNER_FINISH
-	finish_banner.position = Vector2(18.5 * 16.0, finish_y) - position
+	finish_banner.position = Vector2(49.5 * 16.0, finish_y) - position
 	finish_banner.offset = Vector2(0, -6)
 	add_child(finish_banner)
 

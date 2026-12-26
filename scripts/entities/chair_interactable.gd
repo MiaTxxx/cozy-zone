@@ -5,6 +5,14 @@ extends StaticBody2D
 @export var prompt_label_text: String = "坐上木椅"
 
 
+func _ready() -> void:
+	var chair := $Sprite2D as Sprite2D
+	chair.flip_h = seat_facing == "left"
+	# Leave room for the knees on the open side of the cushion.
+	chair.position.x = 1.5 if chair.flip_h else -1.5
+	$Shadow.position.x = chair.position.x
+
+
 func get_interaction_prompt() -> String:
 	return prompt_label_text
 

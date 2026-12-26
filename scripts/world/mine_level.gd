@@ -68,7 +68,15 @@ func _generate_floor() -> void:
 			ground.set_cell(Vector2i(x, y), 0, tile)
 
 	_add_wall_bounds(w, h)
-	for torch_tile in [Vector2(2, 2), Vector2(w - 3, 2), Vector2(2, h - 3), Vector2(w - 3, h - 3)]:
+	var torch_tiles := [
+		Vector2(2, 2), Vector2(int(w * 0.33), 2), Vector2(int(w * 0.66), 2), Vector2(w - 3, 2),
+		Vector2(2, h - 3), Vector2(int(w * 0.33), h - 3), Vector2(int(w * 0.66), h - 3), Vector2(w - 3, h - 3),
+		Vector2(2, int(h * 0.33)), Vector2(2, int(h * 0.66)),
+		Vector2(w - 3, int(h * 0.33)), Vector2(w - 3, int(h * 0.66)),
+		Vector2(int(w * 0.3), int(h * 0.35)), Vector2(int(w * 0.7), int(h * 0.35)),
+		Vector2(int(w * 0.3), int(h * 0.65)), Vector2(int(w * 0.7), int(h * 0.65)),
+	]
+	for torch_tile in torch_tiles:
 		_add_torch(Vector2(torch_tile.x * 16.0 + 8.0, torch_tile.y * 16.0 + 8.0))
 
 	var spawn := get_node_or_null("Spawns/DefaultSpawn") as Node2D
@@ -78,6 +86,25 @@ func _generate_floor() -> void:
 	elevator.position = spawn_pos + Vector2(30, 0)
 	ysort.add_child(elevator)
 
+	# Entrance plaza props flanking the elevator (kept clear of spawn, elevator & rock ring)
+	var cart_tex := load("res://assets/sprites/props/sunnyside/minecart.png") as Texture2D
+	if cart_tex != null:
+		var cart := Sprite2D.new()
+		cart.name = "MineEntranceCart"
+		cart.texture = cart_tex
+		cart.position = spawn_pos + Vector2(56, -2)
+		cart.offset = Vector2(0, -10)
+		ysort.add_child(cart)
+	var pillar_tex := load("res://assets/sprites/props/sunnyside/stone_ruin_pillar.png") as Texture2D
+	if pillar_tex != null:
+		for p_off in [Vector2(-52, -16), Vector2(78, -16)]:
+			var pil := Sprite2D.new()
+			pil.texture = pillar_tex
+			pil.position = spawn_pos + p_off
+			pil.offset = Vector2(0, -14)
+			pil.modulate = Color(0.85, 0.85, 0.92, 1.0)
+			ysort.add_child(pil)
+
 	var exit_portal := PORTAL_SCENE.instantiate()
 	exit_portal.name = "MineExitPortal"
 	exit_portal.position = Vector2(w * 8.0, (h - 2) * 16.0)
@@ -86,7 +113,7 @@ func _generate_floor() -> void:
 	exit_portal.set("portal_size", Vector2(32, 20))
 	get_node("Portals").add_child(exit_portal)
 
-	var rock_total := 8 + mini(8, int(_floor_num / 3))
+	var rock_total := 24 + mini(24, int(_floor_num * 2))
 	for i in range(rock_total):
 		# Roll a position for every index, broken or not: the RNG stream has to
 		# stay identical between visits so a ladder recorded earlier today is
@@ -101,9 +128,9 @@ func _generate_floor() -> void:
 			_rocks_total += 1
 			_mark_rock_cleared(rock_id)
 			continue
-		var is_ore := i < 2 + int(_floor_num / 8)
+		var is_ore := i < 5 + int(_floor_num / 4)
 		_spawn_rock(pos, is_ore, i)
-	for j in range(1 + mini(3, int(_floor_num / 8))):
+	for j in range(3 + mini(7, int(_floor_num / 4))):
 		# Roll for every index, killed or not, for the same reason as the rocks
 		# above: a skip must not shift the RNG stream of the entities after it.
 		var slime_pos := _random_floor_pos(spawn_pos, w, h)

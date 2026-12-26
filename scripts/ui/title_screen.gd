@@ -55,7 +55,7 @@ var _rng := RandomNumberGenerator.new()
 @onready var main_menu_layer: Control = $MainMenuLayer
 @onready var logo_sign: TextureRect = $MainMenuLayer/LogoSign
 @onready var title_preview: Label = $MainMenuLayer/GameTitlePreview
-@onready var menu_sign_row: HBoxContainer = $MainMenuLayer/MenuSignRow
+@onready var menu_sign_row: VBoxContainer = $MainMenuLayer/MenuSignRow
 @onready var new_story_sign_btn: Button = $MainMenuLayer/MenuSignRow/NewStorySignButton
 @onready var continue_sign_btn: Button = $MainMenuLayer/MenuSignRow/ContinueSignButton
 @onready var settings_sign_btn: Button = $MainMenuLayer/MenuSignRow/SettingsSignButton
@@ -213,6 +213,7 @@ func _ready() -> void:
 	_select_outfit_style("classic", false)
 	_refresh_continue_button()
 	_refresh_audio_ui()
+	_style_title()
 	_enable_focus_navigation()
 	_focus_entry(continue_sign_btn if not continue_sign_btn.disabled else new_story_sign_btn)
 	AudioManager.set_scene_audio("title")
@@ -299,52 +300,16 @@ func _on_stage_canvas_draw() -> void:
 	if w <= 8.0 or h <= 8.0:
 		return
 
-	# Seasonal sky backdrop inside stage window
-	var sky_top := Color(0.68, 0.86, 0.97, 1.0)
-	var sky_bot := Color(0.86, 0.94, 0.98, 1.0)
-	var grass_top := Color(0.54, 0.76, 0.42, 1.0)
-	var grass_bot := Color(0.45, 0.68, 0.35, 1.0)
-	match GameState.current_season:
-		"summer":
-			sky_top = Color(0.46, 0.78, 0.96, 1.0)
-			grass_top = Color(0.38, 0.72, 0.34, 1.0)
-			grass_bot = Color(0.30, 0.60, 0.28, 1.0)
-		"autumn":
-			sky_top = Color(0.92, 0.76, 0.58, 1.0)
-			sky_bot = Color(0.98, 0.88, 0.74, 1.0)
-			grass_top = Color(0.82, 0.62, 0.30, 1.0)
-			grass_bot = Color(0.70, 0.48, 0.24, 1.0)
-		"winter":
-			sky_top = Color(0.74, 0.84, 0.94, 1.0)
-			sky_bot = Color(0.90, 0.95, 0.99, 1.0)
-			grass_top = Color(0.84, 0.90, 0.97, 1.0)
-			grass_bot = Color(0.75, 0.83, 0.93, 1.0)
-
-	var horizon_y := floorf(h * 0.46)
-	stage_canvas.draw_rect(Rect2(0, 0, w, horizon_y * 0.55), sky_top, true)
-	stage_canvas.draw_rect(Rect2(0, horizon_y * 0.55, w, horizon_y * 0.45), sky_bot, true)
-	stage_canvas.draw_rect(Rect2(0, horizon_y, w, h - horizon_y), grass_top, true)
-	stage_canvas.draw_rect(Rect2(0, horizon_y + 26.0, w, h - horizon_y - 26.0), grass_bot, true)
-
-	# Miniature wooden fence along horizon
-	var fy := horizon_y - 14.0
-	stage_canvas.draw_rect(Rect2(10, fy + 5, w - 20, 4), Color(0.72, 0.48, 0.28, 1.0), true)
-	stage_canvas.draw_rect(Rect2(10, fy + 12, w - 20, 4), Color(0.64, 0.42, 0.24, 1.0), true)
-	for px_i in range(6):
-		var fx := 16.0 + float(px_i) * ((w - 38.0) / 5.0)
-		stage_canvas.draw_rect(Rect2(fx - 1, fy - 1, 8, 20), Color(0.24, 0.17, 0.15, 1.0), true)
-		stage_canvas.draw_rect(Rect2(fx, fy, 6, 18), Color(0.82, 0.56, 0.34, 1.0), true)
-
-	# Warm dirt stepping path & wildflowers
-	stage_canvas.draw_rect(Rect2(36, h - 48, w - 72, 26), Color(0.84, 0.68, 0.48, 1.0), true)
-	stage_canvas.draw_rect(Rect2(40, h - 46, w - 80, 22), Color(0.89, 0.75, 0.56, 1.0), true)
-	for flw_x in [24.0, w - 28.0, 116.0]:
-		stage_canvas.draw_rect(Rect2(flw_x, horizon_y + 18, 4, 4), Color(0.98, 0.62, 0.72, 1.0), true)
-		stage_canvas.draw_rect(Rect2(flw_x + 1, horizon_y + 19, 2, 2), Color(1.0, 0.92, 0.46, 1.0), true)
-
-	# Soft elliptical ground shadows beneath player & companion previews
-	stage_canvas.draw_circle(Vector2(74, 194), 16.0, Color(0.12, 0.10, 0.08, 0.24))
-	stage_canvas.draw_circle(Vector2(158, 194), 14.5, Color(0.12, 0.10, 0.08, 0.22))
+	var tint: Color = {"summer": Color("e3fff1"), "autumn": Color("ffdcaa"), "winter": Color("c6dafa")}.get(GameState.current_season,Color.WHITE)
+	stage_canvas.draw_texture_rect_region(preload("res://assets/ui/dawn.png"),Rect2(0,0,w,h),Rect2(40,254,638,668),tint)
+	if GameState.current_season == "winter":
+		stage_canvas.draw_rect(Rect2(0,0,w,h),Color("effaff66"))
+		for i in 37:
+			stage_canvas.draw_circle(Vector2((i*47)%int(w),(i*83)%int(h)),1.6,Color.WHITE)
+	for x in [74,158]:
+		stage_canvas.draw_set_transform(Vector2(x,194),0.0,Vector2(1.0,0.3))
+		stage_canvas.draw_circle(Vector2.ZERO,26,Color("40251980"))
+	stage_canvas.draw_set_transform(Vector2.ZERO)
 
 
 func open_creation_modal() -> void:
@@ -493,7 +458,7 @@ func _refresh_continue_button() -> void:
 		continue_sign_btn.disabled = true
 		continue_sign_btn.focus_mode = Control.FOCUS_NONE
 		continue_sign_btn.text = "暂无存档"
-		save_badge_label.text = "尚未留下旅途记录 · 点击「新的故事」启程"
+		save_badge_label.text = "从一座小屋，开始田园生活"
 
 
 func _refresh_audio_ui() -> void:
@@ -779,7 +744,7 @@ func open_multiplayer_modal() -> void:
 	elif attempt_in_flight:
 		mp_status_label.text = "正在连接 %s:%d …" % [NetworkManager.client_host, NetworkManager.client_port]
 	else:
-		mp_status_label.text = "连接后会读取上次的地图与背包；名字重复会自动加 #2 后缀。"
+		mp_status_label.text = "自动续接上次进度，重名时添加编号。"
 	mp_connect_btn.disabled = attempt_in_flight
 	multiplayer_modal.visible = true
 	main_menu_layer.visible = false
@@ -930,3 +895,54 @@ func _on_mp_connection_failed(reason: String) -> void:
 	# whichever modal was showing and hid the reason behind it; keep the reason
 	# for the next time the lobby opens instead.
 	NetworkManager.pending_lobby_notice = msg
+
+const Harvest = preload("res://scripts/ui/harvest_skin.gd")
+
+func _style_title() -> void:
+	for modal in [creation_modal,multiplayer_modal,$SettingsModal]:
+		Harvest.skin_modal(modal)
+	var plaque := $MultiplayerModal/Panel/Margin/VBox/Plaque
+	plaque.add_theme_stylebox_override("panel",Harvest.box(Harvest.PINE,Harvest.INK))
+	Harvest.font(plaque.get_node("PlaqueLabel"),21,Harvest.PAPER)
+	logo_sign.hide()
+	title_preview.show()
+	Harvest.font(title_preview,82,Color("fff0b8"))
+	title_preview.add_theme_color_override("font_outline_color",Color("61331f"))
+	title_preview.add_theme_constant_override("outline_size",13)
+	title_preview.add_theme_color_override("font_shadow_color",Color("703b22"))
+	title_preview.add_theme_constant_override("shadow_offset_y",7)
+	title_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Harvest.place(title_preview,36,60,456,120)
+	var motto := Harvest.label(main_menu_layer,"且  行  且  珍  惜",146,181,236,39,21,Harvest.PINE)
+	motto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	motto.add_theme_color_override("font_outline_color",Harvest.PAPER)
+	motto.add_theme_constant_override("outline_size",5)
+	Harvest.stamp(main_menu_layer,7,140,182,34)
+	Harvest.stamp(main_menu_layer,8,354,182,34)
+	var card := Panel.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_menu_layer.add_child(card)
+	main_menu_layer.move_child(card,0)
+	card.add_theme_stylebox_override("panel",Harvest.box(Color("4c2e21eb"),Color("ffdc96"),16,3,7))
+	Harvest.place(card,104,244,320,376)
+	menu_sign_row.add_theme_constant_override("separation",10)
+	menu_sign_row.move_child(multiplayer_sign_btn,2)
+	if not continue_sign_btn.disabled:
+		menu_sign_row.move_child(continue_sign_btn,0)
+	Harvest.place(menu_sign_row,121,253,286,304)
+	for btn in menu_sign_row.get_children():
+		Harvest.button(btn,btn.get_index()==0,22)
+		btn.custom_minimum_size = Vector2(286,52)
+		btn.size_flags_vertical = Control.SIZE_FILL
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.icon = Harvest.icon([7,4,8,5,3][btn.get_index()])
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width",29)
+		btn.add_theme_constant_override("h_separation",14)
+	var badge := $MainMenuLayer/SaveBadge
+	badge.texture = null
+	Harvest.place(badge,109,565,310,42)
+	Harvest.font(save_badge_label,16,Harvest.PAPER)
+	Harvest.place(save_badge_label,0,0,310,42)
+	save_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	save_badge_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
