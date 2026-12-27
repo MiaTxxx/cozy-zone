@@ -3,13 +3,13 @@
 ; Output: build\installer\CozyZone_Setup_v{#AppVersion}.exe
 ;
 ; Two things this installer deliberately does that the portable exe cannot:
-;   1. An optional "delete all existing save data" task on a FIRST install
-;      (Inno "checkedonce"). Upgrades leave saves untouched - the save layer
-;      migrates older formats - and the uninstaller removes user data.
-;   2. Uninstall deletes the game's user data folder as well.
+;   1. An optional "delete all existing save data" task that defaults to
+;      UNCHECKED so upgrades and reinstalls always keep saves and multiplayer
+;      identity files safe.
+;   2. Uninstall preserves the user's save/settings/identity folder.
 
 #define AppName "Cozy Zone"
-#define AppVersion "0.5.0"
+#define AppVersion "0.6.0"
 #define AppPublisher "Cozy Zone"
 #define AppExeName "CozyZone.exe"
 #define SourceExe "..\..\build\windows\CozyZone.exe"
@@ -47,7 +47,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 LaunchApp=立即启动 {#AppName}
 CreateDesktopIcon=创建桌面快捷方式
-WipeDataTask=删除旧版本的全部存档数据（推荐：避免新版本读到旧进度）
+WipeDataTask=重置并清空旧存档与联机身份（谨慎勾选：操作不可恢复，默认保留进度）
 WipeDataHint=将清空 %APPDATA%\Godot\app_userdata\Cozy Zone 下的所有存档，操作不可恢复。
 AdditionalIcons=附加快捷方式：
 
@@ -69,11 +69,11 @@ ButtonNext=下一步(&N) >
 ButtonInstall=安装(&I)
 ButtonCancel=取消
 ButtonFinish=完成(&F)
-ConfirmUninstall=确定要完全卸载 %1 及其组件吗？%n%n（游戏存档也会一并删除）
+ConfirmUninstall=确定要卸载 %1 吗？%n%n（您的单人存档、辅助功能配置与联机身份将默认保留在用户目录中，不会丢失。）
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "wipedata"; Description: "{cm:WipeDataTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "wipedata"; Description: "{cm:WipeDataTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExeName}"; Flags: ignoreversion
@@ -86,10 +86,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
-
-[UninstallDelete]
-; Removing the game also removes every save / setting it created.
-Type: filesandordirs; Name: "{#SaveDataDir}"
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);

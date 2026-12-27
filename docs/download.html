@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>下载温柔田园 · Cozy Zone 温柔田园</title>
-  <meta name="description" content="v0.5.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
+  <meta name="description" content="v0.6.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
   <meta name="theme-color" content="#fff6df">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="下载温柔田园 · Cozy Zone 温柔田园">
-  <meta property="og:description" content="v0.5.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
+  <meta property="og:description" content="v0.6.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
   <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/download.html">
   <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -22,10 +22,10 @@
   <main id="main" class="container page">
     <div class="heading">
       <h1>下载温柔田园</h1>
-      <p>v0.5.0 · Windows 64 位 · 免费游玩<span class="release-date"><a href="updates.html">2026 年 12 月 27 日更新</a></span></p>
+      <p>v0.6.0 · Windows 64 位 · 免费游玩<span class="release-date"><a href="updates.html">2026 年 12 月 27 日更新</a></span></p>
     </div>
     <aside class="warning">
-      <strong>已有存档？</strong> 升级前请备份，安装时取消勾选「删除旧版本的全部存档数据」。卸载安装版会清空存档。
+      <strong>存档安全升级：</strong> 自 v0.6.0 起，安装程序默认保留现有存档与联机身份，卸载也不会删除存档目录；旧存档首次升级为 v7 时会自动生成 <code>.pre_v7.bak</code> 原档备份。换电脑前仍建议备份下方文件夹。
       <details id="backup">
         <summary>升级或换电脑 · 如何保留进度和联机身份</summary>
         <ol>
@@ -41,18 +41,18 @@
         <span class="tag">首次游玩 · 推荐</span>
         <h2>Windows 安装版</h2>
         <p>运行安装向导，可选创建桌面快捷方式。</p>
-        <a class="btn primary" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe">下载 EXE · 186 MiB</a>
+        <a class="btn primary" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.6.0/CozyZone_Setup_v0.6.0.exe">下载 EXE · 186.2 MiB</a>
         <details><summary>查看 SHA-256 校验值</summary>
-          <div class="copyline"><code>42c6b17eab741e74f99325f205ab3acc06ea691faaca2942b5eee5758221dbf6</code><button class="copy" data-copy>复制</button></div>
+          <div class="copyline"><code>ac887ca9ffc9232b0553d0749120f4b11fff0b2948970d3fce4942126bc16965</code><button class="copy" data-copy>复制</button></div>
         </details>
       </article>
       <article class="card">
         <span class="tag tag-event">免安装 · 解压即玩</span>
         <h2>Windows 免安装版</h2>
         <p>完整解压到独立文件夹，双击 <code>CozyZone.exe</code>。</p>
-        <a class="btn" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip">下载 ZIP · 198 MiB</a>
+        <a class="btn" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.6.0/CozyZone_Portable_v0.6.0_win64.zip">下载 ZIP · 198.5 MiB</a>
         <details><summary>查看 SHA-256 校验值</summary>
-          <div class="copyline"><code>76e19a8692b738619171e355c5bae88adc9a2862711a0f10652e88ddb4efe0a8</code><button class="copy" data-copy>复制</button></div>
+          <div class="copyline"><code>22eb5aac81729b418c8002d9f9898a9ae43deab271bc70221d44c8bfdc5ddcd2</code><button class="copy" data-copy>复制</button></div>
         </details>
       </article>
     </div>
@@ -63,8 +63,8 @@
     </div>
     <details>
       <summary>安装程序未签名，遇到 Windows SmartScreen 提示怎么办？</summary>
-      <p>本版本的安装程序未签名。请核对文件是否来自 <a href="https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0">项目的 GitHub 发布页</a>，再打开 PowerShell，用下方命令检查文件是否与发布版本一致。请把路径替换成实际文件路径。如果来源不明或校验值不同，请勿运行。</p>
-      <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath "C:\Downloads\CozyZone_Setup_v0.5.0.exe"</code></pre>
+      <p>本版本的安装程序未签名。请核对文件是否来自 <a href="https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.6.0">项目的 GitHub 发布页</a>，再打开 PowerShell，用下方命令检查文件是否与发布版本一致。请把路径替换成实际文件路径。如果来源不明或校验值不同，请勿运行。</p>
+      <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath "C:\Downloads\CozyZone_Setup_v0.6.0.exe"</code></pre>
     </details>
   </main>
   <footer class="site-footer"><a href="download.html">下载游戏</a></footer>

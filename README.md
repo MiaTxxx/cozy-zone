@@ -45,13 +45,13 @@
 
 ## 下载与存档
 
-**Windows 64 位 · v0.5.0「外公的来信」**　[更新说明与文件校验值](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0)
+**Windows 64 位 · v0.6.0「四季手账 · 完整四季篇」**　[更新说明与文件校验值](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.6.0)
 
-- **[下载免安装版 ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip)**　完整解压到新文件夹，双击 `CozyZone.exe` 即可玩。
-- **[下载 Windows 安装包 EXE](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe)**　已有进度时，取消勾选「删除旧版本的全部存档数据」。
+- **[下载免安装版 ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.6.0/CozyZone_Portable_v0.6.0_win64.zip)**　完整解压到新文件夹，双击 `CozyZone.exe` 即可玩。
+- **[下载 Windows 安装包 EXE](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.6.0/CozyZone_Setup_v0.6.0.exe)**　自 v0.6.0 起默认保留旧存档与联机身份，卸载也不会清空存档目录。
 
-> [!WARNING]
-> **卸载安装版会清空两种版本共用的存档。** 升级时请勿先卸载。升级、卸载或换电脑前，退出游戏，备份整个 `%APPDATA%\Godot\app_userdata\Cozy Zone` 文件夹，保留用来识别联机角色的 `player_identity.json`。
+> [!TIP]
+> **旧存档自动备份保护：** 首次载入旧版本存档时会自动生成 `.pre_v7.bak` 原档备份并保护已有自由耕地作物。升级或换电脑前仍建议备份 `%APPDATA%\Godot\app_userdata\Cozy Zone` 文件夹（包含联机身份 `player_identity.json`）。
 
 [新手七日指南](https://miatxxx.github.io/cozy-zone/guide.html) · [操作速查](https://miatxxx.github.io/cozy-zone/guide.html#keys) · [公共服状态](https://miatxxx.github.io/cozy-zone/multiplayer.html) · [自建服务器](CONTRIBUTING.md#自建服务器) · [从源码运行](CONTRIBUTING.md)
 
