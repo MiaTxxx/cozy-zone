@@ -204,15 +204,32 @@ func _run_verification() -> void:
 	for temp_path in [TEST_SAVE_PATH, TEST_AUDIO_SETTINGS_PATH]:
 		if FileAccess.file_exists(temp_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
-	am._exit_tree()
-	await process_frame
-	await process_frame
+	await _stop_and_verify_audio()
+	_assert_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), 0.0,
+		"No orphan controls or scene nodes survive the regression suite")
 	if _failures.is_empty():
 		print("ALL VERIFICATION CHECKS PASSED!")
 		quit(0)
 	else:
 		push_error("VERIFICATION FAILED with %d error(s)." % _failures.size())
 		quit(1)
+
+
+func _stop_and_verify_audio() -> void:
+	# The mixer releases playbacks asynchronously. Wait for the actual objects
+	# instead of assuming that a fixed number of headless frames is enough.
+	var playbacks: Array[WeakRef] = []
+	for player in am.get_children():
+		if player is AudioStreamPlayer and player.has_stream_playback():
+			playbacks.append(weakref(player.get_stream_playback()))
+	am.stop_all()
+	var deadline := Time.get_ticks_msec() + 2000
+	while not playbacks.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		for i in range(playbacks.size() - 1, -1, -1):
+			if playbacks[i].get_ref() == null:
+				playbacks.remove_at(i)
+	_assert_eq(playbacks.size(), 0, "The mixer releases stopped audio playbacks")
 
 
 func _reset_ui_state() -> void:
@@ -2142,6 +2159,12 @@ func _count_hud_nodes(node: Node) -> int:
 
 func _test_hud_guards() -> void:
 	_reset_ui_state()
+	# Scene inspections instantiate the HUD without ever entering the tree.
+	var hud_scene := load("res://scenes/ui/hud.tscn") as PackedScene
+	var orphans_before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	hud_scene.instantiate().free()
+	_assert_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphans_before,
+		"Freeing an unmounted HUD releases its controls")
 	# Three toasts in one frame must all appear, in order.
 	var toast_hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate() as CanvasLayer
 	root.add_child(toast_hud)
@@ -9584,7 +9607,16 @@ func _test_drag_preview_guards() -> void:
 	_assert_eq(gs.get_item_count("pumpkin"), 0, "The probe starts with an empty pumpkin slot")
 	_assert_true(empty_slot._get_drag_data(Vector2.ZERO) == null, "An empty slot offers no drag payload")
 	_assert_eq(int(carrot_slot.get("item_count")), 2, "The carrot slot carries its live count")
+	var orphan_count := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	var payload: Dictionary = carrot_slot._get_drag_data(Vector2.ZERO)
+	_assert_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphan_count,
+		"Inspecting a drag payload outside a drag does not orphan a preview")
+	carrot_slot.force_drag(payload, null)
+	_assert_eq(carrot_slot._get_drag_data(Vector2.ZERO), payload, "A live drag offers the same payload")
+	root.gui_cancel_drag()
+	await process_frame
+	_assert_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphan_count,
+		"Cancelling a live drag releases its preview")
 	_assert_eq(str(payload.get("item_id", "")), "carrot", "The drag payload carries the source slot's item id")
 	_assert_eq(int(payload.get("index", -1)), int(carrot_slot.get("slot_index")), "The payload keeps the source grid index")
 	sink._drop_data(Vector2.ZERO, payload)
@@ -15785,6 +15817,13 @@ func _test_project_bootable() -> void:
 	var cfg := FileAccess.get_file_as_string("res://project.godot")
 	_assert_true(not cfg.is_empty(), "project.godot readable")
 	_assert_true(not cfg.contains(".mcp/"), "project.godot does not reference the MCP scratch dir")
+	var version := str(ProjectSettings.get_setting("application/config/version", ""))
+	var presets := ConfigFile.new()
+	_assert_eq(presets.load("res://export_presets.cfg"), OK, "Export presets readable")
+	for key in ["application/file_version", "application/product_version"]:
+		_assert_eq(presets.get_value("preset.0.options", key), version + ".0", "Windows version agrees with the title")
+	var installer := FileAccess.get_file_as_string("res://tools/installer/cozyzone.iss")
+	_assert_true(installer.contains('#define AppVersion "%s"' % version), "Installer version agrees with the title")
 	for line in cfg.split("\n"):
 		var t := line.strip_edges()
 		if not t.contains("=\"*res://"):

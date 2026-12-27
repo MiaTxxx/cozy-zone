@@ -623,7 +623,7 @@ func _on_hotbar_swap_requested(from_kind: String, from_index: int, to_kind: Stri
 
 
 var _hud_face := SystemFont.new()
-var _weather_word := Label.new()
+@onready var _weather_word := Label.new()
 var _symbols := {}
 
 func _symbol(index: int) -> AtlasTexture:
@@ -1435,8 +1435,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 const Harvest = preload("res://scripts/ui/harvest_skin.gd")
-var food_bar := StatBar.new()
-var food_amount := Label.new()
+@onready var food_bar := StatBar.new()
+@onready var food_amount := Label.new()
 
 func _style_hud() -> void:
 	Harvest.paper(toast_pill)

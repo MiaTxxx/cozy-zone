@@ -18,6 +18,10 @@ func configure(kind: String, index: int, id: String, count: int) -> void:
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if item_id.is_empty() or item_count <= 0:
 		return null
+	var payload := {"kind": slot_kind, "index": slot_index, "item_id": item_id}
+	# Only a live drag transfers ownership of the preview to the viewport.
+	if not is_inside_tree() or not get_viewport().gui_is_dragging():
+		return payload
 	var preview := PanelContainer.new()
 	preview.custom_minimum_size = Vector2(44, 44)
 	var icon := TextureRect.new()
@@ -29,7 +33,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		icon.texture = load(icon_path) as Texture2D
 	preview.add_child(icon)
 	set_drag_preview(preview)
-	return {"kind": slot_kind, "index": slot_index, "item_id": item_id}
+	return payload
 
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
