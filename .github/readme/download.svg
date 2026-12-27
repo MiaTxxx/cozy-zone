@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="38" viewBox="0 0 102 38" role="img" aria-label="免费下载">
+  <path fill="#60391e" d="M6 0h90v3h3v3h3v26h-3v3h-3v3H6v-3H3v-3H0V6h3V3h3Z"/>
+  <path fill="#287456" d="M7 2h88v3h2v2h3v21h-3v3h-2v2H7v-2H5v-3H2V7h3V5h2Z"/>
+  <path fill="#519970" d="M7 2h88v3H7Z"/>
+  <g color="#fff9df" fill="#fff9df">
+    <g transform="translate(11 10)"><path d="M8 1v10m-4-4 4 4 4-4M1 11v4h14v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+    <text x="33" y="23" font-family="system-ui, sans-serif" font-size="14" font-weight="bold">免费下载</text>
+  </g>
+</svg>

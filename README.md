@@ -1,26 +1,100 @@
-# Cozy Zone · 温柔田园
+<p align="center">
+  <a href="https://miatxxx.github.io/cozy-zone/"><img src=".github/readme/cover.jpg" width="100%" alt="Cozy Zone · 温柔田园，微风山谷里的樱花与橡树小屋"></a>
+</p>
 
-凌晨一点，你从办公桌的抽屉里翻出外公留下的那封信。第二天清晨，你坐上了开往微风山谷的蒸汽列车。
+<p align="center">
+  <strong>在微风山谷，和好友一起种田收菜</strong>
+</p>
 
-**Cozy Zone** 是一款支持单人和多人游玩的 2D 像素风田园 RPG。外公留给你一间橡树小屋、几块田，还有一本没写完的《四季手账》。在山谷的 11 张地图里，你可以沿溪钓鱼、下矿探险，和邻居一起修复旧礼堂。联机时，每个人都有自己的农场，也能去好友家帮忙，或在风车集市摆摊。
+<p align="center">
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0"><img src=".github/readme/platforms.svg" alt="v0.5.0 · Windows 64 位 · 单人 / 联机 · Godot 4.7.2"></a>
+</p>
 
-**[下载 Windows 版](#下载与存档)** · [游戏官网](https://miatxxx.github.io/cozy-zone/) · [新手指南](#初到微风山谷) · [操作速查](#操作速查) · [好友联机](#和好友一起玩) · [自建服务器](#自建服务器) · [开发与测试](#开发与测试)
+<p align="center">
+  <a href="#下载与存档"><img src=".github/readme/download.svg" alt="免费下载"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2"><img src=".github/readme/watch.svg" alt="观看 24 秒有声宣传片"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/"><img src=".github/readme/home.svg" alt="游戏官网"></a>
+</p>
 
-![开场插画，蒸汽列车穿过微风山谷的石拱桥](docs/screenshots/cg_04_train.webp)
+**Cozy Zone · 温柔田园** 是一款像素风田园 RPG。外公留下一间小屋、几块田，还有一本没写完的《四季手账》。你坐上清晨的蒸汽列车，回到山谷，和邻居们一起修复旧礼堂。
+
+<p align="center">
+  <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp">
+      <img src=".github/readme/valley.webp" width="100%" alt="点击观看宣传片。庭院里作物成熟，朋友来帮忙收向日葵，雨夜窗灯亮起">
+    </picture>
+  </a>
+  <br>
+  <sub>生长与昼夜已加速，访客由游戏模拟　<a href="https://miatxxx.github.io/cozy-zone/#life">看有声短片 ↗</a></sub>
+</p>
 
 ## 下载与存档
 
-以下是 [v0.5.0](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0) 的 Windows 64 位下载，两种版本都无需安装 Godot。其他版本见 [GitHub Releases](https://github.com/MiaTxxx/cozy-zone/releases)。
+**Windows 64 位 · v0.5.0「外公的来信」**　[更新说明与文件校验值](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0)
 
-| 下载 | 如何启动 |
-| --- | --- |
-| [Windows 安装包（EXE）](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe) | 运行安装向导，可选创建桌面快捷方式。已有进度时，取消勾选「删除旧版本的全部存档数据」。 |
-| [免安装版（ZIP）](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip) | 完整解压后双击 `CozyZone.exe`。 |
+- **[下载免安装版 ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip)**　完整解压到新文件夹，双击 `CozyZone.exe` 即可玩。
+- **[下载 Windows 安装包 EXE](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe)**　已有进度时，取消勾选「删除旧版本的全部存档数据」。
 
 > [!WARNING]
-> **安装版卸载时会删除整个用户数据目录。** 两种版本共用 `%APPDATA%\Godot\app_userdata\Cozy Zone`。升级、卸载或换电脑前，请退出游戏，把这个文件夹复制到别处。里面的 `player_identity.json` 用于识别你的联机角色，请一并保留。
+> **卸载安装版会清空两种版本共用的存档。** 升级时请勿先卸载。升级、卸载或换电脑前，退出游戏，备份整个 `%APPDATA%\Godot\app_userdata\Cozy Zone` 文件夹，保留用来识别联机角色的 `player_identity.json`。
+
+[新手七日指南](https://miatxxx.github.io/cozy-zone/guide.html) · [操作速查](https://miatxxx.github.io/cozy-zone/guide.html#keys) · [公共服状态](https://miatxxx.github.io/cozy-zone/multiplayer.html) · [自建服务器](CONTRIBUTING.md#自建服务器) · [从源码运行](CONTRIBUTING.md)
+
+## 和好友一起玩
+
+每个人都有自己的农场。今天你帮我浇水，明天我来收南瓜。约好三七分成，即使分几次收完 10 个南瓜，帮忙的朋友也能拿到 3 个。
+
+- **主人下线也能串门。** 按好友开放浇水、种植或收获权限，额外勾选「主人离线可进入」。收成也能放进两人的[共享仓库](docs/screenshots/mp_shared_chest.webp)。
+- **收成可以挂在集市。** 去[风车集市](docs/screenshots/mp_windmill_stalls.webp)摆摊，下线后照样能成交。回来记得到「待领箱」取货款。
+- **一起下矿打首领。** 参与战斗的玩家各自领取掉落，多出来的材料可以[当面交易](docs/screenshots/mp_face_trade.webp)。
+
+<details>
+<summary><strong>联机步骤 · 连接公共服、交换好友码、设置分成</strong></summary>
+
+1. **进入同一台服务器。** 在标题界面选「联机共游」。首次打开时预填的地址是 `8.139.5.28`，端口是 `7778`。使用默认配置时口令留空，点击「连接并进入世界」。联机进度由服务器保存，与单人存档分开。
+2. **交换好友码。** 打开「好友」→「添加好友 / 名片」，输入对方的好友码或昵称。对方在「好友申请」中同意后，就能从「好友列表」选择「拜访农场」。
+3. **开放农场权限。** 新农场默认需要申请访问。主人在「农场权限」中可以分别开放参观、浇水、种植和收获。想让朋友在你下线后也能进门，记得单独勾选「主人离线可进入」。
+4. **商量怎么分收成。** 可以让朋友代收、按比例分成，或把共同收成放入两人的[共享仓库](docs/screenshots/mp_shared_chest.webp)。分成时会累计余数，可以先用[分成计算器](https://miatxxx.github.io/cozy-zone/multiplayer.html#simulators)试算。
+
+[查看好友列表](docs/screenshots/mp_social_hub.webp) · [查看农场权限](docs/screenshots/mp_farm_perms.webp)
+
+**一起出门。** 可以去矿洞合力打首领，参与战斗的玩家各自领取掉落。想交换物品时，发起[面对面交易](docs/screenshots/mp_face_trade.webp)，双方确认后成交。也可以在风车集市摆摊，摊位和[同服市场](docs/screenshots/mp_market_board.webp)共用库存，下线后仍能成交，货款到「待领箱」领取。
+
+**下线后会怎样？** 所有人都离开后，现实每过一小时，游戏日历推进一天，最多推进三天。遇到节日，日历会停下来等大家回来。
+
+</details>
+
+## 微风山谷的四季
+
+<p align="center">
+  <a href="docs/art/spring.webp"><img width="49%" src="docs/art/spring.webp" alt="春 · 樱花溪畔的橡树小屋"></a>
+  <a href="docs/art/summer.webp"><img width="49%" src="docs/art/summer.webp" alt="夏 · 镜湖边的灯火与小舟"></a><br>
+  <a href="docs/art/autumn.webp"><img width="49%" src="docs/art/autumn.webp" alt="秋 · 金色麦田里的风车"></a>
+  <a href="docs/art/winter.webp"><img width="49%" src="docs/art/winter.webp" alt="冬 · 雪夜抵达林间小站的列车"></a>
+  <br>
+  <sub>官网四季插画 · <a href="https://miatxxx.github.io/cozy-zone/">切换季节听音乐</a> · <a href="https://miatxxx.github.io/cozy-zone/explore.html#gallery">查看游戏实景</a></sub>
+</p>
+
+每季 28 天，**20 种作物**各有播种时节。春天集齐四种作物解锁温室，夏天去镜湖看灯。走遍 **11 张地图**，还可以到[微缩小镇](docs/screenshots/world_tiny_city.webp)送快递，去[云顶滑雪场](docs/screenshots/world_tiny_ski.webp)挑战回转计时赛。
+
+<p align="center">
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=station_master"><img width="13%" src="docs/portraits/station_master_portrait.png" alt="周伯"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=companion"><img width="13%" src="docs/portraits/girl_portrait.png" alt="苏晴"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=florist"><img width="13%" src="docs/portraits/florist_portrait.png" alt="杏儿"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=blacksmith"><img width="13%" src="docs/portraits/blacksmith_portrait.png" alt="阿锻"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=goblin"><img width="13%" src="docs/portraits/goblin_portrait.png" alt="咕噜"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=yeti"><img width="13%" src="docs/portraits/ski_yeti_portrait.png" alt="白团"></a>
+  <br>
+  <sub>点头像读故事 · <a href="https://miatxxx.github.io/cozy-zone/villagers.html">认识全部 14 位邻居</a> · <a href="https://miatxxx.github.io/cozy-zone/atlas.html">查田园图鉴</a></sub>
+</p>
 
 ## 初到微风山谷
+
+从林间小站一路向东，穿过溪流花谷就到家了。门前的红色信箱里有周伯的信，拆开它就能领到第一批种子。
+
+<details>
+<summary><strong>第一块田、头五天的来信与温室解锁</strong></summary>
 
 在标题界面的三个存档槽中选一个空槽，点击「新的故事」。带「●」的槽位已有进度。第一次玩建议从春季开始，随身的胡萝卜和防风草种子正好能种。
 
@@ -29,9 +103,7 @@
 3. **种下第一块田。** 面向空苗床，按 `Q` 选种子。按 `1` 选播种袋，再按 `F` 播种。按 `2` 换洒水壶，用 `F` 浇水。水用完了，可以去风车集市的水井或蓄水槽旁按 `F` 补满。
 4. **回屋休息。** 上床睡觉进入下一天。想中途存档，按 `Esc` 选择「保存进度」。等作物成熟后，用 `3` 号采收篮收获。放进[出货箱](docs/screenshots/feat_shipping_bin.webp)的物品会在夜间结算。
 
-| [橡树小屋庭院](docs/screenshots/world_cottage_yard.webp) | [风车集市](docs/screenshots/mp_windmill_stalls.webp) |
-| :---: | :---: |
-| ![小屋门口的红色信箱和苗床](docs/screenshots/world_cottage_yard.webp) | ![风车下的摊位与集市广场](docs/screenshots/mp_windmill_stalls.webp) |
+[查看庭院](docs/screenshots/world_cottage_yard.webp) · [看看集市](docs/screenshots/mp_windmill_stalls.webp)
 
 ### 接下来的四封信
 
@@ -44,8 +116,10 @@
 
 **第一份收集包可以提前准备。** 胡萝卜、卷心菜、花椰菜和防风草各留一个，交给林间小站的社区中心，完成「春季作物包」就能解锁四季温室。修复旧礼堂一共需要六份收集包。
 
+</details>
+
 <details>
-<summary><strong>山谷日历与其他去处</strong></summary>
+<summary><strong>节日日历与山谷去处</strong></summary>
 
 每季 28 天。到节日当天，可以去会场领礼物、参加小游戏。
 
@@ -63,7 +137,8 @@
 
 </details>
 
-## 操作速查
+<details>
+<summary><strong>操作速查 · 键鼠与手柄</strong></summary>
 
 | 按键 | 操作 |
 | --- | --- |
@@ -81,128 +156,13 @@
 
 用手柄时，左摇杆移动，`A` 互动，`X` 使用工具，左右肩键切换工具，`Y` 吃东西。
 
-## 和好友一起玩
-
-1. **进入同一台服务器。** 在标题界面选「联机共游」。首次打开时预填的地址是 `8.139.5.28`，端口是 `7778`。使用默认配置时口令留空，点击「连接并进入世界」。联机进度由服务器保存，与单人存档分开。
-2. **交换好友码。** 打开「好友」→「添加好友 / 名片」，输入对方的好友码或昵称。对方在「好友申请」中同意后，就能从「好友列表」选择「拜访农场」。
-3. **开放农场权限。** 新农场默认需要申请访问。主人在「农场权限」中可以分别开放参观、浇水、种植和收获。想让朋友在你下线后也能进门，记得单独勾选「主人离线可进入」。
-4. **商量怎么分收成。** 可以让朋友代收、按比例分成，或把共同收成放入两人的[共享仓库](docs/screenshots/mp_shared_chest.webp)。分成时会累计余数。比如约定给好友三成，即使分几次收完 10 个南瓜，好友也能分到 3 个。
-
-| [好友与农场串门](docs/screenshots/mp_social_hub.webp) | [农场权限与收获分成](docs/screenshots/mp_farm_perms.webp) |
-| :---: | :---: |
-| ![好友列表中的拜访农场按钮](docs/screenshots/mp_social_hub.webp) | ![按好友配置浇水、种植、收获和离线访问权限](docs/screenshots/mp_farm_perms.webp) |
-
-**一起出门。** 可以去矿洞合力打首领，参与战斗的玩家各自领取掉落。想交换物品时，发起[面对面交易](docs/screenshots/mp_face_trade.webp)，双方确认后成交。也可以在风车集市摆摊，摊位和[同服市场](docs/screenshots/mp_market_board.webp)共用库存，下线后仍能成交，货款到「待领箱」领取。
-
-**下线后会怎样？** 所有人都离开后，现实每过一小时，游戏日历推进一天，最多推进三天。遇到节日，日历会停下来等大家回来。
-
-## 自建服务器
-
-先[获取源码](#运行客户端)，再从仓库根目录运行下列命令。两种服务端任选其一。切换服务端时，请分别指定存档目录。
-
-### Go 服（默认，WebSocket）
-
-需要 Go 1.24 或更高版本。服务端默认监听 TCP `7778`。以下命令适合本地试玩，存档写入 `build/server-data/`。
-
-```sh
-go -C server/go run ./cmd/cozyzone-server -port 7778 -save-dir ../../build/server-data
-```
-
-- 同机游玩时，服务器地址填 `127.0.0.1`，端口填 `7778`。局域网好友填写开服电脑的局域网 IP。
-- 用浏览器打开 [本机健康检查](http://127.0.0.1:7778/health)，返回的 JSON 中应有 `"status":"ok"`。需要房间口令时，在启动命令末尾加上 `-password "你的房间口令"`。
-- **自定义端口**需要显式指定协议。例如改用 `-port 9000` 时，地址栏填 `ws://127.0.0.1:9000/ws`，端口栏填 `9000`。只填普通 IP 并使用非 `7778` 端口时，客户端会走 ENet。
-
-长期运行时，把 `-save-dir` 指向 `build/` 之外的持久目录，避免清理构建产物时丢失进度。备份时先停服，复制整个目录，包括 `players/`、`farms/` 和世界、好友、市场、活动的 JSON 文件。Linux 配置见 [Go systemd 示例](deploy/cozyzone-go-server.service)。
-
-### Godot 服（ENet）
-
-使用 Godot 4.7.2 启动无界面服务端。首次运行前先[导入项目资源](#运行客户端)。客户端填写主机 IP 和端口 `7777`，使用 UDP。
-
-```sh
-godot --headless --path . -- --dedicated-server --port=7777 --max-players=16 --save-dir=user://local_mp_server
-```
-
-Linux 导出、部署和备份见 [Godot 独立服指南](deploy/README_SERVER.md)。
-
-## 开发与测试
-
-### 运行客户端
-
-使用 Godot 4.7.2 打开 [project.godot](project.godot)，按 `F5` 运行。也可以在终端执行以下命令。如果系统找不到 `godot`，请换成本机 Godot 可执行文件的路径。
-
-```sh
-git clone https://github.com/MiaTxxx/cozy-zone.git
-cd cozy-zone
-godot --headless --path . --import
-godot --path .
-```
-
-| 要改的内容 | 从这里开始 |
-| --- | --- |
-| 地图、角色和界面 | [场景](scenes/)与[对应脚本](scripts/)，美术和音频在 [assets/](assets/)，主题与着色器在 [resources/](resources/) |
-| 游戏规则、存档和联机连接 | [GameState](scripts/autoload/game_state.gd)、[SaveManager](scripts/autoload/save_manager.gd)、[NetworkManager](scripts/autoload/network_manager.gd) |
-| 服务器逻辑 | [Go 服务端](server/go/internal/)与 [Godot 联机服务](scripts/net/) |
-| 官网与截图 | [docs/](docs/) |
-
-### 回归测试
-
-从仓库根目录按改动范围运行测试。检查退出码，并查看日志中是否有断言失败或脚本错误。自动试玩建议使用[独立的用户数据目录](tools/playtest_routes.md)。
-
-```sh
-# 单人玩法、场景、界面与存档迁移
-godot --headless --path . -s res://tools/verify_game.gd
-
-# 好友、农场、公共活动和交易规则
-godot --headless --path . -s res://tools/verify_hybrid_mp.gd
-
-# Godot 服务端与多个客户端通信、重启后读档
-godot --headless --path . -s res://tools/verify_multiplayer.gd
-
-# 地图出口与交互目标可达性
-godot --headless --path . -s res://tools/playtest_scene_targets.gd
-
-# Go 服务端逻辑与 WebSocket 并发测试
-go -C server/go test ./...
-```
-
-> [!NOTE]
-> [多客户端测试](tools/verify_multiplayer.gd) 会在本机启动 Godot 服务端，占用 UDP `17777`。当前脚本中的洒水器位置和预期出货价仍沿用旧数据。排查失败时，先对照[庭院布局](scenes/world/cottage_yard.tscn)和 [`ITEM_SELL_PRICES`](scripts/autoload/game_state.gd) 检查测试用例。
-
-<details>
-<summary><strong>同步地图节点、作物与物价数据</strong></summary>
-
-修改世界设施时，同时更新 [scenes/world/](scenes/world/) 和 [场景生成脚本](tools/build_world_scenes.gd)。交互节点 ID 变化后先重新生成节点表。作物、物价等配置变化时，可直接从第二步开始。
-
-```powershell
-python tools/generate_valid_nodes.py
-python tools/export_server_catalog.py
-Copy-Item server/data/catalog.json server/go/internal/catalog/catalog.json
-go -C server/go test ./...
-```
-
-Go 服务端在编译时嵌入 [catalog.json](server/go/internal/catalog/catalog.json)。同步后重新构建并重启服务，使新数据生效。
-
 </details>
 
-<details>
-<summary><strong>构建 Windows 客户端与安装包</strong></summary>
+## 版本与社区
 
-安装与 Godot 版本匹配的导出模板，创建 `build/windows/`，再使用 [Windows Desktop 预设](export_presets.cfg) 导出。若要制作安装包，安装 Inno Setup 6.3 或更高版本后执行最后一行。
+**[v0.5.0 · 外公的来信](https://miatxxx.github.io/cozy-zone/updates.html)** 带来了六幕开场插画、三幕主线和 36 封来信。接下来，联机协作、村民故事和农场布置都在征求意见，尚未排期。[说说你最期待的玩法 →](https://miatxxx.github.io/cozy-zone/community.html)
 
-```powershell
-New-Item -ItemType Directory -Force -Path build/windows
-godot --headless --path . --export-release "Windows Desktop" build/windows/CozyZone.exe
-ISCC.exe tools/installer/cozyzone.iss
-```
+- **[常见问题](https://miatxxx.github.io/cozy-zone/guide.html#faq) · [反馈问题](https://github.com/MiaTxxx/cozy-zone/issues/new)**　请附上版本、系统、单人或联机模式、复现步骤和实际结果。请勿上传存档、身份文件或口令。
+- **[参与开发](CONTRIBUTING.md)**　查看 Godot 客户端、Go 服务端和官网的[回归测试](CONTRIBUTING.md#回归测试)与[提交约定](CONTRIBUTING.md#提交改动)。
 
-安装程序输出到 `build/installer/`。发布前请核对三处版本号，避免标题页、Windows 文件属性和安装包显示不同版本。
-
-- 标题页右下角读取 [project.godot](project.godot) 的 `config/version`。
-- Windows 文件属性使用 [export_presets.cfg](export_presets.cfg) 的 `application/file_version` 和 `application/product_version`。
-- 安装程序名称使用 [cozyzone.iss](tools/installer/cozyzone.iss) 的 `AppVersion`。
-
-</details>
-
----
-
-遇到问题时，欢迎[提交 Issue](https://github.com/MiaTxxx/cozy-zone/issues)。请附上游戏版本、操作系统、单人或联机模式、复现步骤和实际结果。联机问题请注明服务端类型，避免上传身份文件和房间口令。
+感谢 [Godot](https://godotengine.org/)、[Gorilla WebSocket](https://github.com/gorilla/websocket) 和[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)项目。仓库暂未指定统一许可证。如需复用代码、美术或音乐，请先向维护者确认授权范围。
