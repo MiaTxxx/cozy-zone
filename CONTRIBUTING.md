@@ -125,4 +125,4 @@ ISCC.exe tools/installer/cozyzone.iss
 - 用制表符缩进 GDScript，文件和函数用 `snake_case`，类名用 `PascalCase`。改过的 Go 文件请运行 `gofmt`。
 - 修复问题时补一个能复现它的测试。Godot 检查用 `verify_*.gd`，场景试玩用 `playtest_*.gd`，Go 测试放在 `*_test.go`。更多约定见 [AGENTS.md](AGENTS.md)。
 - 每次提交聚焦一项改动，例如 `fix(server): preserve farm permissions`。PR 中说明玩家能看到的变化，列出测试结果，关联相关 Issue。界面改动请附截图。
-- 修改 README 时，在窄屏和深色模式下检查排版。横幅和演示保存在 [.github/readme/](.github/readme/)，发布新版本时同步更新[版本徽章](.github/readme/platforms.svg)、下载链接和版本摘要。
+- 修改 README 时，在窄屏和深色模式下检查排版。横幅和演示保存在 [.github/readme/](.github/readme/)，发布新版本时同步核对[中文首页](README.md)和[英文首页](README.en.md)的下载链接、版本摘要和安装提示。发行版、下载次数、最近提交和星标由 Shields.io 读取 GitHub 数据。

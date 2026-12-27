@@ -1,13 +1,19 @@
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center">
-  <a href="https://miatxxx.github.io/cozy-zone/"><img src=".github/readme/cover.jpg" width="100%" alt="Cozy Zone · 温柔田园，微风山谷里的樱花与橡树小屋"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/"><picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/cover.jpg"><img width="100%" src=".github/readme/seasons.webp" alt="Cozy Zone · 温柔田园"></picture></a>
 </p>
 
 <p align="center">
-  <strong>在微风山谷，和好友一起种田收菜</strong>
+  <strong>在微风山谷，和好友一起种田收菜</strong><br>
+  <sub>Windows 64 位 · 单人 / 联机 · Godot 4.7.2</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0"><img src=".github/readme/platforms.svg" alt="v0.5.0 · Windows 64 位 · 单人 / 联机 · Godot 4.7.2"></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/github/v/release/MiaTxxx/cozy-zone?style=flat&amp;color=337654" alt="Release"></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/releases"><img src="https://img.shields.io/github/downloads/MiaTxxx/cozy-zone/total?style=flat&amp;color=86522a" alt="Downloads"></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/commits/main/"><img src="https://img.shields.io/github/last-commit/MiaTxxx/cozy-zone?style=flat&amp;color=445877" alt="Last commit"></a>
+  <a href="https://github.com/MiaTxxx/cozy-zone/stargazers"><img src="https://img.shields.io/github/stars/MiaTxxx/cozy-zone?style=flat&amp;color=995928" alt="Stars"></a>
 </p>
 
 <p align="center">
@@ -18,16 +24,24 @@
 
 **Cozy Zone · 温柔田园** 是一款像素风田园 RPG。外公留下一间小屋、几块田，还有一本没写完的《四季手账》。你坐上清晨的蒸汽列车，回到山谷，和邻居们一起修复旧礼堂。
 
-<p align="center">
-  <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp">
-      <img src=".github/readme/valley.webp" width="100%" alt="点击观看宣传片。庭院里作物成熟，朋友来帮忙收向日葵，雨夜窗灯亮起">
-    </picture>
-  </a>
-  <br>
-  <sub>生长与昼夜已加速，访客由游戏模拟　<a href="https://miatxxx.github.io/cozy-zone/#life">看有声短片 ↗</a></sub>
-</p>
+## 在山谷过一天
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="https://miatxxx.github.io/cozy-zone/#life"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp"><img width="100%" src=".github/readme/valley.webp" alt="田园经营"></picture></a><br><strong>田园经营</strong><br>播种浇水，等第一茬菜成熟。</td>
+    <td width="50%" valign="top"><a href="docs/screenshots/world_mirror_lake.webp"><img src="docs/screenshots/world_mirror_lake.webp" width="100%" alt="镜湖垂钓"></a><br><strong>镜湖垂钓</strong><br>收到柳叔的钓竿后，去湖边找水花。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/world_mine.webp"><img src="docs/screenshots/world_mine.webp" width="100%" alt="矿洞探险"></a><br><strong>矿洞探险</strong><br>带上镐和木剑，下矿找矿石、打首领。</td>
+    <td width="50%" valign="top"><a href=".github/readme/market.webp"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/mp_windmill_stalls.webp"><img width="100%" src=".github/readme/market.webp" alt="好友联机"></picture></a><br><strong>好友联机</strong><br>在风车集市碰面，约好一起去钓鱼。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/mp_windmill_stalls.webp"><img src="docs/screenshots/mp_windmill_stalls.webp" width="100%" alt="自由交易"></a><br><strong>自由交易</strong><br>摆摊寄售，下线后也能做生意。</td>
+    <td width="50%" valign="top"><a href="docs/screenshots/world_tiny_ski.webp"><img src="docs/screenshots/world_tiny_ski.webp" width="100%" alt="山谷探索"></a><br><strong>山谷探索</strong><br>走过 11 张地图，到雪场挑战回转赛。</td>
+  </tr>
+</table>
+
+<sub>农场动图压缩了生长时间，访客由游戏模拟。集市动图由本机的两个游戏客户端连接同一独立服录制，走位和聊天由脚本控制。<a href="https://miatxxx.github.io/cozy-zone/#life">听配乐看短片 ↗</a></sub>
 
 ## 下载与存档
 
@@ -88,6 +102,10 @@
   <br>
   <sub>点头像读故事 · <a href="https://miatxxx.github.io/cozy-zone/villagers.html">认识全部 14 位邻居</a> · <a href="https://miatxxx.github.io/cozy-zone/atlas.html">查田园图鉴</a></sub>
 </p>
+
+> “老站台的挂钟我每天清晨都要上一次发条，总觉得它停了，盼头也就停了。”
+>
+> —— 老站长周伯
 
 ## 初到微风山谷
 
@@ -160,7 +178,7 @@
 
 ## 版本与社区
 
-**[v0.5.0 · 外公的来信](https://miatxxx.github.io/cozy-zone/updates.html)** 带来了六幕开场插画、三幕主线和 36 封来信。接下来，联机协作、村民故事和农场布置都在征求意见，尚未排期。[说说你最期待的玩法 →](https://miatxxx.github.io/cozy-zone/community.html)
+[v0.4.1 · 好友共游](https://miatxxx.github.io/cozy-zone/updates.html) 加入了独立服务器、好友码和共享仓库。**[v0.5.0 · 外公的来信](https://miatxxx.github.io/cozy-zone/updates.html)** 带来了六幕开场插画、三幕主线和 36 封来信。接下来，联机协作、村民故事和农场布置都在征求意见，尚未排期。[说说你最期待的玩法 →](https://miatxxx.github.io/cozy-zone/community.html)
 
 - **[常见问题](https://miatxxx.github.io/cozy-zone/guide.html#faq) · [反馈问题](https://github.com/MiaTxxx/cozy-zone/issues/new)**　请附上版本、系统、单人或联机模式、复现步骤和实际结果。请勿上传存档、身份文件或口令。
 - **[参与开发](CONTRIBUTING.md)**　查看 Godot 客户端、Go 服务端和官网的[回归测试](CONTRIBUTING.md#回归测试)与[提交约定](CONTRIBUTING.md#提交改动)。
