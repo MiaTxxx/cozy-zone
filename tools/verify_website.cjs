@@ -43,7 +43,7 @@ async function run(browser) {
     }
     // Long commands and paths must scroll within their own boxes.
     await page.locator("details").evaluateAll(nodes => nodes.forEach(el => el.open = true));
-    for (const width of [320, 390, 768, 1024, 1081, 1440]) {
+    for (const width of [320, 360, 390, 768, 1024, 1191, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await checkWidth(file);
       assert.ok(await page.locator(".site-header .btn").evaluate(b => b.offsetHeight < 56), "wrapped download button at " + width);
@@ -72,6 +72,54 @@ async function run(browser) {
     const mp4 = fs.readFileSync(path.join(root, src));
     assert.ok(mp4.includes("soun") && mp4.includes("mp4a"), src + " missing AAC audio");
   }
+  const music = page.locator("#music");
+  const toggle = page.locator("#music-toggle");
+  assert.ok(await music.evaluate(m => !m.src && m.paused && m.loop));
+  const playing = season => page.waitForFunction(expected => {
+    const m = document.querySelector("#music");
+    return m.currentSrc.endsWith("/" + expected + ".mp3") && !m.paused && m.currentTime > 0.05;
+  }, season);
+  await toggle.click();
+  await playing("spring");
+  for (const season of ["summer", "autumn", "winter"]) {
+    await page.click('[data-choice="' + season + '"]');
+    await playing(season);
+  }
+  await page.evaluate(() => {
+    for (const s of ["spring", "summer", "winter"]) document.querySelector('[data-choice="' + s + '"]').click();
+  });
+  await playing("winter");
+  if (await page.locator("#trailer video").evaluate(v => v.canPlayType('video/mp4; codecs="avc1.64001F, mp4a.40.2"'))) {
+    await page.click("#watch");
+    await page.waitForFunction(() => document.querySelector("#music").paused);
+    await page.keyboard.press("Escape");
+    await playing("winter");
+  }
+  // Also cover browsers without an H.264 decoder by simulating media events.
+  await page.evaluate(() => {
+    const v = document.querySelector(".clip video");
+    Object.defineProperty(v, "paused", { configurable: true, value: false });
+    v.dispatchEvent(new Event("play"));
+  });
+  assert.ok(await music.evaluate(m => m.paused));
+  await toggle.click();
+  await page.evaluate(() => {
+    const v = document.querySelector(".clip video");
+    delete v.paused;
+    v.dispatchEvent(new Event("ended"));
+  });
+  assert.ok(await music.evaluate(m => m.paused));
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  await toggle.click();
+  await playing("winter");
+  await page.click(".site-header .brand");
+  await page.waitForFunction(() => !document.querySelector("#music").paused ||
+    document.querySelector("#music-toggle").title.includes("点击继续"));
+  if (await music.evaluate(m => m.paused)) await toggle.click();
+  await playing("winter");
+  assert.equal(await page.getAttribute(".hero", "data-season"), "winter");
+  await toggle.click();
+  console.log("PASS seasonal music, video interruptions and opt-out");
   await page.goto(site + "villagers.html");
   const roster = page.locator("#roster a");
   assert.equal(await roster.count(), 14);

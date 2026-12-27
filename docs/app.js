@@ -15,6 +15,7 @@
     if (Object.hasOwn(redirects, hash)) return location.replace(redirects[hash]);
   }
   const paths = {
+    music: "M9 18V5l12-2v13M9 9l12-2M9 18a3.5 2.6 0 1 1-7 0 3.5 2.6 0 1 1 7 0M21 16a3.5 2.6 0 1 1-7 0 3.5 2.6 0 1 1 7 0",
     download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
     play: "M7 4v16l13-8z", pause: "M6 5h4v14H6zM14 5h4v14h-4z",
     windows: "M2 5l9-1v7H2zM13 3.7 22 2v9h-9zM2 13h9v7l-9-1zM13 13h9v9l-9-1.7z",
@@ -35,6 +36,8 @@
     <div class="container bar">
       <a class="brand" href="index.html"><img src="art/cottage.png" alt="">Cozy Zone</a>
       <nav id="nav" aria-label="主导航">${nav}</nav>
+      <button id="music-toggle" type="button" aria-pressed="false" aria-label="背景音乐" data-icon="music"><span>音乐</span></button>
+      <audio id="music" loop preload="none"></audio>
       <a class="btn primary small" href="download.html" data-icon="download">下载游戏</a>
       <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="主菜单" data-icon="menu"></button>
     </div>`;
@@ -120,6 +123,99 @@
     }
     viewer.showModal();
   });
+  const music = document.querySelector("#music");
+  const toggle = document.querySelector("#music-toggle");
+  const seasons = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+  const choices = document.querySelectorAll(".hero [data-choice]");
+  const videos = [...document.querySelectorAll("video")];
+  let season = "spring", enabled = false, needsGesture = false, position = 0;
+
+  // Keep the choice and playback position within this tab, even on back/forward.
+  function rememberMusic() {
+    try {
+      sessionStorage.setItem("valleyMusic", JSON.stringify({
+        season, enabled, position: music.dataset.season === season ? music.currentTime : 0
+      }));
+    } catch { /* Storage can be disabled. The switch still works locally. */ }
+  }
+  function restoreMusic() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("valleyMusic"));
+      if (saved && Object.hasOwn(seasons, saved.season)) {
+        season = saved.season;
+        enabled = saved.enabled === true;
+        position = Number.isFinite(saved.position) ? Math.max(0, saved.position) : 0;
+      }
+    } catch { /* Start silently on a fresh visit. */ }
+    needsGesture = false;
+    if (music.dataset.season === season) music.currentTime = position;
+    selectSeason(season);
+  }
+  function selectSeason(next) {
+    if (next !== season) position = 0;
+    season = next;
+    if (choices.length) document.querySelector(".hero").dataset.season = season;
+    choices.forEach(b => b.setAttribute("aria-pressed", b.dataset.choice === season));
+    syncMusic();
+  }
+  function syncMusic() {
+    const watching = videos.some(v => !v.paused && !v.ended && !v.error);
+    const label = needsGesture ? "续播" : !enabled ? "音乐" : watching ? "暂停" : seasons[season] + "曲";
+    toggle.setAttribute("aria-pressed", enabled && !needsGesture);
+    toggle.dataset.waiting = enabled && watching;
+    toggle.querySelector("span").textContent = label;
+    toggle.setAttribute("aria-label", seasons[season] + "季背景音乐" + (enabled && watching ? "，视频播放期间暂停" : ""));
+    toggle.title = (enabled ? "关闭" : "开启") + seasons[season] + "季背景音乐" +
+      (enabled && watching ? "（视频播放中，音乐已暂停）" : "");
+    if (needsGesture) {
+      toggle.title = "点击继续播放" + seasons[season] + "季背景音乐";
+      toggle.setAttribute("aria-label", toggle.title);
+      return;
+    }
+    if (!enabled || watching || document.hidden) {
+      music.pause();
+      return;
+    }
+    if (music.dataset.season !== season) {
+      music.pause();
+      music.dataset.season = season;
+      music.src = "music/" + season + ".mp3";
+      if (position) music.currentTime = position;
+      position = 0;
+    }
+    if (!music.paused) return;
+    music.play().catch(error => {
+      // A rapid switch, a video starting, or a hidden tab can interrupt play().
+      if (error.name === "AbortError" || !music.paused) return;
+      if (!enabled) return;
+      // Back/forward navigation may require a fresh gesture for audio.
+      needsGesture = error.name === "NotAllowedError";
+      enabled = needsGesture;
+      syncMusic();
+      if (!needsGesture) toggle.title = "点击重试播放背景音乐";
+      if (music.error) music.removeAttribute("data-season");
+    });
+  }
+  toggle.onclick = () => {
+    enabled = needsGesture || !enabled;
+    needsGesture = false;
+    syncMusic();
+  };
+  choices.forEach(b => b.onclick = () => {
+    needsGesture = false;
+    selectSeason(b.dataset.choice);
+  });
+  for (const v of videos) {
+    for (const event of ["play", "pause", "ended", "error"]) v.addEventListener(event, syncMusic);
+  }
+  document.addEventListener("visibilitychange", syncMusic);
+  window.addEventListener("pagehide", () => {
+    rememberMusic();
+    music.pause();
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) restoreMusic(); });
+  restoreMusic();
+
   if (page !== "index") return;
 
   const clips = document.querySelectorAll(".feature video");
@@ -188,9 +284,4 @@
     petal.style.setProperty("--size", 4 + Math.random() * 7 + "px");
     weather.append(petal);
   }
-  const seasons = hero.querySelectorAll("[data-choice]");
-  seasons.forEach(btn => btn.onclick = () => {
-    seasons.forEach(b => b.setAttribute("aria-pressed", b === btn));
-    hero.dataset.season = btn.dataset.choice;
-  });
 })();
