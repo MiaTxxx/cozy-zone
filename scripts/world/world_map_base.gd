@@ -75,6 +75,8 @@ func _ready() -> void:
 	# obstacle active so the letter prompt and interaction still use this spot.
 	if has_node("TerrainArt") and has_node("YSortRoot/YardMailbox/MainSprite"):
 		$YSortRoot/YardMailbox/MainSprite.hide()
+	GameState.state_changed.connect(_on_story_facility_state_changed)
+	_apply_station_story_visuals()
 	_setup_seasonal_world()
 	_setup_world_grade()
 	_setup_world_lights()
@@ -674,6 +676,139 @@ func _get_weather_shader_targets(weather_id: String) -> Vector2:
 			return Vector2(0.0, 0.0)
 
 
+func _on_story_facility_state_changed() -> void:
+	if scene_id == "station_path":
+		_apply_station_story_visuals()
+
+
+func _apply_station_story_visuals() -> void:
+	if scene_id != "station_path":
+		return
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	# S01: Old station sign tilts until fixed with Zhou Bo.
+	var sign_node := ysort.get_node_or_null("StationSign") as Node2D
+	if sign_node != null:
+		var sign_fixed := bool(GameState.public_facilities.get("station_sign_fixed", false)) or GameState.is_story_event_completed("spring_s01_arrival")
+		sign_node.rotation_degrees = 0.0 if sign_fixed else -9.0
+	# S03: StationParkBench_1 shows crooked / wood_repair / mei_bench visual patch (no collision change!).
+	var bench := ysort.get_node_or_null("StationParkBench_1") as Node2D
+	if bench != null:
+		var style := str(GameState.public_facilities.get("station_bench_style", ""))
+		bench.rotation_degrees = 0.0 if not style.is_empty() else -6.5
+		var patch := bench.get_node_or_null("StoryBenchPatch") as ColorRect
+		if style.is_empty():
+			if patch != null:
+				patch.visible = false
+		else:
+			if patch == null:
+				patch = ColorRect.new()
+				patch.name = "StoryBenchPatch"
+				patch.size = Vector2(22, 5)
+				patch.position = Vector2(-11, -8)
+				patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				bench.add_child(patch)
+			patch.visible = true
+			var amu_seam := bool(GameState.public_facilities.get("amu_timber_seam", false))
+			if style == "wood_repair":
+				patch.color = Color(0.94, 0.78, 0.48, 0.98) if amu_seam else Color(0.84, 0.68, 0.42, 0.95)
+			else:
+				patch.color = Color(0.78, 0.34, 0.32, 0.92)
+	# S04/S06/S08: Communal meal table marker beside shelter (non-blocking visual cue).
+	var shelter := ysort.get_node_or_null("StationShelter") as Node2D
+	if shelter != null:
+		var stage := int(GameState.public_facilities.get("communal_table_stage", 0))
+		var tbl := ysort.get_node_or_null("StationCommunalTable") as Node2D
+		if stage <= 0:
+			if tbl != null:
+				tbl.visible = false
+		else:
+			if tbl == null:
+				tbl = Node2D.new()
+				tbl.name = "StationCommunalTable"
+				tbl.position = shelter.position + Vector2(64, 24)
+				var top := ColorRect.new()
+				top.name = "TableTop"
+				top.size = Vector2(44, 18)
+				top.position = Vector2(-22, -9)
+				top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				tbl.add_child(top)
+				var cloth := ColorRect.new()
+				cloth.name = "TableCloth"
+				cloth.size = Vector2(36, 10)
+				cloth.position = Vector2(-18, -5)
+				cloth.color = Color(0.98, 0.94, 0.84, 0.95)
+				cloth.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				tbl.add_child(cloth)
+				ysort.add_child(tbl)
+			tbl.visible = true
+			var tt := tbl.get_node_or_null("TableTop") as ColorRect
+			if tt != null:
+				tt.color = Color(0.62, 0.43, 0.24, 0.95) if stage >= 2 else Color(0.72, 0.56, 0.36, 0.85)
+			# S08 fixture badge: tea_corner vs seed_swap
+			var fixture := str(GameState.public_facilities.get("communal_table_fixture", ""))
+			var fbadge := tbl.get_node_or_null("FixtureBadge") as ColorRect
+			if fixture.is_empty():
+				if fbadge != null:
+					fbadge.visible = false
+			else:
+				if fbadge == null:
+					fbadge = ColorRect.new()
+					fbadge.name = "FixtureBadge"
+					fbadge.size = Vector2(12, 8)
+					fbadge.position = Vector2(10, -14)
+					fbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					tbl.add_child(fbadge)
+				fbadge.visible = true
+				fbadge.color = Color(0.86, 0.52, 0.24, 0.96) if fixture == "tea_corner" else Color(0.38, 0.72, 0.34, 0.96)
+			# Mei's borrowable guest chair visual cue
+			var mei_chair := bool(GameState.public_facilities.get("mei_guest_chair", false))
+			var chair_rect := tbl.get_node_or_null("MeiGuestChair") as ColorRect
+			if mei_chair:
+				if chair_rect == null:
+					chair_rect = ColorRect.new()
+					chair_rect.name = "MeiGuestChair"
+					chair_rect.size = Vector2(10, 10)
+					chair_rect.position = Vector2(-34, -4)
+					chair_rect.color = Color(0.72, 0.46, 0.28, 0.95)
+					chair_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					tbl.add_child(chair_rect)
+				chair_rect.visible = true
+			elif chair_rect != null:
+				chair_rect.visible = false
+	# S08: Restored hall porch warm marker (non-blocking)
+	var porch_ok := bool(GameState.public_facilities.get("hall_porch_repaired", false))
+	var porch_node := ysort.get_node_or_null("HallPorchRestored") as ColorRect
+	if porch_ok:
+		if porch_node == null:
+			porch_node = ColorRect.new()
+			porch_node.name = "HallPorchRestored"
+			porch_node.size = Vector2(64, 8)
+			porch_node.position = CC_ANCHOR + Vector2(-32, 30)
+			porch_node.color = Color(0.96, 0.80, 0.44, 0.85)
+			porch_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ysort.add_child(porch_node)
+		porch_node.visible = true
+	elif porch_node != null:
+		porch_node.visible = false
+	# Shen Mo shared album board (non-blocking)
+	var album_ok := bool(GameState.public_facilities.get("hall_shared_album", false))
+	var album_node := ysort.get_node_or_null("HallSharedAlbum") as ColorRect
+	if album_ok:
+		if album_node == null:
+			album_node = ColorRect.new()
+			album_node.name = "HallSharedAlbum"
+			album_node.size = Vector2(18, 14)
+			album_node.position = CC_ANCHOR + Vector2(38, 12)
+			album_node.color = Color(0.94, 0.89, 0.76, 0.95)
+			album_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ysort.add_child(album_node)
+		album_node.visible = true
+	elif album_node != null:
+		album_node.visible = false
+
+
 func _on_season_changed(new_season: String) -> void:
 	_target_season_weights = GameState.get_season_weights(new_season)
 
@@ -687,6 +822,12 @@ func _try_heart_event() -> void:
 			return
 		await get_tree().process_frame
 	if not is_inside_tree() or DialogueManager.is_active:
+		return
+	if is_instance_valid(self) and not is_inside_tree():
+		return
+	# Act 1 Hall Awakening: fires once when player arrives at station_path after claiming mail_hall_key.
+	if scene_id == "station_path" and bool(GameState.get_flag("act1_hall_unlocked", false)) and not bool(GameState.get_flag("act1_awakening_seen", false)):
+		DialogueManager.start_story("story_act1_hall_awakening")
 		return
 	var event_id := GameState.try_heart_events(scene_id)
 	if event_id.is_empty():

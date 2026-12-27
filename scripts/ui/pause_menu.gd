@@ -39,6 +39,8 @@ func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_display_button()
+	_build_accessibility_controls()
+	_build_sandbox_toggle()
 	_build_wipe_button()
 	save_btn.pressed.connect(_on_save_pressed)
 	resume_btn.pressed.connect(_on_resume_pressed)
@@ -67,6 +69,15 @@ func _ready() -> void:
 
 
 var _display_btn: Button = null
+var _acc_toggle_btn: Button = null
+var _acc_open: bool = false
+var _acc_panel_btns: Array[Button] = []
+var _acc_font_btn: Button = null
+var _acc_speed_btn: Button = null
+var _acc_skip_btn: Button = null
+var _acc_motion_btn: Button = null
+var _sandbox_toggle_btn: Button = null
+var _sandbox_open: bool = false
 var _wipe_btn: Button = null
 var _wipe_armed: bool = false
 # What open_menu() actually took. Closing must undo exactly that: another
@@ -74,6 +85,129 @@ var _wipe_armed: bool = false
 # flip to single player (server drop) while this menu is still open.
 var _paused_world: bool = false
 var _modal_open: bool = false
+
+
+func _build_accessibility_controls() -> void:
+	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
+	if vbox == null or _display_btn == null:
+		return
+	var insert_idx := _display_btn.get_index() + 1
+	_acc_toggle_btn = Button.new()
+	_acc_toggle_btn.name = "AccessibilityToggleButton"
+	_acc_toggle_btn.custom_minimum_size = Vector2(0, 30)
+	_acc_toggle_btn.add_theme_font_size_override("font_size", 13)
+	_acc_toggle_btn.pressed.connect(func() -> void:
+		_acc_open = not _acc_open
+		_refresh_accessibility_controls()
+	)
+	vbox.add_child(_acc_toggle_btn)
+	vbox.move_child(_acc_toggle_btn, insert_idx)
+	insert_idx += 1
+
+	_acc_font_btn = Button.new()
+	_acc_font_btn.custom_minimum_size = Vector2(0, 28)
+	_acc_font_btn.add_theme_font_size_override("font_size", 13)
+	_acc_font_btn.pressed.connect(func() -> void:
+		var order: Array[String] = ["normal", "large", "xlarge"]
+		var next: String = order[(order.find(GameState.ui_font_scale) + 1) % order.size()]
+		GameState.set_accessibility_setting("ui_font_scale", next)
+		_refresh_accessibility_controls()
+	)
+	vbox.add_child(_acc_font_btn)
+	vbox.move_child(_acc_font_btn, insert_idx)
+	insert_idx += 1
+
+	_acc_speed_btn = Button.new()
+	_acc_speed_btn.custom_minimum_size = Vector2(0, 28)
+	_acc_speed_btn.add_theme_font_size_override("font_size", 13)
+	_acc_speed_btn.pressed.connect(func() -> void:
+		var order: Array[String] = ["normal", "fast", "instant"]
+		var next: String = order[(order.find(GameState.text_speed_mode) + 1) % order.size()]
+		GameState.set_accessibility_setting("text_speed_mode", next)
+		_refresh_accessibility_controls()
+	)
+	vbox.add_child(_acc_speed_btn)
+	vbox.move_child(_acc_speed_btn, insert_idx)
+	insert_idx += 1
+
+	_acc_skip_btn = Button.new()
+	_acc_skip_btn.custom_minimum_size = Vector2(0, 28)
+	_acc_skip_btn.add_theme_font_size_override("font_size", 13)
+	_acc_skip_btn.pressed.connect(func() -> void:
+		GameState.set_accessibility_setting("skip_read_dialogue", not GameState.skip_read_dialogue)
+		_refresh_accessibility_controls()
+	)
+	vbox.add_child(_acc_skip_btn)
+	vbox.move_child(_acc_skip_btn, insert_idx)
+	insert_idx += 1
+
+	_acc_motion_btn = Button.new()
+	_acc_motion_btn.custom_minimum_size = Vector2(0, 28)
+	_acc_motion_btn.add_theme_font_size_override("font_size", 13)
+	_acc_motion_btn.pressed.connect(func() -> void:
+		GameState.set_accessibility_setting("reduce_motion", not GameState.reduce_motion)
+		_refresh_accessibility_controls()
+	)
+	vbox.add_child(_acc_motion_btn)
+	vbox.move_child(_acc_motion_btn, insert_idx)
+	_acc_panel_btns = [_acc_font_btn, _acc_speed_btn, _acc_skip_btn, _acc_motion_btn]
+	_refresh_accessibility_controls()
+
+
+func _refresh_accessibility_controls() -> void:
+	if _acc_toggle_btn != null:
+		_acc_toggle_btn.text = "▾ 辅助功能：字号 / 语速 / 已读 / 动效（点击收起）" if _acc_open else "▸ 辅助功能：字号 / 语速 / 已读 / 动效（默认收起）"
+	if _acc_font_btn != null:
+		var fn := "标准 (100%)"
+		if GameState.ui_font_scale == "large":
+			fn = "较大 (115%)"
+		elif GameState.ui_font_scale == "xlarge":
+			fn = "特大 (130%)"
+		_acc_font_btn.text = "对话字号：%s" % fn
+	if _acc_speed_btn != null:
+		var sn := "标准"
+		if GameState.text_speed_mode == "fast":
+			sn = "较快"
+		elif GameState.text_speed_mode == "instant":
+			sn = "整句立即显示"
+		_acc_speed_btn.text = "文字速度：%s" % sn
+	if _acc_skip_btn != null:
+		_acc_skip_btn.text = "跳过已读对话：%s" % ("开启" if GameState.skip_read_dialogue else "关闭")
+	if _acc_motion_btn != null:
+		_acc_motion_btn.text = "减少动态效果：%s" % ("开启" if GameState.reduce_motion else "关闭")
+	for b in _acc_panel_btns:
+		if b != null:
+			b.visible = _acc_open
+
+
+func _build_sandbox_toggle() -> void:
+	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
+	var season_row := vbox.get_node_or_null("SeasonRow")
+	if vbox == null or season_row == null:
+		return
+	_sandbox_toggle_btn = Button.new()
+	_sandbox_toggle_btn.name = "SandboxToggleButton"
+	_sandbox_toggle_btn.custom_minimum_size = Vector2(0, 30)
+	_sandbox_toggle_btn.add_theme_font_size_override("font_size", 13)
+	_sandbox_toggle_btn.text = "▸ 沙盒调试：季节与天气（默认收起）"
+	_sandbox_toggle_btn.pressed.connect(func() -> void:
+		_sandbox_open = not _sandbox_open
+		_apply_sandbox_visibility()
+	)
+	vbox.add_child(_sandbox_toggle_btn)
+	vbox.move_child(_sandbox_toggle_btn, season_row.get_index())
+
+
+func _apply_sandbox_visibility() -> void:
+	var is_mp := NetworkManager.is_multiplayer()
+	var vbox := $Root/CenterPanel/Margin/VBox as VBoxContainer
+	if _sandbox_toggle_btn != null:
+		_sandbox_toggle_btn.visible = not is_mp
+		_sandbox_toggle_btn.text = ("▾ 沙盒调试：季节与天气（点击收起）" if _sandbox_open else "▸ 沙盒调试：季节与天气（默认收起）")
+	for ctrl_name in ["SeasonRow", "SeasonAutoButton", "WeatherRow", "SnowWeatherRow", "WeatherAutoButton"]:
+		var n := vbox.get_node_or_null(ctrl_name) as CanvasItem
+		if n != null:
+			n.visible = (not is_mp) and _sandbox_open
 
 
 func _build_display_button() -> void:
@@ -124,8 +258,10 @@ func _build_wipe_button() -> void:
 func _on_wipe_pressed() -> void:
 	if not _wipe_armed:
 		_wipe_armed = true
-		_wipe_btn.text = "再点一次：删除存档并回到标题"
-		status_label.text = "这会删除全部存档进度，操作不可撤销。"
+		_wipe_btn.text = "再点一次确认：删除上述存档并回到标题"
+		status_label.text = "存档管理 · 将删除本地 %s（第 %d 年 %s %d 日，金币 %d G）的全部进度。\n联机身份与好友关系保存在云端独立服，不受影响；本地操作不可撤销。" % [
+			GameState.player_name, GameState.current_year, GameState.current_season, GameState.current_day, GameState.coins
+		]
 		return
 	_wipe_armed = false
 	_wipe_btn.text = "清除所有存档数据"
@@ -205,10 +341,10 @@ func open_menu() -> void:
 		save_btn.text = "保存进度（对话中暂不可用）" if DialogueManager.is_active else "保存进度"
 		title_btn.text = "返回标题画面"
 	var vbox := $Root/CenterPanel/Margin/VBox
-	for ctrl_name in ["SeasonRow", "SeasonAutoButton", "WeatherRow", "SnowWeatherRow", "WeatherAutoButton"]:
-		var n := vbox.get_node_or_null(ctrl_name) as CanvasItem
-		if n != null:
-			n.visible = not is_mp
+	_acc_open = false
+	_refresh_accessibility_controls()
+	_sandbox_open = false
+	_apply_sandbox_visibility()
 	if _wipe_btn != null:
 		_wipe_btn.visible = not is_mp
 	_sync_audio_controls()

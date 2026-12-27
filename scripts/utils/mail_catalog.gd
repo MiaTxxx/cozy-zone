@@ -82,14 +82,15 @@ const LETTERS: Array[Dictionary] = [
 		"min_day": 8,
 		"reward_items": {"city_coffee": 1},
 	},
-	# --- Festival Eve Invitations ---
+	# --- Festival Eve Invitations (date sourced dynamically from GameState.FESTIVALS) ---
 	{
 		"id": "mail_fest_spring_eve",
 		"sender_id": "florist",
 		"sender_name": "花匠·杏儿",
 		"title": "明日通知：春季花祭开幕！",
-		"body": "亲爱的 {player_name}：\n\n明天（春 13 日）就是一年一度的「春季花祭」啦！林间小站会挂满樱色彩旗，记得过来一起赏花、领节日花束与限定小礼哦。\n\n—— 杏儿",
+		"body": "亲爱的 {player_name}：\n\n明天（春 {festival_day} 日）就是一年一度的「春季花祭」啦！林间小站会挂满樱色彩旗，记得过来一起赏花、领节日花束与限定小礼哦。\n\n—— 杏儿",
 		"season": "spring",
+		"festival_eve_season": "spring",
 		"min_day": 12,
 		"reward_items": {"wildflower": 1},
 	},
@@ -98,9 +99,10 @@ const LETTERS: Array[Dictionary] = [
 		"sender_id": "angler",
 		"sender_name": "钓客·柳叔",
 		"title": "明日通知：夏夜镜湖灯会！",
-		"body": "{player_name}：\n\n明天（夏 14 日）镜湖浅滩要举办「夏夜灯会」啦！满湖荷灯随波漂流，晚风凉爽得很，别忘了过来乘凉打卡领礼物！\n\n—— 柳叔",
+		"body": "{player_name}：\n\n明天（夏 {festival_day} 日）镜湖浅滩要举办「夏夜灯会」啦！满湖荷灯随波漂流，晚风凉爽得很，别忘了过来乘凉打卡领礼物！\n\n—— 柳叔",
 		"season": "summer",
-		"min_day": 13,
+		"festival_eve_season": "summer",
+		"min_day": 10,
 		"reward_items": {"bait": 3},
 	},
 	{
@@ -108,9 +110,10 @@ const LETTERS: Array[Dictionary] = [
 		"sender_id": "blacksmith",
 		"sender_name": "铁匠·阿锻",
 		"title": "明日通知：风车集市丰收祭！",
-		"body": "{player_name}：\n\n明天（秋 15 日）风车集市举办「丰收祭」，把你最得意的收成带去逛一圈，还有丰收金杯和好礼等你拿！\n\n—— 阿锻",
+		"body": "{player_name}：\n\n明天（秋 {festival_day} 日）风车集市举办「丰收祭」，把你最得意的收成带去逛一圈，还有丰收金杯和好礼等你拿！\n\n—— 阿锻",
 		"season": "autumn",
-		"min_day": 14,
+		"festival_eve_season": "autumn",
+		"min_day": 15,
 		"reward_items": {"pumpkin_seed": 2},
 	},
 	{
@@ -118,9 +121,10 @@ const LETTERS: Array[Dictionary] = [
 		"sender_id": "yeti",
 		"sender_name": "雪山雪怪·白团",
 		"title": "明日通知：星光夜点灯",
-		"body": "呜呜……你好呀 {player_name}：\n\n明天（冬 16 日）星光山丘有「星光夜」。我提前在山下搓了雪球灯，如果能看见你带着热可可上来，我会很开心的。\n\n—— 白团",
+		"body": "呜呜……你好呀 {player_name}：\n\n明天（冬 {festival_day} 日）星光山丘有「星光夜」。我提前在山下搓了雪球灯，如果能看见你带着热可可上来，我会很开心的。\n\n—— 白团",
 		"season": "winter",
-		"min_day": 15,
+		"festival_eve_season": "winter",
+		"min_day": 7,
 		"reward_items": {"hot_cocoa": 1},
 	},
 	# --- Main Story Act & Bundle Celebration Letters ---
@@ -371,7 +375,14 @@ const LETTERS: Array[Dictionary] = [
 static func get_letter(mail_id: String) -> Dictionary:
 	for m in LETTERS:
 		if str(m["id"]) == mail_id:
-			return m
+			var resolved: Dictionary = m.duplicate(true)
+			var f_season := str(resolved.get("festival_eve_season", ""))
+			if not f_season.is_empty():
+				var f_day: int = GameState.get_festival_day(f_season)
+				if f_day > 0:
+					resolved["min_day"] = maxi(1, f_day - 1)
+					resolved["body"] = str(resolved.get("body", "")).replace("{festival_day}", str(f_day))
+			return resolved
 	return {}
 
 
@@ -379,7 +390,12 @@ static func is_eligible(m: Dictionary, gs: Node) -> bool:
 	var season_req := str(m.get("season", ""))
 	if not season_req.is_empty() and str(gs.current_season) != season_req:
 		return false
-	if m.has("min_day"):
+	var f_season := str(m.get("festival_eve_season", ""))
+	if not f_season.is_empty():
+		var f_day := int(gs.get_festival_day(f_season))
+		if f_day <= 0 or int(gs.current_day) < maxi(1, f_day - 1):
+			return false
+	elif m.has("min_day"):
 		var total_day := int(gs.current_day) + (int(gs.current_year) - 1) * 112
 		if not season_req.is_empty():
 			if int(gs.current_day) < int(m["min_day"]):

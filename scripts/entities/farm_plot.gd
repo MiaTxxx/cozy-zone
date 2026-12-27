@@ -55,7 +55,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _plot_drifted():
 		_refresh_visual()
-	if crop_sprite == null or not crop_sprite.visible or _last_stage <= 0:
+	if crop_sprite == null or not crop_sprite.visible or _last_stage <= 0 or GameState.reduce_motion:
 		if crop_sprite != null and crop_sprite.rotation != 0.0:
 			crop_sprite.rotation = 0.0
 		return
@@ -175,6 +175,13 @@ func _refresh_visual() -> void:
 
 
 func _play_plant_animation() -> void:
+	if GameState.reduce_motion:
+		if soil_sprite != null:
+			soil_sprite.scale = Vector2.ONE * ART_SCALE
+		if crop_sprite != null:
+			crop_sprite.scale = Vector2.ONE * ART_SCALE
+			crop_sprite.modulate.a = 1.0
+		return
 	if soil_sprite != null:
 		if _soil_tween != null and _soil_tween.is_valid():
 			_soil_tween.kill()
@@ -194,6 +201,10 @@ func _play_plant_animation() -> void:
 
 func _play_grow_pop() -> void:
 	if crop_sprite == null:
+		return
+	if GameState.reduce_motion:
+		crop_sprite.modulate.a = 1.0
+		crop_sprite.scale = Vector2.ONE * ART_SCALE
 		return
 	if _plant_tween != null and _plant_tween.is_valid():
 		_plant_tween.kill()

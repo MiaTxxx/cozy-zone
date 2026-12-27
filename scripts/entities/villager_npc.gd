@@ -121,9 +121,11 @@ func _refresh_marker() -> void:
 		_:
 			show_bang = false
 
+	var catalog := preload("res://scripts/utils/story_event_catalog.gd")
+	var has_spring_ev := not catalog.get_pending_event_for_npc(npc_id, GameState).is_empty()
 	marker_label.text = "!"
 	marker_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3, 1.0))
-	marker_label.visible = show_bang
+	marker_label.visible = show_bang or has_spring_ev
 
 
 func get_npc_id() -> String:

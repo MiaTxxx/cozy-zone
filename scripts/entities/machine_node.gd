@@ -86,6 +86,11 @@ func _sync() -> void:
 
 func _process(delta: float) -> void:
 	if _ready_icon != null and _ready_icon.visible:
+		if GameState.reduce_motion:
+			_ready_icon.position.y = _icon_base_y
+			if _ready_bubble != null:
+				_ready_bubble.position.y = _icon_base_y
+			return
 		_icon_time += delta
 		var bob := sin(_icon_time * 3.0) * 2.0
 		_ready_icon.position.y = _icon_base_y + bob
@@ -162,6 +167,14 @@ func interact(player_node: Node2D) -> void:
 			GameState.toast_requested.emit("收取：%s ×%d" % [str(GameState.ITEM_NAMES.get(item_id, item_id)), int(result.get("count", 1))])
 			AudioManager.play_sfx("pickup_flower", 1.0, 1.06)
 		_sync()
+		return
+	if DisplayServer.get_name() != "headless" and machine_id in ["furnace", "keg", "preserves_jar", "mayo_machine", "cheese_press", "loom", "seed_maker"]:
+		var top: Node = self
+		while top.get_parent() != null and top.get_parent() != get_tree().root:
+			top = top.get_parent()
+		var picker := preload("res://scripts/ui/machine_picker_modal.gd").new()
+		top.add_child(picker)
+		picker.call("open_picker", uid)
 		return
 	var start_result := GameState.start_machine(uid)
 	if bool(start_result.get("ok", false)):

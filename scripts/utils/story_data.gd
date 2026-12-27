@@ -34,7 +34,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{
 						"speaker": "narrator",
 						"portrait": "",
-						"text": "蒸汽列车缓缓驶离，青草与樱瓣的香气漫过旧站台。你摸了摸口袋里外公留下的《橡木信封》与 100 金币启动积蓄，踏上了「{game_title} · 微风山谷」的第一页。"
+						"text": "春季临时接驳车缓缓驶离，青草与樱瓣的香气漫过旧站台。你摸了摸口袋里外公留下的《橡木信封》与 100 金币启动积蓄，踏上了「{game_title} · 微风山谷」的第一页。"
 					},
 					{
 						"speaker": "player",
@@ -148,6 +148,331 @@ static func get_story(story_id: String) -> Dictionary:
 					}
 				],
 				"set_flags": {"act1_hall_unlocked": true, "act1_awakening_seen": true},
+				"choices": []
+			}
+
+		# =====================================================================
+		# M1 首小时试点主线：S01–S06《给明天留一个座位》
+		# =====================================================================
+		"spring_s01_arrival":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "临时接驳车刚走，风一吹旧站牌又歪啦……来，帮周伯扶一把。"},
+					{"speaker": "narrator", "portrait": "", "text": "你和周伯把橡木站牌重新插稳在屋檐下。上面写着「微风山谷 · 林间小站」。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "谢啦！往东穿过溪流花谷就是你外公留下的橡树小屋庭院。先安顿下来，明后天随时回站台坐坐。"},
+				],
+				"advance_story_event": {"id": "spring_s01_arrival", "step": "done", "choice": "fixed_sign", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "station_sign_fixed", "value": true},
+				"choices": []
+			}
+
+		"spring_s02_three_plots":
+			return {
+				"pages": [
+					{"speaker": "companion", "portrait": "companion", "text": "院子南边这几格松土正适合种春菜。我上午得去小站整理自己的园艺笔记本，不能一整天都守在院子里呢。"},
+					{"speaker": "companion", "portrait": "companion", "text": "你先选三格播下防风草或胡萝卜并浇上水。要是手头种子不够，阿禾留了一小包备用的。"},
+				],
+				"choices": [
+					{"text": "好，我这就动手种下三格田", "advance_story_event": {"id": "spring_s02_three_plots", "step": "done", "choice": "planted", "completed": true}, "next_id": ""},
+					{"text": "顺手向阿禾领取备用种子（限一次）", "claim_ahe_seeds": true, "advance_story_event": {"id": "spring_s02_three_plots", "step": "done", "choice": "used_backup", "completed": true}, "next_id": ""},
+				]
+			}
+
+		"spring_s03_bench_start":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "周伯把缺了半截脚的长凳转了半圈，又往阴影里挪。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "这条腿短一点。坐左边就稳……可明天等车的人，不一定爱坐同一个位置。"},
+				],
+				"choices": [
+					{"text": "交 8 份木材，请阿木补好凳脚", "requires_item": {"id": "wood", "amount": 8}, "spring_bench_action": "wood_repair", "next_id": "spring_s03_bench_wood"},
+					{"text": "问问梅婶，帮忙搬来一张闲置旧凳", "spring_bench_action": "mei_bench", "next_id": "spring_s03_bench_mei"},
+					{"text": "我先去准备一下", "advance_story_event": {"id": "spring_s03_bench", "step": "offered"}, "next_id": ""},
+				]
+			}
+
+		"spring_s03_bench_wood":
+			return {
+				"pages": [
+					{"speaker": "lumberjack", "portrait": "lumberjack", "text": "老木头纹路还好着呢，留着原凳面，我给你补一道榫卯新木接缝！"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "嘿，稳当多啦！下午闲着我就过来这儿歇会儿。"},
+				],
+				"choices": []
+			}
+
+		"spring_s03_bench_mei":
+			return {
+				"pages": [
+					{"speaker": "grandma", "portrait": "grandma", "text": "门口那张旧凳平时没人坐，铺个碎花布垫子，软和又暖和！"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "坐着真舒服……明天等接驳车的人也有地方歇脚喽。"},
+				],
+				"choices": []
+			}
+
+		"spring_s03_bench_maintain":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "这张长凳早有热心邻居修稳啦！你要是愿意帮周伯擦擦凳面、记一笔轮值，这份心意我也记在手账里。"},
+				],
+				"advance_story_event": {"id": "spring_s03_bench", "step": "done", "choice": "maintained", "completed": true, "delivered": true},
+				"choices": []
+			}
+
+		"spring_s04_first_harvest":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "哟，真种出来了！第一份收成最珍贵——留一份拿去凑公共长桌的小饭，剩下的放进出货箱换钱买下一轮种子。"},
+					{"speaker": "grandma", "portrait": "grandma", "text": "太好咯，我这就把菜单写下来，明天屋檐下就支起备餐的小筐！"},
+				],
+				"advance_story_event": {"id": "spring_s04_first_harvest", "step": "done", "choice": "menu_ready", "completed": true},
+				"set_public_facility": {"key": "communal_table_stage", "value": 1},
+				"choices": []
+			}
+
+		"spring_s05_duty_roster":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "三只空筐排好啦，最小的那只归你。装不满也告诉我，我能改菜单。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "大伙儿各自认领一小件，屋檐下这顿饭就不累人了。你想负责哪一项？"},
+				],
+				"choices": [
+					{"text": "我负责留一份当季蔬菜供餐", "advance_story_event": {"id": "spring_s05_duty_roster", "step": "done", "choice": "veggies", "completed": true}, "next_id": ""},
+					{"text": "我负责带点木材整理桌面", "advance_story_event": {"id": "spring_s05_duty_roster", "step": "done", "choice": "timber", "completed": true}, "next_id": ""},
+					{"text": "我去溪流边看一眼能不能添条鲜鱼", "advance_story_event": {"id": "spring_s05_duty_roster", "step": "done", "choice": "river_fresh", "completed": true}, "next_id": ""},
+				]
+			}
+
+		"spring_s06_eaves_meal":
+			return {
+				"pages": [
+					{"speaker": "grandma", "portrait": "grandma", "text": "热汤已经端上来啦，周伯、阿禾和你的伙伴都在屋檐下留了座。现在就一起吃这顿小饭吗？"},
+				],
+				"choices": [
+					{"text": "好呀，今天就在屋檐下开饭！", "advance_story_event": {"id": "spring_s06_eaves_meal", "step": "done", "choice": "dined_together", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_stage", "value": 2}, "add_npc_friendship": {"npc_id": "station_master", "points": 45}, "next_id": "spring_s06_eaves_meal_done"},
+					{"text": "今天还有农活，另约一天吧", "advance_story_event": {"id": "spring_s06_eaves_meal", "step": "rescheduled"}, "next_id": ""},
+				]
+			}
+
+		"spring_s06_eaves_meal_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "几张矮凳拼起一张不太齐整的长桌。碗筷轻响，春风吹过屋檐——没人催着赶路，大家都留下来多坐了一会儿。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "好久没这么热闹了。这张桌子就留在屋檐下吧——春季花祭那天，我们再多留一个空位。"},
+				],
+				"set_flags": {"first_communal_meal_done": true},
+				"choices": []
+			}
+
+		"spring_s07_festival_seat":
+			return _build_spring_s07_festival_seat()
+
+		"spring_s07_festival_seat_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "长桌最靠外侧那张空凳被细心地擦干净，摆上了一只冒着热气的粗陶杯。春风拂过彩旗，客人们比预想中多坐了半个下午。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "呵呵，你看，留一张空位并不费事，可愿意坐下来的人却会记好久呢。等忙完这一阵，咱们再商量这张桌子往后怎么用。"},
+				],
+				"give_item": {"id": "floral_tea", "amount": 1},
+				"set_flags": {"spring_festival_seat_done": true},
+				"choices": []
+			}
+
+		"spring_s08_table_future":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "花祭热闹过一阵子，大家反而问我最多的是同一个问题：「这屋檐下的长桌，下周还开吗？」"},
+					{"speaker": "grandma", "portrait": "grandma", "text": "旧礼堂门廊的木檐也顺手补稳啦。往后每周咱们都留个固定饭点，你来替这张长桌挑个常设角落吧——以后想换也随时能换。"},
+				],
+				"choices": [
+					{"text": "设为「公共茶角」（温热茶壶，过路都能歇脚）", "advance_story_event": {"id": "spring_s08_table_future", "step": "done", "choice": "tea_corner", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_fixture", "value": "tea_corner"}, "next_id": "spring_s08_table_future_done"},
+					{"text": "设为「种子交换格」（分享余种，新手也能试种）", "advance_story_event": {"id": "spring_s08_table_future", "step": "done", "choice": "seed_swap", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_fixture", "value": "seed_swap"}, "next_id": "spring_s08_table_future_done"},
+				]
+			}
+
+		"spring_s08_table_future_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "新擦亮的木牌挂在屋檐边。旧礼堂的门廊终于不再显得空荡荡，每周的饭点与那张长桌，一起成了山谷里真正留得住人的地方。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "第一章《给明天留一个座位》就先记在你的手账里吧。接下来夏天到了，雨水多起来，咱们再一起收拾屋檐和水沟！"},
+				],
+				"set_public_facility": {"key": "hall_porch_repaired", "value": true},
+				"set_flags": {"chapter1_spring_completed": true, "weekly_meal_schedule": true},
+				"add_npc_friendship": {"npc_id": "station_master", "points": 50},
+				"add_coins": 60,
+				"choices": []
+			}
+
+		"spring_s08_switch_fixture":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "想把长桌旁的常设角落换一换？随时都行，大家方便最要紧。"},
+				],
+				"choices": [
+					{"text": "换成「公共茶角」", "set_public_facility": {"key": "communal_table_fixture", "value": "tea_corner"}, "next_id": ""},
+					{"text": "换成「种子交换格」", "set_public_facility": {"key": "communal_table_fixture", "value": "seed_swap"}, "next_id": ""},
+					{"text": "先维持现在的样子", "next_id": ""},
+				]
+			}
+
+		"arc_zhoubo_2_lostfound":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "我收拾值班柜时翻出两件旧东西：阿木落下的铜尺，还有沈墨夹在旧时刻表里的半张速写。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "我记得每一个失主住哪儿、爱喝什么茶……可翻到柜底那只没人认领的旧怀表壳，却发现自己好些年没离开过这站台半步了。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "你说，这只无人认领的小旧物，摆在哪里更合适？"},
+				],
+				"choices": [
+					{"text": "放到候车亭公共展格，让等车的人也看看", "advance_story_event": {"id": "arc_zhoubo_2_lostfound", "step": "done", "choice": "display_shelf", "completed": true, "delivered": true}, "set_public_facility": {"key": "station_lostfound_display", "value": "display_shelf"}, "next_id": "arc_zhoubo_2_done"},
+					{"text": "留在值班桌上，陪着每天的值班本", "advance_story_event": {"id": "arc_zhoubo_2_lostfound", "step": "done", "choice": "keep_desk", "completed": true, "delivered": true}, "set_public_facility": {"key": "station_lostfound_display", "value": "keep_desk"}, "next_id": "arc_zhoubo_2_done"},
+				]
+			}
+
+		"arc_zhoubo_2_done":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "成，就按你说的办。铜尺和速写我托阿速顺道捎回去，总算腾出了一格空地方。"},
+				],
+				"add_npc_friendship": {"npc_id": "station_master", "points": 45},
+				"choices": []
+			}
+
+		"arc_zhoubo_3_dayoff":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "这张轮值表呀，我昨晚戴着老花镜看了三遍——下午一点到四点，阿禾和梅婶会帮忙顺手盯一眼候车亭。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "这么多年了，我总以为钥匙一旦离手，车站就会冷清下去……结果你们比我还仔细。"},
+				],
+				"choices": [
+					{"text": "「钥匙交给我们一下午，您安心去花谷喝茶吧」", "advance_story_event": {"id": "arc_zhoubo_3_dayoff", "step": "done", "choice": "tea_afternoon", "completed": true, "delivered": true}, "set_public_facility": {"key": "zhoubo_dayoff_active", "value": true}, "next_id": "arc_zhoubo_3_done"},
+				]
+			}
+
+		"arc_zhoubo_3_done":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "哈哈，好！那就这么定了！从今天起，晴天午后一点到四点，我在溪流花谷木桥边喝茶歇脚，你路过记得来打声招呼！"},
+				],
+				"give_item": {"id": "honey_pastry", "amount": 1},
+				"add_npc_friendship": {"npc_id": "station_master", "points": 60},
+				"choices": []
+			}
+
+		"arc_companion_2_notes":
+			return {
+				"pages": [
+					{"speaker": "companion", "portrait": "companion", "text": "我从手账底下翻出一张压平的短期园艺课程申请表。想顺便整理一份植物观察页寄过去，就是一个人怕记不全。"},
+					{"speaker": "companion", "portrait": "companion", "text": "不用特意去采什么稀有东西，你觉得我们手头哪一份材料最合适？"},
+				],
+				"choices": [
+					{"text": "记录溪流花谷的野花笔记", "advance_story_event": {"id": "arc_companion_2_notes", "step": "done", "choice": "valley_notes", "completed": true, "delivered": true}, "next_id": "arc_companion_2_done"},
+					{"text": "夹入庭院新作物的生长样本", "advance_story_event": {"id": "arc_companion_2_notes", "step": "done", "choice": "farm_sample", "completed": true, "delivered": true}, "next_id": "arc_companion_2_done"},
+					{"text": "请沈墨顺手添一张水彩图页", "advance_story_event": {"id": "arc_companion_2_notes", "step": "done", "choice": "painter_sketch", "completed": true, "delivered": true}, "next_id": "arc_companion_2_done"},
+				]
+			}
+
+		"arc_companion_2_done":
+			return {
+				"pages": [
+					{"speaker": "companion", "portrait": "companion", "text": "太好啦！我把这些压进手账夹层里，等长桌下次聚餐的时候，我想正式跟大家说说外出学习的打算。"},
+				],
+				"add_npc_friendship": {"npc_id": "companion", "points": 45},
+				"choices": []
+			}
+
+		"arc_companion_3_course":
+			return {
+				"pages": [
+					{"speaker": "companion", "portrait": "companion", "text": "开课那天，我可能得坐接驳车出去几天，没法天天在院子里帮你看花啦。"},
+					{"speaker": "companion", "portrait": "companion", "text": "我以前总怕自己一出门，就没人照顾这些琐事……可现在看着你把日子安排得这么稳当，我突然也想把自己的那一页往下写一写。"},
+				],
+				"choices": [
+					{"text": "「你的那页也该往下写了，放心去学吧」", "advance_story_event": {"id": "arc_companion_3_course", "step": "done", "choice": "support", "completed": true, "delivered": true}, "set_public_facility": {"key": "companion_study_notes_on_table", "value": true}, "next_id": "arc_companion_3_done"},
+					{"text": "「我会想你的，回来记得给我讲讲」", "advance_story_event": {"id": "arc_companion_3_course", "step": "done", "choice": "miss_you", "completed": true, "delivered": true}, "set_public_facility": {"key": "companion_study_notes_on_table", "value": true}, "next_id": "arc_companion_3_done"},
+					{"text": "「我们约好通信吧，我给你写院子里的近况」", "advance_story_event": {"id": "arc_companion_3_course", "step": "done", "choice": "keep_writing", "completed": true, "delivered": true}, "set_public_facility": {"key": "companion_study_notes_on_table", "value": true}, "next_id": "arc_companion_3_done"},
+				]
+			}
+
+		"arc_companion_3_done":
+			return _build_arc_companion_3_done()
+
+		"arc_ahe_2_trial_order":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "阿禾把三只空筐排好，最小的那只推到你面前：「小城那头想试试咱们山谷的三筐蔬菜小试单。这筐归你，装不满也告诉我，我能改菜单。」"},
+					{"speaker": "player", "portrait": "player", "text": "那你那两筐装不满呢？"},
+					{"speaker": "farmer", "portrait": "farmer", "text": "……我也告诉你。这次不比谁干得快，咱们挑最稳妥的办法就行。"},
+				],
+				"choices": [
+					{"text": "留一份新鲜蔬菜直接拼进试单（手头有菜就交）", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "deliver_crop", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
+					{"text": "一起调整菜单，换成当季更好凑的搭配", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "swap_recipe", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
+					{"text": "请梅婶搭把手，加一份家常配菜凑齐", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "ask_neighbor", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
+				]
+			}
+
+		"arc_ahe_2_done":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "呼……原来不用一个人硬扛完整份单子，肩膀能轻松这么多！这批试单我这就送去风车集市，过阵子回来跟你分享好消息。"},
+				],
+				"add_npc_friendship": {"npc_id": "farmer", "points": 45},
+				"choices": []
+			}
+
+		"arc_ahe_3_shared_sign":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "试单客人夸咱们山谷的菜新鲜又实在！我在集市新钉了一块木名牌——写着两个人的名字。"},
+					{"speaker": "farmer", "portrait": "farmer", "text": "以后咱们偶尔也能做这种约定好的有限互助：各自守好自己的地，忙不过来就提前打声招呼。要是联机请好友来帮忙，也可以按比例分成呢！"},
+				],
+				"advance_story_event": {"id": "arc_ahe_3_shared_sign", "step": "done", "choice": "dual_sign", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "ahe_dual_sign", "value": true},
+				"set_flags": {"ahe_mutual_help_unlocked": true},
+				"add_npc_friendship": {"npc_id": "farmer", "points": 60},
+				"give_item": {"id": "carrot_seed", "amount": 2},
+				"choices": []
+			}
+
+		"short_mei_letter":
+			return {
+				"pages": [
+					{"speaker": "grandma", "portrait": "grandma", "text": "我给远方的孙子写了一封家常信，涂掉了三句催他回家的啰嗦话——就留一句「天凉记得多喝热汤」。"},
+					{"speaker": "grandma", "portrait": "grandma", "text": "正好托阿速捎出去。长桌那边我也多备了一把椅子，以后谁路过饿了，都能借来坐一下。"},
+				],
+				"advance_story_event": {"id": "short_mei_letter", "step": "done", "choice": "sent_letter", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "mei_guest_chair", "value": true},
+				"add_npc_friendship": {"npc_id": "grandma", "points": 40},
+				"choices": []
+			}
+
+		"short_amu_timber":
+			return {
+				"pages": [
+					{"speaker": "lumberjack", "portrait": "lumberjack", "text": "站台那张长凳我又检查了一遍，这两段木料都能用——一段留着老树纹，一段是刚刨平的新松木。你觉得留哪段更有味道？"},
+				],
+				"choices": [
+					{"text": "保留旧木纹，补好接缝就好", "advance_story_event": {"id": "short_amu_timber", "step": "done", "choice": "keep_old_grain", "completed": true, "delivered": true}, "set_public_facility": {"key": "amu_timber_seam", "value": true}, "next_id": "short_amu_timber_done"},
+					{"text": "换上光滑的新松木板", "advance_story_event": {"id": "short_amu_timber", "step": "done", "choice": "fresh_plank", "completed": true, "delivered": true}, "set_public_facility": {"key": "amu_timber_seam", "value": true}, "next_id": "short_amu_timber_done"},
+				]
+			}
+
+		"short_amu_timber_done":
+			return {
+				"pages": [
+					{"speaker": "lumberjack", "portrait": "lumberjack", "text": "痛快！木头和日子一样，新旧接在一块儿才结实。回头我给接缝上层桐油，能再陪咱们好多年！"},
+				],
+				"add_npc_friendship": {"npc_id": "lumberjack", "points": 40},
+				"choices": []
+			}
+
+		"short_shenmo_album":
+			return {
+				"pages": [
+					{"speaker": "painter", "portrait": "painter", "text": "同一张老站台照片，周伯记得钟响，阿禾记得暴雨，梅婶记得谁爱坐在靠柱子的位置。"},
+					{"speaker": "painter", "portrait": "painter", "text": "以前我总想把修改痕迹全擦掉……现在我想把这些不同的说法和铅笔草线一块儿留下来，装成共同画册挂进小站礼堂。"},
+				],
+				"advance_story_event": {"id": "short_shenmo_album", "step": "done", "choice": "shared_album", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "hall_shared_album", "value": true},
+				"add_npc_friendship": {"npc_id": "painter", "points": 40},
 				"choices": []
 			}
 
@@ -1053,7 +1378,7 @@ static func _seasonal_weather_greeting(npc_id: String, base_text: String) -> Str
 	var line := base_text
 	if already_met:
 		var seed_n := GameState.current_day + GameState.current_year * 31 + int(GameState.clock_minutes / 240)
-		line = bank.get_daily_line(npc_id, seed_n)
+		line = bank.get_context_daily_line(npc_id, GameState, seed_n)
 	return "%s%s\n%s" % [prefix, bond, line]
 
 
@@ -1129,6 +1454,7 @@ static func _build_companion_yard_greet() -> Dictionary:
 		"set_flags": {"future_chat_done": true},
 		"next_id": "companion_yard_chat"
 	})
+	_prepend_spring_event_choice(choices, "companion")
 
 	return {
 		"pages": [
@@ -1140,6 +1466,65 @@ static func _build_companion_yard_greet() -> Dictionary:
 		],
 		"choices": choices
 	}
+
+
+static func _build_spring_s07_festival_seat() -> Dictionary:
+	var bench_style := str(GameState.public_facilities.get("station_bench_style", ""))
+	var bench_line := "大家已经在长凳边坐满了一圈。"
+	if bench_style == "wood_repair":
+		bench_line = "阿木修好的那道新木接缝特别结实，连周伯都忍不住摸了两下。"
+	elif bench_style == "mei_bench":
+		bench_line = "梅婶借来的旧布坐垫被阳光晒得暖暖的，大家都争着坐那头呢。"
+	var roster_choice := str(GameState.get_story_event_state("spring_s05_duty_roster").get("choice", ""))
+	var callback_line := ""
+	if roster_choice == "veggies":
+		callback_line = "你上次留下的时令鲜菜，已经被梅婶摆成了今天最受欢迎的小盘。"
+	elif roster_choice == "timber":
+		callback_line = "你帮忙整理的桌面格外利落，连花瓶都放得稳稳当当。"
+	elif roster_choice == "river_fresh":
+		callback_line = "你惦记的河边鲜味也派上了用场，柳叔直夸你会挑日子。"
+	return {
+		"pages": [
+			{"speaker": "station_master", "portrait": "station_master", "text": "春季花祭热闹得很！%s %s" % [bench_line, callback_line]},
+			{"speaker": "station_master", "portrait": "station_master", "text": "桌角还空着一个位置，你想特意留给哪位平时不常凑热闹的邻居？"},
+		],
+		"choices": [
+			{"text": "留给溪流花谷的画师·沈墨", "advance_story_event": {"id": "spring_s07_festival_seat", "step": "done", "choice": "painter", "completed": true, "delivered": true}, "set_public_facility": {"key": "festival_seat_guest", "value": "painter"}, "add_npc_friendship": {"npc_id": "painter", "points": 35}, "next_id": "spring_s07_festival_seat_done"},
+			{"text": "留给微风松林的木匠·阿木", "advance_story_event": {"id": "spring_s07_festival_seat", "step": "done", "choice": "lumberjack", "completed": true, "delivered": true}, "set_public_facility": {"key": "festival_seat_guest", "value": "lumberjack"}, "add_npc_friendship": {"npc_id": "lumberjack", "points": 35}, "next_id": "spring_s07_festival_seat_done"},
+			{"text": "留给矿洞守口的小骷髅·咔咔", "advance_story_event": {"id": "spring_s07_festival_seat", "step": "done", "choice": "skeleton", "completed": true, "delivered": true}, "set_public_facility": {"key": "festival_seat_guest", "value": "skeleton"}, "add_npc_friendship": {"npc_id": "skeleton", "points": 35}, "next_id": "spring_s07_festival_seat_done"},
+		]
+	}
+
+
+static func _build_arc_companion_3_done() -> Dictionary:
+	var pages: Array = [
+		{"speaker": "companion", "portrait": "companion", "text": "好。第一天就给你写。要是没学会什么，也照写！"},
+		{"speaker": "narrator", "portrait": "", "text": "公共长桌一角多了一本翻旧的植物观察手账，夹着一张还没寄出的课程回执。"},
+	]
+	if GameState.companion_dating or GameState.companion_married:
+		pages.append({"speaker": "companion", "portrait": "companion", "text": "……等我回来，第一时间先告诉你。有你在等我，出去几天好像也没有那么远了。"})
+	return {
+		"pages": pages,
+		"add_npc_friendship": {"npc_id": "companion", "points": 60},
+		"give_item": {"id": "wildflower", "amount": 1},
+		"choices": []
+	}
+
+
+static func _prepend_spring_event_choice(choices: Array, npc_id: String) -> void:
+	var catalog := preload("res://scripts/utils/story_event_catalog.gd")
+	var pending := catalog.get_pending_event_for_npc(npc_id, GameState)
+	if pending.is_empty():
+		return
+	var target_node := pending
+	if pending == "spring_s03_bench":
+		var bench_style := str(GameState.public_facilities.get("station_bench_style", ""))
+		target_node = "spring_s03_bench_maintain" if not bench_style.is_empty() else "spring_s03_bench_start"
+	var ev := catalog.get_event(pending)
+	choices.push_front({
+		"text": "【%s】%s" % [str(ev.get("code", "剧情")), str(ev.get("title", ""))],
+		"next_id": target_node,
+	})
 
 
 static func _build_farmer_hub() -> Dictionary:
@@ -1189,6 +1574,13 @@ static func _build_farmer_hub() -> Dictionary:
 		"text": "请教四季农事",
 		"next_id": "npc_farmer_chat"
 	})
+	if GameState.is_story_event_completed("spring_s01_arrival") and not GameState.is_story_event_completed("spring_s02_three_plots") and not bool(GameState.get_flag("ahe_emergency_seeds_claimed", false)):
+		choices.push_front({
+			"text": "补领 4 袋防风草种子（新手限一次）",
+			"claim_ahe_seeds": true,
+			"next_id": ""
+		})
+	_prepend_spring_event_choice(choices, "farmer")
 
 	return {
 		"pages": pages,
@@ -1463,6 +1855,16 @@ static func _build_station_master_hub() -> Dictionary:
 		"text": "聊聊山谷里的街坊邻里",
 		"next_id": "npc_station_master_chat"
 	})
+	if GameState.is_story_event_completed("spring_s08_table_future"):
+		choices.append({
+			"text": "调整公共长桌常设角落（茶角 / 种子交换格）",
+			"next_id": "spring_s08_switch_fixture"
+		})
+	var insert_at := 1 if (not bool(GameState.get_flag("got_postcard", false)) and choices.size() > 0) else 0
+	var sm_tmp: Array = []
+	_prepend_spring_event_choice(sm_tmp, "station_master")
+	for ev_ch in sm_tmp:
+		choices.insert(insert_at, ev_ch)
 
 	return {
 		"pages": pages,
@@ -1596,6 +1998,7 @@ static func _build_painter_hub() -> Dictionary:
 		"text": "看看沈墨画板上的风景草稿",
 		"next_id": "npc_painter_chat"
 	})
+	_prepend_spring_event_choice(choices, "painter")
 
 	return {
 		"pages": pages,
@@ -1659,6 +2062,7 @@ static func _build_grandma_hub() -> Dictionary:
 		"text": "听梅婶聊聊烘焙与庭院日常",
 		"next_id": "npc_grandma_chat"
 	})
+	_prepend_spring_event_choice(choices, "grandma")
 
 	return {
 		"pages": pages,
@@ -2065,6 +2469,7 @@ static func _build_lumberjack_hub() -> Dictionary:
 			{"text": "先去林子里逛逛", "next_id": ""}
 		]
 	}
+	_prepend_spring_event_choice(res["choices"], "lumberjack")
 	if not met:
 		res["give_item"] = {"id": "wood", "amount": 2}
 	return res
@@ -2377,8 +2782,9 @@ static func _build_companion_heart_8() -> Dictionary:
 			{"speaker": "companion", "portrait": "companion", "text": "你还记得刚下火车那天吗？那时候我还以为你只会短暂停留。没想到如今，这整片山谷都因为你变得鲜活起来。"},
 			{"speaker": "companion", "portrait": "companion", "text": "……如果有一天你想递给我一束花，或者一枚星光戒指，我一定不会犹豫的。"}
 		],
+		"set_flags": {"companion_heart_8_seen": true},
 		"choices": [
-			{"text": "轻声约定一起看遍未来的四季（友情 +120）", "affection_delta": 10, "add_npc_friendship": {"npc_id": "companion", "points": 120}, "next_id": ""}
+			{"text": "轻声约定一起看遍未来的四季（友情 +120）", "affection_delta": 10, "add_npc_friendship": {"npc_id": "companion", "points": 120}, "set_flags": {"companion_heart_8_seen": true}, "next_id": ""}
 		]
 	}
 
@@ -2401,6 +2807,7 @@ static func _build_blacksmith_heart_4() -> Dictionary:
 			{"speaker": "blacksmith", "portrait": "blacksmith", "text": "收下这两块精炼铁锭，别客气！真正的好农夫和好铁匠，都是靠耐心磨出来的。"}
 		],
 		"give_item": {"id": "iron_bar", "amount": 2},
+		"set_flags": {"blacksmith_heart_4_seen": true},
 		"choices": []
 	}
 
@@ -2411,6 +2818,7 @@ static func _build_florist_heart_4() -> Dictionary:
 			{"speaker": "florist", "portrait": "florist", "text": "溪谷的风最适合催开野花啦！谢谢你一直这么照顾花草，这束「心意花束」是我亲手扎的，送给你留念或转送心上人都好。"}
 		],
 		"give_item": {"id": "flower_bouquet", "amount": 1},
+		"set_flags": {"florist_heart_4_seen": true},
 		"choices": []
 	}
 
@@ -2421,6 +2829,7 @@ static func _build_angler_heart_4() -> Dictionary:
 			{"speaker": "angler", "portrait": "angler", "text": "嘿，小友，你现在可是连镜湖大鲈鱼都敬佩的钓手咯！这几份秘制鱼饵送你，去挑战传说鱼王吧！"}
 		],
 		"give_item": {"id": "bait", "amount": 5},
+		"set_flags": {"angler_heart_4_seen": true},
 		"choices": []
 	}
 
@@ -2431,5 +2840,6 @@ static func _build_farmer_heart_4() -> Dictionary:
 			{"speaker": "farmer", "portrait": "farmer", "text": "这阵子多亏了你把庭院照顾得生机勃勃！这两袋珍藏的草莓种子送给你，春天种下一定大丰收！"}
 		],
 		"give_item": {"id": "strawberry_seed", "amount": 2},
+		"set_flags": {"farmer_heart_4_seen": true},
 		"choices": []
 	}

@@ -4611,6 +4611,8 @@ func _dlg_apply(state: Dictionary, d: Dictionary, root: String) -> void:
 		fr2[target2] = int(fr2.get(target2, 0)) + int(fe.get("points", 0))
 	if d.has("give_tool"):
 		(state["tools"] as Array).append(str(d["give_tool"]))
+	if bool(d.get("claim_ahe_seeds", false)) or d.has("spring_bench_action"):
+		state["unpredictable"] = true
 	if bool(d.get("sell_surplus", false)) or bool(d.get("ship_surplus", false)):
 		state["unpredictable"] = true
 	if bool(d.get("sleep_next_day", false)):

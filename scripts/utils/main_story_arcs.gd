@@ -21,8 +21,8 @@ static func get_act_info(gs: Node) -> Dictionary:
 		return {
 			"act_num": 2,
 			"act_title": "第二幕 · 晴空收购团的考验",
-			"objective": "已点亮 %d/6 枚心石 · 3心好友 %d/3 位" % [bcount, friend_3h],
-			"detail": "晴空小镇商行想收购旧礼堂改建货运仓！继续点亮心石并团结邻里，守住微风山谷。",
+			"objective": "已点亮 %d/6 枚心石（可选：3心好友 %d/3 位）" % [bcount, friend_3h],
+			"detail": "晴空小镇商行想收购旧礼堂改建货运仓！继续点亮全部 6 枚四季心石即可推进终章；结交邻里好友可额外提升手账评定。",
 			"progress": bcount,
 			"target": 6,
 		}

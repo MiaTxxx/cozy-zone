@@ -200,8 +200,17 @@ func _refresh() -> void:
 	_clear(active_rows)
 	if not is_board:
 		_ensure_story_banner()
-		var act_info: Dictionary = GameState.get_story_act_info()
-		_story_banner_lbl.text = "★ 主线[%s]：%s\n%s" % [str(act_info.get("act_title", "")), str(act_info.get("objective", "")), str(act_info.get("detail", ""))]
+		var cat := preload("res://scripts/utils/story_event_catalog.gd")
+		var goal: Dictionary = cat.get_active_primary_goal(GameState)
+		var opts: Array = cat.get_optional_goals(GameState)
+		var opt_parts: Array[String] = []
+		for o in opts:
+			opt_parts.append("%s（%s）" % [str(o.get("title", "")), str(o.get("hint", ""))])
+		var opt_line := ("\n可选：" + " · ".join(opt_parts)) if not opt_parts.is_empty() else ""
+		_story_banner_lbl.text = "★ 当前[%s]：%s（%s）\n%s%s" % [
+			str(goal.get("code", "主线")), str(goal.get("title", "")), str(goal.get("location", "山谷")),
+			str(goal.get("hint", "")), opt_line
+		]
 		_story_banner.visible = true
 	elif _story_banner != null:
 		_story_banner.visible = false

@@ -14,6 +14,7 @@ var _voice_kind: String = "narrator"
 var _prev_shown_chars: int = 0
 var _sentence_start := true
 var _choices_scroll: ScrollContainer = null
+var _current_page_seen: bool = false
 
 @onready var root_control: Control = $RootControl
 @onready var panel: NinePatchRect = $RootControl/BottomMargin/Panel
@@ -29,13 +30,24 @@ const Harvest = preload("res://scripts/ui/harvest_skin.gd")
 
 func _ready() -> void:
 	Harvest.paper(panel)
-	Harvest.font(speaker_label,21,Harvest.PINE)
-	Harvest.font(body_label,19)
+	_apply_font_scale()
 	body_label.add_theme_constant_override("line_spacing",4)
-	Harvest.font(continue_hint,16,Harvest.PINE)
 	panel.gui_input.connect(_on_panel_gui_input)
+	if not GameState.accessibility_changed.is_connected(_apply_font_scale):
+		GameState.accessibility_changed.connect(_apply_font_scale)
 	_wrap_choices_in_scroll()
 	hide_box()
+
+
+func _apply_font_scale() -> void:
+	var sf := GameState.get_ui_font_scale_factor()
+	Harvest.font(speaker_label, int(round(21.0 * sf)), Harvest.PINE)
+	Harvest.font(body_label, int(round(19.0 * sf)))
+	Harvest.font(continue_hint, int(round(16.0 * sf)), Harvest.PINE)
+
+
+func set_seen_flag(seen: bool) -> void:
+	_current_page_seen = seen
 
 
 func _wrap_choices_in_scroll() -> void:
@@ -130,14 +142,22 @@ func display_page(speaker: String, portrait_path: String, text: String, choices:
 	else:
 		portrait_rect.texture = null
 		portrait_frame.visible = false
+	_apply_font_scale()
+	if GameState.get_dialogue_chars_per_sec() <= 0.0 or (GameState.skip_read_dialogue and _current_page_seen):
+		_finish_typing()
 
 
 func _process(delta: float) -> void:
 	if visible and continue_hint.visible:
-		continue_hint.text = "A 继续    B 离开" if GameState.using_pad else "E / 空格 继续    Esc 离开"
+		var base_hint := "A 继续    B 离开" if GameState.using_pad else "E / 空格 继续    Esc 离开"
+		continue_hint.text = ("%s  （已读）" % base_hint) if _current_page_seen else base_hint
 	if not visible or not _is_typing:
 		return
-	_char_accum += delta * CHARS_PER_SEC
+	var cps := GameState.get_dialogue_chars_per_sec()
+	if cps <= 0.0:
+		_finish_typing()
+		return
+	_char_accum += delta * cps
 	var total := body_label.get_total_character_count()
 	var shown := int(_char_accum)
 	var check_idx := mini(shown, body_label.text.length())
@@ -192,7 +212,8 @@ func _populate_choices() -> void:
 		btn.text = "▸ " + _pending_choices[i]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 27 if dense else 32)
-		btn.add_theme_font_size_override("font_size", 15 if dense else 17)
+		var sf := GameState.get_ui_font_scale_factor()
+		btn.add_theme_font_size_override("font_size", int(round((15.0 if dense else 17.0) * sf)))
 		btn.set_meta("choice_index", i)
 		btn.pressed.connect(_on_choice_pressed.bind(i))
 		choices_box.add_child(btn)

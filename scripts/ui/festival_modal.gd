@@ -253,6 +253,17 @@ func _build_main_tab() -> void:
 	desc.text = "%s\n全村的伙伴们都放下手头活计，换上好心情相聚在这里！" % str(_festival.get("desc", ""))
 	_body.add_child(desc)
 
+	var ev_catalog := preload("res://scripts/utils/story_event_catalog.gd")
+	if _season == "spring" and ev_catalog.is_unlocked("spring_s07_festival_seat", GameState) and not GameState.is_story_event_completed("spring_s07_festival_seat"):
+		var seat_btn := Button.new()
+		seat_btn.text = "🪑 为不常来的邻居留一个座位（花祭剧情）"
+		seat_btn.custom_minimum_size = Vector2(0, 38)
+		seat_btn.pressed.connect(func() -> void:
+			_close()
+			DialogueManager.call_deferred("start_story", "spring_s07_festival_seat")
+		)
+		_body.add_child(seat_btn)
+
 	var guest_names: Array[String] = []
 	for gid in ["florist", "grandma", "painter", "blacksmith", "angler", "farmer", "companion"]:
 		guest_names.append(GameState.get_npc_name(gid))
@@ -449,7 +460,8 @@ func _run_autumn_showcase() -> void:
 		var iid := str(raw_id)
 		var cnt := GameState.get_item_count(iid)
 		var p := GameState.get_effective_sell_price(iid)
-		if cnt > 0 and p > 0 and (GameState.FARM_CROPS.has(iid) or iid in ["wine", "jelly", "mayonnaise", "cheese", "cloth", "wild_honey", "pumpkin_soup", "festival_trophy"]):
+		# festival_trophy is deliberately excluded: a trophy cannot enter the showcase to earn itself.
+		if cnt > 0 and p > 0 and (GameState.FARM_CROPS.has(iid) or iid in ["wine", "jelly", "mayonnaise", "cheese", "cloth", "wild_honey", "pumpkin_soup"]):
 			for _i in range(mini(cnt, 3)):
 				vals.append(p)
 	vals.sort()
@@ -462,18 +474,45 @@ func _run_autumn_showcase() -> void:
 	var prev := int(GameState.festival_scores.get(key, 0))
 	if score > prev:
 		GameState.festival_scores[key] = score
+
+	var rec: Dictionary = (GameState.festival_reward_claims.get(key, {}) as Dictionary).duplicate()
+	var prev_gold := int(rec.get("gold_claimed", 0))
+	var trophy_claimed := bool(rec.get("trophy_claimed", false))
+	var target_gold := 60
+	var rank_lbl := "🥉 参与奖"
+	var give_trophy := false
 	if score >= 120:
-		GameState.add_coins(400)
-		GameState.add_item("festival_trophy", 1)
-		_game_status_lbl.text = "🏆 冠军！展品评分 %d（赏金 400G + 丰收祭金杯 ×1）" % score
+		target_gold = 400
+		rank_lbl = "🏆 冠军"
+		give_trophy = true
 	elif score >= 50:
-		GameState.add_coins(180)
-		_game_status_lbl.text = "🥈 亚军！展品评分 %d（赏金 180G）" % score
-	else:
-		GameState.add_coins(60)
-		_game_status_lbl.text = "🥉 参与奖！展品评分 %d（赏金 60G，带更多作物或工坊制品来吧）" % score
+		target_gold = 180
+		rank_lbl = "🥈 亚军"
+
+	var gold_delta := maxi(0, target_gold - prev_gold)
+	if gold_delta > 0:
+		GameState.add_coins(gold_delta)
+		rec["gold_claimed"] = target_gold
+	var got_trophy := false
+	if give_trophy and not trophy_claimed:
+		GameState.add_item("festival_trophy", 1)
+		rec["trophy_claimed"] = true
+		got_trophy = true
+	GameState.festival_reward_claims[key] = rec
+
+	if _game_status_lbl != null:
+		if gold_delta > 0 or got_trophy:
+			var parts: Array[String] = []
+			if gold_delta > 0:
+				parts.append("补发/获得赏金 %dG" % gold_delta)
+			if got_trophy:
+				parts.append("丰收祭金杯 ×1")
+			_game_status_lbl.text = "%s！展品评分 %d（%s）" % [rank_lbl, score, " + ".join(parts)]
+		else:
+			_game_status_lbl.text = "%s！展品评分 %d（本届主要奖励已领，本次仅刷新最高分纪录）" % [rank_lbl, score]
 	AudioManager.play_sfx("affection_up", 1.0, 1.1)
-	_coin_lbl.text = "金币 %d" % GameState.coins
+	if _coin_lbl != null:
+		_coin_lbl.text = "金币 %d" % GameState.coins
 
 
 func _finish_minigame() -> void:
@@ -482,25 +521,57 @@ func _finish_minigame() -> void:
 	if _game_score > int(GameState.festival_scores.get(key, 0)):
 		GameState.festival_scores[key] = _game_score
 	var won := false
-	var reward_gold := 60
+	var target_gold := 60
 	if _season == "spring" and _game_score >= 8:
 		won = true
-		reward_gold = 180
+		target_gold = 180
 	elif _season == "summer" and _game_score >= 3:
 		won = true
-		reward_gold = 200
+		target_gold = 200
 	elif _season == "winter" and _game_score >= 6:
 		won = true
-		reward_gold = 220
+		target_gold = 220
+
+	var rec: Dictionary = (GameState.festival_reward_claims.get(key, {}) as Dictionary).duplicate()
+	var prev_gold := int(rec.get("gold_claimed", 0))
+	var gold_delta := maxi(0, target_gold - prev_gold)
+	if gold_delta > 0:
+		GameState.add_coins(gold_delta)
+		rec["gold_claimed"] = target_gold
+	var got_item := false
+	if won and _season == "winter" and not bool(rec.get("item_claimed", false)):
 		GameState.add_item("hot_cocoa", 1)
-	GameState.add_coins(reward_gold)
-	if won:
+		rec["item_claimed"] = true
+		got_item = true
+	var got_friendship := false
+	if won and not bool(rec.get("friendship_claimed", false)):
 		for nid in ["florist", "grandma", "painter", "blacksmith", "angler", "farmer", "companion"]:
 			GameState.add_npc_friendship(nid, 30)
-		_game_status_lbl.text = "🎉 挑战成功！得分 %d，获得 %d 金币 + 全村友情 +30！" % [_game_score, reward_gold]
+		rec["friendship_claimed"] = true
+		got_friendship = true
+	GameState.festival_reward_claims[key] = rec
+
+	if won:
+		if _game_status_lbl != null:
+			if gold_delta > 0 or got_friendship or got_item:
+				var parts: Array[String] = []
+				if gold_delta > 0:
+					parts.append("%d 金币" % gold_delta)
+				if got_item:
+					parts.append("热可可 ×1")
+				if got_friendship:
+					parts.append("全村友情 +30")
+				_game_status_lbl.text = "🎉 挑战成功！得分 %d，获得 %s！" % [_game_score, " + ".join(parts)]
+			else:
+				_game_status_lbl.text = "🎉 挑战成功！得分 %d（本届主要奖励已领，本次仅刷新挑战纪录）" % _game_score
 		AudioManager.play_sfx("affection_up", 1.0, 1.12)
 	else:
-		_game_status_lbl.text = "结束！得分 %d，获得安慰奖 %d 金币，再试一次吧！" % [_game_score, reward_gold]
+		if _game_status_lbl != null:
+			if gold_delta > 0:
+				_game_status_lbl.text = "结束！得分 %d，获得参与安慰奖 %d 金币，再试一次吧！" % [_game_score, gold_delta]
+			else:
+				_game_status_lbl.text = "结束！得分 %d（本届参与奖已领，可继续挑战刷新纪录）" % _game_score
 	if NetworkManager.is_client():
 		NetworkManager.send_public_event_action("festival_score", {"score": _game_score})
-	_coin_lbl.text = "金币 %d" % GameState.coins
+	if _coin_lbl != null:
+		_coin_lbl.text = "金币 %d" % GameState.coins

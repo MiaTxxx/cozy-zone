@@ -242,6 +242,69 @@ static func get_daily_line(npc_id: String, seed_num: int) -> String:
 	return str(list[posmod(seed_num, list.size())])
 
 
+static func get_context_daily_line(npc_id: String, gs: Node, seed_num: int) -> String:
+	# Strictly gated pool: NPCs only reference repairs, choices, and routines
+	# that actually occurred in the current save; companion stays platonic
+	# unless player explicitly entered dating/married state.
+	var pool: Array[String] = []
+	var pf: Dictionary = gs.public_facilities if "public_facilities" in gs else {}
+	var bench_style := str(pf.get("station_bench_style", ""))
+	var fixture := str(pf.get("communal_table_fixture", ""))
+	var s03_done: bool = gs.is_story_event_completed("spring_s03_bench")
+	var s06_done: bool = gs.is_story_event_completed("spring_s06_eaves_meal")
+	var s08_done: bool = gs.is_story_event_completed("spring_s08_table_future")
+	var zhoubo_off: bool = bool(pf.get("zhoubo_dayoff_active", false))
+	var comp_notes: bool = bool(pf.get("companion_study_notes_on_table", false))
+	var ahe_sign: bool = bool(pf.get("ahe_dual_sign", false))
+	var mei_chair: bool = bool(pf.get("mei_guest_chair", false))
+	var amu_seam: bool = bool(pf.get("amu_timber_seam", false))
+	var hall_album: bool = bool(pf.get("hall_shared_album", false))
+	var hall_porch: bool = bool(pf.get("hall_porch_repaired", false))
+	var romantic: bool = bool(gs.companion_dating) or bool(gs.companion_married)
+
+	if s03_done and npc_id in ["station_master", "grandma", "lumberjack"]:
+		if bench_style == "wood_repair":
+			pool.append("长凳换上阿木修的新木接缝后稳当多了，等车的人总爱在那儿歇一会儿。")
+		elif bench_style == "mei_bench":
+			pool.append("梅婶借来的旧布坐垫晒得暖洋洋的，大家都夸坐着舒坦。")
+	if s06_done and npc_id in ["station_master", "grandma", "farmer", "companion"]:
+		pool.append("上次屋檐下凑的那顿小饭，到现在大家提起来还笑眯眯的呢。")
+	if s08_done and npc_id in ["station_master", "grandma", "companion", "farmer"]:
+		if fixture == "tea_corner":
+			pool.append("长桌边的公共茶角天天温着茶壶，过路歇脚的人多了起来。")
+		elif fixture == "seed_swap":
+			pool.append("长桌旁的种子交换格挺受欢迎，不少余种都找到了新地里。")
+		if hall_porch:
+			pool.append("礼堂门廊收拾利落以后，连雨天路过小站都让人觉得安心。")
+	if zhoubo_off and npc_id == "station_master":
+		pool.append("托你们的福，晴天下午一点到四点我也能安心去溪流花谷喝口茶喽。")
+	elif zhoubo_off and npc_id in ["grandma", "farmer"]:
+		pool.append("轮值表写得清清楚楚，周伯下午终于肯歇半天去花谷喝茶啦。")
+	if comp_notes and npc_id == "companion":
+		pool.append("那本植物观察手账我一直带在包里，等课程开始我就给你写第一封信！")
+		if romantic:
+			pool.append("出去上课那几天也会格外想你的，回来第一顿饭一定留给你。")
+	if ahe_sign and npc_id == "farmer":
+		pool.append("集市上那块写着两个人名字的木牌，每次路过我都要擦一遍呢！")
+	if mei_chair and npc_id == "grandma":
+		pool.append("长桌边那把可借用的椅子一直留着，谁累了坐下歇脚都行。")
+	if amu_seam and npc_id == "lumberjack":
+		pool.append("长凳上的新旧木纹接得挺结实，涂过桐油更耐用。")
+	if hall_album and npc_id == "painter":
+		pool.append("共同画册挂进礼堂以后，我总算不怕画里留着修改痕迹了。")
+
+	var base_list: Array = DAILY_LINES.get(npc_id, DAILY_LINES["companion"])
+	for raw in base_list:
+		var line := str(raw)
+		# Keep baseline lines neutral about unfinished story milestones.
+		if not s08_done and line.contains("旧礼堂能重新亮起来"):
+			continue
+		pool.append(line)
+	if pool.is_empty():
+		return "今天天气不错，照顾好自己呀。"
+	return pool[posmod(seed_num, pool.size())]
+
+
 static func get_gift_line(npc_id: String, tier: String) -> String:
 	var per_npc: Dictionary = GIFT_LINES.get(npc_id, GIFT_LINES["companion"])
 	return str(per_npc.get(tier, "谢谢你的心意！"))

@@ -720,7 +720,7 @@ func _refresh_interactable() -> void:
 			prompt_label.text = prompt_text
 		else:
 			if matched:
-				prompt_label.text = ("[A] " if GameState.using_pad else "[左键/F] ") + prompt_text
+				prompt_label.text = ("[X] " if GameState.using_pad else "[左键/F] ") + prompt_text
 			elif not sug.is_empty():
 				var hits_sfx := str(_active_target.call("get_hits_suffix")) if _active_target.has_method("get_hits_suffix") else ""
 				prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + "智能处理 · 需[%s]%s" % [sug, (" " + hits_sfx) if not hits_sfx.is_empty() else ""]
@@ -728,7 +728,7 @@ func _refresh_interactable() -> void:
 				prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 	elif ("plot_id" in _active_target) or ("animal_id" in _active_target) or (str(_active_target.get("actor_id")) == "skeleton" and int(_active_target.get("sparring_hits_left")) > 0):
 		if matched:
-			prompt_label.text = ("[A] " if GameState.using_pad else "[左键/F] ") + prompt_text
+			prompt_label.text = ("[X] " if GameState.using_pad else "[左键/F] ") + prompt_text
 		elif not sug.is_empty():
 			prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + "%s · 需[%s]" % [prompt_text, sug]
 		else:

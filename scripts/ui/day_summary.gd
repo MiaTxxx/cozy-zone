@@ -75,7 +75,8 @@ func show_report(report: Dictionary, date_text: String, weekday: String) -> void
 	if lines.is_empty():
 		lines.append("今天没有放入出货箱的物产。")
 	var forecast := "今日：%s　明日：%s　%s" % [GameState.get_weather_name(), GameState.get_tomorrow_weather_name(), GameState.get_luck_badge()]
-	items_label.text = "[color=#6b4a2b]%s[/color]\n[color=#3f2a1c]%s[/color]" % [forecast, "\n".join(lines)]
+	var tomorrow_hint := preload("res://scripts/utils/story_event_catalog.gd").get_tomorrow_preview(GameState)
+	items_label.text = "[color=#6b4a2b]%s\n%s[/color]\n[color=#3f2a1c]%s[/color]" % [forecast, tomorrow_hint, "\n".join(lines)]
 	var total := int(report.get("total", 0))
 	total_label.text = "出货 %d 件 · 收入 %d 金币" % [int(report.get("count", 0)), total]
 	var cur_energy := int(round(GameState.energy))

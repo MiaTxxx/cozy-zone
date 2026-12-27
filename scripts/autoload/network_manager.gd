@@ -3149,6 +3149,9 @@ func send_player_action(action_type: String, payload: Dictionary = {}) -> void:
 			return
 		push_local_personal_snapshot()
 		_meal_pending = true
+	if _ws_active:
+		_ws_send("player_action", {"action_type": action_type, "payload": payload})
+		return
 	req_player_action.rpc_id(1, action_type, payload)
 
 
@@ -3599,6 +3602,9 @@ func request_sleep_ready(is_ready: bool) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
 		return
 	local_sleep_ready = is_ready
+	if _ws_active:
+		_ws_send("personal_rest", {"ready": is_ready, "day_stamp": _current_day_stamp()})
+		return
 	rpc_set_sleep_ready.rpc_id(1, is_ready, _current_day_stamp())
 
 
@@ -5026,3 +5032,11 @@ func _handle_ws_message(env: Dictionary) -> void:
 			rpc_mine_monsters_state(int(d.get("floor", GameState.mine_floor)), mons)
 		"player_delta":
 			rpc_sync_player_delta(d)
+		"clock_sync":
+			rpc_sync_clock(int(d.get("clock_minutes", GameState.clock_minutes)))
+		"day_started":
+			rpc_day_started(
+				d.get("world_sync", {}) as Dictionary,
+				d.get("personal_sync", {}) as Dictionary,
+				d.get("report", {}) as Dictionary
+			)

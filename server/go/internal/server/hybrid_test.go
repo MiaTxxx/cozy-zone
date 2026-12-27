@@ -402,3 +402,117 @@ func TestAntiCheatHardening(t *testing.T) {
 	ts.Close()
 	time.Sleep(100 * time.Millisecond)
 }
+
+func TestGoServerFullLifeLoop(t *testing.T) {
+	srv, err := server.New(t.TempDir(), "", 200)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", srv.HandleWS)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+
+	dial := func() *websocket.Conn {
+		c, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		return c
+	}
+	readUntil := func(c *websocket.Conn, want string) map[string]any {
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		for {
+			var env server.Envelope
+			if err := c.ReadJSON(&env); err != nil {
+				t.Fatalf("readUntil %s failed: %v", want, err)
+			}
+			if env.Type == want {
+				return env.Payload
+			}
+		}
+	}
+
+	// 1. Connect & hello (token >= 16 chars required by auth validator)
+	c := dial()
+	_ = c.WriteJSON(server.Envelope{Type: "hello", Payload: map[string]any{
+		"player_uid": "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
+		"player_name": "闭环农夫", "player_gender": "boy",
+	}})
+	welcome := readUntil(c, "welcome")
+	personal := welcome["player"].(map[string]any)
+	startCoins := int(personal["coins"].(float64))
+
+	// 2. Buy 2 parsnip seeds via player_action (5G each -> -10G)
+	_ = c.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "buy_seed",
+		"payload":     map[string]any{"seed_id": "parsnip_seed", "amount": 2},
+	}})
+	deltaBuy := readUntil(c, "player_delta")
+	if int(deltaBuy["coins"].(float64)) != startCoins-10 {
+		t.Fatalf("buy_seed coins mismatch: got %v want %d", deltaBuy["coins"], startCoins-10)
+	}
+
+	// 3. Advance online server clock via Tick() until new day settles
+	base := time.Now().Unix()
+	srv.Tick(base, base*1000)
+	srv.World.ClockMinutes = srv.Cat.ClockEndMinutes - 10
+	srv.Tick(base+6, (base+6)*1000)
+	dayMsg := readUntil(c, "day_started")
+	wsync := dayMsg["world_sync"].(map[string]any)
+	if int(wsync["day"].(float64)) != 2 {
+		t.Fatalf("expected online clock day rollover to day 2, got %v", wsync["day"])
+	}
+
+	// 4. Ship 1 parsnip_seed via player_action, then roll another day for automatic payout
+	_ = c.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "ship_item",
+		"payload":     map[string]any{"item_id": "parsnip_seed", "amount": 1},
+	}})
+	_ = readUntil(c, "player_delta")
+	srv.World.ClockMinutes = srv.Cat.ClockEndMinutes - 10
+	srv.Tick(base+12, (base+12)*1000)
+	day2 := readUntil(c, "day_started")
+	rep2 := day2["report"].(map[string]any)
+	if int(rep2["coins_earned"].(float64)) <= 0 {
+		t.Fatalf("expected positive shipping bin payout on rollover, got %v", rep2)
+	}
+
+	// 5. Personal rest restores energy without blocking other players
+	_ = c.WriteJSON(server.Envelope{Type: "personal_rest", Payload: map[string]any{"ready": true}})
+	rest := readUntil(c, "player_delta")
+	if int(rest["energy"].(float64)) < 270 {
+		t.Fatalf("expected personal_rest full energy, got %v", rest["energy"])
+	}
+
+	// 6. Gift NPC (consumes remaining parsnip_seed, +45 friendship)
+	_ = c.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "gift",
+		"payload":     map[string]any{"npc_id": "companion", "item_id": "parsnip_seed"},
+	}})
+	giftDelta := readUntil(c, "player_delta")
+	fr := giftDelta["npc_friendship"].(map[string]any)
+	if int(fr["companion"].(float64)) != 45 {
+		t.Fatalf("expected companion friendship 45, got %v", fr["companion"])
+	}
+	_ = c.Close()
+
+	// 7. Reconnect and confirm coins persisted on disk
+	time.Sleep(50 * time.Millisecond)
+	c2 := dial()
+	defer c2.Close()
+	_ = c2.WriteJSON(server.Envelope{Type: "hello", Payload: map[string]any{
+		"player_uid": "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
+		"player_name": "闭环农夫", "player_gender": "boy",
+	}})
+	w2 := readUntil(c2, "welcome")
+	p2 := w2["player"].(map[string]any)
+	expectedCoins := int(day2["personal_sync"].(map[string]any)["coins"].(float64))
+	if int(p2["coins"].(float64)) != expectedCoins {
+		t.Fatalf("coins did not persist after reconnect: got %v want %d", p2["coins"], expectedCoins)
+	}
+	_ = c2.Close()
+	ts.Close()
+	time.Sleep(100 * time.Millisecond)
+}

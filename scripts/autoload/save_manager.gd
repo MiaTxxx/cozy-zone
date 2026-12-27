@@ -1,7 +1,7 @@
 extends Node
 
 const SAVE_PATH := "user://cozy_zone_save.json"
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const MAX_SLOTS := 3
 
 var active_slot: int = 1
@@ -123,6 +123,14 @@ func save_game(player_pos: Vector2, path: String = "") -> bool:
 		"bundles_completed": GameState.bundles_completed.duplicate(),
 		"daily_luck": GameState.daily_luck,
 		"festival_claims": GameState.festival_claims.duplicate(true),
+		"festival_reward_claims": GameState.festival_reward_claims.duplicate(true),
+		"rewarded_events": GameState.rewarded_events.duplicate(true),
+		"story_events": GameState.story_events.duplicate(true),
+		"public_facilities": GameState.public_facilities.duplicate(true),
+		"greenhouse_plots": GameState.greenhouse_plots.duplicate(),
+		"greenhouse_bonus_slots": GameState.greenhouse_bonus_slots,
+		"reserved_items": GameState.reserved_items.duplicate(true),
+		"seen_dialogue_ids": GameState.seen_dialogue_ids.duplicate(true),
 		"inventory_order": GameState.inventory_order.duplicate(),
 		"hotbar_ids": GameState.hotbar_ids.duplicate(),
 		"placed_machines": GameState.placed_machines.duplicate(true),
@@ -414,6 +422,24 @@ func _parse_mine_ladders(raw: Variant) -> Dictionary:
 	return out
 
 
+func _backup_legacy_save_before_v7(path: String) -> void:
+	var abs_path := ProjectSettings.globalize_path(path)
+	var bak_path := abs_path + ".pre_v7.bak"
+	if not FileAccess.file_exists(abs_path) or FileAccess.file_exists(bak_path):
+		return
+	var src := FileAccess.open(abs_path, FileAccess.READ)
+	if src == null:
+		return
+	var raw_bytes := src.get_buffer(src.get_length())
+	src.close()
+	var dst := FileAccess.open(bak_path, FileAccess.WRITE)
+	if dst == null:
+		return
+	dst.store_buffer(raw_bytes)
+	dst.flush()
+	dst.close()
+
+
 func _migrate_save_data(data: Dictionary) -> Dictionary:
 	var ver := _safe_int(data.get("version", 1))
 	if ver < 6:
@@ -437,6 +463,26 @@ func _migrate_save_data(data: Dictionary) -> Dictionary:
 					if (raw_flags as Dictionary).has(gk):
 						g_flags[gk] = (raw_flags as Dictionary)[gk]
 			data["global_story_flags"] = g_flags
+	if ver < 7:
+		# Lossless greenhouse migration: protect already-planted outdoor yard plots
+		# until harvested, and compensate legacy greenhouse rights with bonus slots.
+		var raw_plots: Variant = data.get("farm_plots", {})
+		if typeof(raw_plots) == TYPE_DICTIONARY:
+			var pd := raw_plots as Dictionary
+			for raw_pid in pd.keys():
+				var pid := _safe_text(raw_pid)
+				if pid.begins_with("free_cottage_yard_") and typeof(pd[raw_pid]) == TYPE_DICTIONARY:
+					(pd[raw_pid] as Dictionary)["legacy_protected"] = true
+		var fh_lv := _safe_int(data.get("farmhouse_level", 1))
+		var raw_fb: Variant = data.get("farm_buildings", {})
+		var has_gh_b := typeof(raw_fb) == TYPE_DICTIONARY and _safe_bool((raw_fb as Dictionary).get("greenhouse", false))
+		var raw_bc: Variant = data.get("bundles_completed", [])
+		var has_sc := typeof(raw_bc) == TYPE_ARRAY and ("spring_crops" in (raw_bc as Array))
+		if fh_lv >= 3 or has_gh_b or has_sc:
+			var old_bonus := _safe_int(data.get("greenhouse_bonus_slots", 0))
+			data["greenhouse_bonus_slots"] = maxi(old_bonus, 12)
+			if typeof(data.get("story_flags", null)) == TYPE_DICTIONARY:
+				(data["story_flags"] as Dictionary)["greenhouse_migrated_v7"] = true
 		data["version"] = SAVE_VERSION
 	return data
 
@@ -480,7 +526,9 @@ func _parse_and_validate(path: String) -> Dictionary:
 		ver = _safe_int(data["version"])
 	if ver < 1 or ver > SAVE_VERSION:
 		return {"ok": false, "error": "Unsupported save version: %d" % ver}
+	var original_ver := ver
 	data = _migrate_save_data(data)
+	data["_original_version"] = original_ver
 
 	if typeof(data["player_name"]) != TYPE_STRING:
 		return {"ok": false, "error": "存档的文本字段格式不正确"}
@@ -564,6 +612,9 @@ func load_game(path: String = "") -> Dictionary:
 		return res
 
 	var data: Dictionary = res["data"]
+	var orig_ver := _safe_int(data.get("_original_version", SAVE_VERSION))
+	if orig_ver < 7:
+		_backup_legacy_save_before_v7(path)
 	var pos_dict: Dictionary = data["player_pos"]
 
 	GameState.player_gender = str(data["player_gender"])
@@ -649,6 +700,10 @@ func load_game(path: String = "") -> Dictionary:
 			plots["fertilizer"] = fert_id
 		else:
 			plots.erase("fertilizer")
+		if plots.has("legacy_protected"):
+			plots["legacy_protected"] = _safe_bool(plots.get("legacy_protected", false))
+		if plots.has("grace_days_left"):
+			plots["grace_days_left"] = _safe_int(plots.get("grace_days_left", -1))
 
 	GameState.tilled_plots = {}
 	if data.has("tilled_plots") and typeof(data["tilled_plots"]) == TYPE_DICTIONARY:
@@ -881,6 +936,37 @@ func load_game(path: String = "") -> Dictionary:
 		var raw_fest := data["festival_claims"] as Dictionary
 		for fest_key in raw_fest.keys():
 			GameState.festival_claims[str(fest_key)] = _safe_bool(raw_fest[fest_key])
+	GameState.festival_reward_claims = {}
+	if data.has("festival_reward_claims") and typeof(data["festival_reward_claims"]) == TYPE_DICTIONARY:
+		GameState.festival_reward_claims = (data["festival_reward_claims"] as Dictionary).duplicate(true)
+	GameState.rewarded_events = {}
+	if data.has("rewarded_events") and typeof(data["rewarded_events"]) == TYPE_DICTIONARY:
+		for rk in (data["rewarded_events"] as Dictionary).keys():
+			GameState.rewarded_events[str(rk)] = _safe_bool((data["rewarded_events"] as Dictionary)[rk])
+	GameState.story_events = {}
+	if data.has("story_events") and typeof(data["story_events"]) == TYPE_DICTIONARY:
+		GameState.story_events = (data["story_events"] as Dictionary).duplicate(true)
+	GameState.public_facilities = {}
+	if data.has("public_facilities") and typeof(data["public_facilities"]) == TYPE_DICTIONARY:
+		GameState.public_facilities = (data["public_facilities"] as Dictionary).duplicate(true)
+	GameState.greenhouse_plots.clear()
+	if data.has("greenhouse_plots") and typeof(data["greenhouse_plots"]) == TYPE_ARRAY:
+		for raw_gp in (data["greenhouse_plots"] as Array):
+			if typeof(raw_gp) == TYPE_STRING:
+				var gpid := str(raw_gp)
+				if not gpid.is_empty() and not (gpid in GameState.greenhouse_plots):
+					GameState.greenhouse_plots.append(gpid)
+	GameState.greenhouse_bonus_slots = maxi(0, _safe_int(data.get("greenhouse_bonus_slots", 0)))
+	GameState.reserved_items = {}
+	if data.has("reserved_items") and typeof(data["reserved_items"]) == TYPE_DICTIONARY:
+		for r_id in (data["reserved_items"] as Dictionary).keys():
+			if _safe_bool((data["reserved_items"] as Dictionary)[r_id]):
+				GameState.reserved_items[str(r_id)] = true
+	GameState.seen_dialogue_ids = {}
+	if data.has("seen_dialogue_ids") and typeof(data["seen_dialogue_ids"]) == TYPE_DICTIONARY:
+		for sd_id in (data["seen_dialogue_ids"] as Dictionary).keys():
+			if _safe_bool((data["seen_dialogue_ids"] as Dictionary)[sd_id]):
+				GameState.seen_dialogue_ids[str(sd_id)] = true
 	GameState.bundles_completed.clear()
 	if data.has("bundles_completed") and typeof(data["bundles_completed"]) == TYPE_ARRAY:
 		for raw_bundle in (data["bundles_completed"] as Array):
@@ -1011,6 +1097,14 @@ func serialize_world_state() -> Dictionary:
 		"opened_chests": GameState.opened_chests.duplicate(),
 		"bundles_completed": GameState.bundles_completed.duplicate(),
 		"festival_claims": GameState.festival_claims.duplicate(true),
+		"festival_reward_claims": GameState.festival_reward_claims.duplicate(true),
+		"rewarded_events": GameState.rewarded_events.duplicate(true),
+		"story_events": GameState.story_events.duplicate(true),
+		"public_facilities": GameState.public_facilities.duplicate(true),
+		"greenhouse_plots": GameState.greenhouse_plots.duplicate(),
+		"greenhouse_bonus_slots": GameState.greenhouse_bonus_slots,
+		"reserved_items": GameState.reserved_items.duplicate(true),
+		"seen_dialogue_ids": GameState.seen_dialogue_ids.duplicate(true),
 		"best_ski_time": GameState.best_ski_time,
 		"mine_deepest": GameState.mine_deepest,
 		"global_story_flags": global_flags,

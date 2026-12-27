@@ -66,9 +66,11 @@ func _refresh_state() -> void:
 		var has_flower_gift := GameState.get_item_count("wildflower") > 0 and not bool(GameState.get_flag("gave_flower", false))
 		var has_tea_party := GameState.get_item_count("honey_pastry") > 0 and not bool(GameState.get_flag("tea_party_done", false))
 		var has_sketch_gift := GameState.get_item_count("season_sketch") > 0 and not bool(GameState.get_flag("gave_sketch", false))
-		if yard_present and (has_flower_gift or has_tea_party or has_sketch_gift):
-			marker_label.text = "♥"
-			marker_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.68, 1.0))
+		var catalog := preload("res://scripts/utils/story_event_catalog.gd")
+		var has_spring_ev := not catalog.get_pending_event_for_npc("companion", GameState).is_empty()
+		if yard_present and (has_flower_gift or has_tea_party or has_sketch_gift or has_spring_ev):
+			marker_label.text = "!" if has_spring_ev else "♥"
+			marker_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3, 1.0) if has_spring_ev else Color(1.0, 0.58, 0.68, 1.0))
 			marker_label.visible = true
 		else:
 			marker_label.visible = false

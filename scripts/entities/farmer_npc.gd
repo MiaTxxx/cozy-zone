@@ -68,7 +68,9 @@ func _refresh_marker() -> void:
 		GameState.is_farm_bundle_ready()
 		and not bool(GameState.get_flag("farm_bundle_done", false))
 	)
-	marker_label.visible = needs_seeds or needs_harvest
+	var catalog := preload("res://scripts/utils/story_event_catalog.gd")
+	var has_spring_ev := not catalog.get_pending_event_for_npc("farmer", GameState).is_empty()
+	marker_label.visible = needs_seeds or needs_harvest or has_spring_ev
 
 
 func interact(_player_node: Node2D) -> void:

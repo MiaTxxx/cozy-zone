@@ -23,6 +23,12 @@ signal quest_completed(quest: Dictionary)
 signal health_changed(value: float, max_value: float)
 signal bundle_completed(bundle_id: String)
 signal tools_changed
+signal accessibility_changed
+const ACCESSIBILITY_SETTINGS_PATH := "user://cozy_zone_accessibility.json"
+const BASE_GREENHOUSE_SLOTS := 12
+const INDOOR_TRAY_PLOTS: Array[String] = ["indoor_tray_1", "indoor_tray_2", "indoor_tray_3"]
+const STARTER_GREENHOUSE_PLOTS: Array[String] = ["yard_plot_carrot", "yard_plot_cabbage", "yard_plot_pumpkin", "yard_plot_sunflower"]
+const MATURE_SEASON_GRACE_DAYS := 3
 const GAME_TITLE := "Cozy Zone"
 const DEFAULT_BOY_NAME := "林阳"
 const DEFAULT_GIRL_NAME := "苏晴"
@@ -180,6 +186,13 @@ const FESTIVALS := {
 	"autumn": {"day": 16, "name": "丰收祭", "scene": "windmill_market", "gift": "farm_basket", "desc": "风车集市堆满新收的麦穗与南瓜"},
 	"winter": {"day": 8, "name": "星光夜", "scene": "starlight_hill", "gift": "starlight_lantern", "desc": "星光山丘的夜空亮起漫天灯火"},
 }
+
+static func get_festival_info(season: String) -> Dictionary:
+	return FESTIVALS.get(season, {})
+
+static func get_festival_day(season: String) -> int:
+	var info: Dictionary = FESTIVALS.get(season, {})
+	return int(info.get("day", 0))
 const STARTER_COOK_RECIPES: Array[String] = ["fried_egg", "mushroom_stew", "honey_pastry", "floral_tea", "triple_espresso", "spicy_eel", "seafoam_pudding", "miners_treat"]
 const COOK_RECIPES := [
 	{"id": "fried_egg", "name": "香煎太阳蛋", "cost": {"egg": 1, "milk": 1}, "energy": 60},
@@ -250,8 +263,8 @@ const NPC_DISLIKED_GIFTS := {
 	"yeti": ["rock", "coal"],
 }
 const FARMHOUSE_UPGRADES := {
-	2: {"name": "温馨二居农舍", "coins": 500, "cost": {"wood": 30}, "perk": "料理体力恢复 +15% · 解锁更宽敞布置空间"},
-	3: {"name": "阳光庄园宅邸", "coins": 1500, "cost": {"wood": 60, "iron_bar": 10}, "perk": "料理体力恢复 +30% · 冬季作物温室保温"},
+	2: {"name": "温馨二居农舍", "coins": 500, "cost": {"wood": 30}, "perk": "料理体力恢复 +15%"},
+	3: {"name": "阳光庄园宅邸", "coins": 1500, "cost": {"wood": 60, "iron_bar": 10}, "perk": "料理体力恢复 +30% · 冬季作物保温"},
 }
 const FARM_BUILDING_DEFS := {
 	"silo": {"name": "牧草筒仓", "coins": 300, "cost": {"wood": 20, "rock": 15}, "perk": "蛋/奶/羊毛售价永久 +25%"},
@@ -939,13 +952,13 @@ var fullness := 100.0:
 		if old != fullness:
 			fullness_changed.emit(fullness)
 			if old > 20 and fullness <= 20:
-				toast_requested.emit("有点饿了 · 吃点料理可恢复「精神饱满」体力减免效果")
+				toast_requested.emit("有点饿了 · 吃点料理可以快速恢复体力与增益状态")
 
 func effort_cost(base: float, _fed: float) -> float:
 	return base
 
 func food_message(item: String, stamina: float, fed: float) -> String:
-	return "%s · 体力 +%s  饱腹 +%s" % [ITEM_NAMES.get(item,item),snappedf(stamina,0.01),snappedf(fed,0.01)]
+	return "%s · 体力 +%s  增益饱腹 +%s" % [ITEM_NAMES.get(item,item),snappedf(stamina,0.01),snappedf(fed,0.01)]
 
 var max_energy: float = MAX_ENERGY
 var energy: float = MAX_ENERGY
@@ -959,6 +972,18 @@ var mine_deepest: int = 1
 var mine_ladders: Dictionary = {}
 var daily_luck: float = 0.0
 var festival_claims: Dictionary = {}
+var festival_reward_claims: Dictionary = {}
+var rewarded_events: Dictionary = {}
+var story_events: Dictionary = {}
+var public_facilities: Dictionary = {}
+var greenhouse_plots: Array[String] = []
+var greenhouse_bonus_slots: int = 0
+var reserved_items: Dictionary = {}
+var seen_dialogue_ids: Dictionary = {}
+var ui_font_scale: String = "normal"
+var text_speed_mode: String = "normal"
+var skip_read_dialogue: bool = false
+var reduce_motion: bool = false
 var inventory_order: Array[String] = []
 var hotbar_ids: Array[String] = []
 var placed_machines: Array[Dictionary] = []
@@ -1021,6 +1046,7 @@ func clear_open_modals() -> void:
 
 func _ready() -> void:
 	_weather_rng.randomize()
+	load_accessibility_settings()
 	_update_window_title()
 
 func get_companion_name() -> String:
@@ -1074,6 +1100,14 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 		hotbar_ids.append("")
 	placed_machines.clear()
 	heart_events_seen.clear()
+	rewarded_events.clear()
+	festival_reward_claims.clear()
+	story_events.clear()
+	public_facilities.clear()
+	greenhouse_plots.clear()
+	greenhouse_bonus_slots = 0
+	reserved_items.clear()
+	seen_dialogue_ids.clear()
 	received_mails.clear()
 	read_mails.clear()
 	claimed_mails.clear()
@@ -1415,7 +1449,7 @@ func plant_crop(plot_id: String, crop_id: String) -> bool:
 	var crop_name := str(crop["name"])
 	var crop_season := str(crop.get("season", "spring"))
 	if crop_season != current_season and not is_greenhouse_plot(plot_id):
-		toast_requested.emit("%s只能在%s播种，现在是%s（庭院苗床为四季温室，不受限制）" % [crop_name, get_season_name(crop_season), get_season_name()])
+		toast_requested.emit("%s只能在%s户外播种，或种在庭院有限温室/室内育苗盘中" % [crop_name, get_season_name(crop_season)])
 		return false
 	var seed_item := str(crop["seed_item"])
 	if not consume_item(seed_item, 1):
@@ -1604,6 +1638,15 @@ func water_crop(plot_id: String) -> bool:
 	plots["watered"] = true
 	var crop: Dictionary = FARM_CROPS.get(str(plots.get("crop", "")), {})
 	toast_requested.emit("给%s浇了水" % str(crop.get("name", "作物")))
+	if is_story_event_completed("spring_s01_arrival") and not is_story_event_completed("spring_s02_three_plots"):
+		var watered_cnt := 0
+		for raw_k in farm_plots.keys():
+			var pv: Variant = farm_plots[raw_k]
+			if typeof(pv) == TYPE_DICTIONARY and bool((pv as Dictionary).get("watered", false)):
+				watered_cnt += 1
+		if watered_cnt >= 3:
+			advance_story_event("spring_s02_three_plots", "done", "watered_three", true, true)
+			toast_requested.emit("已照料满 3 格春田！周伯还在林间小站惦记那张缺腿长凳")
 	farm_changed.emit()
 	return true
 
@@ -1657,6 +1700,8 @@ func harvest_crop(plot_id: String) -> bool:
 	else:
 		farm_plots.erase(plot_id)
 		plot_fertilizers.erase(plot_id)
+	if not is_story_event_completed("spring_s04_first_harvest") and is_story_event_completed("spring_s03_bench"):
+		advance_story_event("spring_s04_first_harvest", "harvested", "keep_or_ship", false, false)
 	var quality_bonus := 0
 	var quality_tag := ""
 	var farming_lv := get_skill_level("farming")
@@ -2478,6 +2523,8 @@ func _begin_new_day(report: Dictionary) -> void:
 	var festival := get_today_festival()
 	if not festival.is_empty():
 		toast_requested.emit("今天是%s！去%s参加祭典吧" % [str(festival["name"]), str(festival["desc"])])
+	elif DAYS_PER_SEASON - current_day <= 2:
+		toast_requested.emit("清晨 6:00 · %s（距换季还剩 %d 天：成熟作物享 3 天收尾期）" % [get_date_text(), DAYS_PER_SEASON - current_day + 1])
 	else:
 		toast_requested.emit("清晨 6:00 · %s" % get_date_text())
 
@@ -2509,10 +2556,38 @@ func is_cross_season_protected(plot_id: String, owner_offline: bool = false, has
 	return is_greenhouse_plot(plot_id)
 
 
-func is_greenhouse_plot(plot_id: String) -> bool:
-	if has_cc_unlock("greenhouse") or bool(farm_buildings.get("greenhouse", false)) or farmhouse_level >= 3:
+func get_greenhouse_slot_cap() -> int:
+	return BASE_GREENHOUSE_SLOTS + maxi(0, greenhouse_bonus_slots)
+
+
+func register_greenhouse_plot(plot_id: String) -> bool:
+	if plot_id.strip_edges().is_empty() or plot_id.begins_with("market_plot_") or plot_id.begins_with("free_windmill_market_"):
+		return false
+	if plot_id in STARTER_GREENHOUSE_PLOTS or plot_id in INDOOR_TRAY_PLOTS:
 		return true
-	return not plot_id.begins_with("market_plot_") and not plot_id.begins_with("free_windmill_market_")
+	if plot_id in greenhouse_plots:
+		return true
+	var max_extra := maxi(0, get_greenhouse_slot_cap() - STARTER_GREENHOUSE_PLOTS.size())
+	if greenhouse_plots.size() >= max_extra:
+		toast_requested.emit("有限温室额度已满（%d 格），请先移除空地登记" % get_greenhouse_slot_cap())
+		return false
+	greenhouse_plots.append(plot_id)
+	state_changed.emit()
+	return true
+
+
+func is_greenhouse_plot(plot_id: String) -> bool:
+	if plot_id in STARTER_GREENHOUSE_PLOTS or plot_id in INDOOR_TRAY_PLOTS:
+		return true
+	if plot_id in greenhouse_plots:
+		return true
+	if plot_id.begins_with("greenhouse_plot_"):
+		var idx := int(plot_id.trim_prefix("greenhouse_plot_"))
+		return idx >= 1 and idx <= maxi(0, get_greenhouse_slot_cap() - STARTER_GREENHOUSE_PLOTS.size())
+	var raw_p: Variant = farm_plots.get(plot_id, null)
+	if typeof(raw_p) == TYPE_DICTIONARY and bool((raw_p as Dictionary).get("legacy_protected", false)):
+		return true
+	return false
 
 
 # Pure server-authoritative daily settlement for one private farm (works identically
@@ -2554,17 +2629,27 @@ func settle_farm_day(farm: Dictionary, season: String, weather: String, owner_of
 		else:
 			p["watered"] = false
 
-	# 2. Cross-season withering check (offline owners' planted crops NEVER wither!).
+	# 2. Cross-season withering check (offline owners & legacy-protected crops NEVER wither;
+	# mature outdoor crops receive a 3-day harvest grace period).
 	for raw_pid in plots.keys():
 		var pid := str(raw_pid)
-		if is_cross_season_protected(pid, owner_offline, has_gh):
-			continue
 		var entry: Variant = plots[raw_pid]
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var p := entry as Dictionary
+		if is_cross_season_protected(pid, owner_offline, has_gh) or bool(p.get("legacy_protected", false)):
+			continue
 		var crop: Dictionary = FARM_CROPS.get(str(p.get("crop", "")), {})
 		if not crop.is_empty() and str(crop.get("season", "spring")) != season:
+			if int(p.get("stage", 0)) >= FARM_MAX_STAGE:
+				var grace := int(p.get("grace_days_left", -1))
+				if grace < 0:
+					p["grace_days_left"] = MATURE_SEASON_GRACE_DAYS
+					continue
+				grace -= 1
+				if grace > 0:
+					p["grace_days_left"] = grace
+					continue
 			plots.erase(raw_pid)
 			withered += 1
 
@@ -2632,8 +2717,37 @@ func settle_farm_day(farm: Dictionary, season: String, weather: String, owner_of
 	}
 
 
+func _tick_out_of_season_grace_crops() -> void:
+	var withered: Array[String] = []
+	for plot_id in farm_plots.keys():
+		var entry: Variant = farm_plots[plot_id]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var p := entry as Dictionary
+		if not p.has("grace_days_left"):
+			continue
+		if is_greenhouse_plot(str(plot_id)) or bool(p.get("legacy_protected", false)):
+			p.erase("grace_days_left")
+			continue
+		var crop: Dictionary = FARM_CROPS.get(str(p.get("crop", "")), {})
+		if crop.is_empty() or str(crop.get("season", "spring")) == current_season:
+			p.erase("grace_days_left")
+			continue
+		var grace := int(p.get("grace_days_left", 0)) - 1
+		if grace > 0:
+			p["grace_days_left"] = grace
+			farm_plots[plot_id] = p
+		else:
+			withered.append(str(crop.get("name", "作物")))
+			farm_plots.erase(plot_id)
+	if not withered.is_empty():
+		farm_changed.emit()
+		toast_requested.emit("3 天收尾期已结束，%s 枯萎在田里……" % "、".join(withered))
+
+
 func _wither_out_of_season_crops() -> void:
 	var withered: Array[String] = []
+	var graced: Array[String] = []
 	for plot_id in farm_plots.keys():
 		if is_greenhouse_plot(str(plot_id)):
 			continue
@@ -2641,12 +2755,28 @@ func _wither_out_of_season_crops() -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var plots := entry as Dictionary
+		if bool(plots.get("legacy_protected", false)):
+			continue
 		var crop: Dictionary = FARM_CROPS.get(str(plots.get("crop", "")), {})
 		if crop.is_empty():
 			continue
 		if str(crop.get("season", "spring")) != current_season:
+			if int(plots.get("stage", 0)) >= FARM_MAX_STAGE:
+				var grace := int(plots.get("grace_days_left", -1))
+				if grace < 0:
+					plots["grace_days_left"] = MATURE_SEASON_GRACE_DAYS
+					farm_plots[plot_id] = plots
+					graced.append(str(crop.get("name", "作物")))
+					continue
+				grace -= 1
+				if grace > 0:
+					plots["grace_days_left"] = grace
+					farm_plots[plot_id] = plots
+					continue
 			withered.append(str(crop.get("name", "作物")))
 			farm_plots.erase(plot_id)
+	if not graced.is_empty():
+		toast_requested.emit("换季保护：已成熟的 %s 享有 3 天收尾期，请尽快收获" % "、".join(graced))
 	if not withered.is_empty():
 		farm_changed.emit()
 		toast_requested.emit("换季了，%s 枯萎在田里……" % "、".join(withered))
@@ -3115,14 +3245,108 @@ func get_machine(uid: String) -> Dictionary:
 	return {}
 
 
-func _first_artisan_crop() -> String:
+func is_item_reserved(item_id: String) -> bool:
+	return bool(reserved_items.get(item_id, false))
+
+
+func set_item_reserved(item_id: String, reserved: bool) -> void:
+	if item_id.is_empty():
+		return
+	if reserved:
+		reserved_items[item_id] = true
+	else:
+		reserved_items.erase(item_id)
+	state_changed.emit()
+
+
+func _first_artisan_crop(skip_reserved: bool = true) -> String:
 	for crop_id in ARTISAN_CROPS:
 		if get_item_count(crop_id) > 0:
+			if skip_reserved and is_item_reserved(crop_id):
+				continue
 			return crop_id
 	return ""
 
 
-func start_machine(uid: String) -> Dictionary:
+func get_machine_candidates(uid: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var record := get_machine(uid)
+	if record.is_empty():
+		return out
+	var machine_id := str(record.get("machine_id", ""))
+	match machine_id:
+		"furnace":
+			var specs := [
+				{"in": "copper_ore", "req": 5, "ex": "wood", "ex_req": 1, "out": "copper_bar", "days": 1},
+				{"in": "iron_ore", "req": 5, "ex": "wood", "ex_req": 1, "out": "iron_bar", "days": 1},
+				{"in": "gold_ore", "req": 5, "ex": "wood", "ex_req": 1, "out": "gold_bar", "days": 2},
+				{"in": "iridium_ore", "req": 5, "ex": "coal", "ex_req": 1, "out": "iridium_bar", "days": 3},
+			]
+			for s in specs:
+				var iid := str(s["in"])
+				var ex := str(s["ex"])
+				var owned := get_item_count(iid)
+				var ex_owned := get_item_count(ex)
+				var out_id := str(s["out"])
+				out.append({
+					"input_id": iid,
+					"input_name": str(ITEM_NAMES.get(iid, iid)),
+					"owned": owned,
+					"req_count": int(s["req"]),
+					"extra_req_id": ex,
+					"extra_req_name": str(ITEM_NAMES.get(ex, ex)),
+					"extra_req_count": int(s["ex_req"]),
+					"extra_owned": ex_owned,
+					"output_id": out_id,
+					"output_name": str(ITEM_NAMES.get(out_id, out_id)),
+					"output_count": 1,
+					"output_category": "金属锭",
+					"days": int(s["days"]),
+					"use_hint": "工具升级、设备制造或高价出货",
+					"reserved": is_item_reserved(iid),
+					"can_start": owned >= int(s["req"]) and ex_owned >= int(s["ex_req"]),
+				})
+		"keg", "preserves_jar", "seed_maker":
+			var out_cat := "发酵饮品" if machine_id == "keg" else ("果酱/腌制品" if machine_id == "preserves_jar" else "作物种子")
+			var days := 3 if machine_id == "keg" else (2 if machine_id == "preserves_jar" else 1)
+			var use_h := "送礼与高价出货" if machine_id != "seed_maker" else "扩充下轮播种种子"
+			for crop_id in ARTISAN_CROPS:
+				var owned := get_item_count(crop_id)
+				if owned <= 0 and not is_item_reserved(crop_id):
+					continue
+				var out_id := "wine" if machine_id == "keg" else ("jelly" if machine_id == "preserves_jar" else ("%s_seed" % crop_id))
+				var out_cnt := 2 if machine_id == "seed_maker" else 1
+				out.append({
+					"input_id": crop_id,
+					"input_name": str(ITEM_NAMES.get(crop_id, crop_id)),
+					"owned": owned,
+					"req_count": 1,
+					"extra_req_id": "",
+					"extra_req_name": "",
+					"extra_req_count": 0,
+					"extra_owned": 0,
+					"output_id": out_id,
+					"output_name": str(ITEM_NAMES.get(out_id, out_id)),
+					"output_count": out_cnt,
+					"output_category": out_cat,
+					"days": days,
+					"use_hint": use_h,
+					"reserved": is_item_reserved(crop_id),
+					"can_start": owned >= 1,
+				})
+		"mayo_machine":
+			var owned := get_item_count("egg")
+			out.append({"input_id": "egg", "input_name": str(ITEM_NAMES.get("egg", "鸡蛋")), "owned": owned, "req_count": 1, "extra_req_id": "", "extra_req_name": "", "extra_req_count": 0, "extra_owned": 0, "output_id": "mayonnaise", "output_name": str(ITEM_NAMES.get("mayonnaise", "蛋黄酱")), "output_count": 1, "output_category": "乳制品", "days": 1, "use_hint": "出货与料理", "reserved": is_item_reserved("egg"), "can_start": owned >= 1})
+		"cheese_press":
+			var owned := get_item_count("milk")
+			out.append({"input_id": "milk", "input_name": str(ITEM_NAMES.get("milk", "鲜牛奶")), "owned": owned, "req_count": 1, "extra_req_id": "", "extra_req_name": "", "extra_req_count": 0, "extra_owned": 0, "output_id": "cheese", "output_name": str(ITEM_NAMES.get("cheese", "奶酪")), "output_count": 1, "output_category": "乳制品", "days": 1, "use_hint": "出货与送礼", "reserved": is_item_reserved("milk"), "can_start": owned >= 1})
+		"loom":
+			var owned := get_item_count("wool")
+			out.append({"input_id": "wool", "input_name": str(ITEM_NAMES.get("wool", "羊毛")), "owned": owned, "req_count": 1, "extra_req_id": "", "extra_req_name": "", "extra_req_count": 0, "extra_owned": 0, "output_id": "cloth", "output_name": str(ITEM_NAMES.get("cloth", "布料")), "output_count": 1, "output_category": "布料", "days": 1, "use_hint": "高价出货与委托", "reserved": is_item_reserved("wool"), "can_start": owned >= 1})
+	return out
+
+
+func start_machine(uid: String, chosen_input_id: String = "") -> Dictionary:
 	var record := get_machine(uid)
 	if record.is_empty():
 		return {"ok": false, "message": "机器不存在"}
@@ -3136,40 +3360,46 @@ func start_machine(uid: String) -> Dictionary:
 	var days := 1
 	match machine_id:
 		"furnace":
-			if get_item_count("copper_ore") >= 5 and get_item_count("wood") >= 1:
-				input_id = "copper_ore"
-				consume_item("copper_ore", 5)
-				consume_item("wood", 1)
-				output_id = "copper_bar"
-				days = 1
-			elif get_item_count("iron_ore") >= 5 and get_item_count("wood") >= 1:
-				input_id = "iron_ore"
-				consume_item("iron_ore", 5)
-				consume_item("wood", 1)
-				output_id = "iron_bar"
-				days = 1
-			elif get_item_count("gold_ore") >= 5 and get_item_count("wood") >= 1:
-				input_id = "gold_ore"
-				consume_item("gold_ore", 5)
-				consume_item("wood", 1)
-				output_id = "gold_bar"
-				days = 2
-			elif get_item_count("iridium_ore") >= 5 and get_item_count("coal") >= 1:
-				input_id = "iridium_ore"
-				consume_item("iridium_ore", 5)
-				consume_item("coal", 1)
-				output_id = "iridium_bar"
-				days = 3
-			else:
+			var ore_specs := [
+				{"in": "copper_ore", "ex": "wood", "out": "copper_bar", "days": 1},
+				{"in": "iron_ore", "ex": "wood", "out": "iron_bar", "days": 1},
+				{"in": "gold_ore", "ex": "wood", "out": "gold_bar", "days": 2},
+				{"in": "iridium_ore", "ex": "coal", "out": "iridium_bar", "days": 3},
+			]
+			var picked_spec: Dictionary = {}
+			for sp in ore_specs:
+				var oid := str(sp["in"])
+				if not chosen_input_id.is_empty() and oid != chosen_input_id:
+					continue
+				if chosen_input_id.is_empty() and is_item_reserved(oid):
+					continue
+				if get_item_count(oid) >= 5 and get_item_count(str(sp["ex"])) >= 1:
+					picked_spec = sp
+					break
+			if picked_spec.is_empty():
 				return {"ok": false, "message": machine_prompt(uid)}
+			input_id = str(picked_spec["in"])
+			consume_item(input_id, 5)
+			consume_item(str(picked_spec["ex"]), 1)
+			output_id = str(picked_spec["out"])
+			days = int(picked_spec["days"])
 		"keg", "preserves_jar":
-			input_id = _first_artisan_crop()
-			if input_id.is_empty():
-				return {"ok": false, "message": "需要放入任意一种作物"}
+			if not chosen_input_id.is_empty():
+				if not (chosen_input_id in ARTISAN_CROPS) or get_item_count(chosen_input_id) < 1:
+					return {"ok": false, "message": "所选作物数量不足"}
+				input_id = chosen_input_id
+			else:
+				input_id = _first_artisan_crop(true)
+				if input_id.is_empty():
+					if not _first_artisan_crop(false).is_empty():
+						return {"ok": false, "message": "背包中的可用原料已全部标记预留，请在加工窗口手动选择或取消预留"}
+					return {"ok": false, "message": "需要放入任意一种作物"}
 			consume_item(input_id, 1)
 			output_id = "wine" if machine_id == "keg" else "jelly"
 			days = 3 if machine_id == "keg" else 2
 		"mayo_machine":
+			if chosen_input_id.is_empty() and is_item_reserved("egg"):
+				return {"ok": false, "message": "鸡蛋已标记预留，请在加工窗口确认后再投入"}
 			if get_item_count("egg") < 1:
 				return {"ok": false, "message": "需要放入 1 个鸡蛋"}
 			input_id = "egg"
@@ -3177,6 +3407,8 @@ func start_machine(uid: String) -> Dictionary:
 			output_id = "mayonnaise"
 			days = 1
 		"cheese_press":
+			if chosen_input_id.is_empty() and is_item_reserved("milk"):
+				return {"ok": false, "message": "鲜牛奶已标记预留，请在加工窗口确认后再投入"}
 			if get_item_count("milk") < 1:
 				return {"ok": false, "message": "需要放入 1 份鲜牛奶"}
 			input_id = "milk"
@@ -3184,6 +3416,8 @@ func start_machine(uid: String) -> Dictionary:
 			output_id = "cheese"
 			days = 1
 		"loom":
+			if chosen_input_id.is_empty() and is_item_reserved("wool"):
+				return {"ok": false, "message": "羊毛已标记预留，请在加工窗口确认后再投入"}
 			if get_item_count("wool") < 1:
 				return {"ok": false, "message": "需要放入 1 份软羊毛"}
 			input_id = "wool"
@@ -3191,9 +3425,16 @@ func start_machine(uid: String) -> Dictionary:
 			output_id = "cloth"
 			days = 1
 		"seed_maker":
-			input_id = _first_artisan_crop()
-			if input_id.is_empty():
-				return {"ok": false, "message": "需要放入任意一种作物"}
+			if not chosen_input_id.is_empty():
+				if not (chosen_input_id in ARTISAN_CROPS) or get_item_count(chosen_input_id) < 1:
+					return {"ok": false, "message": "所选作物数量不足"}
+				input_id = chosen_input_id
+			else:
+				input_id = _first_artisan_crop(true)
+				if input_id.is_empty():
+					if not _first_artisan_crop(false).is_empty():
+						return {"ok": false, "message": "背包中的可用原料已全部标记预留，请在加工窗口手动选择或取消预留"}
+					return {"ok": false, "message": "需要放入任意一种作物"}
 			consume_item(input_id, 1)
 			output_id = "%s_seed" % input_id
 			days = 1
@@ -3697,6 +3938,189 @@ func get_story_act_info() -> Dictionary:
 	return arcs.get_act_info(self)
 
 
+# ---------------------------------------------------------------------------
+# Chapter 1 Story Events (S01-S06 pilot) & Public Facility State (idempotent)
+# ---------------------------------------------------------------------------
+
+func get_story_event_state(event_id: String) -> Dictionary:
+	var raw: Variant = story_events.get(event_id, {})
+	if typeof(raw) == TYPE_DICTIONARY:
+		return (raw as Dictionary).duplicate(true)
+	return {}
+
+
+func is_story_event_completed(event_id: String) -> bool:
+	var st := get_story_event_state(event_id)
+	return bool(st.get("completed", false))
+
+
+func advance_story_event(event_id: String, step: String, choice: String = "", mark_completed: bool = false, delivered: bool = false) -> void:
+	var st := get_story_event_state(event_id)
+	st["step"] = step
+	if not choice.is_empty():
+		st["choice"] = choice
+	if delivered:
+		st["delivered"] = true
+	if mark_completed:
+		st["completed"] = true
+	story_events[event_id] = st
+	state_changed.emit()
+
+
+func set_public_facility(key: String, value: Variant) -> void:
+	public_facilities[key] = value
+	state_changed.emit()
+
+
+func claim_ahe_starter_seeds_once() -> bool:
+	if bool(get_flag("ahe_emergency_seeds_claimed", false)):
+		toast_requested.emit("阿禾说：新手补领种子已经给过一次啦，去风车集市种子铺逛逛吧")
+		return false
+	set_flag("ahe_emergency_seeds_claimed", true)
+	add_item("parsnip_seed", 4)
+	toast_requested.emit("阿禾塞给你 4 袋防风草种子：先从这几格开始试试手吧！")
+	return true
+
+
+func complete_spring_bench(branch: String) -> Dictionary:
+	const WOOD_COST := 8
+	var ev := get_story_event_state("spring_s03_bench")
+	if bool(ev.get("delivered", false)) and bool(ev.get("completed", false)):
+		return {"ok": true, "already_done": true, "branch": str(ev.get("choice", branch))}
+	var chosen := "mei_bench" if branch == "mei_bench" else "wood_repair"
+	if chosen == "wood_repair" and not bool(ev.get("delivered", false)):
+		if get_item_count("wood") < WOOD_COST:
+			toast_requested.emit("修凳脚需要 %d 份木材，也可以先问问梅婶能不能借张旧凳" % WOOD_COST)
+			return {"ok": false, "reason": "insufficient_wood"}
+		consume_item("wood", WOOD_COST)
+		ev["delivered"] = true
+	else:
+		ev["delivered"] = true
+	ev["step"] = "done"
+	ev["choice"] = chosen
+	ev["completed"] = true
+	var got_reward := false
+	if not bool(ev.get("rewarded", false)):
+		ev["rewarded"] = true
+		rewarded_events["spring_s03_bench"] = true
+		add_npc_friendship("station_master", 50)
+		if chosen == "wood_repair":
+			add_npc_friendship("lumberjack", 35)
+		else:
+			add_npc_friendship("grandma", 35)
+		got_reward = true
+	story_events["spring_s03_bench"] = ev
+	if str(public_facilities.get("station_bench_style", "")).is_empty():
+		public_facilities["station_bench_style"] = chosen
+	state_changed.emit()
+	var msg := "阿木替长凳换上了新木接缝！以后随时可以坐下歇脚" if chosen == "wood_repair" else "梅婶送来一张旧布坐垫长凳！以后随时可以坐下歇脚"
+	toast_requested.emit(msg)
+	return {"ok": true, "already_done": false, "branch": chosen, "rewarded": got_reward}
+
+
+func mark_dialogue_seen(story_id: String) -> void:
+	if story_id.is_empty() or story_id == "monologue":
+		return
+	seen_dialogue_ids[story_id] = true
+
+
+func is_dialogue_seen(story_id: String) -> bool:
+	return bool(seen_dialogue_ids.get(story_id, false))
+
+
+func get_ui_font_scale_factor() -> float:
+	match ui_font_scale:
+		"large":
+			return 1.15
+		"xlarge":
+			return 1.30
+		_:
+			return 1.0
+
+
+func get_dialogue_chars_per_sec() -> float:
+	match text_speed_mode:
+		"fast":
+			return 84.0
+		"instant":
+			return 0.0
+		_:
+			return 42.0
+
+
+func set_accessibility_setting(key: String, value: Variant, persist: bool = true, path: String = ACCESSIBILITY_SETTINGS_PATH) -> void:
+	match key:
+		"ui_font_scale":
+			var s := str(value)
+			ui_font_scale = s if s in ["normal", "large", "xlarge"] else "normal"
+		"text_speed_mode":
+			var sp := str(value)
+			text_speed_mode = sp if sp in ["normal", "fast", "instant"] else "normal"
+		"skip_read_dialogue":
+			skip_read_dialogue = bool(value)
+		"reduce_motion":
+			reduce_motion = bool(value)
+		_:
+			return
+	if persist:
+		save_accessibility_settings(path)
+	accessibility_changed.emit()
+
+
+func save_accessibility_settings(path: String = ACCESSIBILITY_SETTINGS_PATH) -> bool:
+	var payload := {
+		"ui_font_scale": ui_font_scale,
+		"text_speed_mode": text_speed_mode,
+		"skip_read_dialogue": skip_read_dialogue,
+		"reduce_motion": reduce_motion,
+	}
+	var abs_path := ProjectSettings.globalize_path(path)
+	var tmp_path := abs_path + ".tmp"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(payload, "\t"))
+	file.flush()
+	file.close()
+	var err := DirAccess.rename_absolute(tmp_path, abs_path)
+	if err != OK and FileAccess.file_exists(abs_path):
+		var bak := abs_path + ".bak"
+		DirAccess.remove_absolute(bak)
+		if DirAccess.rename_absolute(abs_path, bak) == OK:
+			err = DirAccess.rename_absolute(tmp_path, abs_path)
+			if err != OK:
+				DirAccess.rename_absolute(bak, abs_path)
+			else:
+				DirAccess.remove_absolute(bak)
+	return err == OK
+
+
+func load_accessibility_settings(path: String = ACCESSIBILITY_SETTINGS_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return false
+	var d := json.data as Dictionary
+	var fs := str(d.get("ui_font_scale", ui_font_scale))
+	if fs in ["normal", "large", "xlarge"]:
+		ui_font_scale = fs
+	var ts := str(d.get("text_speed_mode", text_speed_mode))
+	if ts in ["normal", "fast", "instant"]:
+		text_speed_mode = ts
+	if d.has("skip_read_dialogue"):
+		skip_read_dialogue = bool(d["skip_read_dialogue"])
+	if d.has("reduce_motion"):
+		reduce_motion = bool(d["reduce_motion"])
+	accessibility_changed.emit()
+	return true
+
+
 func get_npc_current_location(npc_id: String) -> Dictionary:
 	var sched: Dictionary = NPC_SCHEDULES.get(npc_id, {"home": "station_path", "morning_act": "散步", "afternoon_act": "小憩", "evening_act": "归家"})
 	var home := str(sched.get("home", "station_path"))
@@ -3721,6 +4145,8 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 	var act := str(sched.get("morning_act", "散步"))
 	if npc_id == "companion" and companion_married and m < 720:
 		return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "准备早茶与点心", "is_visiting": true, "is_festival": false}
+	if npc_id == "station_master" and bool(public_facilities.get("zhoubo_dayoff_active", false)) and m >= 780 and m < 960:
+		return {"npc_id": npc_id, "scene": "stream_valley", "home": home, "activity": "去溪流花谷喝茶歇脚", "is_visiting": true, "is_festival": false}
 	if m < 720:
 		target = str(sched.get("morning_scene", home))
 		act = str(sched.get("morning_act", act))
@@ -4102,6 +4528,8 @@ func advance_day(days: int = 1, show_notice: bool = true) -> void:
 			season_changed.emit(current_season)
 	if season_wrapped:
 		_wither_out_of_season_crops()
+	else:
+		_tick_out_of_season_grace_crops()
 	check_and_deliver_daily_mail(show_notice or true)
 	date_changed.emit(current_year, current_season, current_day)
 	state_changed.emit()

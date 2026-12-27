@@ -64,6 +64,10 @@ type PlayerRecord struct {
 	PersonalGatherCooldowns map[string]int64 `json:"personal_gather_cooldowns"`
 	PersonalPickedFlowers   map[string]bool  `json:"personal_picked_flowers"`
 	PersonalOpenedChests    map[string]bool  `json:"personal_opened_chests"`
+	ShippingBin             map[string]int   `json:"shipping_bin,omitempty"`
+	NpcFriendship           map[string]int   `json:"npc_friendship,omitempty"`
+	NpcGiftsToday           map[string]bool  `json:"npc_gifts_today,omitempty"`
+	FestivalClaims          map[string]bool  `json:"festival_claims,omitempty"`
 }
 
 type LiveState struct {
@@ -104,15 +108,16 @@ type Server struct {
 	Events     *world.PublicEvents
 	Market     *market.Service
 
-	Password        string
-	MaxPlayers      int
-	Clients         map[int64]*Client
-	PeerByUID       map[string]int64
-	AntiCheatBlocks atomic.Int64
-	peerSeq         atomic.Int64
-	rng             *rand.Rand
-	upgrader        websocket.Upgrader
-	startedAt       time.Time
+	Password          string
+	MaxPlayers        int
+	Clients           map[int64]*Client
+	PeerByUID         map[string]int64
+	AntiCheatBlocks   atomic.Int64
+	peerSeq           atomic.Int64
+	lastClockTickUnix int64
+	rng               *rand.Rand
+	upgrader          websocket.Upgrader
+	startedAt         time.Time
 }
 
 func New(saveDir, password string, maxPlayers int) (*Server, error) {
@@ -1303,6 +1308,189 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 			"derby_active":    s.Events.DerbyActive,
 			"festival_board":  s.Events.FestivalBoard,
 		})
+
+	case "personal_rest":
+		if cl.Rec == nil {
+			return
+		}
+		if cl.Rec.MaxEnergy <= 0 {
+			cl.Rec.MaxEnergy = 270
+		}
+		if cl.Rec.MaxHealth <= 0 {
+			cl.Rec.MaxHealth = 100
+		}
+		cl.Rec.Energy = cl.Rec.MaxEnergy
+		cl.Rec.Health = cl.Rec.MaxHealth
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"energy": cl.Rec.Energy,
+			"health": cl.Rec.Health,
+			"_toast": "已小憩恢复体力与生命；公共服时钟持续流转，你的进度已保存",
+		})
+
+	case "player_action":
+		if cl.Rec == nil {
+			return
+		}
+		act := strField(d, "action_type")
+		payload, _ := d["payload"].(map[string]any)
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		s.handlePlayerActionLocked(cl, act, payload)
+	}
+}
+
+var seedPrices = map[string]int{
+	"carrot_seed": 6, "cabbage_seed": 8, "pumpkin_seed": 12, "sunflower_seed": 9,
+	"parsnip_seed": 5, "potato_seed": 7, "radish_seed": 6, "cauliflower_seed": 14,
+	"garlic_seed": 8, "strawberry_seed": 16, "beetroot_seed": 8, "kale_seed": 9,
+	"wheat_seed": 5, "blueberry_seed": 14, "melon_seed": 18, "tomato_seed": 10,
+	"corn_seed": 10, "cranberry_seed": 14, "eggplant_seed": 10, "yam_seed": 11,
+}
+
+func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]any) {
+	if cl.Rec.Inventory == nil {
+		cl.Rec.Inventory = map[string]int{}
+	}
+	if cl.Rec.ShippingBin == nil {
+		cl.Rec.ShippingBin = map[string]int{}
+	}
+	if cl.Rec.NpcFriendship == nil {
+		cl.Rec.NpcFriendship = map[string]int{}
+	}
+	if cl.Rec.NpcGiftsToday == nil {
+		cl.Rec.NpcGiftsToday = map[string]bool{}
+	}
+	if cl.Rec.FestivalClaims == nil {
+		cl.Rec.FestivalClaims = map[string]bool{}
+	}
+	switch act {
+	case "buy_seed", "buy_item":
+		iid := strField(p, "seed_id")
+		if iid == "" {
+			iid = strField(p, "item_id")
+		}
+		qty := max(1, min(99, intField(p, "amount", 1)))
+		price, ok := seedPrices[iid]
+		if !ok {
+			if !s.Cat.IsValidItem(iid) {
+				s.AntiCheatBlocks.Add(1)
+				return
+			}
+			price = max(5, s.Cat.SellPrice(iid)*2)
+		}
+		total := price * qty
+		if cl.Rec.Coins < total {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("金币不足，需要 %d G", total)})
+			return
+		}
+		cl.Rec.Coins -= total
+		cl.Rec.Inventory[iid] += qty
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":           cl.Rec.Coins,
+			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+			"_toast":          fmt.Sprintf("购买了 %s ×%d（-%d G）", s.Cat.ItemName(iid), qty, total),
+		})
+	case "ship_item":
+		iid := strField(p, "item_id")
+		qty := max(1, min(999, intField(p, "amount", 1)))
+		if cl.Rec.Inventory[iid] < qty {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包里没有足够的物品"})
+			return
+		}
+		cl.Rec.Inventory[iid] -= qty
+		cl.Rec.ShippingBin[iid] += qty
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+			"_toast":          fmt.Sprintf("已投入出货箱：%s ×%d（次日自动结算）", s.Cat.ItemName(iid), qty),
+		})
+	case "sell_item":
+		iid := strField(p, "item_id")
+		qty := max(1, min(999, intField(p, "amount", 1)))
+		if cl.Rec.Inventory[iid] < qty {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包里没有足够的物品"})
+			return
+		}
+		gain := s.Cat.SellPrice(iid) * qty
+		cl.Rec.Inventory[iid] -= qty
+		cl.Rec.Coins += gain
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":           cl.Rec.Coins,
+			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+			"_toast":          fmt.Sprintf("售出 %s ×%d（+%d G）", s.Cat.ItemName(iid), qty, gain),
+		})
+	case "eat_item":
+		iid := strField(p, "item_id")
+		if cl.Rec.Inventory[iid] < 1 {
+			s.sendLocked(cl, "player_delta", map[string]any{"_meal_done": true, "_toast": "没有这种食物了"})
+			return
+		}
+		cl.Rec.Inventory[iid]--
+		if cl.Rec.MaxEnergy <= 0 {
+			cl.Rec.MaxEnergy = 270
+		}
+		cl.Rec.Energy = min(cl.Rec.MaxEnergy, cl.Rec.Energy+60)
+		cl.Rec.Fullness = min(100, cl.Rec.Fullness+30)
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"_meal_done":      true,
+			"energy":          cl.Rec.Energy,
+			"fullness":        cl.Rec.Fullness,
+			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+			"_toast":          fmt.Sprintf("食用 %s，恢复了体力", s.Cat.ItemName(iid)),
+		})
+	case "gift":
+		npc := strings.TrimSpace(strField(p, "npc_id"))
+		iid := strings.TrimSpace(strField(p, "item_id"))
+		if npc == "" || iid == "" {
+			return
+		}
+		if cl.Rec.NpcGiftsToday[npc] {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "今天已经送过礼物了，明天再来吧"})
+			return
+		}
+		if cl.Rec.Inventory[iid] < 1 {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包里没有该礼物"})
+			return
+		}
+		cl.Rec.Inventory[iid]--
+		cl.Rec.NpcGiftsToday[npc] = true
+		cl.Rec.NpcFriendship[npc] = min(2500, cl.Rec.NpcFriendship[npc]+45)
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
+			"npc_friendship":  cl.Rec.NpcFriendship,
+			"npc_gifts_today": cl.Rec.NpcGiftsToday,
+			"_toast":          fmt.Sprintf("送出 %s，友情 +45", s.Cat.ItemName(iid)),
+		})
+	case "claim_festival":
+		f, ok := s.Cat.Festivals[s.World.CurrentSeason]
+		if !ok || f.Day != s.World.CurrentDay {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "今天不是祭典日，摊位还在筹备中"})
+			return
+		}
+		fkey := fmt.Sprintf("%d_%s_%d", s.World.CurrentYear, s.World.CurrentSeason, s.World.CurrentDay)
+		if cl.Rec.FestivalClaims[fkey] {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "今天的祭典礼物已经领过了"})
+			return
+		}
+		cl.Rec.FestivalClaims[fkey] = true
+		gift := f.Gift
+		if gift == "" {
+			gift = "wildflower"
+		}
+		cl.Rec.Inventory[gift]++
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{gift: cl.Rec.Inventory[gift]},
+			"_toast":          fmt.Sprintf("%s快乐！获得祭典礼物：%s ×1", f.Name, s.Cat.ItemName(gift)),
+		})
+	default:
+		// Ignore unsupported action gracefully without dropping connection
 	}
 }
 
@@ -1366,6 +1554,18 @@ func (s *Server) handleHelloLocked(cl *Client, d map[string]any) {
 	}
 	if rec.ClaimBox == nil {
 		rec.ClaimBox = []claimbox.Entry{}
+	}
+	if rec.ShippingBin == nil {
+		rec.ShippingBin = map[string]int{}
+	}
+	if rec.NpcFriendship == nil {
+		rec.NpcFriendship = map[string]int{}
+	}
+	if rec.NpcGiftsToday == nil {
+		rec.NpcGiftsToday = map[string]bool{}
+	}
+	if rec.FestivalClaims == nil {
+		rec.FestivalClaims = map[string]bool{}
 	}
 
 	scene := rec.CurrentSceneID
@@ -1468,9 +1668,89 @@ func (s *Server) Tick(nowUnix, nowMs int64) {
 			s.DepositClaimBoxLocked(uid, "contest_reward", fmt.Sprintf("镜湖钓鱼大赛第 %d 名奖励", rw.Rank), rw.Coins, rw.Items)
 		}
 	}
-	// 3. Empty-server slow time advancement
+	// 3. Empty-server slow time advancement OR live fixed server clock when players are online
 	if len(s.Clients) == 0 {
+		s.lastClockTickUnix = 0
 		s.catchupEmptyLocked(nowUnix, false)
+	} else {
+		if s.lastClockTickUnix <= 0 {
+			s.lastClockTickUnix = nowUnix
+		} else if nowUnix-s.lastClockTickUnix >= 6 {
+			steps := int((nowUnix - s.lastClockTickUnix) / 6)
+			s.lastClockTickUnix += int64(steps) * 6
+			s.World.ClockMinutes += steps * 10
+			if s.World.ClockMinutes >= s.Cat.ClockEndMinutes {
+				s.settleOnlineNewDayLocked()
+			} else {
+				for _, cl := range s.Clients {
+					s.sendLocked(cl, "clock_sync", map[string]any{"clock_minutes": s.World.ClockMinutes})
+				}
+			}
+		}
+	}
+}
+
+// settleOnlineNewDayLocked advances the public server calendar, settles every
+// private farm (respecting outdoor rain/season rules and offline protection),
+// pays out shipping bins, clears daily gift flags, and broadcasts day_started.
+func (s *Server) settleOnlineNewDayLocked() {
+	s.World.CurrentYear, s.World.CurrentSeason, s.World.CurrentDay = s.Cat.NextDate(
+		s.World.CurrentYear, s.World.CurrentSeason, s.World.CurrentDay,
+	)
+	s.World.ClockMinutes = s.Cat.ClockStartMinutes
+	weathers := []string{"sunny", "sunny", "cloudy", "rainy"}
+	if s.World.CurrentSeason == "winter" {
+		weathers = []string{"sunny", "cloudy", "light_snow", "heavy_snow"}
+	}
+	s.World.CurrentWeather = weathers[s.rng.Intn(len(weathers))]
+	s.settleAllFarmsLocked()
+	_ = s.Store.SaveWorld(&s.World)
+
+	worldSync := map[string]any{
+		"year":          s.World.CurrentYear,
+		"season":        s.World.CurrentSeason,
+		"day":           s.World.CurrentDay,
+		"weather":       s.World.CurrentWeather,
+		"clock_minutes": s.World.ClockMinutes,
+	}
+	for _, cl := range s.Clients {
+		if cl.Rec == nil {
+			continue
+		}
+		earned := 0
+		for itemID, qty := range cl.Rec.ShippingBin {
+			if qty > 0 {
+				earned += s.Cat.SellPrice(itemID) * qty
+			}
+		}
+		cl.Rec.ShippingBin = map[string]int{}
+		cl.Rec.NpcGiftsToday = map[string]bool{}
+		if earned > 0 {
+			cl.Rec.Coins += earned
+		}
+		if cl.Rec.MaxEnergy <= 0 {
+			cl.Rec.MaxEnergy = 270
+		}
+		cl.Rec.Energy = cl.Rec.MaxEnergy
+		if cl.Rec.MaxHealth <= 0 {
+			cl.Rec.MaxHealth = 100
+		}
+		cl.Rec.Health = cl.Rec.MaxHealth
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "day_started", map[string]any{
+			"world_sync": worldSync,
+			"personal_sync": map[string]any{
+				"coins":  cl.Rec.Coins,
+				"energy": cl.Rec.Energy,
+				"health": cl.Rec.Health,
+			},
+			"report": map[string]any{
+				"coins_earned": earned,
+				"year":         s.World.CurrentYear,
+				"season":       s.World.CurrentSeason,
+				"day":          s.World.CurrentDay,
+			},
+		})
 	}
 }
 

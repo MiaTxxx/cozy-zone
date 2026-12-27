@@ -260,6 +260,9 @@ func _show_current_page() -> void:
 	for ch in _page_choices:
 		formatted_choices.append(GameState.format_story_text(str(ch.get("text", ""))))
 
+	var is_seen := GameState.is_dialogue_seen(_current_story_id)
+	if _box.has_method("set_seen_flag"):
+		_box.call("set_seen_flag", is_seen)
 	_box.display_page(speaker_label, portrait_path, formatted_text, formatted_choices, voice_kind)
 
 
@@ -331,12 +334,25 @@ func _apply_effects_dict(d: Dictionary) -> void:
 			if typeof(raw_req) == TYPE_DICTIONARY:
 				var req := raw_req as Dictionary
 				GameState.consume_item(str(req.get("id", "")), int(req.get("amount", 1)))
-	if d.has("give_item"):
-		_grant_gift_dict(d["give_item"] as Dictionary)
-	if d.has("give_items"):
-		for gift in (d["give_items"] as Array):
-			if typeof(gift) == TYPE_DICTIONARY:
-				_grant_gift_dict(gift as Dictionary, "获得")
+	if d.has("give_item") or d.has("give_items"):
+		var ev_key := _current_root_id if not _current_root_id.is_empty() else _current_story_id
+		var is_unique_story := (
+			ev_key.contains("_heart_")
+			or ev_key.begins_with("story_")
+			or ev_key.begins_with("spring_")
+			or ev_key.begins_with("arc_")
+			or ev_key.begins_with("short_")
+		)
+		var already_rewarded := is_unique_story and bool(GameState.rewarded_events.get(ev_key, false))
+		if not already_rewarded:
+			if d.has("give_item"):
+				_grant_gift_dict(d["give_item"] as Dictionary)
+			if d.has("give_items"):
+				for gift in (d["give_items"] as Array):
+					if typeof(gift) == TYPE_DICTIONARY:
+						_grant_gift_dict(gift as Dictionary, "获得")
+			if is_unique_story:
+				GameState.rewarded_events[ev_key] = true
 	if bool(d.get("sell_surplus", false)):
 		var sold := GameState.sell_surplus_produce()
 		var units := int(sold.get("items_sold", 0))
@@ -359,6 +375,22 @@ func _apply_effects_dict(d: Dictionary) -> void:
 		GameState.add_story_affection(_story_npc_id(d), delta)
 	if d.has("give_tool"):
 		GameState.unlock_tool(str(d["give_tool"]))
+	if d.has("advance_story_event") and typeof(d["advance_story_event"]) == TYPE_DICTIONARY:
+		var ev_eff := d["advance_story_event"] as Dictionary
+		GameState.advance_story_event(
+			str(ev_eff.get("id", "")),
+			str(ev_eff.get("step", "active")),
+			str(ev_eff.get("choice", "")),
+			bool(ev_eff.get("completed", false)),
+			bool(ev_eff.get("delivered", false))
+		)
+	if d.has("set_public_facility") and typeof(d["set_public_facility"]) == TYPE_DICTIONARY:
+		var pf_eff := d["set_public_facility"] as Dictionary
+		GameState.set_public_facility(str(pf_eff.get("key", "")), pf_eff.get("value", true))
+	if d.has("spring_bench_action"):
+		GameState.complete_spring_bench(str(d["spring_bench_action"]))
+	if bool(d.get("claim_ahe_seeds", false)):
+		GameState.claim_ahe_starter_seeds_once()
 	var flags: Dictionary = d.get("set_flags", {})
 	for k in flags.keys():
 		GameState.set_flag(str(k), flags[k])
@@ -419,6 +451,10 @@ func _end_dialogue() -> void:
 		_box.hide_box()
 	if not is_active:
 		return
+	if not _current_root_id.is_empty() and _current_root_id != "monologue":
+		GameState.mark_dialogue_seen(_current_root_id)
+	if not _current_story_id.is_empty() and _current_story_id != "monologue":
+		GameState.mark_dialogue_seen(_current_story_id)
 	is_active = false
 	_waiting_for_unpause = false
 	_page_choices.clear()
