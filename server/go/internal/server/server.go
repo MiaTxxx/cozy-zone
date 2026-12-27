@@ -24,46 +24,46 @@ import (
 )
 
 const (
-	MaxOfflineDaysCap     = 3
-	SecondsPerOfflineDay  = 3600
-	DefaultMaxPlayers     = 200
+	MaxOfflineDaysCap    = 3
+	SecondsPerOfflineDay = 3600
+	DefaultMaxPlayers    = 200
 )
 
 type WorldState struct {
-	CurrentYear            int    `json:"current_year"`
-	CurrentSeason          string `json:"current_season"`
-	CurrentDay             int    `json:"current_day"`
-	ClockMinutes           int    `json:"clock_minutes"`
-	CurrentWeather         string `json:"current_weather"`
-	MineDeepest            int    `json:"mine_deepest"`
-	ServerEmptySinceUnix   int64  `json:"server_empty_since_unix"`
-	ServerOfflineDaysDone  int    `json:"server_offline_days_settled"`
-	ServerFestivalPaused   bool   `json:"server_festival_paused"`
+	CurrentYear           int    `json:"current_year"`
+	CurrentSeason         string `json:"current_season"`
+	CurrentDay            int    `json:"current_day"`
+	ClockMinutes          int    `json:"clock_minutes"`
+	CurrentWeather        string `json:"current_weather"`
+	MineDeepest           int    `json:"mine_deepest"`
+	ServerEmptySinceUnix  int64  `json:"server_empty_since_unix"`
+	ServerOfflineDaysDone int    `json:"server_offline_days_settled"`
+	ServerFestivalPaused  bool   `json:"server_festival_paused"`
 }
 
 type PlayerRecord struct {
-	PlayerUID               string               `json:"player_uid"`
-	AuthToken               string               `json:"auth_token"`
-	FriendCode              string               `json:"friend_code"`
-	PlayerName              string               `json:"player_name"`
-	PlayerGender            string               `json:"player_gender"`
-	PlayerOutfitStyle       string               `json:"player_outfit_style"`
-	PlayerHairStyle         string               `json:"player_hair_style"`
-	CurrentSceneID          string               `json:"current_scene_id"`
-	CurrentFarmOwnerUID     string               `json:"current_farm_owner_uid"`
-	MineFloor               int                  `json:"mine_floor"`
-	Coins                   int                  `json:"coins"`
-	Energy                  float64              `json:"energy"`
-	MaxEnergy               float64              `json:"max_energy"`
-	Health                  float64              `json:"health"`
-	MaxHealth               float64              `json:"max_health"`
-	Fullness                float64              `json:"fullness"`
-	Inventory               map[string]int       `json:"inventory"`
-	Skills                  map[string]int       `json:"skills"`
-	ClaimBox                []claimbox.Entry     `json:"claim_box"`
-	PersonalGatherCooldowns map[string]int64     `json:"personal_gather_cooldowns"`
-	PersonalPickedFlowers   map[string]bool      `json:"personal_picked_flowers"`
-	PersonalOpenedChests    map[string]bool      `json:"personal_opened_chests"`
+	PlayerUID               string           `json:"player_uid"`
+	AuthToken               string           `json:"auth_token"`
+	FriendCode              string           `json:"friend_code"`
+	PlayerName              string           `json:"player_name"`
+	PlayerGender            string           `json:"player_gender"`
+	PlayerOutfitStyle       string           `json:"player_outfit_style"`
+	PlayerHairStyle         string           `json:"player_hair_style"`
+	CurrentSceneID          string           `json:"current_scene_id"`
+	CurrentFarmOwnerUID     string           `json:"current_farm_owner_uid"`
+	MineFloor               int              `json:"mine_floor"`
+	Coins                   int              `json:"coins"`
+	Energy                  float64          `json:"energy"`
+	MaxEnergy               float64          `json:"max_energy"`
+	Health                  float64          `json:"health"`
+	MaxHealth               float64          `json:"max_health"`
+	Fullness                float64          `json:"fullness"`
+	Inventory               map[string]int   `json:"inventory"`
+	Skills                  map[string]int   `json:"skills"`
+	ClaimBox                []claimbox.Entry `json:"claim_box"`
+	PersonalGatherCooldowns map[string]int64 `json:"personal_gather_cooldowns"`
+	PersonalPickedFlowers   map[string]bool  `json:"personal_picked_flowers"`
+	PersonalOpenedChests    map[string]bool  `json:"personal_opened_chests"`
 }
 
 type LiveState struct {
@@ -94,15 +94,15 @@ type Client struct {
 }
 
 type Server struct {
-	mu              sync.Mutex
-	Cat             *catalog.Catalog
-	Store           *store.DiskStore
-	World           WorldState
-	Social          *social.Service
-	Farm            *farm.Service
-	MineCombat      *world.MineCombat
-	Events          *world.PublicEvents
-	Market          *market.Service
+	mu         sync.Mutex
+	Cat        *catalog.Catalog
+	Store      *store.DiskStore
+	World      WorldState
+	Social     *social.Service
+	Farm       *farm.Service
+	MineCombat *world.MineCombat
+	Events     *world.PublicEvents
+	Market     *market.Service
 
 	Password        string
 	MaxPlayers      int
@@ -983,11 +983,21 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 						s.Farm.RevokeTicket(cl.UID, fid)
 					}
 				}
-				if v, ok := pm["can_water"].(bool); ok { p.CanWater = v }
-				if v, ok := pm["can_plant"].(bool); ok { p.CanPlant = v }
-				if v, ok := pm["can_harvest"].(bool); ok { p.CanHarvest = v }
-				if v, ok := pm["can_decorate"].(bool); ok { p.CanDecorate = v }
-				if v, ok := pm["allow_offline"].(bool); ok { p.AllowOffline = v }
+				if v, ok := pm["can_water"].(bool); ok {
+					p.CanWater = v
+				}
+				if v, ok := pm["can_plant"].(bool); ok {
+					p.CanPlant = v
+				}
+				if v, ok := pm["can_harvest"].(bool); ok {
+					p.CanHarvest = v
+				}
+				if v, ok := pm["can_decorate"].(bool); ok {
+					p.CanDecorate = v
+				}
+				if v, ok := pm["allow_offline"].(bool); ok {
+					p.AllowOffline = v
+				}
 			}
 			f.FriendPerms[fid] = p
 			s.evictUnauthorizedLocked(f)
@@ -1501,6 +1511,12 @@ func (s *Server) serializeMonsters(mons map[string]*world.Monster) []map[string]
 
 func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
@@ -1523,3 +1539,126 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(payload)
 }
+
+func (s *Server) HandleStatusPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	_, _ = w.Write([]byte(statusPageHTML))
+}
+
+const statusPageHTML = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>微风山谷 · 公共服务器实时状态 — Cozy Zone</title>
+<style>
+  :root { --bg:#faf3e0; --card:#fffaf0; --oak:#4a2e1b; --muted:#6b4e37; --wood:#cfa976; --green:#2e6b4e; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+    font-family:"Noto Sans SC","Microsoft YaHei UI","PingFang SC",sans-serif; color:var(--oak);
+    background:radial-gradient(circle at 18% 12%,rgba(244,190,79,.22),transparent 40%),
+               radial-gradient(circle at 82% 88%,rgba(68,143,103,.18),transparent 42%),var(--bg); }
+  .panel { width:min(440px,100%); background:var(--card); border:2.5px solid var(--wood); border-radius:20px;
+    padding:22px 24px; box-shadow:0 16px 40px rgba(74,46,27,.14); }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; }
+  .title { font-size:1.08rem; font-weight:800; display:flex; align-items:center; gap:8px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,.22); flex-shrink:0; }
+  .dot.warn { background:#f59e0b; box-shadow:0 0 0 4px rgba(245,158,11,.22); }
+  .sub { font-size:.78rem; font-weight:700; color:var(--green); background:#e4f2e8; padding:3px 10px; border-radius:999px; }
+  .players-row { display:flex; justify-content:space-between; font-size:.94rem; font-weight:700; margin-bottom:7px; }
+  .bar { height:10px; border-radius:999px; background:#efe1c0; border:1px solid var(--wood); overflow:hidden; margin-bottom:16px; }
+  .bar-fill { height:100%; width:0%; border-radius:999px; background:linear-gradient(90deg,#3c865f,#62b382); transition:width .45s ease; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .cell { background:var(--bg); border:1.5px solid rgba(207,169,118,.75); border-radius:12px; padding:10px 12px; }
+  .cell label { display:block; font-size:.74rem; color:var(--muted); margin-bottom:2px; }
+  .cell strong { font-size:.94rem; color:var(--oak); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .chip { font-size:.78rem; font-weight:700; color:var(--muted); background:#f5ead0; border:1px solid rgba(207,169,118,.7); padding:3px 10px; border-radius:999px; }
+  .foot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:12px; border-top:1px dashed var(--wood); font-size:.8rem; color:var(--muted); }
+  .actions { display:flex; gap:8px; }
+  button, a.btn { border:1.5px solid var(--wood); background:var(--card); color:var(--oak); font-weight:700;
+    font-size:.8rem; padding:6px 12px; border-radius:8px; cursor:pointer; text-decoration:none; }
+  button:hover, a.btn:hover { background:#f1e3c4; }
+  .btn-go { background:var(--green); color:#fff; border-color:#1f4c34; }
+  .btn-go:hover { background:#3c865f; }
+</style>
+</head>
+<body>
+  <main class="panel">
+    <div class="head">
+      <div class="title"><span class="dot warn" id="dot"></span><span id="title">微风山谷 · 公共服务器</span></div>
+      <span class="sub" id="sub">检测中</span>
+    </div>
+    <div class="players-row"><span>👥 在线玩家</span><span id="players">— / —</span></div>
+    <div class="bar"><div class="bar-fill" id="bar"></div></div>
+    <div class="grid">
+      <div class="cell"><label>游戏日期</label><strong id="date">读取中…</strong></div>
+      <div class="cell"><label>当前天气</label><strong id="weather">读取中…</strong></div>
+      <div class="cell"><label>游戏时间</label><strong id="clock">读取中…</strong></div>
+      <div class="cell"><label>连续运行</label><strong id="uptime">读取中…</strong></div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="ac">🛡️ 反作弊拦截 —</span>
+      <span class="chip" id="listings">🏪 集市寄售 —</span>
+      <span class="chip" id="addr">直连 8.139.5.28:7778</span>
+    </div>
+    <div class="foot">
+      <span id="meta">每 30 秒自动刷新</span>
+      <div class="actions">
+        <button id="refresh" type="button">↻ 刷新</button>
+        <a class="btn btn-go" href="https://miatxxx.github.io/cozy-zone/">返回官网</a>
+      </div>
+    </div>
+  </main>
+<script>
+const S = { spring:"🌸 春季", summer:"☀️ 夏季", autumn:"🍁 秋季", winter:"❄️ 冬季" };
+const W = { sunny:"☀️ 晴天", cloudy:"⛅ 多云", rainy:"🌧️ 下雨", thunderstorm:"⛈️ 雷阵雨", light_snow:"❄️ 小雪", heavy_snow:"🌨️ 大雪" };
+function fmtClock(m) {
+  const n = Math.max(0, Number(m || 360));
+  const h = Math.floor(n / 60) % 24, mm = n % 60;
+  const tag = h < 6 ? "深夜" : h < 9 ? "清晨" : h < 12 ? "上午" : h < 17 ? "午后" : h < 20 ? "傍晚" : "夜晚";
+  return String(h).padStart(2,"0") + ":" + String(mm).padStart(2,"0") + " " + tag;
+}
+function fmtUp(s) {
+  s = Math.max(0, Math.floor(Number(s || 0)));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d > 0) return "运行 " + d + " 天 " + h + " 小时";
+  if (h > 0) return "运行 " + h + " 小时 " + m + " 分钟";
+  return "运行 " + Math.max(1, m) + " 分钟";
+}
+async function load() {
+  const dot = document.getElementById("dot");
+  try {
+    const r = await fetch("/health", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    const cur = d.online_players || 0, max = d.max_players || 200;
+    dot.className = "dot";
+    document.getElementById("sub").textContent = "运行正常";
+    document.getElementById("players").textContent = cur + " / " + max;
+    document.getElementById("bar").style.width = Math.min(100, (cur / Math.max(1, max)) * 100) + "%";
+    document.getElementById("date").textContent = (S[d.season] || d.season) + "第 " + d.day + " 天";
+    document.getElementById("weather").textContent = W[d.weather] || d.weather;
+    document.getElementById("clock").textContent = fmtClock(d.clock_minutes);
+    document.getElementById("uptime").textContent = fmtUp(d.uptime_sec);
+    document.getElementById("ac").textContent = "🛡️ 反作弊拦截 " + (d.anticheat_blocks || 0) + " 次";
+    document.getElementById("listings").textContent = "🏪 集市寄售 " + (d.listings_count || 0) + " 件";
+    const t = new Date();
+    document.getElementById("meta").textContent = "每 30 秒自动刷新 · " + t.toTimeString().slice(0,8);
+  } catch (e) {
+    dot.className = "dot warn";
+    document.getElementById("sub").textContent = "暂不可达";
+    document.getElementById("meta").textContent = "拉取失败，点击刷新重试";
+  }
+}
+document.getElementById("refresh").addEventListener("click", load);
+load();
+setInterval(() => { if (!document.hidden) load(); }, 30000);
+</script>
+</body>
+</html>`

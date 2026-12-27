@@ -27,6 +27,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/", srv.HandleStatusPage)
 	mux.HandleFunc("/ws", srv.HandleWS)
 	mux.HandleFunc("/health", srv.HandleHealth)
 	mux.HandleFunc("/api/stats", srv.HandleHealth)

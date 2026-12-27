@@ -1,31 +1,128 @@
 (() => {
-  // GitHub Pages cannot fetch the original HTTP endpoint. Configure data-health
-  // with a CORS-enabled HTTPS endpoint to display live data on HTTPS pages.
-  const endpoint = new URL(document.querySelector("[data-health]").dataset.health);
+  // Trusted Let's Encrypt short-lived IP certificate served by Nginx on https://8.139.5.28/health
+  // with CORS headers so GitHub Pages (HTTPS) displays live server state directly.
+  const panel = document.querySelector("[data-health]");
+  const endpoint = new URL(panel.dataset.health);
+  const dotEl = document.querySelector("#srv-dot");
+  const pillEl = document.querySelector("#srv-pill");
+  const playersEl = document.querySelector("#srv-players");
+  const barEl = document.querySelector("#srv-bar");
+  const progressEl = document.querySelector("#srv-progress");
+  const dateEl = document.querySelector("#srv-date");
+  const weatherEl = document.querySelector("#srv-weather");
+  const clockEl = document.querySelector("#srv-clock");
+  const uptimeEl = document.querySelector("#srv-uptime");
+  const acEl = document.querySelector("#srv-ac");
+  const listingsEl = document.querySelector("#srv-listings");
   const state = document.querySelector("#state");
-  const seasons = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
-  const weather = { sunny: "晴", rainy: "雨", thunderstorm: "雷雨", light_snow: "小雪", heavy_snow: "大雪" };
-  async function refreshStatus() {
-    if (document.hidden) return;
+  const refreshBtn = document.querySelector("#srv-refresh");
+
+  const seasons = {
+    spring: "🌸 春季",
+    summer: "☀️ 夏季",
+    autumn: "🍁 秋季",
+    winter: "❄️ 冬季",
+  };
+  const weather = {
+    sunny: "☀️ 晴天",
+    cloudy: "⛅ 多云",
+    rainy: "🌧️ 下雨",
+    thunderstorm: "⛈️ 雷阵雨",
+    light_snow: "❄️ 小雪",
+    heavy_snow: "🌨️ 大雪",
+  };
+
+  function fmtClock(mins) {
+    const raw = Math.max(0, Math.floor(Number(mins ?? 360)));
+    const h = Math.floor(raw / 60) % 24;
+    const m = raw % 60;
+    const period = h < 6 ? "深夜" : h < 9 ? "清晨" : h < 12 ? "上午" : h < 17 ? "午后" : h < 20 ? "傍晚" : "夜晚";
+    const icon = h < 6 ? "🌙" : h < 12 ? "🕕" : h < 18 ? "🕑" : "🌆";
+    return `${icon} ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+  }
+
+  function fmtUptime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (d > 0) return `⏱️ 运行 ${d} 天 ${h} 小时`;
+    if (h > 0) return `⏱️ 运行 ${h} 小时 ${m} 分钟`;
+    return `⏱️ 运行 ${Math.max(1, m)} 分钟`;
+  }
+
+  let pollTimer = null;
+  let inFlight = false;
+
+  async function refreshStatus(force = false) {
+    if ((!force && document.hidden) || inFlight) return;
+    inFlight = true;
+    if (refreshBtn) {
+      refreshBtn.disabled = true;
+      refreshBtn.classList.add("is-spinning");
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
       const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const d = await response.json();
-      if (d.status !== "ok" || !Number.isInteger(d.online_players) || !Number.isInteger(d.max_players)) throw new Error();
-      const date = seasons[d.season] && d.day ? ` · 第 ${d.year} 年${seasons[d.season]} ${d.day} 日` : "";
-      state.textContent = `在线 ${d.online_players} / ${d.max_players} 人${date} ${weather[d.weather] || ""}`;
+      if (d.status !== "ok" || !Number.isInteger(d.online_players) || !Number.isInteger(d.max_players)) {
+        throw new Error("Invalid payload");
+      }
+      const cur = Math.max(0, d.online_players);
+      const max = Math.max(1, d.max_players);
+      const pct = Math.min(100, (cur / max) * 100);
+
+      dotEl.className = "status-dot";
+      pillEl.className = "status-pill";
+      pillEl.textContent = "运行正常";
+      playersEl.textContent = `${cur} / ${max}`;
+      barEl.style.width = `${pct.toFixed(1)}%`;
+      progressEl.setAttribute("aria-valuemax", String(max));
+      progressEl.setAttribute("aria-valuenow", String(cur));
+      const sLabel = seasons[d.season] || d.season || "春季";
+      dateEl.textContent = `${sLabel}第 ${d.day || 1} 天`;
+      weatherEl.textContent = weather[d.weather] || d.weather || "晴天";
+      clockEl.textContent = fmtClock(d.clock_minutes);
+      uptimeEl.textContent = fmtUptime(d.uptime_sec);
+      acEl.textContent = `🛡️ 反作弊拦截 ${d.anticheat_blocks || 0} 次`;
+      listingsEl.textContent = `🏪 集市寄售 ${d.listings_count || 0} 件`;
+
+      const now = new Date();
+      state.textContent = `每 30 秒自动刷新 · ${now.toTimeString().slice(0, 8)}`;
     } catch {
-      state.textContent = "暂时查不到在线人数，请在游戏内确认。";
+      dotEl.className = "status-dot is-loading";
+      pillEl.className = "status-pill is-loading";
+      pillEl.textContent = "暂不可达";
+      state.textContent = "实时状态暂不可达，点击刷新重试";
     } finally {
       clearTimeout(timeout);
+      inFlight = false;
+      if (refreshBtn) {
+        refreshBtn.disabled = false;
+        refreshBtn.classList.remove("is-spinning");
+      }
     }
   }
+
+  function schedulePoll() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => refreshStatus(false), 30000);
+  }
+
   if (endpoint.protocol === "https:" || location.protocol === "http:") {
-    refreshStatus();
-    setInterval(refreshStatus, 60000);
-    document.addEventListener("visibilitychange", refreshStatus);
+    refreshStatus(true);
+    schedulePoll();
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", () => {
+        refreshStatus(true);
+        schedulePoll();
+      });
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshStatus(false);
+    });
   }
 
   const MP_MODULES = [

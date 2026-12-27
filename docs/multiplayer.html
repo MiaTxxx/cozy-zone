@@ -31,10 +31,58 @@
         <p>在标题画面选择「联机共游」，使用下方地址，口令留空。初次连接时地址已预填。</p>
         <p><code>8.139.5.28</code>　端口 <code>7778</code>　<button class="copy" data-copy="8.139.5.28">复制 IP</button></p>
       </div>
-      <div class="status" data-health="http://8.139.5.28:7778/health">
-        <h3>公共服 · 上限 200 人</h3>
-        <p id="state" role="status">在线状态请在游戏内确认。</p>
-        <a href="http://8.139.5.28:7778/health" target="_blank" rel="noopener noreferrer">查看服务器原始状态 ↗</a>
+      <div class="status-panel" data-health="https://8.139.5.28/health" aria-live="polite">
+        <div class="status-head">
+          <div class="status-title">
+            <span class="status-dot is-loading" id="srv-dot" aria-hidden="true"></span>
+            <span>微风山谷 · 公共服务器</span>
+          </div>
+          <span class="status-pill is-loading" id="srv-pill">检测中…</span>
+        </div>
+
+        <div class="status-players">
+          <div class="status-players-row">
+            <span>👥 在线玩家</span>
+            <strong id="srv-players">— / 200</strong>
+          </div>
+          <div class="status-progress" role="progressbar" aria-label="服务器在线人数" aria-valuemin="0" aria-valuemax="200" aria-valuenow="0" id="srv-progress">
+            <div class="status-progress-bar" id="srv-bar"></div>
+          </div>
+        </div>
+
+        <div class="status-metrics">
+          <div class="status-metric">
+            <span class="status-label">游戏日期</span>
+            <strong id="srv-date">读取中…</strong>
+          </div>
+          <div class="status-metric">
+            <span class="status-label">当前天气</span>
+            <strong id="srv-weather">读取中…</strong>
+          </div>
+          <div class="status-metric">
+            <span class="status-label">游戏时间</span>
+            <strong id="srv-clock">读取中…</strong>
+          </div>
+          <div class="status-metric">
+            <span class="status-label">连续运行</span>
+            <strong id="srv-uptime">读取中…</strong>
+          </div>
+        </div>
+
+        <div class="status-chips">
+          <span class="status-chip" id="srv-ac">🛡️ 反作弊拦截 —</span>
+          <span class="status-chip" id="srv-listings">🏪 集市寄售 —</span>
+        </div>
+
+        <div class="status-foot">
+          <span id="state" role="status">每 30 秒自动刷新</span>
+          <div class="status-actions">
+            <button class="status-refresh" id="srv-refresh" type="button" aria-label="立即刷新服务器状态">
+              <span class="status-refresh-icon" aria-hidden="true">↻</span> 刷新
+            </button>
+            <a class="status-ext" href="https://8.139.5.28/" target="_blank" rel="noopener noreferrer">独立状态页 ↗</a>
+          </div>
+        </div>
       </div>
     </section>
     <ol class="steps">
