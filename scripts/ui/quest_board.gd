@@ -201,16 +201,22 @@ func _refresh() -> void:
 	if not is_board:
 		_ensure_story_banner()
 		var cat := preload("res://scripts/utils/story_event_catalog.gd")
-		var goal: Dictionary = cat.get_active_primary_goal(GameState)
-		var opts: Array = cat.get_optional_goals(GameState)
-		var opt_parts: Array[String] = []
-		for o in opts:
-			opt_parts.append("%s（%s）" % [str(o.get("title", "")), str(o.get("hint", ""))])
-		var opt_line := ("\n可选：" + " · ".join(opt_parts)) if not opt_parts.is_empty() else ""
-		_story_banner_lbl.text = "★ 当前[%s]：%s（%s）\n%s%s" % [
-			str(goal.get("code", "主线")), str(goal.get("title", "")), str(goal.get("location", "山谷")),
-			str(goal.get("hint", "")), opt_line
-		]
+		var summary: Dictionary = cat.get_year_journal_summary(GameState)
+		if bool(summary.get("finale_done", false)):
+			var hl: Array = summary.get("highlights", [])
+			var hl_txt := ("\n" + " · ".join(hl.slice(0, 4))) if not hl.is_empty() else ""
+			_story_banner_lbl.text = "★ 《四季手账》年度纪念页\n%s%s" % [str(summary.get("summary_line", "")), hl_txt]
+		else:
+			var goal: Dictionary = cat.get_active_primary_goal(GameState)
+			var opts: Array = cat.get_optional_goals(GameState)
+			var opt_parts: Array[String] = []
+			for o in opts:
+				opt_parts.append("%s（%s）" % [str(o.get("title", "")), str(o.get("hint", ""))])
+			var opt_line := ("\n可选：" + " · ".join(opt_parts)) if not opt_parts.is_empty() else ""
+			_story_banner_lbl.text = "★ 当前[%s]：%s（%s）\n%s%s" % [
+				str(goal.get("code", "主线")), str(goal.get("title", "")), str(goal.get("location", "山谷")),
+				str(goal.get("hint", "")), opt_line
+			]
 		_story_banner.visible = true
 	elif _story_banner != null:
 		_story_banner.visible = false

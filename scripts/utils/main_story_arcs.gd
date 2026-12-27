@@ -10,8 +10,8 @@ static func get_act_info(gs: Node) -> Dictionary:
 		var eval_stars := compute_grandpa_rating(gs)
 		return {
 			"act_num": 3,
-			"act_title": "终章 · 蒸汽汽笛再响",
-			"objective": "六枚四季心石全部点亮！外公评定：%d/4 根星辉蜡烛" % eval_stars["candles"],
+			"act_title": "终章纪念 · 蒸汽汽笛再响",
+			"objective": "六枚四季心石全部点亮！已收录《四季手账》可选纪念页（%d/4 盏纪念烛）" % eval_stars["candles"],
 			"detail": str(eval_stars["summary"]),
 			"progress": bcount,
 			"target": 6,
@@ -66,9 +66,9 @@ static func compute_grandpa_rating(gs: Node) -> Dictionary:
 	if bool(gs.companion_married):
 		score += 1
 	var candles := clampi(1 + int(score >= 2) + int(score >= 3) + int(score >= 4), 1, 4)
-	var summary := "你点亮了微风山谷的每一盏灯火！蒸汽观光列车已重返林间小站。"
+	var summary := "你与大家一起点亮了微风山谷的灯火！蒸汽试行班车已重返林间小站，手账随时欢迎继续添页。"
 	if candles == 4:
-		summary = "外公的《四季手账》绽放耀眼金光！你已成为微风山谷最温暖的守护者（四星满分评定）。"
+		summary = "外公的《四季手账》添上了崭新的一页与本年度合影——所有经历都值得珍藏（可选纪念，不计道德分数）。"
 	elif candles == 3:
-		summary = "微风山谷在你的双手下生机勃勃，邻居们每晚都笑着提起你的名字（三星评定）。"
+		summary = "微风山谷在你的双手下生机勃勃，邻居们每晚都笑着提起你的名字，往后的日子依然可以按自己的节奏过。"
 	return {"candles": candles, "score": score, "summary": summary}

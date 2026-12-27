@@ -251,6 +251,307 @@ const EVENTS := {
 		"requires": ["spring_s05_duty_roster"],
 		"facility_key": "hall_shared_album",
 	},
+	# Chapter 2 — Summer ("雨停以前")
+	"summer_c2_01_storm_choice": {
+		"id": "summer_c2_01_storm_choice",
+		"code": "夏·一",
+		"category": "main",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "暴雨前先顾哪一头",
+		"location": "林间小站",
+		"scene_id": "station_path",
+		"hint": "与周伯商量先修排水沟还是先修旧屋檐（暴雨不会毁坏作物与机器）",
+		"npc": "station_master",
+		"requires": ["spring_s08_table_future"],
+		"branches": ["drainage_first", "eaves_first"],
+		"facility_key": "summer_first_repair",
+	},
+	"summer_c2_02_second_repair": {
+		"id": "summer_c2_02_second_repair",
+		"code": "夏·二",
+		"category": "main",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "补上另一处屋檐与水沟",
+		"location": "橡树小屋庭院",
+		"scene_id": "cottage_yard",
+		"hint": "找阿禾或周伯收尾另一处修缮，铺通雨天短路木板",
+		"npc": "farmer",
+		"requires": ["summer_c2_01_storm_choice"],
+		"facility_key": "summer_both_repaired",
+	},
+	"summer_c2_03_lantern_wish": {
+		"id": "summer_c2_03_lantern_wish",
+		"code": "夏·三",
+		"category": "main",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "河灯照见今天想做的事",
+		"location": "镜湖浅滩",
+		"scene_id": "mirror_lake",
+		"hint": "夏 11 日灯会或随时找杏儿/周伯补办，帮一位邻居布置河灯",
+		"npc": "florist",
+		"requires": ["summer_c2_02_second_repair"],
+		"branches": ["zhoubo", "ahe", "liushu"],
+		"facility_key": "summer_lantern_guest",
+	},
+	"summer_c2_04_after_rain": {
+		"id": "summer_c2_04_after_rain",
+		"code": "夏·四",
+		"category": "main",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "雨停以后",
+		"location": "林间小站",
+		"scene_id": "station_path",
+		"hint": "回到林间小站看看通畅的雨天短路，收束第二章并迎来秋季试单",
+		"npc": "station_master",
+		"requires": ["summer_c2_03_lantern_wish"],
+		"facility_key": "chapter2_summer_completed",
+	},
+	# Summer supporting short events
+	"short_xinger_flower_bed": {
+		"id": "short_xinger_flower_bed",
+		"code": "杏儿",
+		"category": "short",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "花摊旁的小格试种区",
+		"location": "溪流花谷",
+		"scene_id": "stream_valley",
+		"hint": "帮杏儿挑一种颜色不稳定的新花试种在花摊角落",
+		"npc": "florist",
+		"requires": ["spring_s08_table_future"],
+		"branches": ["blue_bell", "sunset_daisy"],
+		"facility_key": "florist_trial_bed",
+	},
+	"short_liushu_fish_board": {
+		"id": "short_liushu_fish_board",
+		"code": "柳叔",
+		"category": "short",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "河边鱼情牌与放流点",
+		"location": "溪流花谷",
+		"scene_id": "stream_valley",
+		"hint": "陪柳叔记下三处水纹，选定一处河边放流观察点",
+		"npc": "angler",
+		"requires": ["summer_c2_01_storm_choice"],
+		"branches": ["upper_bend", "lake_reed"],
+		"facility_key": "river_fish_board",
+	},
+	"short_gulu_mushroom_stall": {
+		"id": "short_gulu_mushroom_stall",
+		"code": "咕噜",
+		"category": "short",
+		"chapter": 2,
+		"scope": "public_facility",
+		"title": "咕噜的低矮蘑菇摊",
+		"location": "微风松林",
+		"scene_id": "whispering_woods",
+		"hint": "帮容易算错账的咕噜挑个安心的小摊位置",
+		"npc": "goblin",
+		"requires": ["spring_s08_table_future"],
+		"branches": ["quiet_edge", "market_corner"],
+		"facility_key": "gulu_mushroom_stall",
+	},
+	# Chapter 3 — Autumn ("把名字写在箱子上")
+	"autumn_c3_01_trial_terms": {
+		"id": "autumn_c3_01_trial_terms",
+		"code": "秋·一",
+		"category": "main",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "小批量试单的约定",
+		"location": "晴空微缩小镇",
+		"scene_id": "tiny_city",
+		"hint": "与杂货店长小城敲定山谷小试单的品类与宽限条款",
+		"npc": "city_grocer",
+		"requires": ["summer_c2_04_after_rain"],
+		"branches": ["fresh_veg", "artisan_jar", "mixed_crate"],
+		"facility_key": "autumn_trial_contract",
+	},
+	"autumn_c3_02_flexible_delivery": {
+		"id": "autumn_c3_02_flexible_delivery",
+		"code": "秋·二",
+		"category": "main",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "装不满也能商量",
+		"location": "橡树小屋庭院",
+		"scene_id": "cottage_yard",
+		"hint": "找阿禾选择履约方式：减量、加工品补足或顺延一班",
+		"npc": "farmer",
+		"requires": ["autumn_c3_01_trial_terms"],
+		"branches": ["reduce_order", "artisan_substitute", "defer_shipment"],
+		"facility_key": "autumn_delivery_mode",
+	},
+	"autumn_c3_03_harvest_names": {
+		"id": "autumn_c3_03_harvest_names",
+		"code": "秋·三",
+		"category": "main",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "写着名字的丰收摊",
+		"location": "风车集市",
+		"scene_id": "windmill_market",
+		"hint": "秋 16 日丰收祭或随时找周伯补办，介绍三件写着生产者名字的物产",
+		"npc": "station_master",
+		"requires": ["autumn_c3_02_flexible_delivery"],
+		"branches": ["farm_and_artisan", "forage_and_fish", "coop_bundle"],
+		"facility_key": "autumn_harvest_showcase",
+	},
+	"autumn_c3_04_crate_names_done": {
+		"id": "autumn_c3_04_crate_names_done",
+		"code": "秋·四",
+		"category": "main",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "把名字写在箱子上",
+		"location": "晴空微缩小镇",
+		"scene_id": "tiny_city",
+		"hint": "与小城确认季节轮换小订单，收束第三章并开启冬季班车筹备",
+		"npc": "city_grocer",
+		"requires": ["autumn_c3_03_harvest_names"],
+		"facility_key": "chapter3_autumn_completed",
+	},
+	# Autumn supporting short events
+	"short_aduan_copper_hammer": {
+		"id": "short_aduan_copper_hammer",
+		"code": "阿锻",
+		"category": "short",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "师父的旧铜锤",
+		"location": "风车集市",
+		"scene_id": "windmill_market",
+		"hint": "陪铁匠阿锻完成一次旧铜锤短试验，把它摆上工作台",
+		"npc": "blacksmith",
+		"requires": ["summer_c2_04_after_rain"],
+		"branches": ["keep_old_handle", "rebalance_head"],
+		"facility_key": "aduan_repaired_hammer",
+	},
+	"short_xiaocheng_producer_shelf": {
+		"id": "short_xiaocheng_producer_shelf",
+		"code": "小城",
+		"category": "short",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "写着姓名的货架签",
+		"location": "晴空微缩小镇",
+		"scene_id": "tiny_city",
+		"hint": "帮小城把山谷生产者姓名写进杂货铺货架签",
+		"npc": "city_grocer",
+		"requires": ["autumn_c3_01_trial_terms"],
+		"facility_key": "grocer_producer_shelf",
+	},
+	"short_asu_pickup_cubbies": {
+		"id": "short_asu_pickup_cubbies",
+		"code": "阿速",
+		"category": "short",
+		"chapter": 3,
+		"scope": "public_facility",
+		"title": "没人签收的那排代收格",
+		"location": "晴空微缩小镇",
+		"scene_id": "tiny_city",
+		"hint": "和快递员阿速挑一处代收格位置，让他午后也能歇口气",
+		"npc": "city_courier",
+		"requires": ["autumn_c3_01_trial_terms"],
+		"branches": ["station_eaves", "market_board"],
+		"facility_key": "station_pickup_cubbies",
+	},
+	# Chapter 4 — Winter ("这一站有人接")
+	"winter_c4_01_shuttle_prep": {
+		"id": "winter_c4_01_shuttle_prep",
+		"code": "冬·一",
+		"category": "main",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "试行班车发车前",
+		"location": "林间小站",
+		"scene_id": "station_path",
+		"hint": "和周伯一起看看阿锻检查的零件、梅婶备的路餐和邻里轮值安排",
+		"npc": "station_master",
+		"requires": ["autumn_c3_04_crate_names_done"],
+		"branches": ["check_parts_aduan", "pack_lunch_mei", "help_roster_neighbors"],
+		"facility_key": "winter_shuttle_prep",
+	},
+	"winter_c4_02_shift_trust": {
+		"id": "winter_c4_02_shift_trust",
+		"code": "冬·二",
+		"category": "main",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "把值班牌翻到休息面",
+		"location": "林间小站",
+		"scene_id": "station_path",
+		"hint": "找梅婶或周伯完成轮值交接，让他放心交出站台钥匙去坐一趟车",
+		"npc": "grandma",
+		"requires": ["winter_c4_01_shuttle_prep"],
+		"facility_key": "zhoubo_duty_sign_rest",
+	},
+	"winter_c4_03_starlight_sendoff": {
+		"id": "winter_c4_03_starlight_sendoff",
+		"code": "冬·三",
+		"category": "main",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "星光夜的小小送行",
+		"location": "星光山丘",
+		"scene_id": "starlight_hill",
+		"hint": "冬 8 日星光夜或随时找周伯补办，为试行班车送上一份暖意",
+		"npc": "station_master",
+		"requires": ["winter_c4_02_shift_trust"],
+		"branches": ["warm_cocoa_toast", "station_bell_ring", "lantern_keepsake"],
+		"facility_key": "winter_starlight_sendoff",
+	},
+	"winter_c4_04_trial_train_finale": {
+		"id": "winter_c4_04_trial_train_finale",
+		"code": "冬·四",
+		"category": "main",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "这一站有人接",
+		"location": "林间小站",
+		"scene_id": "station_path",
+		"hint": "送周伯第一次以乘客身份登车，选择随行或留站迎接下一位来客",
+		"npc": "station_master",
+		"requires": ["winter_c4_03_starlight_sendoff"],
+		"branches": ["ride_along", "stay_greet_next"],
+		"facility_key": "chapter4_winter_completed",
+	},
+	# Winter supporting short events (completing all 11 valley neighbors)
+	"short_kaka_safety_signs": {
+		"id": "short_kaka_safety_signs",
+		"code": "咔咔",
+		"category": "short",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "矿口的两块安全路牌",
+		"location": "微风松林",
+		"scene_id": "whispering_woods",
+		"hint": "帮认真纠结字体的咔咔画好矿口路牌，让它也能偶尔来参加共餐",
+		"npc": "skeleton",
+		"requires": ["autumn_c3_04_crate_names_done"],
+		"branches": ["neat_font", "big_arrow"],
+		"facility_key": "mine_safety_signs",
+	},
+	"short_baituan_beginner_slope": {
+		"id": "short_baituan_beginner_slope",
+		"code": "白团",
+		"category": "short",
+		"chapter": 4,
+		"scope": "public_facility",
+		"title": "慢行雪道与暖汤屋",
+		"location": "云顶滑雪场",
+		"scene_id": "tiny_ski",
+		"hint": "帮雪山教练白团布置新手也能安心来的慢行雪道与暖汤休息点",
+		"npc": "yeti",
+		"requires": ["autumn_c3_04_crate_names_done"],
+		"branches": ["warm_soup_hut", "gentle_flags"],
+		"facility_key": "ski_beginner_slope",
+	},
 }
 
 const ORDERED_PILOT_IDS: Array[String] = [
@@ -273,6 +574,50 @@ const ORDERED_MAIN_SPRING_IDS: Array[String] = [
 	"spring_s08_table_future",
 ]
 
+const ORDERED_MAIN_SUMMER_IDS: Array[String] = [
+	"summer_c2_01_storm_choice",
+	"summer_c2_02_second_repair",
+	"summer_c2_03_lantern_wish",
+	"summer_c2_04_after_rain",
+]
+
+const ORDERED_MAIN_AUTUMN_IDS: Array[String] = [
+	"autumn_c3_01_trial_terms",
+	"autumn_c3_02_flexible_delivery",
+	"autumn_c3_03_harvest_names",
+	"autumn_c3_04_crate_names_done",
+]
+
+const ORDERED_MAIN_WINTER_IDS: Array[String] = [
+	"winter_c4_01_shuttle_prep",
+	"winter_c4_02_shift_trust",
+	"winter_c4_03_starlight_sendoff",
+	"winter_c4_04_trial_train_finale",
+]
+
+const ORDERED_MAIN_ALL_IDS: Array[String] = [
+	"spring_s01_arrival",
+	"spring_s02_three_plots",
+	"spring_s03_bench",
+	"spring_s04_first_harvest",
+	"spring_s05_duty_roster",
+	"spring_s06_eaves_meal",
+	"spring_s07_festival_seat",
+	"spring_s08_table_future",
+	"summer_c2_01_storm_choice",
+	"summer_c2_02_second_repair",
+	"summer_c2_03_lantern_wish",
+	"summer_c2_04_after_rain",
+	"autumn_c3_01_trial_terms",
+	"autumn_c3_02_flexible_delivery",
+	"autumn_c3_03_harvest_names",
+	"autumn_c3_04_crate_names_done",
+	"winter_c4_01_shuttle_prep",
+	"winter_c4_02_shift_trust",
+	"winter_c4_03_starlight_sendoff",
+	"winter_c4_04_trial_train_finale",
+]
+
 const PRIORITY_ARC_IDS: Array[String] = [
 	"arc_zhoubo_2_lostfound",
 	"arc_zhoubo_3_dayoff",
@@ -286,7 +631,23 @@ const SHORT_EVENT_IDS: Array[String] = [
 	"short_mei_letter",
 	"short_amu_timber",
 	"short_shenmo_album",
+	"short_xinger_flower_bed",
+	"short_liushu_fish_board",
+	"short_gulu_mushroom_stall",
+	"short_aduan_copper_hammer",
+	"short_xiaocheng_producer_shelf",
+	"short_asu_pickup_cubbies",
+	"short_kaka_safety_signs",
+	"short_baituan_beginner_slope",
 ]
+
+
+static func get_events_by_chapter(chapter: int) -> Array[String]:
+	var out: Array[String] = []
+	for eid in EVENTS.keys():
+		if int((EVENTS[eid] as Dictionary).get("chapter", 1)) == chapter:
+			out.append(str(eid))
+	return out
 
 
 static func get_event(event_id: String) -> Dictionary:
@@ -305,12 +666,17 @@ static func is_unlocked(event_id: String, gs: Node) -> bool:
 
 static func get_pending_event_for_npc(npc_id: String, gs: Node) -> String:
 	# Priority: current main beat -> priority character arcs -> supporting short events.
-	for eid in ORDERED_MAIN_SPRING_IDS:
+	for eid in ORDERED_MAIN_ALL_IDS:
 		var ev: Dictionary = EVENTS.get(eid, {})
-		if str(ev.get("npc", "")) == npc_id and is_unlocked(eid, gs) and not gs.is_story_event_completed(eid):
+		if not is_unlocked(eid, gs) or gs.is_story_event_completed(eid):
+			continue
+		if str(ev.get("npc", "")) == npc_id:
 			return eid
 		# S03 bench can also be advanced at Grandma (mei_bench) or Lumberjack (wood_repair).
-		if eid == "spring_s03_bench" and npc_id in ["grandma", "lumberjack"] and is_unlocked(eid, gs) and not gs.is_story_event_completed(eid):
+		if eid == "spring_s03_bench" and npc_id in ["grandma", "lumberjack"]:
+			return eid
+		# Chapter 2 second repair, lantern wish & Chapter 4 shift trust allow Zhou Bo fallback.
+		if eid in ["summer_c2_02_second_repair", "summer_c2_03_lantern_wish", "winter_c4_02_shift_trust"] and npc_id == "station_master":
 			return eid
 	for eid in PRIORITY_ARC_IDS:
 		var ev: Dictionary = EVENTS.get(eid, {})
@@ -324,7 +690,7 @@ static func get_pending_event_for_npc(npc_id: String, gs: Node) -> String:
 
 
 static func get_active_primary_goal(gs: Node) -> Dictionary:
-	for eid in ORDERED_MAIN_SPRING_IDS:
+	for eid in ORDERED_MAIN_ALL_IDS:
 		if not gs.is_story_event_completed(eid):
 			var ev: Dictionary = EVENTS[eid]
 			return {
@@ -408,6 +774,12 @@ static func get_tomorrow_preview(gs: Node) -> String:
 		return "明日期待：梅婶已在林间小站屋檐下摆好备餐用品，随时可以约大家开饭。%s" % season_warn
 	if gs.is_story_event_completed("spring_s02_three_plots") and not gs.is_story_event_completed("spring_s03_bench"):
 		return "明日期待：周伯还在屋檐下惦记那张缺腿长凳，去林间小站帮他想想办法吧。%s" % season_warn
+	if gs.is_story_event_completed("summer_c2_01_storm_choice") and not gs.is_story_event_completed("summer_c2_02_second_repair"):
+		return "明日期待：邻居已经搭起了临时方案，抽空去把另一处屋檐或水沟补修好吧。%s" % season_warn
+	if gs.is_story_event_completed("autumn_c3_01_trial_terms") and not gs.is_story_event_completed("autumn_c3_02_flexible_delivery"):
+		return "明日期待：小城在等咱们的小批量试单回信，去和阿禾商量怎么搭配吧。%s" % season_warn
+	if gs.is_story_event_completed("winter_c4_02_shift_trust") and not gs.is_story_event_completed("winter_c4_04_trial_train_finale"):
+		return "明日期待：周伯的值班牌已经翻到休息面，试行班车就要到站啦！%s" % season_warn
 	var watered_cnt := 0
 	for k in gs.farm_plots.keys():
 		var p: Variant = gs.farm_plots[k]
@@ -417,3 +789,62 @@ static func get_tomorrow_preview(gs: Node) -> String:
 		return "明日期待：庭院里有 %d 株作物正在成长，记得清晨去照料与看看门前信箱。%s" % [watered_cnt, season_warn]
 	var goal := get_active_primary_goal(gs)
 	return "明日期待：%s —— %s%s" % [str(goal.get("title", "")), str(goal.get("location", "山谷")), season_warn]
+
+
+static func get_year_journal_summary(gs: Node) -> Dictionary:
+	var pf: Dictionary = gs.public_facilities if "public_facilities" in gs else {}
+	var done_cnt := 0
+	for eid in EVENTS.keys():
+		if gs.is_story_event_completed(str(eid)):
+			done_cnt += 1
+	var chapters := 0
+	if gs.is_story_event_completed("spring_s08_table_future"):
+		chapters += 1
+	if gs.is_story_event_completed("summer_c2_04_after_rain"):
+		chapters += 1
+	if gs.is_story_event_completed("autumn_c3_04_crate_names_done"):
+		chapters += 1
+	var finale_done: bool = gs.is_story_event_completed("winter_c4_04_trial_train_finale") or bool(pf.get("chapter4_winter_completed", false))
+	if finale_done:
+		chapters += 1
+	var highlights: Array[String] = []
+	var bench := str(pf.get("station_bench_style", ""))
+	if bench == "wood_repair":
+		highlights.append("长凳：阿木修好的新木接缝")
+	elif bench == "mei_bench":
+		highlights.append("长凳：梅婶借来的旧布坐垫")
+	var fix := str(pf.get("communal_table_fixture", ""))
+	if fix == "tea_corner":
+		highlights.append("长桌常设：公共茶角")
+	elif fix == "seed_swap":
+		highlights.append("长桌常设：种子交换格")
+	var s_first := str(pf.get("summer_first_repair", ""))
+	if s_first == "drainage_first":
+		highlights.append("夏雨：先疏通排水沟，后补修屋檐")
+	elif s_first == "eaves_first":
+		highlights.append("夏雨：先修补旧屋檐，后疏通水沟")
+	var deliv := str(pf.get("autumn_delivery_mode", ""))
+	if deliv == "reduce_order":
+		highlights.append("秋试单：协商减量稳品质")
+	elif deliv == "artisan_substitute":
+		highlights.append("秋试单：以加工品补足")
+	elif deliv == "defer_shipment":
+		highlights.append("秋试单：宽限顺延一班")
+	if bool(pf.get("zhoubo_duty_sign_rest", false)):
+		highlights.append("值班牌：第一次翻到了休息面")
+	var w_choice := str(gs.get_story_event_state("winter_c4_04_trial_train_finale").get("choice", ""))
+	if w_choice == "ride_along":
+		highlights.append("试行班车：陪周伯随行体验一程")
+	elif w_choice == "stay_greet_next":
+		highlights.append("试行班车：留在站台迎接下一位到站的人")
+	var summary_line := "本年度合影已收入《四季手账》 · 经历 %d/%d 件山谷小事（未完成的支线依然可以慢慢继续）" % [done_cnt, EVENTS.size()]
+	if not finale_done:
+		summary_line = "已完成 %d/4 章 · 经历 %d/%d 件山谷小事" % [chapters, done_cnt, EVENTS.size()]
+	return {
+		"completed_chapters": chapters,
+		"events_done": done_cnt,
+		"events_total": EVENTS.size(),
+		"finale_done": finale_done,
+		"highlights": highlights,
+		"summary_line": summary_line,
+	}

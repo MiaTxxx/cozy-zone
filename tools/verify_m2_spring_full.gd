@@ -36,7 +36,7 @@ func _run_all() -> void:
 
 	# 1. Verify 17 standalone Spring events and references
 	gs.reset_new_game("春季测试", "boy", "spring", "sunny")
-	_check(catalog.EVENTS.size() == 17, "Catalog has exactly 17 standalone Spring events")
+	_check(catalog.get_events_by_chapter(1).size() == 17, "Catalog has exactly 17 standalone Spring events")
 	var all_refs_ok := true
 	for eid in catalog.EVENTS.keys():
 		var ev: Dictionary = catalog.EVENTS[eid]

@@ -4147,6 +4147,10 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 		return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "准备早茶与点心", "is_visiting": true, "is_festival": false}
 	if npc_id == "station_master" and bool(public_facilities.get("zhoubo_dayoff_active", false)) and m >= 780 and m < 960:
 		return {"npc_id": npc_id, "scene": "stream_valley", "home": home, "activity": "去溪流花谷喝茶歇脚", "is_visiting": true, "is_festival": false}
+	if npc_id == "city_courier" and not str(public_facilities.get("station_pickup_cubbies", "")).is_empty() and m >= 840 and m < 960:
+		return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "在小站代收格旁歇脚喝茶", "is_visiting": true, "is_festival": false}
+	if npc_id == "skeleton" and not str(public_facilities.get("mine_safety_signs", "")).is_empty() and m >= 1020 and m < 1140:
+		return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "偶尔来小站参加屋檐共餐", "is_visiting": true, "is_festival": false}
 	if m < 720:
 		target = str(sched.get("morning_scene", home))
 		act = str(sched.get("morning_act", act))

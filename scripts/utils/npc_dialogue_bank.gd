@@ -293,6 +293,61 @@ static func get_context_daily_line(npc_id: String, gs: Node, seed_num: int) -> S
 	if hall_album and npc_id == "painter":
 		pool.append("共同画册挂进礼堂以后，我总算不怕画里留着修改痕迹了。")
 
+	# Chapter 2 — Summer ("雨停以前") gated memories
+	var summer_first := str(pf.get("summer_first_repair", ""))
+	var summer_both := bool(pf.get("summer_both_repaired", false))
+	var ch2_done: bool = bool(pf.get("chapter2_summer_completed", false)) or bool(gs.is_story_event_completed("summer_c2_04_after_rain"))
+	if gs.is_story_event_completed("summer_c2_01_storm_choice") and npc_id in ["station_master", "farmer", "angler"]:
+		if summer_first == "drainage_first":
+			pool.append("先疏通了排水沟，田埂稳当多了，候车亭旁暂时撑着临时雨棚也挺管用。")
+		elif summer_first == "eaves_first":
+			pool.append("先补好了旧屋檐，等车不用淋雨，水沟那边暂时铺着木板路好走得很。")
+	if summer_both and npc_id in ["station_master", "farmer", "grandma"]:
+		pool.append("屋檐和水沟都收拾利落了，那条雨天短路木板一到下雨天特别省脚力。")
+	if ch2_done and npc_id in ["station_master", "florist"]:
+		pool.append("灯会那晚河面上的光一直晃进心里，现在大家雨天也愿意往小站凑啦。")
+	if not str(pf.get("florist_trial_bed", "")).is_empty() and npc_id == "florist":
+		pool.append("花摊旁那小格试种区开得挺热闹，颜色每天都不太一样呢！")
+	if not str(pf.get("river_fish_board", "")).is_empty() and npc_id == "angler":
+		pool.append("河边新立的鱼情牌好使，连路过的孩子都会站着看两眼水纹。")
+	if not str(pf.get("gulu_mushroom_stall", "")).is_empty() and npc_id == "goblin":
+		pool.append("咕噜的新蘑菇摊摆好啦！昨天只算错了一颗红菇，比前天进步多咯！")
+
+	# Chapter 3 — Autumn ("把名字写在箱子上") gated memories
+	var delivery_mode := str(pf.get("autumn_delivery_mode", ""))
+	var ch3_done: bool = bool(pf.get("chapter3_autumn_completed", false)) or bool(gs.is_story_event_completed("autumn_c3_04_crate_names_done"))
+	if gs.is_story_event_completed("autumn_c3_02_flexible_delivery") and npc_id in ["farmer", "city_grocer"]:
+		if delivery_mode == "reduce_order":
+			pool.append("把试单数量减到刚刚好，大家交货轻松，品质反而更稳了。")
+		elif delivery_mode == "artisan_substitute":
+			pool.append("用果酱腌制品补足鲜菜差额这招真聪明，城里的熟客可喜欢了。")
+		elif delivery_mode == "defer_shipment":
+			pool.append("宽限顺延一班货之后，不用急着熬夜抢收，菜地也长得踏实。")
+	if ch3_done and npc_id in ["city_grocer", "city_courier", "station_master"]:
+		pool.append("箱子上写着山谷生产者名字以后，大家都开始期待冬天那趟试行班车了。")
+	if not str(pf.get("aduan_repaired_hammer", "")).is_empty() and npc_id == "blacksmith":
+		pool.append("师父那把旧铜锤修好摆上台面，干活的时候心里踏实多了。")
+	if bool(pf.get("grocer_producer_shelf", false)) and npc_id == "city_grocer":
+		pool.append("货架签写上大家的名字以后，客人买东西总爱问这是哪户种出来的。")
+	if not str(pf.get("station_pickup_cubbies", "")).is_empty() and npc_id in ["city_courier", "station_master"]:
+		pool.append("代收格一排排摆好以后，包裹不再扑空，下午两点到四点阿速还能喝口热茶歇歇脚。")
+
+	# Chapter 4 — Winter ("这一站有人接") gated memories
+	var duty_rest: bool = bool(pf.get("zhoubo_duty_sign_rest", false))
+	var ch4_done: bool = bool(pf.get("chapter4_winter_completed", false)) or bool(gs.is_story_event_completed("winter_c4_04_trial_train_finale"))
+	if duty_rest and npc_id in ["station_master", "grandma"]:
+		pool.append("那块守了半辈子的值班牌，总算第一次翻到温暖的「休息面」啦。")
+	if ch4_done and npc_id in ["station_master", "companion", "grandma", "farmer"]:
+		var w_choice := str(gs.get_story_event_state("winter_c4_04_trial_train_finale").get("choice", ""))
+		if w_choice == "ride_along":
+			pool.append("试行班车发车那天，陪周伯坐上车看风景的感觉，到现在心里还暖烘烘的。")
+		elif w_choice == "stay_greet_next":
+			pool.append("试行班车发车那天，你留在站台迎接下一位到站的人，这站台总算一直有人接啦。")
+	if not str(pf.get("mine_safety_signs", "")).is_empty() and npc_id == "skeleton":
+		pool.append("咔咔！矿口的两块安全路牌挂得笔直，忙完傍晚我还能去小站屋檐下蹭顿共餐！")
+	if not str(pf.get("ski_beginner_slope", "")).is_empty() and npc_id == "yeti":
+		pool.append("慢行雪道旁边煮好了热腾腾的暖汤，不管滑得多慢，来到雪山都开心！")
+
 	var base_list: Array = DAILY_LINES.get(npc_id, DAILY_LINES["companion"])
 	for raw in base_list:
 		var line := str(raw)

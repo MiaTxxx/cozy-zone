@@ -263,6 +263,33 @@ func _build_main_tab() -> void:
 			DialogueManager.call_deferred("start_story", "spring_s07_festival_seat")
 		)
 		_body.add_child(seat_btn)
+	elif _season == "summer" and ev_catalog.is_unlocked("summer_c2_03_lantern_wish", GameState) and not GameState.is_story_event_completed("summer_c2_03_lantern_wish"):
+		var lantern_btn := Button.new()
+		lantern_btn.text = "🏮 帮一位邻居布置河灯（灯会剧情）"
+		lantern_btn.custom_minimum_size = Vector2(0, 38)
+		lantern_btn.pressed.connect(func() -> void:
+			_close()
+			DialogueManager.call_deferred("start_story", "summer_c2_03_lantern_wish")
+		)
+		_body.add_child(lantern_btn)
+	elif _season == "autumn" and ev_catalog.is_unlocked("autumn_c3_03_harvest_names", GameState) and not GameState.is_story_event_completed("autumn_c3_03_harvest_names"):
+		var harvest_btn := Button.new()
+		harvest_btn.text = "📦 在署名摊位介绍三件山谷物产（丰收祭剧情）"
+		harvest_btn.custom_minimum_size = Vector2(0, 38)
+		harvest_btn.pressed.connect(func() -> void:
+			_close()
+			DialogueManager.call_deferred("start_story", "autumn_c3_03_harvest_names")
+		)
+		_body.add_child(harvest_btn)
+	elif _season == "winter" and ev_catalog.is_unlocked("winter_c4_03_starlight_sendoff", GameState) and not GameState.is_story_event_completed("winter_c4_03_starlight_sendoff"):
+		var sendoff_btn := Button.new()
+		sendoff_btn.text = "🚂 在星光夜为试行班车做小小送行（终章剧情）"
+		sendoff_btn.custom_minimum_size = Vector2(0, 38)
+		sendoff_btn.pressed.connect(func() -> void:
+			_close()
+			DialogueManager.call_deferred("start_story", "winter_c4_03_starlight_sendoff")
+		)
+		_body.add_child(sendoff_btn)
 
 	var guest_names: Array[String] = []
 	for gid in ["florist", "grandma", "painter", "blacksmith", "angler", "farmer", "companion"]:

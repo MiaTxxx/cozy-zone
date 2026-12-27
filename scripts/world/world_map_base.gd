@@ -677,15 +677,54 @@ func _get_weather_shader_targets(weather_id: String) -> Vector2:
 
 
 func _on_story_facility_state_changed() -> void:
-	if scene_id == "station_path":
-		_apply_station_story_visuals()
+	_apply_station_story_visuals()
+
+
+func _ensure_story_rect(parent: Node, node_name: String, pos: Vector2, sz: Vector2, col: Color, show_it: bool) -> void:
+	var r := parent.get_node_or_null(node_name) as ColorRect
+	if not show_it:
+		if r != null:
+			r.visible = false
+		return
+	if r == null:
+		r = ColorRect.new()
+		r.name = node_name
+		r.position = pos
+		r.size = sz
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(r)
+	r.color = col
+	r.visible = true
 
 
 func _apply_station_story_visuals() -> void:
-	if scene_id != "station_path":
-		return
 	var ysort := get_node_or_null("YSortRoot")
 	if ysort == null:
+		return
+	if scene_id == "stream_valley":
+		var trial_bed := str(GameState.public_facilities.get("florist_trial_bed", ""))
+		var bed_col := Color(0.46, 0.66, 0.94, 0.92) if trial_bed == "blue_bell" else Color(0.95, 0.62, 0.30, 0.92)
+		_ensure_story_rect(ysort, "FloristTrialBed", Vector2(610, 480), Vector2(28, 12), bed_col, not trial_bed.is_empty())
+		var fish_board := str(GameState.public_facilities.get("river_fish_board", ""))
+		_ensure_story_rect(ysort, "RiverFishBoard", Vector2(540, 520), Vector2(18, 14), Color(0.66, 0.50, 0.32, 0.95), not fish_board.is_empty())
+		return
+	if scene_id == "whispering_woods":
+		var gulu_stall := str(GameState.public_facilities.get("gulu_mushroom_stall", ""))
+		_ensure_story_rect(ysort, "GuluMushroomStall", Vector2(490, 460), Vector2(24, 14), Color(0.84, 0.32, 0.28, 0.94), not gulu_stall.is_empty())
+		var mine_signs := str(GameState.public_facilities.get("mine_safety_signs", ""))
+		_ensure_story_rect(ysort, "MineSafetySigns", Vector2(560, 430), Vector2(20, 12), Color(0.96, 0.84, 0.38, 0.96), not mine_signs.is_empty())
+		return
+	if scene_id == "tiny_ski":
+		var ski_rest := str(GameState.public_facilities.get("ski_beginner_slope", ""))
+		_ensure_story_rect(ysort, "SkiBeginnerSlopeRest", Vector2(520, 420), Vector2(26, 14), Color(0.92, 0.56, 0.30, 0.95), not ski_rest.is_empty())
+		return
+	if scene_id == "windmill_market":
+		var hammer_ok := not str(GameState.public_facilities.get("aduan_repaired_hammer", "")).is_empty()
+		_ensure_story_rect(ysort, "AduanHammerDisplay", Vector2(660, 470), Vector2(14, 10), Color(0.90, 0.66, 0.34, 0.96), hammer_ok)
+		var showcase_ok := (not str(GameState.public_facilities.get("autumn_harvest_showcase", "")).is_empty()) or bool(GameState.public_facilities.get("chapter3_autumn_completed", false))
+		_ensure_story_rect(ysort, "MarketProducerSign", Vector2(735, 505), Vector2(28, 12), Color(0.88, 0.78, 0.54, 0.96), showcase_ok)
+		return
+	if scene_id != "station_path":
 		return
 	# S01: Old station sign tilts until fixed with Zhou Bo.
 	var sign_node := ysort.get_node_or_null("StationSign") as Node2D
@@ -794,19 +833,24 @@ func _apply_station_story_visuals() -> void:
 		porch_node.visible = false
 	# Shen Mo shared album board (non-blocking)
 	var album_ok := bool(GameState.public_facilities.get("hall_shared_album", false))
-	var album_node := ysort.get_node_or_null("HallSharedAlbum") as ColorRect
-	if album_ok:
-		if album_node == null:
-			album_node = ColorRect.new()
-			album_node.name = "HallSharedAlbum"
-			album_node.size = Vector2(18, 14)
-			album_node.position = CC_ANCHOR + Vector2(38, 12)
-			album_node.color = Color(0.94, 0.89, 0.76, 0.95)
-			album_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ysort.add_child(album_node)
-		album_node.visible = true
-	elif album_node != null:
-		album_node.visible = false
+	_ensure_story_rect(ysort, "HallSharedAlbum", CC_ANCHOR + Vector2(38, 12), Vector2(18, 14), Color(0.94, 0.89, 0.76, 0.95), album_ok)
+	# Chapter 2 — Summer rain shelter, drainage channel & temporary measures (non-blocking)
+	var s_first := str(GameState.public_facilities.get("summer_first_repair", ""))
+	var s_both := bool(GameState.public_facilities.get("summer_both_repaired", false))
+	if shelter != null:
+		var show_shelter := s_both or not s_first.is_empty()
+		var shelter_col := Color(0.76, 0.56, 0.34, 0.94) if (s_both or s_first == "eaves_first") else Color(0.46, 0.60, 0.76, 0.88)
+		_ensure_story_rect(ysort, "SummerRainShelter", shelter.position + Vector2(-58, 16), Vector2(32, 10), shelter_col, show_shelter)
+		var drain_col := Color(0.38, 0.68, 0.86, 0.90) if (s_both or s_first == "drainage_first") else Color(0.74, 0.58, 0.38, 0.90)
+		_ensure_story_rect(ysort, "SummerDrainageChannel", shelter.position + Vector2(-24, 34), Vector2(46, 6), drain_col, show_shelter)
+		# Chapter 3 — A-Su pickup cubbies beside shelter (non-blocking)
+		var cubbies_ok := not str(GameState.public_facilities.get("station_pickup_cubbies", "")).is_empty()
+		_ensure_story_rect(ysort, "StationPickupCubbies", shelter.position + Vector2(-62, -4), Vector2(20, 14), Color(0.68, 0.48, 0.28, 0.95), cubbies_ok)
+		# Chapter 4 — Zhou Bo's duty sign flipped to rest side & Trial train banner
+		var duty_rest_ok := bool(GameState.public_facilities.get("zhoubo_duty_sign_rest", false))
+		_ensure_story_rect(ysort, "ZhouboDutySignRest", shelter.position + Vector2(36, -18), Vector2(18, 10), Color(0.96, 0.78, 0.36, 0.96), duty_rest_ok)
+		var train_ok := bool(GameState.public_facilities.get("trial_train_running", false)) or bool(GameState.public_facilities.get("year_epilogue_photo", false))
+		_ensure_story_rect(ysort, "TrialTrainBanner", shelter.position + Vector2(-18, -32), Vector2(36, 10), Color(0.84, 0.34, 0.28, 0.95), train_ok)
 
 
 func _on_season_changed(new_season: String) -> void:

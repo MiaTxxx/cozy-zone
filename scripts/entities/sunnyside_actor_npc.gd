@@ -163,10 +163,12 @@ func _on_day_started(_report: Dictionary) -> void:
 func _refresh_marker() -> void:
 	if marker_label == null:
 		return
+	var catalog := preload("res://scripts/utils/story_event_catalog.gd")
+	var has_story_ev := not catalog.get_pending_event_for_npc(actor_id, GameState).is_empty()
 	if flag_for_bang.is_empty():
-		marker_label.visible = false
+		marker_label.visible = has_story_ev
 	else:
-		marker_label.visible = not bool(GameState.get_flag(flag_for_bang, false))
+		marker_label.visible = (not bool(GameState.get_flag(flag_for_bang, false))) or has_story_ev
 
 
 func begin_sparring() -> void:

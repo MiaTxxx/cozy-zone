@@ -340,6 +340,9 @@ func _apply_effects_dict(d: Dictionary) -> void:
 			ev_key.contains("_heart_")
 			or ev_key.begins_with("story_")
 			or ev_key.begins_with("spring_")
+			or ev_key.begins_with("summer_")
+			or ev_key.begins_with("autumn_")
+			or ev_key.begins_with("winter_")
 			or ev_key.begins_with("arc_")
 			or ev_key.begins_with("short_")
 		)
@@ -387,6 +390,10 @@ func _apply_effects_dict(d: Dictionary) -> void:
 	if d.has("set_public_facility") and typeof(d["set_public_facility"]) == TYPE_DICTIONARY:
 		var pf_eff := d["set_public_facility"] as Dictionary
 		GameState.set_public_facility(str(pf_eff.get("key", "")), pf_eff.get("value", true))
+	if d.has("set_public_facilities") and typeof(d["set_public_facilities"]) == TYPE_DICTIONARY:
+		var pfs := d["set_public_facilities"] as Dictionary
+		for pf_k in pfs.keys():
+			GameState.set_public_facility(str(pf_k), pfs[pf_k])
 	if d.has("spring_bench_action"):
 		GameState.complete_spring_bench(str(d["spring_bench_action"]))
 	if bool(d.get("claim_ahe_seeds", false)):

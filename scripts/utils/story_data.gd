@@ -476,6 +476,379 @@ static func get_story(story_id: String) -> Dictionary:
 				"choices": []
 			}
 
+		# Chapter 2 — Summer ("雨停以前")
+		"summer_c2_01_storm_choice":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "入夏的第一场大雨要来了！别担心，庄稼和加工设备都护得稳稳的，不会被暴雨冲毁。"},
+					{"speaker": "farmer", "portrait": "farmer", "text": "只是人手有限——排水沟淤住了，旧屋檐也在滴水。柳叔说水流还会惊到河里的鱼群。今天咱们先收拾哪一头？另一头邻居会先搭个临时方案。"},
+				],
+				"choices": [
+					{"text": "先疏通排水沟（屋檐由邻居先搭临时雨棚）", "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "drainage_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "drainage_first", "summer_temp_measure": "temp_awning"}, "next_id": "summer_c2_01_drainage_done"},
+					{"text": "先修补旧屋檐（水沟旁由邻居先铺木板路）", "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "eaves_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "eaves_first", "summer_temp_measure": "plank_walkway"}, "next_id": "summer_c2_01_eaves_done"},
+				]
+			}
+
+		"summer_c2_01_drainage_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "石渠清出了一条畅通的水路，阿禾长舒一口气。候车亭另一边，周伯已经撑起了蓝灰色的临时雨棚。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "稳当！先保住水路和农田，回头咱们再把旧屋檐也修彻底。"},
+				],
+				"add_npc_friendship": {"npc_id": "farmer", "points": 45},
+				"choices": []
+			}
+
+		"summer_c2_01_eaves_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "松动的旧瓦重新排齐，屋檐下终于不再滴水。另一侧的水沟上，阿木帮忙架起了临时木板路。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "等车的人不会再淋湿啦！回头咱们再把水沟也疏通彻底。"},
+				],
+				"add_npc_friendship": {"npc_id": "station_master", "points": 45},
+				"choices": []
+			}
+
+		"summer_c2_02_second_repair":
+			return _build_summer_c2_02_second_repair()
+
+		"summer_c2_02_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "临时方案顺利收起，屋檐和水沟都补修完成。一条结实的雨天短路木板从站台一直通往花谷方向。"},
+					{"speaker": "angler", "portrait": "angler", "text": "水流顺畅多了，河面上的鱼群也安稳下来！谢谢你们没顾此失彼。"},
+				],
+				"add_npc_friendship": {"npc_id": "station_master", "points": 40},
+				"choices": []
+			}
+
+		"summer_c2_03_lantern_wish":
+			return {
+				"pages": [
+					{"speaker": "florist", "portrait": "florist", "text": "夏夜灯会的水面真亮呀！一盏小小的河灯，刚好能照见一个人今天心里最想做的事。"},
+					{"speaker": "florist", "portrait": "florist", "text": "你想帮哪位邻居一起把这盏灯放到湖面上？"},
+				],
+				"choices": [
+					{"text": "帮周伯放灯（愿老站台常有人安心落座）", "advance_story_event": {"id": "summer_c2_03_lantern_wish", "step": "done", "choice": "zhoubo", "completed": true, "delivered": true}, "set_public_facility": {"key": "summer_lantern_guest", "value": "zhoubo"}, "add_npc_friendship": {"npc_id": "station_master", "points": 35}, "next_id": "summer_c2_03_done"},
+					{"text": "帮阿禾放灯（愿小农场有人分担、不再硬扛）", "advance_story_event": {"id": "summer_c2_03_lantern_wish", "step": "done", "choice": "ahe", "completed": true, "delivered": true}, "set_public_facility": {"key": "summer_lantern_guest", "value": "ahe"}, "add_npc_friendship": {"npc_id": "farmer", "points": 35}, "next_id": "summer_c2_03_done"},
+					{"text": "帮柳叔放灯（愿溪水清亮、大家慢下来听水声）", "advance_story_event": {"id": "summer_c2_03_lantern_wish", "step": "done", "choice": "liushu", "completed": true, "delivered": true}, "set_public_facility": {"key": "summer_lantern_guest", "value": "liushu"}, "add_npc_friendship": {"npc_id": "angler", "points": 35}, "next_id": "summer_c2_03_done"},
+				]
+			}
+
+		"summer_c2_03_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "暖黄的河灯晃晃悠悠漂向湖心，谁也没急着催散场。每个人心里念叨的小事，都被夏夜的风轻轻接住了。"},
+				],
+				"give_item": {"id": "seafoam_pudding", "amount": 1},
+				"choices": []
+			}
+
+		"summer_c2_04_after_rain":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "第二场夏雨过去以后，小站屋檐没漏一滴水，雨天短路也走得干干净净。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "第二章《雨停以前》就先记在手账里吧！听说晴空小镇的小城想谈一笔山谷小批量试单，秋天正合适去聊聊。"},
+				],
+				"advance_story_event": {"id": "summer_c2_04_after_rain", "step": "done", "choice": "completed", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "chapter2_summer_completed", "value": true},
+				"set_flags": {"chapter2_summer_completed": true},
+				"add_coins": 80,
+				"add_npc_friendship": {"npc_id": "station_master", "points": 50},
+				"choices": []
+			}
+
+		"short_xinger_flower_bed":
+			return {
+				"pages": [
+					{"speaker": "florist", "portrait": "florist", "text": "我想在花摊角落试种一种颜色不太稳定的新花——就是怕开出来不整齐，不好意思摆卖。"},
+					{"speaker": "florist", "portrait": "florist", "text": "要是留一小格专门写「试种区」，你觉得先挑哪种？"},
+				],
+				"choices": [
+					{"text": "试试淡蓝色风铃草", "advance_story_event": {"id": "short_xinger_flower_bed", "step": "done", "choice": "blue_bell", "completed": true, "delivered": true}, "set_public_facility": {"key": "florist_trial_bed", "value": "blue_bell"}, "next_id": "short_xinger_flower_bed_done"},
+					{"text": "试试落日橙雏菊", "advance_story_event": {"id": "short_xinger_flower_bed", "step": "done", "choice": "sunset_daisy", "completed": true, "delivered": true}, "set_public_facility": {"key": "florist_trial_bed", "value": "sunset_daisy"}, "next_id": "short_xinger_flower_bed_done"},
+				]
+			}
+
+		"short_xinger_flower_bed_done":
+			return {
+				"pages": [
+					{"speaker": "florist", "portrait": "florist", "text": "哇，就这么办！颜色不整齐也没关系，本来每一朵花都不一样嘛。"},
+				],
+				"add_npc_friendship": {"npc_id": "florist", "points": 40},
+				"choices": []
+			}
+
+		"short_liushu_fish_board":
+			return {
+				"pages": [
+					{"speaker": "angler", "portrait": "angler", "text": "这场夏雨以后水流变了不少，我打算在河边竖一块鱼情观察牌，再标个临时放流点。你看哪一处更稳？"},
+				],
+				"choices": [
+					{"text": "上游缓弯处（水浅安静，适合小鱼）", "advance_story_event": {"id": "short_liushu_fish_board", "step": "done", "choice": "upper_bend", "completed": true, "delivered": true}, "set_public_facility": {"key": "river_fish_board", "value": "upper_bend"}, "next_id": "short_liushu_fish_board_done"},
+					{"text": "湖口芦苇边（水草丰厚，好认路）", "advance_story_event": {"id": "short_liushu_fish_board", "step": "done", "choice": "lake_reed", "completed": true, "delivered": true}, "set_public_facility": {"key": "river_fish_board", "value": "lake_reed"}, "next_id": "short_liushu_fish_board_done"},
+				]
+			}
+
+		"short_liushu_fish_board_done":
+			return {
+				"pages": [
+					{"speaker": "angler", "portrait": "angler", "text": "好眼力！老记录留着，新水纹也添上去——这样后来的人钓鱼就有谱喽。"},
+				],
+				"add_npc_friendship": {"npc_id": "angler", "points": 40},
+				"choices": []
+			}
+
+		"short_gulu_mushroom_stall":
+			return {
+				"pages": [
+					{"speaker": "goblin", "portrait": "goblin", "text": "咕噜数了三遍蘑菇：一、二、三……咦，刚才多出来那颗是不是被我当成红帽子吃掉了？"},
+					{"speaker": "goblin", "portrait": "goblin", "text": "咕噜想摆个矮矮的小摊卖蘑菇，就是怕人多的地方吵吵闹闹。帮咕噜挑个位置好不好？"},
+				],
+				"choices": [
+					{"text": "摆在松林入口安静的树荫边", "advance_story_event": {"id": "short_gulu_mushroom_stall", "step": "done", "choice": "quiet_edge", "completed": true, "delivered": true}, "set_public_facility": {"key": "gulu_mushroom_stall", "value": "quiet_edge"}, "next_id": "short_gulu_mushroom_stall_done"},
+					{"text": "摆在集市靠边的小转角，慢慢认识大家", "advance_story_event": {"id": "short_gulu_mushroom_stall", "step": "done", "choice": "market_corner", "completed": true, "delivered": true}, "set_public_facility": {"key": "gulu_mushroom_stall", "value": "market_corner"}, "next_id": "short_gulu_mushroom_stall_done"},
+				]
+			}
+
+		"short_gulu_mushroom_stall_done":
+			return {
+				"pages": [
+					{"speaker": "goblin", "portrait": "goblin", "text": "咕噜噜！太好啦，牌子写清楚「不还价，算错了会多送一颗」就行！"},
+				],
+				"add_npc_friendship": {"npc_id": "goblin", "points": 40},
+				"choices": []
+			}
+
+		# Chapter 3 — Autumn ("把名字写在箱子上")
+		"autumn_c3_01_trial_terms":
+			return {
+				"pages": [
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "晴空小镇的熟客很喜欢山谷特产，就是每次都要稳定收到一样的货。我不想拿大单子压垮你们，先试一笔小单怎么样？"},
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "条款先说好：数量不大、允许替代品、也能宽限一班。你想先试哪一类？"},
+				],
+				"choices": [
+					{"text": "当季鲜菜小试单", "advance_story_event": {"id": "autumn_c3_01_trial_terms", "step": "done", "choice": "fresh_veg", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_trial_contract", "value": "fresh_veg"}, "next_id": "autumn_c3_01_done"},
+					{"text": "果酱与发酵加工小试单", "advance_story_event": {"id": "autumn_c3_01_trial_terms", "step": "done", "choice": "artisan_jar", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_trial_contract", "value": "artisan_jar"}, "next_id": "autumn_c3_01_done"},
+					{"text": "鲜菜与山货混装箱", "advance_story_event": {"id": "autumn_c3_01_trial_terms", "step": "done", "choice": "mixed_crate", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_trial_contract", "value": "mixed_crate"}, "next_id": "autumn_c3_01_done"},
+				]
+			}
+
+		"autumn_c3_01_done":
+			return {
+				"pages": [
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "就这么定了！回去和阿禾商量一下怎么交货，不用为这一张单子把所有活动都停掉。"},
+				],
+				"add_npc_friendship": {"npc_id": "city_grocer", "points": 45},
+				"choices": []
+			}
+
+		"autumn_c3_02_flexible_delivery":
+			return _build_autumn_c3_02_flexible_delivery()
+
+		"autumn_c3_02_done":
+			return {
+				"pages": [
+					{"speaker": "farmer", "portrait": "farmer", "text": "能商量的订单才做得长久！箱子封面我也留好了空位，准备把生产者名字一起写上去。"},
+				],
+				"add_npc_friendship": {"npc_id": "farmer", "points": 45},
+				"choices": []
+			}
+
+		"autumn_c3_03_harvest_names":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "丰收祭的木箱摆满集市啦！今年咱们不只比谁种得大，还要替三件好物写上真正种它、照顾它的名字。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "你想优先把哪一组放上署名展台？"},
+				],
+				"choices": [
+					{"text": "庭院鲜菜与加工果酱（写上你与阿禾的名字）", "advance_story_event": {"id": "autumn_c3_03_harvest_names", "step": "done", "choice": "farm_and_artisan", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_harvest_showcase", "value": "farm_and_artisan"}, "next_id": "autumn_c3_03_done"},
+					{"text": "溪谷山货与鲜鱼（写上你与柳叔的名字）", "advance_story_event": {"id": "autumn_c3_03_harvest_names", "step": "done", "choice": "forage_and_fish", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_harvest_showcase", "value": "forage_and_fish"}, "next_id": "autumn_c3_03_done"},
+					{"text": "邻里协作礼盒（写上参与协助的伙伴们）", "advance_story_event": {"id": "autumn_c3_03_harvest_names", "step": "done", "choice": "coop_bundle", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_harvest_showcase", "value": "coop_bundle"}, "next_id": "autumn_c3_03_done"},
+				]
+			}
+
+		"autumn_c3_03_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "每个木箱角上都多了一张工整的手写名牌。过往客人第一次记住了，这些味道来自哪一块土地、哪一双手。"},
+				],
+				"give_item": {"id": "pumpkin_soup", "amount": 1},
+				"add_npc_friendship": {"npc_id": "station_master", "points": 40},
+				"choices": []
+			}
+
+		"autumn_c3_04_crate_names_done":
+			return {
+				"pages": [
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "试单反馈好得出奇！往后就按季节轮换这些小订单——既有持续经费，山谷里的人也守得住自己的节奏。"},
+					{"speaker": "city_courier", "portrait": "city_courier", "text": "有稳定包裹来往，恢复冬季试行班车终于有充分理由啦！第三章《把名字写在箱子上》，圆满记入你的手账！"},
+				],
+				"advance_story_event": {"id": "autumn_c3_04_crate_names_done", "step": "done", "choice": "completed", "completed": true, "delivered": true},
+				"set_public_facilities": {"chapter3_autumn_completed": true, "seasonal_rotation_orders": true},
+				"set_flags": {"chapter3_autumn_completed": true},
+				"add_coins": 100,
+				"add_npc_friendship": {"npc_id": "city_grocer", "points": 50},
+				"choices": []
+			}
+
+		"short_aduan_copper_hammer":
+			return {
+				"pages": [
+					{"speaker": "blacksmith", "portrait": "blacksmith", "text": "哼……这把师父留下的旧铜锤，我一直不敢上手修，怕自己敲坏了。今天陪我做个短试验吧？"},
+				],
+				"choices": [
+					{"text": "保留旧木柄，只加固锤头楔子", "advance_story_event": {"id": "short_aduan_copper_hammer", "step": "done", "choice": "keep_old_handle", "completed": true, "delivered": true}, "set_public_facility": {"key": "aduan_repaired_hammer", "value": "keep_old_handle"}, "next_id": "short_aduan_copper_hammer_done"},
+					{"text": "重新校平衡，准备以后修班车零件", "advance_story_event": {"id": "short_aduan_copper_hammer", "step": "done", "choice": "rebalance_head", "completed": true, "delivered": true}, "set_public_facility": {"key": "aduan_repaired_hammer", "value": "rebalance_head"}, "next_id": "short_aduan_copper_hammer_done"},
+				]
+			}
+
+		"short_aduan_copper_hammer_done":
+			return {
+				"pages": [
+					{"speaker": "blacksmith", "portrait": "blacksmith", "text": "……清脆得很！就摆在工作台显眼处。等试行班车确定，检查零件的事交给我。"},
+				],
+				"add_npc_friendship": {"npc_id": "blacksmith", "points": 45},
+				"choices": []
+			}
+
+		"short_xiaocheng_producer_shelf":
+			return {
+				"pages": [
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "我想在杂货铺货架上改用新木签——不再只写「产地：乡下」，而是老老实实写上山谷各位的名字。"},
+					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "多谢你帮忙核对这一排标签，客人们肯定会记住这群认真种东西的人。"},
+				],
+				"advance_story_event": {"id": "short_xiaocheng_producer_shelf", "step": "done", "choice": "producer_shelf", "completed": true, "delivered": true},
+				"set_public_facility": {"key": "grocer_producer_shelf", "value": true},
+				"add_npc_friendship": {"npc_id": "city_grocer", "points": 40},
+				"choices": []
+			}
+
+		"short_asu_pickup_cubbies":
+			return {
+				"pages": [
+					{"speaker": "city_courier", "portrait": "city_courier", "text": "呼——刚才又跑空一单，人不在家包裹没处签收。要是咱们设一排小代收格，我就不用来回急匆匆折腾了！"},
+					{"speaker": "city_courier", "portrait": "city_courier", "text": "你觉得设在哪里最顺路？"},
+				],
+				"choices": [
+					{"text": "放在林间小站候车亭屋檐旁", "advance_story_event": {"id": "short_asu_pickup_cubbies", "step": "done", "choice": "station_eaves", "completed": true, "delivered": true}, "set_public_facility": {"key": "station_pickup_cubbies", "value": "station_eaves"}, "next_id": "short_asu_pickup_cubbies_done"},
+					{"text": "放在风车集市告示板旁边", "advance_story_event": {"id": "short_asu_pickup_cubbies", "step": "done", "choice": "market_board", "completed": true, "delivered": true}, "set_public_facility": {"key": "station_pickup_cubbies", "value": "market_board"}, "next_id": "short_asu_pickup_cubbies_done"},
+				]
+			}
+
+		"short_asu_pickup_cubbies_done":
+			return {
+				"pages": [
+					{"speaker": "city_courier", "portrait": "city_courier", "text": "五星好评！这样我每天下午两点到四点还能去小站歇脚喝杯茶，总算不是永远在赶路啦！"},
+				],
+				"add_npc_friendship": {"npc_id": "city_courier", "points": 45},
+				"choices": []
+			}
+
+		# Chapter 4 — Winter ("这一站有人接")
+		"winter_c4_01_shuttle_prep":
+			return _build_winter_c4_01_shuttle_prep()
+
+		"winter_c4_01_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "站台上的冬日风铃被擦拭得发亮。每个人都按自己的方式，替即将出发的试行班车准备了一点小东西。"},
+				],
+				"add_npc_friendship": {"npc_id": "station_master", "points": 45},
+				"choices": []
+			}
+
+		"winter_c4_02_shift_trust":
+			return _build_winter_c4_02_shift_trust()
+
+		"winter_c4_02_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "值班牌轻轻转过半圈，第一次朝外亮出了温暖的「休息中」三个字。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "……好。这一站既然有人接，那老头子我也放心当一回乘客！"},
+				],
+				"add_npc_friendship": {"npc_id": "station_master", "points": 50},
+				"choices": []
+			}
+
+		"winter_c4_03_starlight_sendoff":
+			return {
+				"pages": [
+					{"speaker": "station_master", "portrait": "station_master", "text": "星光夜的山丘风有点凉，可看到大家围在一块儿替试行班车准备送行，心里头烫得很！"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "你想怎么为这趟车送上一份小小的暖意？"},
+				],
+				"choices": [
+					{"text": "端起一杯热可可，敬大家这一年的奔忙", "advance_story_event": {"id": "winter_c4_03_starlight_sendoff", "step": "done", "choice": "warm_cocoa_toast", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_starlight_sendoff", "value": "warm_cocoa_toast"}, "next_id": "winter_c4_03_done"},
+					{"text": "轻轻摇响老站台的铜铃，替班车报个平安", "advance_story_event": {"id": "winter_c4_03_starlight_sendoff", "step": "done", "choice": "station_bell_ring", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_starlight_sendoff", "value": "station_bell_ring"}, "next_id": "winter_c4_03_done"},
+					{"text": "挂上一盏星辉纸灯，照亮下一位来客的路", "advance_story_event": {"id": "winter_c4_03_starlight_sendoff", "step": "done", "choice": "lantern_keepsake", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_starlight_sendoff", "value": "lantern_keepsake"}, "next_id": "winter_c4_03_done"},
+				]
+			}
+
+		"winter_c4_03_done":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "星光落在雪坡和每个人的肩头。有人愿意回来，也有人能够安心出发——微风山谷的故事，正停在最温暖的一页。"},
+				],
+				"give_item": {"id": "hot_cocoa", "amount": 1},
+				"choices": []
+			}
+
+		"winter_c4_04_trial_train_finale":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "呜——久违的汽笛声穿过林间雾气，试行班车稳稳停靠在微风山谷小站。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "呵呵，头一回不是站在站台上摇旗子，而是提着小包袱上车！{player_name}，这一趟你想……"},
+				],
+				"choices": [
+					{"text": "陪周伯一起上车，随行体验这一程风景", "advance_story_event": {"id": "winter_c4_04_trial_train_finale", "step": "done", "choice": "ride_along", "completed": true, "delivered": true}, "set_public_facilities": {"chapter4_winter_completed": true, "year_epilogue_photo": true, "trial_train_running": true}, "next_id": "winter_c4_04_done"},
+					{"text": "留在站台挥手送行，迎接下一位到站的人", "advance_story_event": {"id": "winter_c4_04_trial_train_finale", "step": "done", "choice": "stay_greet_next", "completed": true, "delivered": true}, "set_public_facilities": {"chapter4_winter_completed": true, "year_epilogue_photo": true, "trial_train_running": true}, "next_id": "winter_c4_04_done"},
+				]
+			}
+
+		"winter_c4_04_done":
+			return _build_winter_c4_04_done()
+
+		"short_kaka_safety_signs":
+			return {
+				"pages": [
+					{"speaker": "skeleton", "portrait": "skeleton", "text": "咔咔！我正在给矿洞口画两块安全路牌——刚才纠结了半天，到底用哪种字体才最显眼呢？"},
+				],
+				"choices": [
+					{"text": "工整正楷，一眼就看得清清楚楚", "advance_story_event": {"id": "short_kaka_safety_signs", "step": "done", "choice": "neat_font", "completed": true, "delivered": true}, "set_public_facility": {"key": "mine_safety_signs", "value": "neat_font"}, "next_id": "short_kaka_safety_signs_done"},
+					{"text": "画个超大荧光箭头，闭着眼都不会走岔", "advance_story_event": {"id": "short_kaka_safety_signs", "step": "done", "choice": "big_arrow", "completed": true, "delivered": true}, "set_public_facility": {"key": "mine_safety_signs", "value": "big_arrow"}, "next_id": "short_kaka_safety_signs_done"},
+				]
+			}
+
+		"short_kaka_safety_signs_done":
+			return {
+				"pages": [
+					{"speaker": "skeleton", "portrait": "skeleton", "text": "咔咔咔！定稿挂上！阿木答应帮我盯一会儿岗，以后傍晚五点到七点，我也能去小站屋檐下蹭顿共餐啦！"},
+				],
+				"add_npc_friendship": {"npc_id": "skeleton", "points": 45},
+				"choices": []
+			}
+
+		"short_baituan_beginner_slope":
+			return {
+				"pages": [
+					{"speaker": "yeti", "portrait": "yeti", "text": "呼噜噜～大家都觉得雪山只有计时赛，可白团觉得雪道边的一碗暖汤跟纪录一样重要！"},
+					{"speaker": "yeti", "portrait": "yeti", "text": "我想给第一次上山的新手多留一点安心空间，先布置哪一项？"},
+				],
+				"choices": [
+					{"text": "在雪道旁支起暖汤休息点", "advance_story_event": {"id": "short_baituan_beginner_slope", "step": "done", "choice": "warm_soup_hut", "completed": true, "delivered": true}, "set_public_facility": {"key": "ski_beginner_slope", "value": "warm_soup_hut"}, "next_id": "short_baituan_beginner_slope_done"},
+					{"text": "拉一条宽宽的慢行新手旗道", "advance_story_event": {"id": "short_baituan_beginner_slope", "step": "done", "choice": "gentle_flags", "completed": true, "delivered": true}, "set_public_facility": {"key": "ski_beginner_slope", "value": "gentle_flags"}, "next_id": "short_baituan_beginner_slope_done"},
+				]
+			}
+
+		"short_baituan_beginner_slope_done":
+			return {
+				"pages": [
+					{"speaker": "yeti", "portrait": "yeti", "text": "呜呜！开心得想在雪地里打滚！不管是来刷纪录的还是来看雪喝汤的，白团都欢迎！"},
+				],
+				"add_npc_friendship": {"npc_id": "yeti", "points": 45},
+				"choices": []
+			}
+
 		"companion_yard_flower_thanks":
 			return {
 				"pages": [
@@ -1527,6 +1900,97 @@ static func _prepend_spring_event_choice(choices: Array, npc_id: String) -> void
 	})
 
 
+static func _build_summer_c2_02_second_repair() -> Dictionary:
+	var first := str(GameState.public_facilities.get("summer_first_repair", "drainage_first"))
+	var intro := "之前咱们先护住了水沟，临时雨棚也帮了好几天忙——今天把旧屋檐补修彻底吧！"
+	if first == "eaves_first":
+		intro = "之前咱们先护住了屋檐，临时木板路也派上了用场——今天把水沟彻底疏通吧！"
+	return {
+		"pages": [
+			{"speaker": "farmer", "portrait": "farmer", "text": intro},
+			{"speaker": "station_master", "portrait": "station_master", "text": "两处都修完以后，咱们顺手把雨天短路铺平，往后下雨出门就省事多啦。"},
+		],
+		"choices": [
+			{"text": "一起收尾补修并铺通雨天短路", "advance_story_event": {"id": "summer_c2_02_second_repair", "step": "done", "choice": "completed", "completed": true, "delivered": true}, "set_public_facilities": {"summer_both_repaired": true, "rain_shortcut_open": true}, "next_id": "summer_c2_02_done"},
+		]
+	}
+
+
+static func _build_autumn_c3_02_flexible_delivery() -> Dictionary:
+	var contract := str(GameState.public_facilities.get("autumn_trial_contract", "mixed_crate"))
+	var label := "混装箱"
+	if contract == "fresh_veg":
+		label = "当季鲜菜"
+	elif contract == "artisan_jar":
+		label = "果酱腌制品"
+	return {
+		"pages": [
+			{"speaker": "farmer", "portrait": "farmer", "text": "这次的「%s」小试单，要是收成稍微差一点，也不用硬撑着停掉手头所有事。小城同意咱们灵活调整。" % label},
+			{"speaker": "farmer", "portrait": "farmer", "text": "你想怎么完成这一班试单？"},
+		],
+		"choices": [
+			{"text": "协商适当减量，保证品质稳当", "advance_story_event": {"id": "autumn_c3_02_flexible_delivery", "step": "done", "choice": "reduce_order", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_delivery_mode", "value": "reduce_order"}, "next_id": "autumn_c3_02_done"},
+			{"text": "用果酱或腌制品补足鲜菜差额", "advance_story_event": {"id": "autumn_c3_02_flexible_delivery", "step": "done", "choice": "artisan_substitute", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_delivery_mode", "value": "artisan_substitute"}, "next_id": "autumn_c3_02_done"},
+			{"text": "提前打招呼，顺延一班交付", "advance_story_event": {"id": "autumn_c3_02_flexible_delivery", "step": "done", "choice": "defer_shipment", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_delivery_mode", "value": "defer_shipment"}, "next_id": "autumn_c3_02_done"},
+		]
+	}
+
+
+static func _build_winter_c4_01_shuttle_prep() -> Dictionary:
+	var pf: Dictionary = GameState.public_facilities
+	var hammer_line := "阿锻已经带着工具去检查旧零件了。"
+	if not str(pf.get("aduan_repaired_hammer", "")).is_empty():
+		hammer_line = "阿锻带着那把修好的旧铜锤，把轨道连接件挨个敲查了一遍。"
+	var comp_line := "伙伴也把这段时间的园艺笔记叠进了旅行袋。"
+	if bool(pf.get("companion_study_notes_on_table", false)):
+		comp_line = "伙伴也终于把那份外出学习的申请表放进了信封，准备跟班车一起出发。"
+	return {
+		"pages": [
+			{"speaker": "station_master", "portrait": "station_master", "text": "试行班车的日子终于敲定了！%s %s" % [hammer_line, comp_line]},
+			{"speaker": "station_master", "portrait": "station_master", "text": "梅婶正在厨房打包方便路上吃的饭盒。发车前你想先帮哪一边？"},
+		],
+		"choices": [
+			{"text": "帮阿锻再复核一遍班车零件清单", "advance_story_event": {"id": "winter_c4_01_shuttle_prep", "step": "done", "choice": "check_parts_aduan", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_shuttle_prep", "value": "check_parts_aduan"}, "next_id": "winter_c4_01_done"},
+			{"text": "帮梅婶把路上吃的饭盒与保温壶打包好", "advance_story_event": {"id": "winter_c4_01_shuttle_prep", "step": "done", "choice": "pack_lunch_mei", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_shuttle_prep", "value": "pack_lunch_mei"}, "next_id": "winter_c4_01_done"},
+			{"text": "再确认一遍大家发车当天的轮值表", "advance_story_event": {"id": "winter_c4_01_shuttle_prep", "step": "done", "choice": "help_roster_neighbors", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_shuttle_prep", "value": "help_roster_neighbors"}, "next_id": "winter_c4_01_done"},
+		]
+	}
+
+
+static func _build_winter_c4_02_shift_trust() -> Dictionary:
+	var tea_callback := ""
+	if bool(GameState.public_facilities.get("zhoubo_dayoff_active", false)):
+		tea_callback = "上回您放心去溪流花谷喝了一下午茶，站台不是照样热热闹闹的嘛？"
+	return {
+		"pages": [
+			{"speaker": "grandma", "portrait": "grandma", "text": "周伯还在站台门边来回踱步，总怕自己坐一趟车，回来就找不着钥匙。%s" % tea_callback},
+			{"speaker": "grandma", "portrait": "grandma", "text": "咱们一起把值班牌翻到「休息中」那一面，告诉他这一站有人接着呢！"},
+		],
+		"choices": [
+			{"text": "把周伯的值班牌翻到「休息面」", "advance_story_event": {"id": "winter_c4_02_shift_trust", "step": "done", "choice": "flipped_rest", "completed": true, "delivered": true}, "set_public_facility": {"key": "zhoubo_duty_sign_rest", "value": true}, "next_id": "winter_c4_02_done"},
+		]
+	}
+
+
+static func _build_winter_c4_04_done() -> Dictionary:
+	var cat := preload("res://scripts/utils/story_event_catalog.gd")
+	var summary: Dictionary = cat.get_year_journal_summary(GameState)
+	var w_choice := str(GameState.get_story_event_state("winter_c4_04_trial_train_finale").get("choice", ""))
+	var epilogue := "列车稳稳驶出山谷，又在黄昏前把大家带回熟悉的站台。旧照片旁边，多了一张今年所有人的合影。"
+	if w_choice == "stay_greet_next":
+		epilogue = "你留在站台上朝车窗挥手，直到汽笛声散去。没过多久，风吹来下一位旅人的脚步——旧照片旁，多了一张属于今年的合影。"
+	return {
+		"pages": [
+			{"speaker": "narrator", "portrait": "", "text": epilogue},
+			{"speaker": "narrator", "portrait": "", "text": "《四季手账》第四章《这一站有人接》已记入纪念页（%d/%d 件山谷小事）。\n终章之后生活照常继续，所有未完成的支线与收集包都将完整保留。" % [int(summary.get("events_done", 0)), int(summary.get("events_total", 37))]},
+		],
+		"set_flags": {"chapter4_winter_completed": true},
+		"add_npc_friendship": {"npc_id": "station_master", "points": 60},
+		"add_coins": 120,
+		"choices": []
+	}
+
+
 static func _build_farmer_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_farmer", false))
 	var pages: Array = []
@@ -1936,6 +2400,11 @@ static func _build_florist_hub() -> Dictionary:
 		"text": "请教杏儿打理花圃的小秘诀",
 		"next_id": "npc_florist_chat"
 	})
+	var fl_idx := 1 if (not bool(GameState.get_flag("got_floral_tea", false)) and choices.size() > 0) else 0
+	var fl_tmp: Array = []
+	_prepend_spring_event_choice(fl_tmp, "florist")
+	for ev_ch in fl_tmp:
+		choices.insert(fl_idx, ev_ch)
 
 	return {
 		"pages": pages,
@@ -2410,7 +2879,7 @@ static func _build_facility_wardrobe() -> Dictionary:
 
 static func _build_blacksmith_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_blacksmith", false))
-	return {
+	var res_bs := {
 		"pages": [
 			{
 				"speaker": "blacksmith",
@@ -2426,6 +2895,11 @@ static func _build_blacksmith_hub() -> Dictionary:
 			{"text": "回见，阿锻！", "next_id": ""}
 		]
 	}
+	var bs_tmp: Array = []
+	_prepend_spring_event_choice(bs_tmp, "blacksmith")
+	for ev_ch in bs_tmp:
+		(res_bs["choices"] as Array).insert(1, ev_ch)
+	return res_bs
 
 
 static func _build_angler_hub() -> Dictionary:
@@ -2446,6 +2920,7 @@ static func _build_angler_hub() -> Dictionary:
 		"affection_delta": 1 if not met else 0,
 		"choices": []
 	}
+	_prepend_spring_event_choice(res["choices"], "angler")
 	if not extra_gift.is_empty():
 		res["give_item"] = extra_gift
 	return res
@@ -2494,6 +2969,7 @@ static func _build_goblin_hub() -> Dictionary:
 		},
 		{"text": "先去林子里采点蘑菇再来", "next_id": ""}
 	]
+	_prepend_spring_event_choice(choices, "goblin")
 	return {
 		"pages": [
 			{
@@ -2525,7 +3001,7 @@ static func _build_skeleton_spar_win() -> Dictionary:
 
 static func _build_skeleton_hub() -> Dictionary:
 	var met := bool(GameState.get_flag("met_skeleton", false))
-	return {
+	var res_sk := {
 		"pages": [
 			{
 				"speaker": "skeleton",
@@ -2541,6 +3017,11 @@ static func _build_skeleton_hub() -> Dictionary:
 			{"text": "我先采几块矿石热热身", "next_id": ""}
 		]
 	}
+	var sk_tmp: Array = []
+	_prepend_spring_event_choice(sk_tmp, "skeleton")
+	for ev_ch in sk_tmp:
+		(res_sk["choices"] as Array).insert(1, ev_ch)
+	return res_sk
 
 
 static func _build_city_grocer_hub() -> Dictionary:
@@ -2577,6 +3058,7 @@ static func _build_city_grocer_hub() -> Dictionary:
 		},
 		{"text": "随便逛逛橱窗", "next_id": ""}
 	]
+	_prepend_spring_event_choice(choices, "city_grocer")
 	return {
 		"pages": [
 			{
@@ -2632,6 +3114,7 @@ static func _build_city_courier_hub() -> Dictionary:
 	var page_text := "嘀嘀——晴空速递员阿速随时待命！城里居民正求购山谷手作木艺礼盒与新鲜农牧特产，交一单立结 35 金币！"
 	if delivered_today:
 		page_text = "今天的货单都送完啦，明天还会有新的订单。送件人也要记得吃口热饭哦！"
+	_prepend_spring_event_choice(choices, "city_courier")
 	return {
 		"pages": [
 			{
@@ -2660,6 +3143,10 @@ static func _build_yeti_hub() -> Dictionary:
 			"next_id": "npc_yeti_medal_award"
 		})
 	choices.append({"text": "先在山顶看看雪景", "next_id": ""})
+	var yt_tmp: Array = []
+	_prepend_spring_event_choice(yt_tmp, "yeti")
+	for ev_ch in yt_tmp:
+		choices.insert(1, ev_ch)
 	return {
 		"pages": [
 			{
