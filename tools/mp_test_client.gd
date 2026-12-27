@@ -119,11 +119,20 @@ func _write_report() -> void:
 		_report["sleep_ready_count"] = int(_nm.get("sleep_ready_count"))
 		_report["total_online"] = int(_nm.get("online_player_count"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mp_test"))
-	var path := _report_path()
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(_report, "\t"))
-		f.close()
+	# Publish only a complete JSON file to the polling test runner.
+	var path := ProjectSettings.globalize_path(_report_path())
+	var temp := path + ".tmp"
+	var f := FileAccess.open(temp, FileAccess.WRITE)
+	if f == null:
+		push_error("Cannot write %s (error %d)" % [temp, FileAccess.get_open_error()])
+		quit(1)
+		return
+	var written := f.store_string(JSON.stringify(_report, "\t"))
+	f.close()
+	if not written or DirAccess.rename_absolute(temp, path) != OK:
+		push_error("Cannot publish %s" % path)
+		quit(1)
+		return
 	print("[MPClient:%s] report written -> %s" % [_role, path])
 	quit(0)
 
@@ -183,6 +192,20 @@ func _run() -> void:
 		return
 
 	_day_before = int(_gs.get("current_day"))
+	if _role in ["A", "B", "FarmReconnect"]:
+		_report["yard_machines"] = _gs.placed_machines.size()
+		_report["yard_plots"] = _gs.farm_plots.size()
+	if _role == "FarmReconnect":
+		var bed: Dictionary = _gs.get_farm_plot("yard_plot_carrot")
+		_report["watered"] = bed.get("watered", false)
+		_report["stage"] = bed.get("stage", -1)
+		_write_report()
+		return
+
+	# The two peers spawn in different private yards. Relay probes need a
+	# public zone, just like real players meeting outside their farms.
+	if _role in ["H20", "H21", "H26", "H27", "H28", "H29"]:
+		_nm.notify_zone_entered("whispering_woods", Vector2(240, 190))
 
 	if _spam_hellos:
 		# Replay the handshake several times on this one connection: a server
@@ -202,13 +225,16 @@ func _run() -> void:
 		_report["spam_hellos"] = true
 
 	if _role == "S1":
-		# Co-op sprinkler end-to-end: the server seeded a dry bed + a sprinkler;
-		# after a sleep vote the client-side machine must ask the server to water.
+		# Place a real sprinkler beside the private bed, then wait for settlement.
 		change_scene_to_file("res://scenes/world/cottage_yard.tscn")
 		await _wait(1.8)
 		_report["scene_loaded"] = current_scene != null
 		var s1_plot: Dictionary = _gs.get_farm_plot("yard_plot_carrot")
+		_report["farm_present"] = not s1_plot.is_empty()
 		_report["farm_before"] = bool(s1_plot.get("watered", false))
+		var bed := current_scene.get_node("YSortRoot/FarmPlotCarrot") as Node2D
+		_nm.send_place_machine("sprinkler", "cottage_yard", bed.position + Vector2.LEFT * 32.0)
+		await _wait(0.8)
 		_report["machines"] = (_gs.placed_machines as Array).size()
 		_nm.request_sleep_ready(true)
 		await _wait(3.5)
@@ -817,7 +843,7 @@ func _run() -> void:
 		return
 
 	if _load_world:
-		change_scene_to_file("res://scenes/world/cottage_yard.tscn")
+		change_scene_to_file("res://scenes/world/whispering_woods.tscn")
 		await _wait(1.2)
 		var ysort := current_scene.get_node_or_null("YSortRoot") if current_scene != null else null
 		var rp_root := ysort.get_node_or_null("RemotePlayers") if ysort != null else null
@@ -835,10 +861,15 @@ func _run() -> void:
 
 	if _role == "B":
 		# Cross-zone isolation: B dives into the mine, then comes back.
-		await _wait(4.0)
-		_nm.notify_zone_entered("mine", Vector2(120, 120), 3)
+		_nm.notify_zone_entered("whispering_woods", Vector2(240, 190))
+		var wait_for_a := 0.0
+		while _nm.remote_peers_in_zone.is_empty() and wait_for_a < 10.0:
+			await _wait(0.1)
+			wait_for_a += 0.1
+		await _wait(2.0)
+		_nm.notify_zone_entered("mine", Vector2(120, 120), 1)
 		await _wait(1.5)
-		_nm.notify_zone_entered("cottage_yard", Vector2(240, 190), -1)
+		_nm.notify_zone_entered("whispering_woods", Vector2(240, 190))
 		await _wait(0.8)
 	else:
 		# Sample the remote-player count right after B leaves the zone.
@@ -853,11 +884,15 @@ func _run() -> void:
 			_remote_count_after_mine = rp_root_a.get_child_count() if rp_root_a != null else 0
 		await _wait(1.2)
 
-	# Concurrent gather on the same node id: exactly one grant may survive.
-	_nm.send_gather_complete("yard_tree_1", "tree", "tree_01", "wood", 5, 30.0)
+	# Personal trees grant once per player, while a shared ore node settles once.
+	for i in 2:
+		_nm.send_gather_complete("whispering_woods_cherry_1", "tree", "", "wood", 5, 30.0)
+	var gems_before := int(_gs.get_item_count("crystal_gem"))
+	_nm.send_gather_complete("woods_ore_crystal", "ore", "", "crystal_gem", 2, 30.0)
 
 	# Independent wallets: A ships carrots, B ships pumpkins.
 	await _wait(1.2)
+	_report["ore_gain"] = int(_gs.get_item_count("crystal_gem")) - gems_before
 	var inv: Dictionary = _gs.get("inventory")
 	if _role == "A":
 		inv["carrot"] = 5

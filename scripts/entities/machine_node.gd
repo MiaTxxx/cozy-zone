@@ -209,7 +209,9 @@ func _on_day_started(_report: Dictionary) -> void:
 	if smid in ["sprinkler", "quality_sprinkler"]:
 		var radius := 96.0 if smid == "quality_sprinkler" else 56.0
 		if NetworkManager.is_client():
-			_water_nearby_plots_via_server(radius)
+			# Private sprinklers are settled server-side, including while offline.
+			if not uid.begins_with("farm_sprinkler_"):
+				_water_nearby_plots_via_server(radius)
 		else:
 			_water_nearby_plots(radius)
 	_sync()

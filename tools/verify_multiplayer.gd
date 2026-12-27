@@ -68,6 +68,7 @@ func _remove_tree(abs_dir: String) -> void:
 func _spawn_server(max_players: int = 16) -> void:
 	var args := PackedStringArray([
 		"--headless", "--rendering-driver", "dummy",
+		"--log-file", _abs_user(REPORT_DIR + "/server.log"),
 		"--path", _project_dir,
 		"--", "--dedicated-server",
 		"--port=%d" % SERVER_PORT,
@@ -76,6 +77,16 @@ func _spawn_server(max_players: int = 16) -> void:
 		"--save-dir=%s" % _abs_user(SAVE_DIR),
 	])
 	_server_pid = OS.create_process(_exe, args)
+
+
+func _stop_and_check_server() -> void:
+	OS.kill(_server_pid)
+	await _wait_pid_gone(_server_pid)
+	var log_path := REPORT_DIR + "/server.log"
+	var log_text := FileAccess.get_file_as_string(log_path)
+	_assert_true(not log_text.is_empty(), "dedicated server wrote its log")
+	_assert_true(not log_text.contains("Unable to send packet on channel"), "disconnect broadcasts skip closed ENet channels")
+	_assert_true(not log_text.contains("SCRIPT ERROR:"), "server completed without script errors")
 
 
 func _spawn_client(role: String, uid: String, token: String, password: String, load_world: bool = false, display_name: String = "", update_profile: bool = true, hair: String = "", spam_hellos: bool = false, soak: int = 0, name_for_new_only: bool = false) -> int:
@@ -147,21 +158,23 @@ func _run() -> void:
 	_project_dir = ProjectSettings.globalize_path("res://")
 	_reset_dirs()
 
-	# Seed a dry bed next to a sprinkler: the co-op client must ask the server to
-	# water it after the sleep vote (the dedicated server has no world geometry).
+	# Keep the shared world empty: the yard belongs to this player only.
 	var gs_mp := root.get_node("GameState")
 	var sm_mp := root.get_node("SaveManager")
 	gs_mp.call("reset_new_game", "洒水验收", "girl", "spring", "sunny")
 	(gs_mp.farm_plots as Dictionary).clear()
-	(gs_mp.inventory as Dictionary)["carrot_seed"] = 5
-	gs_mp.call("plant_crop", "yard_plot_carrot", "carrot")
+	gs_mp.auto_weather_cycle = false
 	(gs_mp.placed_machines as Array).clear()
 	gs_mp.machine_counter = 0
-	gs_mp.call("place_machine", "sprinkler", "cottage_yard", Vector2(552, 152))
 	sm_mp.call("save_mp_world", _abs_user(SAVE_DIR))
 	var uid_s1 := "bee33333000000000000000000000003"
 	var tok_s1 := "b".repeat(64)
 	var rec_s1: Dictionary = sm_mp.call("create_default_player_record", uid_s1, tok_s1, {"player_name": "洒水验收", "player_gender": "girl"})
+	rec_s1["inventory"]["sprinkler"] = 1
+	var farm: Dictionary = root.get_node("NetworkManager").farm_service.default_farm(uid_s1)
+	farm["farm_plots"]["yard_plot_carrot"] = {"crop": "carrot", "stage": 0, "watered": false}
+	farm["farm_plots"]["yard_plot_cabbage"] = {"crop": "cabbage", "stage": 0, "watered": false}
+	sm_mp.save_mp_farm(_abs_user(SAVE_DIR), uid_s1, farm)
 	sm_mp.call("save_mp_player", _abs_user(SAVE_DIR), rec_s1)
 
 	# A leftover server from an interrupted run would silently answer the
@@ -200,12 +213,17 @@ func _run() -> void:
 	var s1_spr := await _read_report("S1")
 	_assert_true(bool(s1_spr.get("connected", false)), "sprinkler client connected")
 	_assert_true(bool(s1_spr.get("scene_loaded", false)), "sprinkler client loaded the world")
+	_assert_true(bool(s1_spr.get("farm_present", false)), "the owner sees the private bed")
+	_assert_eq(int(s1_spr.get("machines", 0)), 1, "the sprinkler was placed")
 	_assert_eq(bool(s1_spr.get("farm_before", true)), false, "the seeded bed starts dry")
 	_assert_true(bool(s1_spr.get("farm_after", false)), "the sprinkler waters the bed after the day roll")
 	_assert_true(int(s1_spr.get("day", 0)) >= 2, "the sleep vote rolled the day")
 	await _wait(1.0)
 	var world_s1 := _read_json(_abs_user(SAVE_DIR).path_join("world.json"))
-	var plot_s1: Dictionary = (world_s1.get("farm_plots", {}) as Dictionary).get("yard_plot_carrot", {})
+	var farm_s1: Dictionary = sm_mp.load_mp_farm(_abs_user(SAVE_DIR), uid_s1)
+	var plot_s1: Dictionary = farm_s1.get("farm_plots", {}).get("yard_plot_carrot", {})
+	_assert_true(not world_s1.get("farm_plots", {}).has("yard_plot_carrot"), "private plots stay out of world.json")
+	_assert_eq(farm_s1.get("farm_plots", {}).get("yard_plot_cabbage", {}).get("watered"), false, "out-of-range bed stays dry")
 	_assert_true(bool(plot_s1.get("watered", false)), "the server records the sprinkler watering")
 	var shared_day_after_ab := int(s1_spr.get("day", 1)) + 1
 
@@ -231,24 +249,29 @@ func _run() -> void:
 	var b := await _read_report("B")
 	_assert_true(bool(a.get("connected", false)), "Client A connected")
 	_assert_true(bool(b.get("connected", false)), "Client B connected")
+	for visitor in [a, b]:
+		_assert_eq(visitor.get("yard_machines"), 0, "The owner's sprinkler stays out of other yards")
+		_assert_eq(visitor.get("yard_plots"), 0, "The owner's beds stay out of other yards")
 	_assert_true(int(a.get("remote_count_initial", 0)) >= 1, "A spawned a RemotePlayer for B on the same map")
 	_assert_eq(int(a.get("remote_count_after_mine", -1)), 0, "B leaving to the mine removes its RemotePlayer from A")
 	_assert_true(bool(a.get("peer_left_seen", false)), "A received peer-left when B changed zone")
 	_assert_true(bool(a.get("peer_rejoin_seen", false)), "A received peer-joined when B came back")
 
-	# --- concurrent gather must grant exactly once ---------------------------
-	var wood_a := int(a.get("wood", -1))
-	var wood_b := int(b.get("wood", -1))
-	var grant_total := (wood_a - 5) + (wood_b - 5)
-	_assert_eq(grant_total, 5, "Concurrent gather granted the reward exactly once")
-	_assert_true(wood_a == 10 or wood_b == 10, "Exactly one client received the wood reward")
+	# Personal trees have independent cooldowns. A shared vein has one winner.
+	_assert_eq(a.get("wood"), 10, "A collected the tree exactly once")
+	_assert_eq(b.get("wood"), 10, "B collected the same tree exactly once")
+	var ore_gains := [int(a.get("ore_gain", -1)), int(b.get("ore_gain", -1))]
+	ore_gains.sort()
+	_assert_eq(ore_gains, [0, 2], "Only one concurrent completion collected the shared ore")
 
 	# --- independent wallets + sleep vote -----------------------------------
 	_assert_true(bool(a.get("solo_sleep_did_not_settle", false)), "One sleeper alone must not advance the day")
 	_assert_true(bool(a.get("day_received", false)), "A received day-started after all players slept")
 	_assert_true(bool(b.get("day_received", false)), "B received day-started after all players slept")
-	_assert_eq(int(a.get("coins", 0)), 90, "A wallet got only its own carrot shipment (50+5*8)")
-	_assert_eq(int(b.get("coins", 0)), 83, "B wallet got only its own pumpkin shipment (50+3*11)")
+	var carrot_sale := 5 * int(gs_mp.ITEM_SELL_PRICES["carrot"])
+	var pumpkin_sale := 3 * int(gs_mp.ITEM_SELL_PRICES["pumpkin"])
+	_assert_eq(int(a.get("coins", 0)), 50 + carrot_sale, "A wallet got only its own carrot shipment")
+	_assert_eq(int(b.get("coins", 0)), 50 + pumpkin_sale, "B wallet got only its own pumpkin shipment")
 	_assert_eq(int(a.get("day", 0)), shared_day_after_ab, "Shared day advanced by the sleep vote")
 	_assert_eq(int(b.get("day", 0)), shared_day_after_ab, "Both clients share the same day")
 
@@ -261,18 +284,15 @@ func _run() -> void:
 	_assert_true(not rec_b.is_empty(), "players/<B>.json exists on the server")
 	_assert_eq(int(world.get("current_day", 0)), shared_day_after_ab, "world.json persisted the advanced day")
 	_assert_true(typeof(world.get("gather_cooldowns", null)) == TYPE_DICTIONARY, "world.json persists gather_cooldowns")
-	_assert_eq(int(rec_a.get("coins", 0)), 90, "A record persisted its own coins")
-	_assert_eq(int(rec_b.get("coins", 0)), 83, "B record persisted its own coins")
-	_assert_eq(int(rec_a.get("total_shipped_gold", 0)), 40, "A record only counts its own shipment")
-	_assert_eq(int(rec_b.get("total_shipped_gold", 0)), 33, "B record only counts its own shipment")
+	_assert_eq(int(rec_a.get("coins", 0)), 50 + carrot_sale, "A record persisted its own coins")
+	_assert_eq(int(rec_b.get("coins", 0)), 50 + pumpkin_sale, "B record persisted its own coins")
+	_assert_eq(int(rec_a.get("total_shipped_gold", 0)), carrot_sale, "A record only counts its own shipment")
+	_assert_eq(int(rec_b.get("total_shipped_gold", 0)), pumpkin_sale, "B record only counts its own shipment")
 
 	# --- restart persistence ------------------------------------------------
 	print("[VerifyMP] restarting server to verify persistence")
 	if _server_pid > 0:
-		OS.kill(_server_pid)
-		# Releasing UDP 17777 takes a moment; rebinding too early makes the new
-		# server exit and every following client silently fail to report.
-		await _wait_pid_gone(_server_pid)
+		await _stop_and_check_server()
 	_server_pid = -1
 	await _wait(1.0)
 	_spawn_server()
@@ -280,9 +300,15 @@ func _run() -> void:
 	_spawn_client("C", uid_a, token_a, SERVER_PASSWORD, false)
 	var c := await _read_report("C")
 	_assert_true(bool(c.get("connected", false)), "Client reconnected after server restart")
-	_assert_eq(int(c.get("coins", 0)), 90, "Restart restored A's coins")
+	_assert_eq(int(c.get("coins", 0)), 50 + carrot_sale, "Restart restored A's coins")
 	_assert_eq(int(c.get("day", 0)), shared_day_after_ab, "Restart restored the shared day")
 	_assert_eq(int(c.get("carrot", 0)), 0, "Restart restored A's shipped inventory (carrots left the bag)")
+	_spawn_client("FarmReconnect", uid_s1, tok_s1, SERVER_PASSWORD, false, "洒水验收", false)
+	var returning_owner := await _read_report("FarmReconnect")
+	_assert_true(bool(returning_owner.get("connected", false)), "The farm owner reconnected after restart")
+	_assert_eq(returning_owner.get("yard_machines"), 1, "The private sprinkler survived the restart")
+	_assert_eq(returning_owner.get("watered"), true, "The sprinkler watered the farm while the owner was offline")
+	_assert_eq(returning_owner.get("stage"), 1, "The private crop grew once while its owner was offline")
 
 	# --- duplicate display names + reconnect keeps the name -----------------
 	print("[VerifyMP] testing duplicate display names")
@@ -311,10 +337,7 @@ func _run() -> void:
 	# Name index must rebuild from players/*.json, keeping 小明#2 reserved.
 	print("[VerifyMP] restarting server to verify display-name index rebuild")
 	if _server_pid > 0:
-		OS.kill(_server_pid)
-		# Releasing UDP 17777 takes a moment; rebinding too early makes the new
-		# server exit and every following client silently fail to report.
-		await _wait_pid_gone(_server_pid)
+		await _stop_and_check_server()
 	_server_pid = -1
 	await _wait(1.0)
 	_spawn_server()
@@ -911,8 +934,7 @@ func _run() -> void:
 	# would sit in a ~30 s timeout with a vague error.
 	print("[VerifyMP] testing a full server")
 	if _server_pid > 0:
-		OS.kill(_server_pid)
-		await _wait_pid_gone(_server_pid)
+		await _stop_and_check_server()
 	_server_pid = -1
 	await _wait(1.0)
 	_spawn_server(4)
@@ -928,7 +950,7 @@ func _run() -> void:
 		"the refused uid left no player record")
 
 	if _server_pid > 0:
-		OS.kill(_server_pid)
+		await _stop_and_check_server()
 
 	# The identity file must be exactly as found: probes may not rename the player.
 	var ident_had_after := FileAccess.file_exists(ident_path)

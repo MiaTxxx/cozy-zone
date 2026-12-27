@@ -807,6 +807,15 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	_alive_peers.erase(peer_id)
+	# ENet may close several connections in a single poll. Skip RPCs to
+	# pending disconnects, but let each signal save its own player's data.
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null and enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		for pid in multiplayer.get_peers():
+			if _alive_peers.has(pid):
+				var remote := enet.get_peer(pid)
+				if remote == null or remote.get_state() != ENetPacketPeer.STATE_CONNECTED:
+					_alive_peers.erase(pid)
 	_rejected_peers.erase(peer_id)
 	peer_last_chat_ms.erase(peer_id)
 	_last_state_ms.erase(peer_id)
@@ -894,11 +903,12 @@ func _schedule_disconnect_peer(peer_id: int) -> void:
 	if tree == null:
 		return
 	await tree.create_timer(0.15).timeout
-	if mode == NetMode.DEDICATED_SERVER and multiplayer.multiplayer_peer != null:
-		if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-			var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-			if enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
-				enet.disconnect_peer(peer_id, true)
+	# A rejected client can close the transport before the grace period ends.
+	if mode != NetMode.DEDICATED_SERVER or not _rejected_peers.has(peer_id) or not _alive_peers.has(peer_id):
+		return
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null and enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		enet.disconnect_peer(peer_id, true)
 
 
 # Sliding-window limit for reward RPCs (gather / chest / rock / slime).
@@ -1376,7 +1386,8 @@ func rpc_hello(protocol_version: int, password: String, player_uid: String, auth
 		mine_combat_service.ensure_floor_monsters(fl, int(mf.get("seed", fl)))
 		welcome["mine_monsters"] = mine_combat_service.serialize_floor_monsters(fl)
 
-	rpc_welcome.rpc_id(sender_id, welcome)
+	if _alive_peers.has(sender_id):
+		rpc_welcome.rpc_id(sender_id, welcome)
 	_broadcast_zone_peer_joined(init_zone, sender_id)
 	_broadcast_online_count()
 	_broadcast_sleep_votes()
@@ -1440,6 +1451,7 @@ func rpc_welcome(welcome: Dictionary) -> void:
 		GameState.farm_plots = (f_view.get("farm_plots", {}) as Dictionary).duplicate(true)
 		GameState.tilled_plots = (f_view.get("tilled_plots", {}) as Dictionary).duplicate(true)
 		GameState.plot_fertilizers = (f_view.get("plot_fertilizers", {}) as Dictionary).duplicate(true)
+		_sync_private_sprinklers(f_view)
 		GameState.farm_changed.emit()
 		private_farm_synced.emit(f_owner, f_view)
 	if welcome.has("mine_floor_state"):
@@ -1594,7 +1606,8 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 		farm_service.cancel_eviction(sender_id)
 	peer_zones[sender_id] = zone_key
 	var snapshot := _collect_zone_peers_snapshot(zone_key, sender_id)
-	rpc_zone_snapshot.rpc_id(sender_id, zone_key, snapshot)
+	if _alive_peers.has(sender_id):
+		rpc_zone_snapshot.rpc_id(sender_id, zone_key, snapshot)
 	_broadcast_zone_peer_joined(zone_key, sender_id)
 	if scene_id == "mine" and mine_fl > 0:
 		var mf := _get_or_create_mine_floor(mine_fl)
@@ -1870,7 +1883,8 @@ func broadcast_server_clock(clock_minutes: int) -> void:
 	if mode != NetMode.DEDICATED_SERVER:
 		return
 	for pid in peers_by_id.keys():
-		rpc_sync_clock.rpc_id(int(pid), clock_minutes)
+		if _alive_peers.has(pid):
+			rpc_sync_clock.rpc_id(int(pid), clock_minutes)
 
 
 @rpc("authority", "unreliable_ordered")
@@ -2230,7 +2244,7 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 
 func send_farm_action(plot_id: String, crop_id: String, sprinkler_uid := "") -> void:
-	if mode != NetMode.CLIENT or not client_welcome_received:
+	if mode != NetMode.CLIENT or not client_welcome_received or not multiplayer.has_multiplayer_peer():
 		return
 	req_farm_action.rpc_id(1, plot_id, crop_id, sprinkler_uid)
 
@@ -2596,10 +2610,15 @@ func req_place_machine(machine_id: String, scene_id: String, pos: Vector2) -> vo
 		return
 	if not GameState.is_machine_item(machine_id) or not SceneManager.SCENES.has(scene_id):
 		return
+	if not pos.is_finite():
+		return
+	pos = pos.clamp(Vector2.ONE * -MAX_WORLD_POS, Vector2.ONE * MAX_WORLD_POS)
+	if scene_id == "cottage_yard" and machine_id in ["sprinkler", "quality_sprinkler"]:
+		_place_private_sprinkler(sender_id, machine_id, pos)
+		return
 	if GameState.placed_machines.size() >= MAX_PLACED_MACHINES:
 		_send_player_delta(sender_id, {}, "这片田园的设备已经摆满了")
 		return
-	pos = Vector2(clampf(pos.x, -MAX_WORLD_POS, MAX_WORLD_POS), clampf(pos.y, -MAX_WORLD_POS, MAX_WORLD_POS))
 	var rec: Dictionary = peers_by_id[sender_id]
 	if not _rec_consume_item(rec, machine_id, 1):
 		_send_player_delta(sender_id, {}, "背包里没有这台设备了")
@@ -2613,6 +2632,53 @@ func req_place_machine(machine_id: String, scene_id: String, pos: Vector2) -> vo
 	_send_player_delta(sender_id, {
 		"inventory_items": {machine_id: _rec_get_item(rec, machine_id)},
 	}, "已放置%s！" % str(GameState.get_machine_def(machine_id).get("name", machine_id)))
+
+
+func _place_private_sprinkler(sender_id: int, machine_id: String, pos: Vector2) -> void:
+	var owner := str(peer_farm_owner.get(sender_id, ""))
+	if owner.is_empty() or _peer_scene_id(sender_id) != "cottage_yard":
+		return
+	var rec: Dictionary = peers_by_id[sender_id]
+	var actor := str(rec["player_uid"])
+	var farm := farm_service.get_or_load_farm(server_save_dir, owner)
+	var permission := farm_service.can_perform_action(farm, actor, sender_id, "can_decorate", social_service.are_friends(actor, owner))
+	if not permission["ok"]:
+		_send_player_delta(sender_id, {}, permission["message"])
+		return
+	if farm["placed_machines"].size() >= MAX_PLACED_MACHINES:
+		_send_player_delta(sender_id, {}, "这片田园的设备已经摆满了")
+		return
+	if not _rec_consume_item(rec, machine_id, 1):
+		_send_player_delta(sender_id, {}, "背包里没有这台设备了")
+		return
+	farm["machine_counter"] += 1
+	var record := {
+		"uid": "farm_sprinkler_%s_%d" % [owner, farm["machine_counter"]],
+		"machine_id": machine_id, "scene_id": "cottage_yard", "x": pos.x, "y": pos.y,
+	}
+	farm["placed_machines"].append(record)
+	farm_service.save_farm(server_save_dir, owner)
+	for pid in peer_farm_owner:
+		if peer_farm_owner[pid] == owner and _alive_peers.has(pid):
+			sync_machine_added.rpc_id(int(pid), record)
+	_send_player_delta(sender_id, {"inventory_items": {machine_id: _rec_get_item(rec, machine_id)}}, "已放置洒水器")
+
+
+func _sync_private_sprinklers(view: Dictionary) -> void:
+	# Replace only farm-scoped equipment, preserving shared processing machines.
+	var removed := false
+	for i in range(GameState.placed_machines.size() - 1, -1, -1):
+		if str(GameState.placed_machines[i].get("uid", "")).begins_with("farm_sprinkler_"):
+			GameState.placed_machines.remove_at(i)
+			removed = true
+	var machines: Variant = view.get("placed_machines")
+	if machines is Array:
+		for machine in machines:
+			if machine is Dictionary and str(machine.get("uid", "")).begins_with("farm_sprinkler_"):
+				GameState.placed_machines.append(machine.duplicate(true))
+				machine_added_synced.emit(machine)
+	if removed:
+		GameState.state_changed.emit()
 
 
 @rpc("authority", "reliable")
@@ -2669,7 +2735,8 @@ func _apply_machine_interact(sender_id: int, uid: String) -> void:
 		m["input"] = ""
 		_machine_collect_msec[uid] = now_ms
 		for pid in peers_by_id.keys():
-			sync_machine_updated.rpc_id(int(pid), uid, m.duplicate(true))
+			if _alive_peers.has(pid):
+				sync_machine_updated.rpc_id(int(pid), uid, m.duplicate(true))
 		_send_player_delta(sender_id, {
 			"inventory_items": {output_id: _rec_get_item(rec, output_id)},
 		}, "收取成品：%s ×%d" % [str(GameState.ITEM_NAMES.get(output_id, output_id)), output_count])
@@ -2726,7 +2793,8 @@ func _apply_machine_interact(sender_id: int, uid: String) -> void:
 	m["output_count"] = 1
 	m["input"] = input_id
 	for pid in peers_by_id.keys():
-		sync_machine_updated.rpc_id(int(pid), uid, m.duplicate(true))
+		if _alive_peers.has(pid):
+			sync_machine_updated.rpc_id(int(pid), uid, m.duplicate(true))
 	_send_player_delta(sender_id, {
 		"inventory_items": inv_delta,
 	}, "开始加工：%s → %s（%d天）" % [
@@ -3661,6 +3729,8 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 
 	# 4. Send targeted rpc_day_started to each client
 	for pid in peers_by_id.keys():
+		if not _alive_peers.has(pid):
+			continue
 		var rec: Dictionary = peers_by_id[pid]
 		var report: Dictionary = per_peer_reports[pid]
 		var personal_sync := {
@@ -3675,7 +3745,15 @@ func server_trigger_new_day(is_two_am_timeout: bool) -> void:
 			"animals_cared_today": {},
 			"available_quests": rec.get("available_quests", []),
 		}
-		rpc_day_started.rpc_id(int(pid), world_sync, personal_sync, report)
+		# The public snapshot must not overwrite the farm being visited.
+		var snapshot := world_sync
+		if peer_farm_owner.has(pid):
+			var farm := farm_service.get_or_load_farm(server_save_dir, peer_farm_owner[pid])
+			snapshot = world_sync.duplicate()
+			for key in ["farm_plots", "tilled_plots", "plot_fertilizers"]:
+				snapshot[key] = farm[key]
+			snapshot["placed_machines"] = world_sync["placed_machines"] + farm["placed_machines"]
+		rpc_day_started.rpc_id(int(pid), snapshot, personal_sync, report)
 	_broadcast_sleep_votes()
 	print("[Server] New day settled -> %s (timeout=%s, players=%d)" % [
 		GameState.get_date_text(), str(is_two_am_timeout), peers_by_id.size()
@@ -4202,6 +4280,7 @@ func rpc_private_farm_sync(owner_uid: String, farm_view: Dictionary, switch_scen
 	GameState.farm_plots = (farm_view.get("farm_plots", {}) as Dictionary).duplicate(true)
 	GameState.tilled_plots = (farm_view.get("tilled_plots", {}) as Dictionary).duplicate(true)
 	GameState.plot_fertilizers = (farm_view.get("plot_fertilizers", {}) as Dictionary).duplicate(true)
+	_sync_private_sprinklers(farm_view)
 	GameState.farm_changed.emit()
 	private_farm_synced.emit(owner_uid, farm_view)
 	if switch_scene and GameState.current_scene_id != "cottage_yard":
