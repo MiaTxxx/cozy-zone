@@ -14,15 +14,21 @@
   <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="styles.css?v=seasons">
+  <script defer src="app.js?v=seasons"></script>
+  <script defer src="scenery.js"></script>
 </head>
 <body data-page="index">
   <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
   <main id="main">
     <section class="hero" data-season="spring" aria-label="微风山谷">
-      <img class="landscape" src="art/title_backdrop.png" alt="小溪流过开满樱花的橡树小屋" fetchpriority="high">
-      <div class="weather" aria-hidden="true"></div>
+      <div class="scenery">
+        <img class="landscape visible" data-view="spring" src="art/spring.webp" alt="晨光照进樱花树下的小院" fetchpriority="high">
+        <img class="landscape" data-view="summer" src="art/summer.webp" alt="傍晚的镜湖边，木船停在点灯的栈桥旁" fetchpriority="low" aria-hidden="true">
+        <img class="landscape" data-view="autumn" src="art/autumn.webp" alt="金色麦田里，风车旁堆着刚收获的南瓜" fetchpriority="low" aria-hidden="true">
+        <img class="landscape" data-view="winter" src="art/winter.webp" alt="雪夜的林间小站，蒸汽列车亮着暖灯" fetchpriority="low" aria-hidden="true">
+        <canvas class="weather" aria-hidden="true"></canvas>
+      </div>
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1><img src="art/title_logo.png" alt="Cozy Zone"><span>温柔田园</span></h1>
@@ -33,7 +39,7 @@
           </div>
           <div class="platform" data-icon="windows">Windows 64 位　·　v0.5.0　·　单人 / 联机</div>
         </div>
-        <div class="season-switch" role="group" aria-label="切换四季景色">
+        <div class="season-switch" role="group" aria-label="切换四季景色和音乐">
           <button type="button" data-choice="spring" aria-pressed="true" data-icon="flower">春</button>
           <button type="button" data-choice="summer" aria-pressed="false" data-icon="sun">夏</button>
           <button type="button" data-choice="autumn" aria-pressed="false" data-icon="leaf">秋</button>

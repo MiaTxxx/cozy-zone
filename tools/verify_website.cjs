@@ -60,7 +60,23 @@ async function run(browser) {
   for (const season of ["summer", "autumn", "winter", "spring"]) {
     await page.click('[data-choice="' + season + '"]');
     assert.equal(await page.getAttribute(".hero", "data-season"), season);
+    const scene = page.locator('.landscape.visible[data-view="' + season + '"]');
+    await scene.waitFor();
+    assert.equal(await scene.getAttribute("src"), "art/" + season + ".webp");
+    assert.ok(await scene.evaluate(img => img.naturalWidth > 0 && getComputedStyle(img).filter === "none"));
+    assert.equal(await page.locator('.landscape[aria-hidden="false"]').count(), 1);
   }
+  // Reduced motion starts paused. Check that the canvas moves only when enabled.
+  const canvasMoves = () => page.locator("canvas.weather").evaluate(async canvas => {
+    const before = canvas.toDataURL();
+    await new Promise(resolve => setTimeout(resolve, 175));
+    return canvas.toDataURL() !== before;
+  });
+  assert.equal(await canvasMoves(), false);
+  await page.click(".motion");
+  assert.equal(await canvasMoves(), true);
+  await page.click(".motion");
+  assert.equal(await canvasMoves(), false);
   const videos = page.locator(".clip video, #trailer video");
   assert.equal(await videos.count(), 4);
   for (const video of await videos.all()) {
@@ -89,6 +105,7 @@ async function run(browser) {
     for (const s of ["spring", "summer", "winter"]) document.querySelector('[data-choice="' + s + '"]').click();
   });
   await playing("winter");
+  await page.locator('.landscape.visible[data-view="winter"]').waitFor();
   if (await page.locator("#trailer video").evaluate(v => v.canPlayType('video/mp4; codecs="avc1.64001F, mp4a.40.2"'))) {
     await page.click("#watch");
     await page.waitForFunction(() => document.querySelector("#music").paused);

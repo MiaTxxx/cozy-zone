@@ -265,7 +265,6 @@
   trailer.onclose = () => video.pause();
 
   const hero = document.querySelector(".hero");
-  const weather = hero.querySelector(".weather");
   const motion = hero.querySelector(".motion");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   function setMotion(paused) {
@@ -276,12 +275,4 @@
   motion.onclick = () => setMotion(!hero.classList.contains("still"));
   reduced.addEventListener("change", () => setMotion(reduced.matches));
   setMotion(reduced.matches);
-  for (let n = 0; n < 32; n++) {
-    const petal = document.createElement("i");
-    petal.style.left = Math.random() * 105 - 5 + "%";
-    petal.style.animationDelay = -Math.random() * 16 + "s";
-    petal.style.animationDuration = 7 + Math.random() * 10 + "s";
-    petal.style.setProperty("--size", 4 + Math.random() * 7 + "px");
-    weather.append(petal);
-  }
 })();

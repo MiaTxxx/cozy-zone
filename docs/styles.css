@@ -67,11 +67,15 @@ p+p {margin-top:10px}
 .site-footer .brand {margin-right:auto;font-size:23px}
 .site-footer img {width:40px}
 
-/* The sign and scenery are the same pixel art as the game's title screen. */
+/* Seasonal panoramas sit behind the original wooden title sign. */
 .hero {position:relative;isolation:isolate;background:#b4cda2;overflow:hidden}
-.landscape,.weather,.hero:before,.hero:after {position:absolute;inset:0;z-index:-2;height:100%;pointer-events:none}
-.landscape {object-fit:cover;object-position:50% 48%;image-rendering:pixelated;filter:saturate(1.17);transition:filter .65s}
-.hero:before {content:"";z-index:-1;background:linear-gradient(0deg,#25492777,transparent 23%),radial-gradient(ellipse 37% 46% at 32% 59%,#38291273,transparent)}
+.scenery,.landscape,.weather,.hero:before,.hero:after {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scenery {z-index:-2}
+.landscape {object-fit:cover;object-position:50% 52%;opacity:0;transition:opacity 0s .65s}
+.landscape[data-view=autumn] {object-position:54% 6%}
+.landscape.visible {z-index:1;opacity:1;transition:opacity .65s ease}
+.weather {z-index:2}
+.hero:before {content:"";z-index:-1;background:linear-gradient(0deg,#1c211b6b,transparent 24%),radial-gradient(ellipse 36% 49% at 32% 57%,#291c18a8,transparent)}
 .hero:after {content:"";inset:auto 0 -1px;height:19px;z-index:1;background:var(--paper);
   clip-path:polygon(0 42%,4% 42%,4% 55%,9% 55%,9% 32%,15% 32%,15% 54%,18% 54%,18% 70%,26% 70%,26% 42%,31% 42%,31% 28%,34% 28%,34% 45%,43% 45%,43% 64%,49% 64%,49% 39%,54% 39%,54% 52%,62% 52%,62% 35%,68% 35%,68% 60%,73% 60%,73% 40%,80% 40%,80% 63%,86% 63%,86% 38%,92% 38%,92% 55%,97% 55%,97% 28%,100% 28%,100% 100%,0 100%)}
 .hero-inner {position:relative;display:flex;align-items:center;min-height:clamp(560px,45vw,780px);padding:48px 0 96px}
@@ -97,18 +101,6 @@ p+p {margin-top:10px}
 .motion {right:0;width:44px;height:44px;border-radius:50%}
 .motion:hover {background:#41321e}
 .motion svg {width:18px}
-.weather {z-index:-1}
-.weather i {position:absolute;top:-5%;width:var(--size);height:calc(var(--size)*.68);border-radius:80% 5%;background:#ffd3db;box-shadow:1px 1px #ed96aa;animation:fall linear infinite}
-@keyframes fall {0% {transform:translate(0,-5vh) rotate(0)} 50% {transform:translate(7vw,44vh) rotate(218deg)} 100% {transform:translate(4vw,115vh) rotate(490deg)}}
-.hero[data-season=summer] .landscape {filter:hue-rotate(25deg) saturate(1.45) brightness(.86)}
-[data-season=summer] .weather i {background:#ffffad;box-shadow:0 0 10px 3px #fff55c;border-radius:50%;height:var(--size);animation:glow ease-in-out infinite}
-@keyframes glow {0%,100%{opacity:0;transform:translateY(80vh)}40%{opacity:.95;transform:translate(45px,45vh)}70%{opacity:0;transform:translate(-60px,28vh)}}
-.hero[data-season=autumn] .landscape {filter:sepia(.46) hue-rotate(-24deg) saturate(1.95)}
-[data-season=autumn] .weather i {background:#ef7b24;box-shadow:2px 1px #be4a1a;height:var(--size)}
-.hero[data-season=winter] .landscape {filter:grayscale(.7) brightness(1.23) contrast(.85)}
-.hero[data-season=winter] .weather {background:#81c2ff35}
-[data-season=winter] .weather i {background:white;border-radius:50%;height:var(--size);box-shadow:0 0 4px white}
-.still .weather i {animation-play-state:paused}
 .home-section {margin-block:56px 80px}
 .heading {text-align:center;margin-bottom:32px}
 .heading :is(h1,h2) {display:flex;align-items:center;justify-content:center;gap:16px;letter-spacing:.05em}
@@ -160,19 +152,25 @@ dialog img,dialog video {object-fit:contain;max-height:77dvh}
   #music-toggle {margin-left:auto}
 }
 @media(max-width:1080px){
-  .hero-copy {width:58%}
+  .hero-copy {width:53%}
+  .landscape {object-position:57% center}
+  .landscape[data-view=autumn] {object-position:67% 6%}
   .hero-copy .btn {font-size:16px;padding:8px 16px;min-height:48px}
   .features {gap:14px}
   .feature h3 {font-size:18px;margin-inline:6px;gap:6px}
   .feature p,.feature>a {margin-inline:6px}
 }
 @media(max-width:760px){
-  .hero-inner {align-items:start;justify-content:center;padding:45px 0 120px;min-height:580px}
-  .hero-copy {width:min(100%,470px)}
-  .landscape {object-position:74% center}
-  .hero:before {background:linear-gradient(180deg,transparent 12%,#30180077 44%,transparent 76%,#142a1499)}
+  .hero-inner {justify-content:center;align-items:stretch;padding:21px 0 102px;min-height:610px}
+  .hero-copy {width:min(100%,470px);display:flex;flex-direction:column;justify-content:end}
+  .landscape {object-position:79% center}
+  .landscape[data-view=summer] {object-position:71% center}
+  .landscape[data-view=autumn] {object-position:83% center}
+  .landscape[data-view=winter] {object-position:66% center}
+  .hero:before {background:linear-gradient(180deg,transparent 42%,#23180d73 63%,#1e1b10a1 100%)}
   .hero-copy p {margin:14px 0 18px}
-  .hero-copy h1 span {font-size:clamp(16px,4.6vw,23px)}
+  .hero-copy h1 {width:min(81%,320px);margin:0 auto auto}
+  .hero-copy h1 span {font-size:clamp(14px,3.9vw,18px)}
   .features,.news {grid-template-columns:1fr}
   .feature h3 {font-size:21px}
   .home-section {margin-block:38px 50px}
@@ -197,7 +195,7 @@ dialog img,dialog video {object-fit:contain;max-height:77dvh}
   .brand img {width:36px}
   .bar .small {font-size:14px;min-height:36px;padding:4px 10px;gap:5px}
   .menu {width:32px}
-  .hero-inner {min-height:clamp(500px,65svh,600px);padding-top:50px}
+  .hero-inner {min-height:clamp(510px,69svh,610px);padding-bottom:92px}
   .hero-copy p {font-size:clamp(16px,4.7vw,21px);letter-spacing:.02em}
   .hero-copy .actions {gap:10px}
   .hero-copy .btn {gap:6px;padding:7px 13px;min-height:45px;font-size:15px}
