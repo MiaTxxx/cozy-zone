@@ -61,11 +61,16 @@ async function run(browser) {
     await page.click('[data-choice="' + season + '"]');
     assert.equal(await page.getAttribute(".hero", "data-season"), season);
   }
-  const clips = page.locator(".clip video");
-  assert.equal(await clips.count(), 3);
-  for (const clip of await clips.all()) {
-    assert.ok(fs.existsSync(path.join(root, await clip.getAttribute("src"))));
-    assert.equal(await clip.getAttribute("preload"), "none");
+  const videos = page.locator(".clip video, #trailer video");
+  assert.equal(await videos.count(), 4);
+  for (const video of await videos.all()) {
+    const src = (await video.getAttribute("src")).split("?")[0];
+    assert.equal(await video.getAttribute("preload"), "none");
+    assert.ok(await video.evaluate(v => v.controls || v.nextElementSibling?.matches(".clip-start")));
+    assert.ok(await video.evaluate(v => v.paused && !v.muted && !v.defaultMuted && v.volume > 0), src);
+    // Chromium builds without AAC support can still check the MP4 audio track.
+    const mp4 = fs.readFileSync(path.join(root, src));
+    assert.ok(mp4.includes("soun") && mp4.includes("mp4a"), src + " missing AAC audio");
   }
   await page.goto(site + "villagers.html");
   const roster = page.locator("#roster a");
