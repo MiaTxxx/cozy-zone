@@ -1,21 +1,4 @@
 (() => {
-  // ---------------- 14 Valley Residents (real lines from NpcDialogueBank) ----------------
-  const RESIDENTS = [
-    { name: "苏晴", role: "山谷伙伴", spot: "橡树小屋庭院 · 林间小站", birthday: "春 21 日", gifts: "山野花、暖心蜂蜜茶点、清香花草茶", portrait: "portraits/girl_portrait.png", icon: "🌸", quote: "“早安！今天的山谷空气里有一股刚割过青草的甜味。”" },
-    { name: "周伯", role: "老站长", spot: "林间小站", birthday: "冬 22 日", gifts: "旧站台明信片、晴空手冲咖啡", portrait: "portraits/station_master_portrait.png", icon: "🚂", quote: "“老站台的挂钟我每天清晨都要上一次发条，总觉得它停了，盼头也就停了。”" },
-    { name: "杏儿", role: "花匠", spot: "林间小站 · 风车集市", birthday: "春 8 日", gifts: "山野花、清香花草茶", portrait: "portraits/florist_portrait.png", icon: "🌻", quote: "“早上露水还没散的时候采花，花瓣能多鲜亮整整两天呢！”" },
-    { name: "沈墨", role: "采风画师", spot: "溪流花谷 · 镜湖浅滩", birthday: "夏 20 日", gifts: "山野花、四季溪谷速写", portrait: "portraits/painter_portrait.png", icon: "🎨", quote: "“木桥在清晨六点和傍晚五点半的光影完全不同，前者清透，后者像融化的琥珀。”" },
-    { name: "梅婶", role: "茶点奶奶", spot: "林间小站 · 风车集市", birthday: "秋 3 日", gifts: "暖心蜂蜜茶点、清香花草茶、果香红莓", portrait: "portraits/grandma_portrait.png", icon: "🥧", quote: "“人这一辈子呀，就像腌果酱，急不得，慢慢熬才能熬出回甜。”" },
-    { name: "阿禾", role: "农场姑娘", spot: "橡树小屋庭院", birthday: "春 16 日", gifts: "胡萝卜、向日葵、暖心蜂蜜茶点", portrait: "portraits/farmer_portrait.png", icon: "🥕", quote: "“土地是最诚实的伙伴，你今天给它一瓢水，过几天它就还你一颗饱满的瓜！”" },
-    { name: "阿锻", role: "铁匠", spot: "风车集市 · 林间小站", birthday: "春 12 日", gifts: "黑铁矿、金矿石、蓝晶宝石", portrait: "portraits/blacksmith_portrait.png", icon: "⚒️", quote: "“火候差一分，铁锭就脆一分。干打铁这一行，最忌讳心浮气躁。”" },
-    { name: "柳叔", role: "钓客", spot: "溪流花谷 · 镜湖浅滩", birthday: "夏 5 日", gifts: "鲜鱼、扇贝壳、橙海星", portrait: "portraits/angler_portrait.png", icon: "🎣", quote: "“钓鱼讲究一个‘静’字——鱼没咬钩的时候，其实是在考验谁的心更沉。”" },
-    { name: "阿木", role: "樵夫", spot: "微风松林", birthday: "秋 18 日", gifts: "木材、松林红菇", portrait: "portraits/lumberjack_portrait.png", icon: "🪓", quote: "“松木清香、橡木结实，砍倒老树时记得听那声清脆的裂响！”" },
-    { name: "咕噜", role: "蘑菇哥布林", spot: "微风松林", birthday: "冬 10 日", gifts: "荧光蓝菇、松林红菇", portrait: "portraits/goblin_portrait.png", icon: "🍄", quote: "“咕噜噜！荧光蓝菇晚上会一闪一闪的，像掉进草丛里的小星星！”" },
-    { name: "咔咔", role: "矿洞守卫", spot: "微风松林 · 矿洞口", birthday: "秋 24 日", gifts: "蓝晶宝石", portrait: "portraits/skeleton_portrait.png", icon: "⚔️", quote: "“咔咔！每往矿洞深处走 5 层，电梯就会为你自动记录一次层数！”" },
-    { name: "小城", role: "杂货店长", spot: "晴空微缩小镇", birthday: "夏 14 日", gifts: "晴空手冲咖啡、小麦、南瓜", portrait: null, icon: "☕", quote: "“手冲咖啡除了提神，喝完还能让你跑得跟风一样快，逛大地图必备！”" },
-    { name: "阿速", role: "城乡快递员", spot: "晴空微缩小镇", birthday: "秋 9 日", gifts: "手作木艺礼盒、晴空手冲咖啡、旧站台明信片", portrait: null, icon: "🚲", quote: "“有朝一日我想把邮袋送到火车站，亲眼看蒸汽列车再发一次车！”" },
-    { name: "白团", role: "雪山雪怪", spot: "云顶滑雪场", birthday: "冬 4 日", gifts: "果香红莓、鲜菇奶香浓汤", portrait: null, icon: "⛄", quote: "“要是冻着了，白团可以把大毛爪借你捂手！山谷冬夜的星星超亮哦。”" },
-  ];
   // ---------------- Crops (updated prices & fast_grow flags!) ----------------
   const CROPS = [
     { name: "防风草", icon: "🌱", season: "spring", regrow: false, fast: true, price: 20 },
@@ -79,7 +62,7 @@
             (r) => `
             <article class="resident-card">
               <div class="resident-avatar">
-                ${r.portrait ? `<img src="${r.portrait}" alt="${r.name}" loading="lazy" />` : `<span>${r.icon}</span>`}
+                <img src="${r.portrait}" alt="" loading="lazy">
               </div>
               <div class="resident-info">
                 <div class="resident-top">
@@ -88,7 +71,7 @@
                 </div>
                 <div class="resident-spot">${r.spot}</div>
                 <div class="gifts"><b>生日</b> ${r.birthday}　<b>喜爱</b> ${r.gifts}</div>
-                <p class="resident-quote">${r.quote}</p>
+                <a href="villagers.html?who=${r.id}">读读${r.name}的故事 →</a>
               </div>
             </article>`
           ).join("")}

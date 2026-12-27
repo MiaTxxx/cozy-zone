@@ -2,7 +2,7 @@
   const page = document.body.dataset.page;
   const links = [
     ["index", "首页"], ["explore", "探索山谷"], ["atlas", "田园图鉴"],
-    ["multiplayer", "好友联机"], ["guide", "新手指南"], ["updates", "版本动态"]
+    ["villagers", "遇见村民"], ["multiplayer", "好友联机"], ["guide", "新手指南"], ["updates", "版本动态"], ["community", "山谷社区"]
   ];
   // Keep bookmarks to the old single-page site working on GitHub Pages.
   if (page === "index") {
@@ -42,7 +42,7 @@
     <div class="container bar">
       <a class="brand" href="index.html"><img loading="lazy" src="art/cottage.png" alt="">Cozy Zone</a>
       <a href="guide.html#faq">常见问题</a><a href="developers.html">开发与开服</a>
-      <a href="https://github.com/MiaTxxx/cozy-zone/issues">反馈问题</a>
+      <a href="community.html">作品与反馈</a>
       <a href="https://github.com/MiaTxxx/cozy-zone">GitHub ↗</a>
     </div>`;
   document.body.insertAdjacentHTML("beforeend", `
@@ -122,10 +122,47 @@
   });
   if (page !== "index") return;
 
+  const clips = document.querySelectorAll(".feature video");
+  function pauseClips(except) {
+    clips.forEach(clip => { if (clip !== except) clip.pause(); });
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (!entry.isIntersecting) entry.target.pause();
+  });
+  for (const clip of clips) {
+    const start = clip.nextElementSibling;
+    function resetClip() {
+      clip.controls = false;
+      start.hidden = false;
+    }
+    resetClip();
+    start.onclick = () => {
+      start.hidden = true;
+      clip.controls = true;
+      clip.play().catch(error => {
+        if (error.name === "AbortError") return;
+        resetClip();
+        start.querySelector("span").lastChild.textContent = "播放失败，重试";
+      });
+      clip.focus();
+    };
+    clip.addEventListener("ended", () => {
+      clip.load();
+      resetClip();
+      if (document.activeElement === clip) start.focus({ preventScroll: true });
+    });
+    clip.addEventListener("play", () => pauseClips(clip));
+    observer.observe(clip);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseClips();
+  });
+
   const trailer = document.querySelector("#trailer");
   const video = trailer.querySelector("video");
   document.querySelector("#watch").onclick = e => {
     e.preventDefault();
+    pauseClips();
     trailer.showModal();
     video.play().catch(() => { video.controls = true; });
   };

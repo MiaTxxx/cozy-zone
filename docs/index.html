@@ -26,7 +26,7 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1><img src="art/title_logo.png" alt="Cozy Zone"><span>温柔田园</span></h1>
-          <p>在微风山谷，过自己喜欢的生活</p>
+          <p>在微风山谷，和好友一起种田收菜</p>
           <div class="actions">
             <a class="btn primary" href="download.html" data-icon="download">免费下载</a>
             <a class="btn" id="watch" href="trailer.mp4" data-icon="play">观看宣传片</a>
@@ -43,31 +43,52 @@
       </div>
     </section>
 
-    <section class="container home-section">
+    <section class="container home-section" id="life">
       <div class="heading">
         <h2>山谷生活初体验</h2>
-        <p>一封外公的来信，一间橡树小屋。今天，想从哪儿开始？</p>
+        <p>播下第一颗种子，等朋友来收菜，再一起听场雨。点开短片，看看这一天。</p>
       </div>
       <div class="features">
-        <a class="feature" href="guide.html">
-          <img src="screenshots/world_cottage_yard.webp" alt="小屋前的樱花树和农田">
-          <h3><img src="art/flower_bouquet.png" alt="">打理自己的小院</h3>
-          <p>开垦第一块田，收好信箱里的种子。等到夜里，出货箱会结算今天的收成。</p>
-          <span>查看新手七日指南 →</span>
-        </a>
-        <a class="feature" href="explore.html">
-          <img src="screenshots/world_mirror_lake.webp" alt="镜湖边的钓鱼点和木桥">
-          <h3><img src="art/fish.png" alt="">沿着溪流去探险</h3>
-          <p>去镜湖浅滩钓鱼，或带上矿镐深入松林。十一处风景，等你慢慢走过。</p>
-          <span>打开山谷地图 →</span>
-        </a>
-        <a class="feature" href="multiplayer.html">
-          <img src="screenshots/mp_windmill_stalls.webp" alt="风车集市里的彩色摊位">
-          <h3><img src="art/apple_berry.png" alt="">约上好友一起玩</h3>
-          <p>去朋友家帮忙浇水，商量好怎么分南瓜，再到风车集市摆个小摊。</p>
-          <span>了解好友联机 →</span>
-        </a>
+        <article class="feature">
+          <div class="clip">
+            <video controls playsinline muted preload="none" poster="clips/grow.webp" src="clips/grow.mp4" aria-label="无声演示，花圃里四种作物从种子长到成熟，生长过程已加速"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放花圃里四种作物从种子长到成熟，生长过程已加速"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+          <h3><img src="art/flower_bouquet.png" alt="">等第一茬菜成熟</h3>
+          <p>在庭院的四季苗床里，胡萝卜和南瓜能挨着长。短片把几天的生长压缩到了六秒。</p>
+          <a href="guide.html">新手七日指南 →</a>
+        </article>
+        <article class="feature">
+          <div class="clip">
+            <video controls playsinline muted preload="none" poster="clips/harvest.webp" src="clips/harvest.mp4" aria-label="无声演示，两名玩家在庭院浇水、收获的模拟演示"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放两名玩家在庭院浇水、收获的模拟演示"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+          <h3><img src="art/apple_berry.png" alt="">留一篮给朋友</h3>
+          <p>先开放浇水和收获权限，再约好怎么分。演示中由模拟访客帮忙收向日葵。</p>
+          <a href="multiplayer.html">好友联机指南 →</a>
+        </article>
+        <article class="feature">
+          <div class="clip">
+            <video controls playsinline muted preload="none" poster="clips/dusk.webp" src="clips/dusk.mp4" aria-label="无声演示，庭院从午后到入夜，雨中村民撑起伞，屋里亮起灯"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放庭院从午后到入夜，雨中村民撑起伞，屋里亮起灯"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+          <h3><img src="art/bed_red.png" alt="">赶在天黑前回家</h3>
+          <p>雨点落下，邻居们撑起了伞。沿着樱树旁的小路走，看见亮灯的窗户就到家了。</p>
+          <a href="explore.html">探索山谷地图 →</a>
+        </article>
       </div>
+    </section>
+
+    <section class="container neighbors" aria-label="遇见村民">
+      <div class="faces" aria-hidden="true">
+        <img loading="lazy" src="portraits/station_master_portrait.png" alt="">
+        <img loading="lazy" src="portraits/girl_portrait.png" alt="">
+        <img loading="lazy" src="portraits/florist_portrait.png" alt="">
+      </div>
+      <div><h2>站台上，还有人在等你</h2>
+        <p>周伯每天都给老挂钟上发条。苏晴说，自从你回来，他擦站牌时又哼起了小曲。</p>
+      </div>
+      <a class="btn" href="villagers.html">认识 14 位邻居 →</a>
     </section>
 
     <section class="container home-section" aria-labelledby="gallery-title">
@@ -82,7 +103,7 @@
     <section class="container news">
       <div><span class="tag">版本动态</span><h2>v0.5.0 · 外公的来信</h2>
         <p>坐上清晨的列车，在三幕故事里和邻居们一起修复旧礼堂。</p>
-        <a href="updates.html">阅读更新日志 →</a>
+        <a href="updates.html">阅读更新日志 →</a>　<a href="community.html">逛逛山谷社区 →</a>
       </div>
       <img loading="lazy" src="screenshots/cg_04_train.webp" alt="蒸汽列车驶入晨光中的微风山谷">
     </section>

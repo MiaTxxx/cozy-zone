@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>遇见村民 · Cozy Zone 温柔田园</title>
+  <meta name="description" content="翻开山谷名册，听听 14 位邻居的故事。">
+  <meta name="theme-color" content="#fff6df">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="遇见村民 · Cozy Zone 温柔田园">
+  <meta property="og:description" content="翻开山谷名册，听听 14 位邻居的故事。">
+  <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/villagers.html">
+  <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <script defer src="residents.js"></script>
+  <script defer src="villagers.js"></script>
+</head>
+<body data-page="villagers">
+  <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
+  <main id="main" class="container page">
+    <div class="heading">
+      <h1>遇见村民</h1>
+      <p>翻开山谷名册，听听 14 位邻居的故事。</p>
+    </div>
+    <section class="album" aria-label="村民名册">
+      <div class="profile" aria-live="polite">
+        <div class="portrait"><img id="face" alt=""></div>
+        <div class="bio">
+          <span class="tag" id="role"></span>
+          <h2 id="name"></h2>
+          <blockquote id="quote"></blockquote>
+          <p id="story"></p>
+          <dl>
+            <dt>常在</dt><dd id="spot"></dd>
+            <dt>生日</dt><dd id="birthday"></dd>
+            <dt>最爱</dt><dd id="gifts"></dd>
+          </dl>
+          <a id="related"></a>
+        </div>
+      </div>
+      <nav id="roster" aria-label="选择村民"></nav>
+      <noscript>请启用 JavaScript 查看村民名册。</noscript>
+    </section>
+    <div class="album-links"><a href="explore.html#story">重读外公的来信 →</a><a href="atlas.html">查阅送礼图鉴 →</a></div>
+  </main>
+  <footer class="site-footer"><a href="download.html">下载游戏</a></footer>
+</body>
+</html>

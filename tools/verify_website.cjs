@@ -23,6 +23,11 @@ async function run(browser) {
     errors.push(url);
     return route.abort();
   });
+  const health = "https://8.139.5.28/health";
+  await page.route(health, route => route.fulfill({
+    headers: { "access-control-allow-origin": "*" },
+    json: { status: "ok", online_players: 0, max_players: 200, season: "spring", day: 2, weather: "sunny" }
+  }));
   async function checkWidth(label) {
     const [width, content] = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
     assert.equal(content, width, label + " overflows at " + width);
@@ -32,15 +37,16 @@ async function run(browser) {
     assert.equal(await page.locator("h1").count(), 1);
     const links = await page.locator("a[href]").evaluateAll(anchors => anchors.map(a => a.href));
     for (const url of links.filter(url => url.startsWith(site))) {
-      const [target, fragment] = url.slice(site.length).split("#");
+      const [target, fragment] = url.slice(site.length).replace(/\?[^#]*/, "").split("#");
       assert.ok(pages.includes(target) || target === "trailer.mp4", url);
       if (fragment) assert.ok(fs.readFileSync(path.join(root, target), "utf8").includes('id="' + fragment + '"'), url);
     }
     // Long commands and paths must scroll within their own boxes.
     await page.locator("details").evaluateAll(nodes => nodes.forEach(el => el.open = true));
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 390, 768, 1024, 1081, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await checkWidth(file);
+      assert.ok(await page.locator(".site-header .btn").evaluate(b => b.offsetHeight < 56), "wrapped download button at " + width);
     }
     console.log("PASS", file);
   }
@@ -55,6 +61,32 @@ async function run(browser) {
     await page.click('[data-choice="' + season + '"]');
     assert.equal(await page.getAttribute(".hero", "data-season"), season);
   }
+  const clips = page.locator(".clip video");
+  assert.equal(await clips.count(), 3);
+  for (const clip of await clips.all()) {
+    assert.ok(fs.existsSync(path.join(root, await clip.getAttribute("src"))));
+    assert.equal(await clip.getAttribute("preload"), "none");
+  }
+  await page.goto(site + "villagers.html");
+  const roster = page.locator("#roster a");
+  assert.equal(await roster.count(), 14);
+  for (const link of await roster.all()) {
+    await link.click();
+    assert.equal(await page.textContent("#name"), await link.textContent());
+    assert.equal(await link.getAttribute("aria-current"), "true");
+    assert.ok(await page.locator("#face").evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+    await checkWidth("album");
+  }
+  await page.click("#related");
+  assert.equal(await page.textContent("#name"), "梅婶");
+  await page.goBack();
+  assert.equal(await page.textContent("#name"), "白团");
+  await page.reload();
+  assert.equal(await page.textContent("#name"), "白团");
+  await page.goto(site + "community.html");
+  const drafts = await page.locator('a[href*="/issues/new"]').evaluateAll(links => links.map(a => a.href));
+  assert.deepEqual(drafts.map(url => new URL(url).searchParams.get("title").trim()), ["【山谷作品】", "【问题反馈】", "【玩法建议】"]);
+  assert.ok(drafts.every(url => new URL(url).searchParams.get("body").includes("\n")));
   await page.goto(site + "explore.html");
   assert.equal(await page.locator(".terrain button").count(), 11);
   for (const button of await page.locator(".terrain button").all()) {
@@ -95,6 +127,9 @@ async function run(browser) {
   await page.goto(site + "download.html");
   assert.match(await page.innerText(".warning"), /卸载.*清空/);
   assert.equal(await page.locator(".downloads a").count(), 2);
+  assert.ok(!(await page.isVisible("#backup code")));
+  await page.click("#backup summary");
+  assert.match(await page.innerText("#backup"), /player_identity\.json/);
   await page.goto(site + "multiplayer.html");
   assert.doesNotMatch(await page.innerText("#state"), /在线运行中/);
   for (const button of await page.locator("#mp-tabs button").all()) {
@@ -105,22 +140,14 @@ async function run(browser) {
   await page.fill("#sim-qty", "20");
   assert.equal(await page.locator("#split-result strong").first().innerText(), "6");
   await checkWidth("simulators");
-  // The status widget must support HTTPS deployments without sending mixed-content requests.
-  await page.route(site + "multiplayer.html", route => route.fulfill({
-    contentType: "text/html",
-    body: fs.readFileSync(path.join(root, "multiplayer.html"), "utf8")
-      .replace(/data-health="[^"]+"/, 'data-health="https://example.test/health"')
-  }));
-  await page.route("https://example.test/health", route => route.fulfill({
-    json: { status: "ok", online_players: 0, max_players: 200, season: "spring", year: 1, day: 2, weather: "sunny" }
-  }));
-  await page.reload();
-  await page.getByText("在线 0 / 200 人 · 第 1 年春 2 日 晴").waitFor();
-  await page.route("https://example.test/health", route => route.fulfill({ status: 503 }));
-  await page.reload();
-  await page.getByText("暂时查不到在线人数", { exact: false }).waitFor();
+  await page.getByText("运行正常", { exact: true }).waitFor();
+  assert.equal(await page.textContent("#srv-players"), "0 / 200");
+  assert.match(await page.textContent("#srv-date"), /春季第 2 天/);
+  await page.route(health, route => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } }));
+  await page.click("#srv-refresh");
+  await page.getByText("暂不可达", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log("PASS navigation, seasons, routes, gallery, atlas, controls, downloads and multiplayer");
+  console.log("PASS village profiles, issue drafts, navigation, seasons, routes, gallery, atlas, controls, downloads and multiplayer");
 }
 
 (async () => {
