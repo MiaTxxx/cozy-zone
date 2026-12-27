@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>好友联机 · Cozy Zone 温柔田园</title>
+  <meta name="description" content="各自打理一座农场，想见面的时候，就去好友家帮忙或到风车集市碰头。">
+  <meta name="theme-color" content="#fff6df">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="好友联机 · Cozy Zone 温柔田园">
+  <meta property="og:description" content="各自打理一座农场，想见面的时候，就去好友家帮忙或到风车集市碰头。">
+  <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/multiplayer.html">
+  <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <script defer src="multiplayer.js"></script>
+</head>
+<body data-page="multiplayer">
+  <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
+  <main id="main" class="container page">
+    <div class="heading">
+      <h1>好友联机</h1>
+      <p>各自打理一座农场，想见面的时候，就去好友家帮忙或到风车集市碰头。</p>
+    </div>
+    <section class="card connection">
+      <div>
+        <h2>加入公共服务器</h2>
+        <p>在标题画面选择「联机共游」，使用下方地址，口令留空。初次连接时地址已预填。</p>
+        <p><code>8.139.5.28</code>　端口 <code>7778</code>　<button class="copy" data-copy="8.139.5.28">复制 IP</button></p>
+      </div>
+      <div class="status" data-health="http://8.139.5.28:7778/health">
+        <h3>公共服 · 上限 200 人</h3>
+        <p id="state" role="status">在线状态请在游戏内确认。</p>
+        <a href="http://8.139.5.28:7778/health" target="_blank" rel="noopener noreferrer">查看服务器原始状态 ↗</a>
+      </div>
+    </section>
+    <ol class="steps">
+      <li><h3>交换好友码</h3>进入同一台服务器。打开「好友」里的「添加好友 / 名片」，输入对方的好友码或昵称。</li>
+      <li><h3>拜访农场</h3>对方同意申请后，在好友列表里点「拜访农场」。主人可以单独开放浇水、种植和收获。</li>
+      <li><h3>一起收获</h3>约定分成比例或使用共享仓库。想让好友在你离线时继续照料农场，勾选「主人离线可进入」。</li>
+    </ol>
+    <h2>和朋友一起做什么？</h2>
+    <div class="tabs" id="mp-tabs"></div>
+
+    <div class="mp-showcase">
+      <div class="card" id="mp-detail-card"></div>
+      <div class="mp-shot-box" id="mp-visual-box">
+        <button id="mp-shot" aria-label="放大联机截图"><img id="mp-shot-img" src="screenshots/mp_social_hub.webp" alt="联机界面截图"></button>
+        <div class="mp-shot-cap" id="mp-shot-cap"></div>
+      </div>
+    </div>
+    <details class="collapse-card" id="simulators">
+      <summary>
+        <span>算一算收获分成和共享仓库清算</span>
+      </summary>
+      <div class="collapse-body">
+        <div class="sim-grid">
+          <div class="sim-card">
+            <span class="pill gold">余数累计 · 不丢零头</span>
+            <h3 style="margin:10px 0 4px;color:var(--oak);">收获按比例分成模拟器</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              服务端按好友与作物分别累计整数分成余数：留种 100% 归农场主人，耕种经验与委托进度归实际劳作的好友。
+            </p>
+            <div class="sim-controls">
+              <div class="sim-field">
+                <label for="sim-pct">好友分成比例 (<span id="sim-pct-val">30</span>%)</label>
+                <input id="sim-pct" type="range" min="0" max="100" step="5" value="30" />
+              </div>
+              <div class="sim-field">
+                <label for="sim-qty">累计收获南瓜数</label>
+                <input id="sim-qty" type="number" min="1" max="500" value="10" />
+              </div>
+              <div class="sim-field">
+                <label for="sim-coins">累计品质奖励金币</label>
+                <input id="sim-coins" type="number" min="0" max="5000" value="10" />
+              </div>
+            </div>
+            <div class="sim-result" id="split-result"></div>
+            <div class="sim-note" id="split-note"></div>
+          </div>
+
+          <div class="sim-card">
+            <span class="pill">三桶溯源 · 自动清算</span>
+            <h3 style="margin:10px 0 4px;color:var(--oak);">独立双人共享仓库清算预览</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              同种物品叠放仍独立追踪三桶来源；解除共享或删好友时个人存入原路退回，共同收成平分（奇数 +1 归主人），发往双方待领箱。
+            </p>
+            <div class="sim-controls">
+              <div class="sim-field">
+                <label for="chest-shared">共同收成</label>
+                <input id="chest-shared" type="number" min="0" max="999" value="5" />
+              </div>
+              <div class="sim-field">
+                <label for="chest-owner">主人存入</label>
+                <input id="chest-owner" type="number" min="0" max="999" value="2" />
+              </div>
+              <div class="sim-field">
+                <label for="chest-friend">好友存入</label>
+                <input id="chest-friend" type="number" min="0" max="999" value="3" />
+              </div>
+            </div>
+            <div class="sim-result" id="chest-result"></div>
+            <div class="sim-note">
+              取出保护顺序：先消耗「共同收成」→ 再消耗「本人存入」；严禁取走对方个人存入。
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+    <p>只想和熟人一起玩？<a href="developers.html#host">给自建服务器设置房间口令 →</a></p>
+  </main>
+  <footer class="site-footer"><a href="download.html">下载游戏</a></footer>
+</body>
+</html>

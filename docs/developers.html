@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>开发与开服 · Cozy Zone 温柔田园</title>
+  <meta name="description" content="客户端使用 Godot 4.7.2，Go 独立服需要 Go 1.24 或更高版本。以下命令从仓库根目录运行。">
+  <meta name="theme-color" content="#fff6df">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="开发与开服 · Cozy Zone 温柔田园">
+  <meta property="og:description" content="客户端使用 Godot 4.7.2，Go 独立服需要 Go 1.24 或更高版本。以下命令从仓库根目录运行。">
+  <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/developers.html">
+  <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body data-page="developers">
+  <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
+  <main id="main" class="container page">
+    <div class="heading">
+      <h1>开发与开服</h1>
+      <p>客户端使用 Godot 4.7.2，Go 独立服需要 Go 1.24 或更高版本。以下命令从仓库根目录运行。</p>
+    </div>
+    <section class="card">
+      <h2>从源码运行客户端</h2>
+      <p>克隆仓库，导入资源后启动游戏。使用 Windows 成品包的玩家可以直接去<a href="download.html">下载中心</a>。</p>
+      <div class="code"><button class="copy" data-copy>复制</button><pre><code>git clone https://github.com/MiaTxxx/cozy-zone.git
+cd cozy-zone
+godot --headless --path . --import
+godot --path .</code></pre></div>
+    </section>
+    <section id="host" class="card">
+      <h2>自建 Go 服务器</h2>
+      <p>在另一个终端进入仓库根目录。开私密房间时，把示例口令换成自己的房间口令，邀请好友时单独告知。公开房间可删除 <code>-password</code> 和后面的口令。</p>
+      <div class="code"><button class="copy" data-copy>复制</button><pre><code>go -C server/go run ./cmd/cozyzone-server -port 7778 -save-dir ../../build/server-data -password "替换为你的房间口令"</code></pre></div>
+      <p>在「联机共游」里填 <code>127.0.0.1</code> 和端口 <code>7778</code>，局域网好友填开服电脑的局域网 IP。通过<a href="http://127.0.0.1:7778/health">本机状态页</a>检查服务器。换端口时需显式指定 WebSocket 地址，例如 <code>ws://127.0.0.1:9000/ws</code>，端口填 <code>9000</code>。</p>
+      <p>长期运行时，给 <code>-save-dir</code> 指定持久目录。备份前请先停服并复制整个目录。Linux 部署可参考 <a href="https://github.com/MiaTxxx/cozy-zone/blob/main/deploy/cozyzone-go-server.service">systemd 示例</a>。</p>
+      <details><summary>构建 Linux x86-64 服务器（Bash）</summary>
+      <div class="code"><button class="copy" data-copy>复制</button><pre><code>GOOS=linux GOARCH=amd64 go -C server/go build -o cozyzone-go-server ./cmd/cozyzone-server</code></pre></div>
+      </details>
+      <details><summary>运行 Godot ENet 兼容服（UDP 7777）</summary>
+        <p>两种服务端请使用不同的存档目录。</p>
+      <div class="code"><button class="copy" data-copy>复制</button><pre><code>godot --headless --path . -- --dedicated-server --port=7777 --max-players=16 --save-dir=user://local_mp_server</code></pre></div>
+      </details>
+    </section>
+    <section class="card">
+      <h2>运行回归测试</h2>
+      <p>下面依次检查核心玩法、界面与操作、混合联机规则、多客户端通信、地图可达性、Go 编译和单元测试。多客户端测试会占用本机 UDP 17777，请勿同时启动两轮。</p>
+      <div class="code"><button class="copy" data-copy>复制</button><pre><code>godot --headless --path . -s res://tools/verify_game.gd
+godot --headless --path . -s res://tools/verify_polish_p0_p1.gd
+godot --headless --path . -s res://tools/verify_hybrid_mp.gd
+godot --headless --path . -s res://tools/verify_multiplayer.gd
+godot --headless --path . -s res://tools/playtest_scene_targets.gd
+go -C server/go build ./...
+go -C server/go test ./...</code></pre></div>
+      <details><summary>官网回归测试（Windows PowerShell）</summary>
+        <p>使用本机的 Node.js、npm 和 Microsoft Edge。测试把依赖放在本地缓存目录，直接检查 docs 下的网页。</p>
+        <div class="code"><button class="copy" data-copy>复制</button><pre><code>npm.cmd install --prefix .godot/site-review --no-save playwright-core
+$env:NODE_PATH = (Resolve-Path .godot/site-review/node_modules).Path
+$env:BROWSER_CHANNEL = "msedge"
+node tools/verify_website.cjs</code></pre></div>
+      </details>
+      <a href="https://github.com/MiaTxxx/cozy-zone#readme">查看仓库与开发说明 →</a>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="download.html">下载游戏</a></footer>
+</body>
+</html>

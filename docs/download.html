@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>下载温柔田园 · Cozy Zone 温柔田园</title>
+  <meta name="description" content="v0.5.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
+  <meta name="theme-color" content="#fff6df">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="下载温柔田园 · Cozy Zone 温柔田园">
+  <meta property="og:description" content="v0.5.0 · Windows 64 位 · 免费游玩 · 支持单人与好友联机">
+  <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/download.html">
+  <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body data-page="download">
+  <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
+  <main id="main" class="container page">
+    <div class="heading">
+      <h1>下载温柔田园</h1>
+      <p>v0.5.0 · Windows 64 位 · 免费游玩 · <a href="updates.html">2026 年 12 月 27 日更新</a></p>
+    </div>
+    <aside class="warning">
+      <h3>已经有进度？请先备份存档</h3>
+      <p>安装版和免安装版共用存档。升级或换电脑前，请退出游戏，复制整个文件夹到其他位置，保留联机身份文件 <code>player_identity.json</code>。</p>
+      <div class="copyline"><code>%APPDATA%\Godot\app_userdata\Cozy Zone</code><button class="copy" data-copy>复制路径</button></div>
+      <p><strong>安装时取消勾选「删除旧版本的全部存档数据」。卸载安装版会清空上面的目录。</strong></p>
+    </aside>
+    <div class="cards-2 downloads">
+      <article class="card">
+        <h2>Windows 安装版</h2>
+        <p>运行安装向导，可选创建桌面快捷方式。</p>
+        <a class="btn primary" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe">下载 EXE · 186 MiB</a>
+        <details><summary>查看 SHA-256 校验值</summary>
+          <div class="copyline"><code>42c6b17eab741e74f99325f205ab3acc06ea691faaca2942b5eee5758221dbf6</code><button class="copy" data-copy>复制</button></div>
+        </details>
+      </article>
+      <article class="card">
+        <h2>Windows 免安装版</h2>
+        <p>完整解压到独立文件夹，双击 <code>CozyZone.exe</code>。</p>
+        <a class="btn" data-icon="download" href="https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip">下载 ZIP · 198 MiB</a>
+        <details><summary>查看 SHA-256 校验值</summary>
+          <div class="copyline"><code>76e19a8692b738619171e355c5bae88adc9a2862711a0f10652e88ddb4efe0a8</code><button class="copy" data-copy>复制</button></div>
+        </details>
+      </article>
+    </div>
+    <section class="card">
+      <h3>遇到 Windows SmartScreen 提示怎么办？</h3>
+      <p>本版本的安装程序未签名。请核对文件是否来自 <a href="https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0">项目的 GitHub 发布页</a>，再打开 PowerShell，用下方命令检查文件是否与发布版本一致。请把路径替换成实际文件路径。如果来源不明或校验值不同，请勿运行。</p>
+      <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath "C:\Downloads\CozyZone_Setup_v0.5.0.exe"</code></pre>
+      <p>在 macOS 或 Linux 上游玩，请参考<a href="developers.html">从源码运行</a>。第一次来到山谷？读一读<a href="guide.html">新手七日指南</a>。</p>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="download.html">下载游戏</a></footer>
+</body>
+</html>

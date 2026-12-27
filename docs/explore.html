@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>探索微风山谷 · Cozy Zone 温柔田园</title>
+  <meta name="description" content="从林间小站出发，点选地图上的地点，看看那里的风景和能去的下一站。">
+  <meta name="theme-color" content="#fff6df">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="探索微风山谷 · Cozy Zone 温柔田园">
+  <meta property="og:description" content="从林间小站出发，点选地图上的地点，看看那里的风景和能去的下一站。">
+  <meta property="og:url" content="https://miatxxx.github.io/cozy-zone/explore.html">
+  <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <script defer src="explore.js"></script>
+</head>
+<body data-page="explore">
+  <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
+  <main id="main" class="container page">
+    <div class="heading">
+      <h1>探索微风山谷</h1>
+      <p>从林间小站出发，点选地图上的地点，看看那里的风景和能去的下一站。</p>
+    </div>
+    <section class="atlas-map">
+      <div class="terrain" role="group" aria-label="山谷路线图">
+        <svg class="roads" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M11 17H30L51 14 72 17 70 49M30 17V49M10 49H90M50 49V81H70V49M10 49Q10 94 27 94H60Q69 94 70 81"/>
+        </svg>
+      </div>
+      <article class="place card" aria-live="polite">
+        <button data-lightbox="screenshots/world_station_path.webp" aria-label="放大地点截图"><img src="screenshots/world_station_path.webp" alt="林间小站"></button>
+        <h2>林间小站</h2>
+        <p>春季花祭和旧礼堂都在这里。</p>
+        <div class="connections"></div>
+      </article>
+    </section>
+
+    <section id="story" class="chapter">
+      <div class="section-line"><h2>一封信的旅程</h2><a href="guide.html">第一天怎么玩 →</a></div>
+      <div class="story-stage">
+        <div class="story-viewport">
+          <button id="story-img" aria-label="放大故事插画"><img id="story-main-img" loading="lazy" src="screenshots/cg_01_grandpa.webp" alt="壁炉边的托付"></button>
+          <span id="story-beat-label"></span>
+          <button class="prev" id="story-prev" aria-label="上一幕">‹</button>
+          <button class="next" id="story-next" aria-label="下一幕">›</button>
+        </div>
+        <div class="story-caption">
+          <div><h3 id="story-beat-title"></h3><p id="story-beat-text"></p></div>
+          <button class="copy" id="story-autoplay-btn" aria-pressed="false">自动播放</button>
+        </div>
+        <div class="story-thumbs" id="story-thumbs"></div>
+      </div>
+    </section>
+    <section id="gallery" class="chapter">
+      <h2>实机画廊</h2>
+      <div class="tabs" id="world-tabs">
+        <button class="tab-btn active" type="button" data-world-filter="all">全部画面 (18)</button>
+        <button class="tab-btn" type="button" data-world-filter="refresh">新版亮点 (5)</button>
+        <button class="tab-btn" type="button" data-world-filter="private">私人农场 (2)</button>
+        <button class="tab-btn" type="button" data-world-filter="public">公共与节庆 (9)</button>
+        <button class="tab-btn" type="button" data-world-filter="ui">系统与联机界面 (7)</button>
+      </div>
+      <div class="gallery" id="world-grid"></div>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="download.html">下载游戏</a></footer>
+</body>
+</html>
