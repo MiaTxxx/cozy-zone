@@ -35,6 +35,8 @@ async function run(browser) {
   for (const file of pages) {
     await page.goto(site + file);
     assert.equal(await page.locator("h1").count(), 1);
+    const description = await page.getAttribute('meta[name="description"]', "content");
+    assert.ok(description && !description.includes("<"), "invalid description for " + file);
     const links = await page.locator("a[href]").evaluateAll(anchors => anchors.map(a => a.href));
     for (const url of links.filter(url => url.startsWith(site))) {
       const [target, fragment] = url.slice(site.length).replace(/\?[^#]*/, "").split("#");
@@ -43,29 +45,90 @@ async function run(browser) {
     }
     // Long commands and paths must scroll within their own boxes.
     await page.locator("details").evaluateAll(nodes => nodes.forEach(el => el.open = true));
-    for (const width of [320, 360, 390, 768, 1024, 1191, 1440]) {
+    for (const width of [320, 360, 390, 521, 760, 768, 1024, 1191, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await checkWidth(file);
       assert.ok(await page.locator(".site-header .btn").evaluate(b => b.offsetHeight < 56), "wrapped download button at " + width);
+      if (file === "index.html") {
+        assert.ok(await page.evaluate(() => {
+          const dock = document.querySelector(".season-controls").getBoundingClientRect();
+          const platform = document.querySelector(".platform").getBoundingClientRect();
+          return dock.top >= platform.bottom + 12 && dock.left >= 0 && dock.right <= innerWidth;
+        }), "season controls overlap the version or clip at " + width);
+      }
     }
     console.log("PASS", file);
   }
 
   await page.setViewportSize({ width: 320, height: 700 });
+  // Headless Windows may request reduced transparency. Exercise the optical
+  // layer explicitly while keeping transitions off for geometry checks.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-transparency", value: "no-preference" },
+    { name: "prefers-reduced-motion", value: "reduce" }
+  ] });
   await page.goto(site + "index.html");
+  await page.waitForFunction(() => {
+    const bar = document.querySelector(".site-header .bar");
+    return getComputedStyle(bar, "::before").backdropFilter.includes("url(") &&
+      document.querySelector("feImage")?.getAttribute("href")?.startsWith("data:image/png");
+  });
   await page.click(".menu");
   assert.ok(await page.isVisible("#nav"));
   await page.keyboard.press("Escape");
   assert.ok(!(await page.isVisible("#nav")));
+  await page.keyboard.press("Enter");
+  assert.ok(await page.locator("#nav a").first().evaluate(a => a === document.activeElement));
+  await page.keyboard.press("Escape");
+  for (const [width, height] of [[568, 320], [667, 375], [844, 390], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.evaluate(() => {
+      const bar = document.querySelector(".site-header").getBoundingClientRect();
+      const title = document.querySelector(".hero h1").getBoundingClientRect();
+      const dock = document.querySelector(".season-controls").getBoundingClientRect();
+      const platform = document.querySelector(".platform").getBoundingClientRect();
+      return bar.bottom <= title.top && platform.bottom + 12 <= dock.top && dock.bottom <= innerHeight;
+    }), "landscape controls at " + width);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
   for (const season of ["summer", "autumn", "winter", "spring"]) {
     await page.click('[data-choice="' + season + '"]');
     assert.equal(await page.getAttribute(".hero", "data-season"), season);
+    assert.equal(await page.textContent("#invitation"), await page.getAttribute('[aria-pressed=true][data-choice]', "data-line"));
+    assert.ok(await page.locator(".season-switch").evaluate(track => {
+      const pill = getComputedStyle(track, "::before");
+      const x = track.getBoundingClientRect().left + parseFloat(pill.left);
+      const active = track.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+      return Math.abs(x - active.left) < 1 && Math.abs(parseFloat(pill.width) - active.width) < 1;
+    }), "season lens misaligned: " + season);
     const scene = page.locator('.landscape.visible[data-view="' + season + '"]');
     await scene.waitFor();
     assert.equal(await scene.getAttribute("src"), "art/" + season + ".webp");
     assert.ok(await scene.evaluate(img => img.naturalWidth > 0 && getComputedStyle(img).filter === "none"));
     assert.equal(await page.locator('.landscape[aria-hidden="false"]').count(), 1);
   }
+  const spring = await page.locator('[data-choice="spring"]').boundingBox();
+  const winter = await page.locator('[data-choice="winter"]').boundingBox();
+  await page.mouse.move(spring.x + spring.width/2, spring.y + spring.height/2);
+  await page.mouse.down();
+  await page.mouse.move(winter.x + winter.width/2, winter.y + winter.height/2, { steps: 8 });
+  assert.equal(await page.getAttribute(".hero", "data-season"), "spring");
+  await page.mouse.up();
+  assert.equal(await page.getAttribute(".hero", "data-season"), "winter");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getAttribute(".hero", "data-season"), "spring");
+  // A swipe can send pointerup without the click that a mouse emits.
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const touch = (type, x) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: x === undefined ? [] : [{ x, y: spring.y + spring.height/2 }]
+  });
+  await touch("touchStart", spring.x + spring.width/2);
+  await touch("touchMove", winter.x + winter.width/2);
+  await touch("touchEnd");
+  assert.equal(await page.getAttribute(".hero", "data-season"), "winter");
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.click('[data-choice="spring"]');
   // Reduced motion starts paused. Check that the canvas moves only when enabled.
   const canvasMoves = () => page.locator("canvas.weather").evaluate(async canvas => {
     const before = canvas.toDataURL();
@@ -97,6 +160,29 @@ async function run(browser) {
   }, season);
   await toggle.click();
   await playing("spring");
+  const startTime = await music.evaluate(m => m.currentTime);
+  await page.click(".panorama-open");
+  const pan = page.locator("#panorama[open] .pan-scroll");
+  await page.waitForFunction(() => document.querySelector(".pan-scroll").scrollLeft > 100);
+  const startX = await pan.evaluate(el => el.scrollLeft);
+  await page.mouse.move(100, 350);
+  await page.mouse.down();
+  await page.mouse.move(200, 350, { steps: 6 });
+  await page.mouse.up();
+  assert.ok(await pan.evaluate(el => el.scrollLeft) < startX - 85);
+  assert.ok(await music.evaluate(m => !m.paused && m.currentTime >= 0 && m.dataset.season === "spring"));
+  assert.ok(await music.evaluate(m => m.currentTime) >= startTime);
+  await page.click("#panorama [data-choice=summer]");
+  await playing("summer");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".site-header #music-toggle");
+  assert.ok(await page.locator(".panorama-open").evaluate(b => b === document.activeElement));
+  assert.equal(await page.getAttribute(".hero", "data-season"), "summer");
+  await page.click(".panorama-open");
+  await page.click("#panorama .close");
+  await page.waitForSelector(".hero-inner .season-controls");
+  await playing("summer");
+  console.log("PASS landscape layout, panorama panning, focus and music continuity");
   for (const season of ["summer", "autumn", "winter"]) {
     await page.click('[data-choice="' + season + '"]');
     await playing(season);
@@ -138,6 +224,7 @@ async function run(browser) {
   await toggle.click();
   console.log("PASS seasonal music, video interruptions and opt-out");
   await page.goto(site + "villagers.html");
+  assert.equal(await page.getAttribute("body", "data-valley"), "winter");
   const roster = page.locator("#roster a");
   assert.equal(await roster.count(), 14);
   for (const link of await roster.all()) {
@@ -180,7 +267,18 @@ async function run(browser) {
   await page.click("#story-img");
   await page.keyboard.press("ArrowRight");
   assert.match(await page.getAttribute("#viewer img", "src"), /cg_03_letter/);
+  assert.match(await page.textContent("#viewer span"), /^第 3 幕/);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const artwork = await page.locator("#viewer img").boundingBox();
+  for (const [type, x] of [["touchStart", 0.8], ["touchMove", 0.4], ["touchEnd", 0]]) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type, touchPoints: x ? [{ x: artwork.x + x * artwork.width, y: artwork.y + artwork.height/2 }] : []
+    });
+  }
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  assert.match(await page.getAttribute("#viewer img", "src"), /cg_04_train/);
   await page.keyboard.press("Escape");
+  await page.waitForSelector('#story-main-img[src*="cg_04_train"]');
 
   await page.goto(site + "atlas.html");
   assert.equal(await page.locator(".gifts").count(), 14);
@@ -195,7 +293,7 @@ async function run(browser) {
   await page.goto(site + "guide.html");
   assert.match(await page.innerText(".keys"), /M 世界地图/);
   await page.goto(site + "download.html");
-  assert.match(await page.innerText(".warning"), /卸载.*清空/);
+  assert.match(await page.innerText(".warning"), /卸载也不会删除存档目录/);
   assert.equal(await page.locator(".downloads a").count(), 2);
   assert.ok(!(await page.isVisible("#backup code")));
   await page.click("#backup summary");

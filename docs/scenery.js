@@ -4,6 +4,10 @@
   const canvas = hero.querySelector(".weather");
   const ctx = canvas.getContext("2d");
   const views = [...hero.querySelectorAll("[data-view]")];
+  const panorama = hero.querySelector("#panorama");
+  const scroller = panorama.querySelector(".pan-scroll");
+  const scenery = hero.querySelector(".scenery");
+  const reduced = matchMedia("(prefers-reduced-motion:reduce)");
   let season, width, height, visible = false, frame, previous = 0, time = 0;
   const rand = (a, b) => a + Math.random() * (b - a);
   const turn = Math.PI * 2;
@@ -160,10 +164,17 @@
 
   function updateMotion() {
     cancelAnimationFrame(frame);
-    if (ctx && visible && !document.hidden && !hero.classList.contains("still")) {
+    if (ctx && visible && !document.hidden && !hero.classList.contains("still") && !document.querySelector("#trailer[open]")) {
       previous = performance.now();
       frame = requestAnimationFrame(tick);
     }
+  }
+
+  function framePanorama() {
+    if (!panorama.open) return;
+    // Start at the same landmark as the portrait crop, then allow native panning.
+    const focus = parseFloat(getComputedStyle(hero.querySelector(".landscape.visible")).objectPosition);
+    scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * focus / 100;
   }
 
   async function updateView() {
@@ -171,30 +182,41 @@
     const image = views.find(view => view.dataset.view === next);
     // Leave the previous view in place while loading, even on rapid switches.
     try { await image.decode(); } catch { return; }
-    if (next !== hero.dataset.season) return;
+    if (next !== hero.dataset.season || season === next) return;
+    // Restart even when the incoming image was the previous backdrop.
+    // Cancel a partial fade so the outgoing layer stays opaque throughout.
     for (const view of views) {
+      view.getAnimations().forEach(animation => animation.cancel());
+      view.classList.toggle("previous", view !== image && view.classList.contains("visible"));
       view.classList.toggle("visible", view === image);
       view.setAttribute("aria-hidden", view !== image);
     }
+    if (season && !reduced.matches && !hero.classList.contains("still")) {
+      image.animate({ opacity: [0, 1] }, { duration: 650, easing: "ease-in-out" });
+    }
     season = next;
+    framePanorama();
     scatter();
   }
 
   new ResizeObserver(() => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    const ratio = Math.min(window.devicePixelRatio, 1.5);
+    // Limit GPU memory on high-density displays, especially a wide panorama.
+    const ratio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(4500000 / (width * height)));
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
     scatter();
-  }).observe(hero);
+  }).observe(scenery);
+  new ResizeObserver(framePanorama).observe(scroller);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     updateMotion();
-  }).observe(hero);
+  }).observe(scenery);
   new MutationObserver(updateView).observe(hero, { attributeFilter: ["data-season"] });
   new MutationObserver(updateMotion).observe(hero, { attributeFilter: ["class"] });
+  new MutationObserver(updateMotion).observe(document.querySelector("#trailer"), { attributeFilter: ["open"] });
   document.addEventListener("visibilitychange", updateMotion);
   updateView();
 })();

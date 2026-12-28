@@ -164,7 +164,8 @@
     el.className = "story-thumb" + (i === 0 ? " active" : "");
     el.setAttribute("aria-label", b.title);
     el.dataset.slide = b.src;
-    el.dataset.caption = b.label + " · " + b.text;
+    el.dataset.caption = b.label;
+    el.dataset.description = b.text;
     el.innerHTML = `<img src="${b.src}" alt="${b.title}" loading="lazy" /><span>${b.short}</span>`;
     el.addEventListener("click", () => {
       selectStoryBeat(i);
@@ -181,7 +182,7 @@
   function renderWorld(filter) {
     const items = WORLD_SHOTS.filter(shot => filter === "all" || shot.cats.includes(filter));
     document.querySelector("#world-grid").innerHTML = items.map(shot => `
-      <button class="map-card" data-lightbox="${shot.img}" data-group="world" data-caption="${shot.name} · ${shot.desc}">
+      <button class="map-card" data-lightbox="${shot.img}" data-group="world" data-description="${shot.desc}">
         <img src="${shot.img}" alt="${shot.name}" loading="lazy">
         <b>${shot.name}</b><span>${shot.tag}</span>
       </button>`).join("");

@@ -14,9 +14,9 @@
   <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png">
-  <link rel="stylesheet" href="styles.css?v=seasons">
-  <script defer src="app.js?v=seasons"></script>
-  <script defer src="scenery.js"></script>
+  <link rel="stylesheet" href="styles.css?v=panorama-1">
+  <script defer src="app.js?v=panorama-1"></script>
+  <script defer src="scenery.js?v=panorama-1"></script>
 </head>
 <body data-page="index">
   <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
@@ -32,21 +32,29 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1><img src="art/title_logo.png" alt="Cozy Zone"><span>温柔田园</span></h1>
-          <p>在微风山谷，和好友一起种田收菜</p>
+          <p id="invitation">在微风山谷，和好友一起种田收菜</p>
           <div class="actions">
             <a class="btn primary" href="download.html" data-icon="download">免费下载</a>
             <a class="btn" id="watch" href="trailer.mp4?v=2" data-icon="play">观看宣传片</a>
           </div>
           <div class="platform" data-icon="windows">Windows 64 位　·　v0.7.1　·　单人 / 联机</div>
         </div>
-        <div class="season-switch" role="group" aria-label="切换四季景色和音乐">
-          <button type="button" data-choice="spring" aria-pressed="true" data-icon="flower">春</button>
-          <button type="button" data-choice="summer" aria-pressed="false" data-icon="sun">夏</button>
-          <button type="button" data-choice="autumn" aria-pressed="false" data-icon="leaf">秋</button>
-          <button type="button" data-choice="winter" aria-pressed="false" data-icon="snow">冬</button>
+        <div class="season-controls">
+          <div class="season-switch" role="group" aria-label="切换四季景色和音乐">
+            <button type="button" data-choice="spring" aria-pressed="true" title="春 · 橡树小屋" data-line="在微风山谷，和好友一起种田收菜">春</button>
+            <button type="button" data-choice="summer" aria-pressed="false" title="夏 · 镜湖浅滩" data-line="等镜湖亮起灯，和好友去划船">夏</button>
+            <button type="button" data-choice="autumn" aria-pressed="false" title="秋 · 风车集市" data-line="带上刚摘的南瓜，去风车集市摆摊">秋</button>
+            <button type="button" data-choice="winter" aria-pressed="false" title="冬 · 林间小站" data-line="下了这趟车，一起去山顶滑雪">冬</button>
+          </div>
+          <button class="motion" type="button" aria-label="暂停景色动效" data-icon="pause"></button>
+          <button class="panorama-open" type="button" aria-label="进入赏景模式" title="进入赏景模式" aria-haspopup="dialog" data-icon="expand"></button>
         </div>
-        <button class="motion" type="button" aria-label="暂停景色动效" data-icon="pause"></button>
       </div>
+      <dialog id="panorama" aria-label="赏景模式">
+        <div class="pan-scroll" tabindex="0" aria-label="四季全景，可左右滑动"></div>
+        <button type="button" class="close" data-icon="close" aria-label="退出赏景模式" title="退出赏景模式（Esc）" autofocus></button>
+        <span class="pan-hint" aria-hidden="true">←　左右滑动看全景　→</span>
+      </dialog>
     </section>
 
     <section class="container home-section" id="life">
@@ -85,16 +93,21 @@
       </div>
     </section>
 
-    <section class="container neighbors" aria-label="遇见村民">
-      <div class="faces" aria-hidden="true">
-        <img loading="lazy" src="portraits/station_master_portrait.png" alt="">
-        <img loading="lazy" src="portraits/girl_portrait.png" alt="">
-        <img loading="lazy" src="portraits/florist_portrait.png" alt="">
+    <section class="container neighbors" aria-labelledby="welcome-title">
+      <img class="station" loading="lazy" src="screenshots/cg_05_valley.webp" alt="晨光里的林间小站">
+      <div class="welcome-note">
+        <div class="faces" aria-hidden="true">
+          <img loading="lazy" src="portraits/station_master_portrait.png" alt="">
+          <img loading="lazy" src="portraits/girl_portrait.png" alt="">
+          <img loading="lazy" src="portraits/florist_portrait.png" alt="">
+        </div>
+        <h2 id="welcome-title">站台上，还有人在等你</h2>
+        <p>外公的信把你带回了山谷。站台那头，周伯给老挂钟上好发条，抬头冲你笑了笑。</p>
+        <div class="actions">
+          <a class="btn" href="explore.html#story">拆开外公的信</a>
+          <a href="villagers.html">认识 14 位邻居 →</a>
+        </div>
       </div>
-      <div><h2>站台上，还有人在等你</h2>
-        <p>周伯每天都给老挂钟上发条。苏晴说，自从你回来，他擦站牌时又哼起了小曲。</p>
-      </div>
-      <a class="btn" href="villagers.html">认识 14 位邻居 →</a>
     </section>
 
     <section class="container home-section" aria-labelledby="gallery-title">
@@ -108,7 +121,7 @@
 
     <section class="container news">
       <div><span class="tag">版本动态</span><h2>v0.7.1 · 邻里四季与体验修复</h2>
-        <p>修复公共设施交互碰撞层、联机跨天日期天气刷新、四季主线对话门槛拦截、CG 跳过按钮与暂停逻辑、长凳与烹饪手作联机同步及服务端工具升级校验，体验更稳。</p>
+        <p>小站的长桌、画册和代收格都能正常使用了。和朋友一起过夜后，日期与天气也会同步更新。</p>
         <a href="updates.html">阅读更新日志 →</a>　<a href="community.html">逛逛山谷社区 →</a>
       </div>
       <img loading="lazy" src="screenshots/cg_04_train.webp" alt="蒸汽列车驶入晨光中的微风山谷">
