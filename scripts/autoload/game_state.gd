@@ -42,6 +42,8 @@ const CLOCK_TICK_MINUTES := 10
 const REAL_SECONDS_PER_CLOCK_TICK := 6.0     # 20 in-game hours = 12 real minutes
 const WEEKDAY_NAMES: Array[String] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 const MAX_HEALTH := 100.0
+const StoryEventCatalog := preload("res://scripts/utils/story_event_catalog.gd")
+const ValleyRoutinesService := preload("res://scripts/utils/valley_routines_service.gd")
 const MAX_ENERGY := 270.0
 const ENERGY_COLLAPSE := -15.0
 const PASS_OUT_GOLD_CAP := 1000
@@ -997,6 +999,21 @@ var shipping_bin: Dictionary = {}
 var last_shipping_report: Dictionary = {}
 var times_passed_out: int = 0
 var total_shipped_gold: int = 0
+var total_harvests: int = 0
+var total_fish_caught: int = 0
+var total_cooked_dishes: int = 0
+var total_crafted_items: int = 0
+var duty_shifts_completed: int = 0
+var communal_meals_attended: int = 0
+var standing_orders_completed: int = 0
+var story_event_days: Dictionary = {}
+var last_communal_meal_week: int = -1
+var last_tea_corner_day: int = -1
+var last_seed_swap_day: int = -1
+var last_duty_shift_week: int = -1
+var current_standing_order: Dictionary = {}
+var valley_reputation: int = 0
+var _applying_remote_story_sync: bool = false
 var auto_day_cycle: bool = true
 var skills: Dictionary = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
 var npc_friendship: Dictionary = {}
@@ -1165,6 +1182,20 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 	last_shipping_report = {}
 	times_passed_out = 0
 	total_shipped_gold = 0
+	total_harvests = 0
+	total_fish_caught = 0
+	total_cooked_dishes = 0
+	total_crafted_items = 0
+	duty_shifts_completed = 0
+	communal_meals_attended = 0
+	standing_orders_completed = 0
+	story_event_days.clear()
+	last_communal_meal_week = -1
+	last_tea_corner_day = -1
+	last_seed_swap_day = -1
+	last_duty_shift_week = -1
+	current_standing_order = {}
+	valley_reputation = 0
 	tool_levels = {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
 	owned_tools = (["seed", "water", "harvest", "axe", "pickaxe", "shovel"] as Array[String]).duplicate() if grant_starter_kit else STARTER_TOOLS.duplicate()
 	skills = {"farming": 0, "mining": 0, "foraging": 0, "fishing": 0, "combat": 0}
@@ -1700,6 +1731,7 @@ func harvest_crop(plot_id: String) -> bool:
 	else:
 		farm_plots.erase(plot_id)
 		plot_fertilizers.erase(plot_id)
+	total_harvests += 1
 	if not is_story_event_completed("spring_s04_first_harvest") and is_story_event_completed("spring_s03_bench"):
 		advance_story_event("spring_s04_first_harvest", "harvested", "keep_or_ship", false, false)
 	var quality_bonus := 0
@@ -2266,6 +2298,7 @@ func record_fish_catch(fish_id: String, cm: int) -> bool:
 		"count": int(prev.get("count", 0)) + 1,
 		"max_cm": maxi(int(prev.get("max_cm", 0)), cm),
 	}
+	total_fish_caught += 1
 	state_changed.emit()
 	return is_record
 
@@ -2518,6 +2551,7 @@ func _begin_new_day(report: Dictionary) -> void:
 	energy_changed.emit(energy, max_energy)
 	date_changed.emit(current_year, current_season, current_day)
 	_tick_machines()
+	ValleyRoutinesService.ensure_weekly_standing_order(self)
 	state_changed.emit()
 	day_started.emit(report)
 	var festival := get_today_festival()
@@ -3124,6 +3158,7 @@ func cook_recipe(recipe_id: String) -> bool:
 	for raw_id in cost.keys():
 		consume_item(str(raw_id), int(cost[raw_id]))
 	add_item(recipe_id, 1)
+	total_cooked_dishes += 1
 	add_skill_xp("farming", 1)
 	toast_requested.emit("烹饪完成：%s ×1（食用可恢复体力）" % str(recipe.get("name", recipe_id)))
 	AudioManager.play_sfx("pickup_flower", 1.02, 1.1)
@@ -3193,6 +3228,7 @@ func craft_item(recipe_id: String) -> bool:
 	for raw_id in cost.keys():
 		consume_item(str(raw_id), int(cost[raw_id]))
 	add_item(recipe_id, 1)
+	total_crafted_items += 1
 	if is_machine_item(recipe_id):
 		for i in range(HOTBAR_SIZE):
 			if get_hotbar_id(i).is_empty():
@@ -3954,6 +3990,67 @@ func is_story_event_completed(event_id: String) -> bool:
 	return bool(st.get("completed", false))
 
 
+func count_watered_spring_plots() -> int:
+	var cnt := 0
+	for raw_k in farm_plots.keys():
+		var pv: Variant = farm_plots[raw_k]
+		if typeof(pv) == TYPE_DICTIONARY and not str((pv as Dictionary).get("crop", "")).is_empty() and bool((pv as Dictionary).get("watered", false)):
+			cnt += 1
+	return cnt
+
+
+func get_all_crop_produce_ids() -> Array[String]:
+	var out: Array[String] = []
+	for cid in FARM_CROPS.keys():
+		var cdef: Dictionary = FARM_CROPS[cid]
+		var pid := str(cdef.get("produce_item", ""))
+		if not pid.is_empty() and not (pid in out):
+			out.append(pid)
+	return out
+
+
+func get_items_for_category(cat: String) -> Array[String]:
+	var out: Array[String] = []
+	match cat:
+		"crop":
+			return get_all_crop_produce_ids()
+		"fish":
+			for fid in FISH_CATALOG.keys():
+				out.append(str(fid))
+		"artisan":
+			out.assign(["wine", "jelly", "mayonnaise", "cheese", "cloth", "wild_honey", "copper_bar", "iron_bar", "gold_bar", "iridium_bar"])
+		"cooked":
+			for r in COOK_RECIPES:
+				var rid := str((r as Dictionary).get("id", ""))
+				if not rid.is_empty():
+					out.append(rid)
+		"warm_drink":
+			out.assign(["floral_tea", "triple_espresso", "pumpkin_soup", "mushroom_stew", "fish_chowder", "crystal_gem"])
+	return out
+
+
+func find_first_unreserved_in_category(cat: String) -> String:
+	var candidates := get_items_for_category(cat)
+	for iid in candidates:
+		if get_item_count(iid) > 0 and not is_item_reserved(iid):
+			return iid
+	return ""
+
+
+func consume_first_unreserved_in_category(cat: String) -> String:
+	var iid := find_first_unreserved_in_category(cat)
+	if iid.is_empty():
+		return ""
+	if consume_item(iid, 1):
+		return iid
+	return ""
+
+
+func get_absolute_day() -> int:
+	var s_idx := maxi(0, SEASONS.find(current_season))
+	return (current_year - 1) * 112 + s_idx * DAYS_PER_SEASON + current_day
+
+
 func advance_story_event(event_id: String, step: String, choice: String = "", mark_completed: bool = false, delivered: bool = false) -> void:
 	var st := get_story_event_state(event_id)
 	st["step"] = step
@@ -3963,12 +4060,27 @@ func advance_story_event(event_id: String, step: String, choice: String = "", ma
 		st["delivered"] = true
 	if mark_completed:
 		st["completed"] = true
+		if not story_event_days.has(event_id):
+			story_event_days[event_id] = get_absolute_day()
 	story_events[event_id] = st
+	if not _applying_remote_story_sync and NetworkManager.is_client() and NetworkManager.client_welcome_received:
+		NetworkManager.send_player_action("advance_story_event", {
+			"id": event_id,
+			"step": step,
+			"choice": choice,
+			"completed": mark_completed,
+			"delivered": delivered,
+		})
 	state_changed.emit()
 
 
 func set_public_facility(key: String, value: Variant) -> void:
 	public_facilities[key] = value
+	if not _applying_remote_story_sync and NetworkManager.is_client() and NetworkManager.client_welcome_received:
+		NetworkManager.send_player_action("set_public_facility", {
+			"key": key,
+			"value": value,
+		})
 	state_changed.emit()
 
 
@@ -4136,13 +4248,26 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 			"is_festival": true,
 		}
 	var bad_w := current_weather in ["rainy", "thunderstorm", "light_snow", "heavy_snow"]
+	var m := clock_minutes
 	if bad_w:
+		if int(public_facilities.get("communal_table_stage", 0)) >= 2 and npc_id in ["grandma", "station_master"] and m >= 780 and m < 1020:
+			return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "屋檐下避雨喝热茶", "is_visiting": home != "station_path", "is_festival": false}
 		if npc_id == "companion" and companion_married:
 			return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "在屋里等你躲雨", "is_visiting": true, "is_festival": false}
 		return {"npc_id": npc_id, "scene": home, "home": home, "activity": "屋檐躲雨", "is_visiting": false, "is_festival": false}
-	var m := clock_minutes
 	var target := home
 	var act := str(sched.get("morning_act", "散步"))
+	var dow := posmod(current_day, 7)
+	if ValleyRoutinesService.is_communal_meal_time(self):
+		var attendees := ValleyRoutinesService.get_meal_attendees(self)
+		if npc_id in attendees or npc_id in ["florist", "painter"]:
+			return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "参加每周屋檐聚餐", "is_visiting": home != "station_path", "is_festival": false}
+	if dow == 6 and m >= 540 and m < 780 and npc_id in ["florist", "grandma", "farmer", "lumberjack"]:
+		return {"npc_id": npc_id, "scene": "windmill_market", "home": home, "activity": "赶周六风车集市", "is_visiting": home != "windmill_market", "is_festival": false}
+	if dow in [2, 4] and m >= 480 and m < 720 and npc_id == "florist":
+		return {"npc_id": npc_id, "scene": "stream_valley", "home": home, "activity": "陪沈墨在溪谷采风选花色", "is_visiting": true, "is_festival": false}
+	if dow == 5 and m >= 780 and m < 960 and npc_id == "lumberjack":
+		return {"npc_id": npc_id, "scene": "windmill_market", "home": home, "activity": "和阿锻核对木柄与铁器", "is_visiting": true, "is_festival": false}
 	if npc_id == "companion" and companion_married and m < 720:
 		return {"npc_id": npc_id, "scene": "cottage_interior", "home": home, "activity": "准备早茶与点心", "is_visiting": true, "is_festival": false}
 	if npc_id == "station_master" and bool(public_facilities.get("zhoubo_dayoff_active", false)) and m >= 780 and m < 960:
@@ -4179,6 +4304,25 @@ func get_npcs_in_scene(scene_id: String) -> Array[Dictionary]:
 		var info := get_npc_current_location(str(nid))
 		if str(info.get("scene", "")) == scene_id:
 			out.append(info)
+	return out
+
+
+func get_valley_npc_directory() -> Array[Dictionary]:
+	var bank := preload("res://scripts/utils/npc_dialogue_bank.gd")
+	var out: Array[Dictionary] = []
+	for raw_id in NPC_SCHEDULES.keys():
+		var nid := str(raw_id)
+		var loc := get_npc_current_location(nid)
+		var sc := str(loc.get("scene", "station_path"))
+		out.append({
+			"npc_id": nid,
+			"name": get_companion_name() if nid == "companion" else get_npc_name(nid),
+			"scene_id": sc,
+			"scene_name": SceneManager.get_scene_title(sc),
+			"activity": str(loc.get("activity", "散步")),
+			"hearts": get_npc_hearts(nid),
+			"relation_note": bank.get_relationship_note(nid),
+		})
 	return out
 
 

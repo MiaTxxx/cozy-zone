@@ -46,6 +46,11 @@ var _modal_open := false
 var _tree: SceneTree = null
 var _story_banner: Control = null
 var _story_banner_lbl: Label = null
+var _story_photo_btn: Button = null
+var _neighbor_toggle_btn: Button = null
+var _neighbor_scroll: ScrollContainer = null
+var _neighbor_rows: VBoxContainer = null
+var _show_neighbors: bool = false
 
 
 func _ready() -> void:
@@ -176,14 +181,48 @@ func _ensure_story_banner() -> void:
 	var vbox := get_node_or_null("Root/Panel/Margin/VBox") as VBoxContainer
 	if vbox == null:
 		return
+	var box_inner := VBoxContainer.new()
+	box_inner.add_theme_constant_override("separation", 6)
 	_story_banner_lbl = Label.new()
 	_story_banner_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_story_banner_lbl.add_theme_font_size_override("font_size", 14)
 	_story_banner_lbl.add_theme_color_override("font_color", Color(0.46, 0.24, 0.08, 1))
-	_story_banner = UiThemeHelper.wrap_row_card(_story_banner_lbl)
+	box_inner.add_child(_story_banner_lbl)
+	var btn_bar := HBoxContainer.new()
+	btn_bar.add_theme_constant_override("separation", 8)
+	_story_photo_btn = Button.new()
+	_story_photo_btn.text = "查看年度合影"
+	_story_photo_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_story_photo_btn.visible = false
+	_story_photo_btn.pressed.connect(func() -> void:
+		var pm := preload("res://scripts/ui/year_photo_modal.gd").new()
+		get_tree().root.add_child(pm)
+		pm.call("open_modal")
+	)
+	btn_bar.add_child(_story_photo_btn)
+	_neighbor_toggle_btn = Button.new()
+	_neighbor_toggle_btn.text = "山谷邻里动态 (14)"
+	_neighbor_toggle_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_neighbor_toggle_btn.pressed.connect(func() -> void:
+		_show_neighbors = not _show_neighbors
+		_refresh()
+	)
+	btn_bar.add_child(_neighbor_toggle_btn)
+	box_inner.add_child(btn_bar)
+	_story_banner = UiThemeHelper.wrap_row_card(box_inner)
 	_story_banner.name = "StoryActBanner"
 	vbox.add_child(_story_banner)
 	vbox.move_child(_story_banner, mini(1, vbox.get_child_count() - 1))
+	_neighbor_scroll = ScrollContainer.new()
+	_neighbor_scroll.name = "NeighborDirectoryScroll"
+	_neighbor_scroll.custom_minimum_size = Vector2(0, 128)
+	_neighbor_scroll.visible = false
+	_neighbor_rows = VBoxContainer.new()
+	_neighbor_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_neighbor_rows.add_theme_constant_override("separation", 4)
+	_neighbor_scroll.add_child(_neighbor_rows)
+	vbox.add_child(_neighbor_scroll)
+	vbox.move_child(_neighbor_scroll, mini(2, vbox.get_child_count() - 1))
 
 
 func _refresh() -> void:
@@ -206,16 +245,34 @@ func _refresh() -> void:
 			var hl: Array = summary.get("highlights", [])
 			var hl_txt := ("\n" + " · ".join(hl.slice(0, 4))) if not hl.is_empty() else ""
 			_story_banner_lbl.text = "★ 《四季手账》年度纪念页\n%s%s" % [str(summary.get("summary_line", "")), hl_txt]
+			if _story_photo_btn != null:
+				_story_photo_btn.visible = true
 		else:
+			if _story_photo_btn != null:
+				_story_photo_btn.visible = bool(GameState.public_facilities.get("year_epilogue_photo", false))
 			var goal: Dictionary = cat.get_active_primary_goal(GameState)
+			var prog := str(goal.get("progress_text", ""))
+			var prog_line := ("   [%s]" % prog) if not prog.is_empty() else ""
+			var vr := preload("res://scripts/utils/valley_routines_service.gd")
+			var order_line := vr.get_order_status_line(GameState)
+			var duty_line := ""
+			if vr.is_duty_roster_unlocked(GameState):
+				var duty: Dictionary = vr.get_today_station_duty(GameState)
+				duty_line = "今日轮值：%s%s" % [str(duty.get("label", "")), "（你的值班日）" if bool(duty.get("is_player_day", false)) else ""]
+			var extra_parts: Array[String] = []
+			if not duty_line.is_empty():
+				extra_parts.append(duty_line)
+			if not order_line.is_empty():
+				extra_parts.append(order_line)
 			var opts: Array = cat.get_optional_goals(GameState)
 			var opt_parts: Array[String] = []
 			for o in opts:
 				opt_parts.append("%s（%s）" % [str(o.get("title", "")), str(o.get("hint", ""))])
 			var opt_line := ("\n可选：" + " · ".join(opt_parts)) if not opt_parts.is_empty() else ""
-			_story_banner_lbl.text = "★ 当前[%s]：%s（%s）\n%s%s" % [
+			var extra_line := ("\n" + " ｜ ".join(extra_parts)) if not extra_parts.is_empty() else ""
+			_story_banner_lbl.text = "★ 当前[%s]：%s（%s）%s\n%s%s%s" % [
 				str(goal.get("code", "主线")), str(goal.get("title", "")), str(goal.get("location", "山谷")),
-				str(goal.get("hint", "")), opt_line
+				prog_line, str(goal.get("hint", "")), opt_line, extra_line
 			]
 		_story_banner.visible = true
 	elif _story_banner != null:
@@ -269,6 +326,27 @@ func _refresh() -> void:
 		lbl.add_theme_color_override("font_color", Color(0.26, 0.4, 0.2, 1) if _quest_done(q) else Color(0.34, 0.24, 0.16, 1))
 		lbl.text = _quest_line(q)
 		active_rows.add_child(UiThemeHelper.wrap_row_card(lbl))
+	if not is_board and _neighbor_scroll != null and _neighbor_rows != null:
+		_clear(_neighbor_rows)
+		_neighbor_scroll.visible = _show_neighbors
+		if _neighbor_toggle_btn != null:
+			_neighbor_toggle_btn.text = "收起邻里动态" if _show_neighbors else "山谷邻里动态 (14)"
+		if _show_neighbors:
+			for info in GameState.get_valley_npc_directory():
+				var d_lbl := Label.new()
+				d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				d_lbl.add_theme_font_size_override("font_size", 13)
+				d_lbl.add_theme_color_override("font_color", Color(0.36, 0.24, 0.14, 1))
+				d_lbl.text = "%s（♥%d） · %s（%s）\n%s" % [
+					str(info.get("name", "")),
+					int(info.get("hearts", 0)),
+					str(info.get("scene_name", "")),
+					str(info.get("activity", "")),
+					str(info.get("relation_note", "")),
+				]
+				_neighbor_rows.add_child(UiThemeHelper.wrap_row_card(d_lbl))
+	elif _neighbor_scroll != null:
+		_neighbor_scroll.visible = false
 	hint_label.text = ("完成即领奖 · ↑↓ 选择    A / Enter 接受    B / Esc 关闭"
 		if is_board else "到风车集市委托板接取 · ↑↓ 滚动    B / Esc 关闭")
 	_restore_focus()

@@ -1,7 +1,7 @@
 extends Node
 
 const SAVE_PATH := "user://cozy_zone_save.json"
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const MAX_SLOTS := 3
 
 var active_slot: int = 1
@@ -108,6 +108,20 @@ func save_game(player_pos: Vector2, path: String = "") -> bool:
 		"shipping_bin": GameState.shipping_bin.duplicate(true),
 		"times_passed_out": GameState.times_passed_out,
 		"total_shipped_gold": GameState.total_shipped_gold,
+		"total_harvests": GameState.total_harvests,
+		"total_fish_caught": GameState.total_fish_caught,
+		"total_cooked_dishes": GameState.total_cooked_dishes,
+		"total_crafted_items": GameState.total_crafted_items,
+		"duty_shifts_completed": GameState.duty_shifts_completed,
+		"communal_meals_attended": GameState.communal_meals_attended,
+		"standing_orders_completed": GameState.standing_orders_completed,
+		"story_event_days": GameState.story_event_days.duplicate(true),
+		"last_communal_meal_week": GameState.last_communal_meal_week,
+		"last_tea_corner_day": GameState.last_tea_corner_day,
+		"last_seed_swap_day": GameState.last_seed_swap_day,
+		"last_duty_shift_week": GameState.last_duty_shift_week,
+		"current_standing_order": GameState.current_standing_order.duplicate(true),
+		"valley_reputation": GameState.valley_reputation,
 		"auto_day_cycle": GameState.auto_day_cycle,
 		"tool_levels": GameState.tool_levels.duplicate(true),
 		"skills": GameState.skills.duplicate(true),
@@ -884,6 +898,20 @@ func load_game(path: String = "") -> Dictionary:
 	GameState.fullness = _safe_float(data.get("fullness",100.0))
 	GameState.times_passed_out = maxi(0, _safe_int(data.get("times_passed_out", 0)))
 	GameState.total_shipped_gold = maxi(0, _safe_int(data.get("total_shipped_gold", 0)))
+	GameState.total_harvests = maxi(0, _safe_int(data.get("total_harvests", 0)))
+	GameState.total_fish_caught = maxi(0, _safe_int(data.get("total_fish_caught", 0)))
+	GameState.total_cooked_dishes = maxi(0, _safe_int(data.get("total_cooked_dishes", 0)))
+	GameState.total_crafted_items = maxi(0, _safe_int(data.get("total_crafted_items", 0)))
+	GameState.duty_shifts_completed = maxi(0, _safe_int(data.get("duty_shifts_completed", 0)))
+	GameState.communal_meals_attended = maxi(0, _safe_int(data.get("communal_meals_attended", 0)))
+	GameState.standing_orders_completed = maxi(0, _safe_int(data.get("standing_orders_completed", 0)))
+	GameState.story_event_days = (data["story_event_days"] as Dictionary).duplicate(true) if typeof(data.get("story_event_days", null)) == TYPE_DICTIONARY else {}
+	GameState.last_communal_meal_week = _safe_int(data.get("last_communal_meal_week", -1))
+	GameState.last_tea_corner_day = _safe_int(data.get("last_tea_corner_day", -1))
+	GameState.last_seed_swap_day = _safe_int(data.get("last_seed_swap_day", -1))
+	GameState.last_duty_shift_week = _safe_int(data.get("last_duty_shift_week", -1))
+	GameState.current_standing_order = (data["current_standing_order"] as Dictionary).duplicate(true) if typeof(data.get("current_standing_order", null)) == TYPE_DICTIONARY else {}
+	GameState.valley_reputation = maxi(0, _safe_int(data.get("valley_reputation", 0)))
 	GameState.auto_day_cycle = _safe_bool(data.get("auto_day_cycle", true), true)
 	GameState.tool_levels = {"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
 	if data.has("tool_levels") and typeof(data["tool_levels"]) == TYPE_DICTIONARY:
@@ -1287,6 +1315,10 @@ func apply_world_state(data: Dictionary, emit_signals: bool = true) -> void:
 	if data.has("server_festival_paused"):
 		GameState.server_festival_paused = _safe_bool(data["server_festival_paused"], false)
 
+	if data.has("public_facilities") and typeof(data["public_facilities"]) == TYPE_DICTIONARY:
+		GameState._applying_remote_story_sync = true
+		GameState.public_facilities = (data["public_facilities"] as Dictionary).duplicate(true)
+		GameState._applying_remote_story_sync = false
 	if data.has("global_story_flags") and typeof(data["global_story_flags"]) == TYPE_DICTIONARY:
 		# World-owned flags are authoritative: drop the ones this world no longer
 		# reports so a client that switched servers cannot keep the old world's story.
@@ -1590,7 +1622,37 @@ func apply_player_record_to_local(record: Dictionary, emit_signals: bool = true)
 			if not sid.is_empty() and cnt > 0 and GameState.ITEM_SELL_PRICES.has(sid):
 				GameState.shipping_bin[sid] = cnt
 	GameState.total_shipped_gold = maxi(0, _safe_int(record.get("total_shipped_gold", 0)))
+	GameState.total_harvests = maxi(0, _safe_int(record.get("total_harvests", 0)))
 	GameState.times_passed_out = maxi(0, _safe_int(record.get("times_passed_out", 0)))
+	if typeof(record.get("story_events", null)) == TYPE_DICTIONARY:
+		GameState.story_events = (record["story_events"] as Dictionary).duplicate(true)
+	if typeof(record.get("rewarded_events", null)) == TYPE_DICTIONARY:
+		GameState.rewarded_events = {}
+		for rk in (record["rewarded_events"] as Dictionary).keys():
+			GameState.rewarded_events[str(rk)] = _safe_bool((record["rewarded_events"] as Dictionary)[rk])
+	if typeof(record.get("reserved_items", null)) == TYPE_DICTIONARY:
+		GameState.reserved_items = {}
+		for ri in (record["reserved_items"] as Dictionary).keys():
+			if _safe_bool((record["reserved_items"] as Dictionary)[ri]):
+				GameState.reserved_items[str(ri)] = true
+	if typeof(record.get("greenhouse_plots", null)) == TYPE_ARRAY:
+		GameState.greenhouse_plots.clear()
+		for raw_gp in (record["greenhouse_plots"] as Array):
+			if typeof(raw_gp) == TYPE_STRING:
+				var gpid := str(raw_gp)
+				if not gpid.is_empty() and not (gpid in GameState.greenhouse_plots):
+					GameState.greenhouse_plots.append(gpid)
+	if record.has("greenhouse_bonus_slots"):
+		GameState.greenhouse_bonus_slots = maxi(0, _safe_int(record.get("greenhouse_bonus_slots", 0)))
+	if typeof(record.get("unlocked_recipes", null)) == TYPE_ARRAY:
+		var ur: Array[String] = []
+		for raw_ur in (record["unlocked_recipes"] as Array):
+			if typeof(raw_ur) == TYPE_STRING:
+				var urid := str(raw_ur)
+				if not urid.is_empty() and not (urid in ur):
+					ur.append(urid)
+		if not ur.is_empty():
+			GameState.unlocked_recipes = ur
 
 	GameState.heart_events_seen.clear()
 	if typeof(record.get("heart_events_seen", null)) == TYPE_ARRAY:

@@ -654,9 +654,161 @@ static func get_event(event_id: String) -> Dictionary:
 	return (EVENTS.get(event_id, {}) as Dictionary).duplicate(true)
 
 
+static func is_season_reached(chapter: int, gs: Node) -> bool:
+	if chapter <= 1 or int(gs.current_year) >= 2:
+		return true
+	var season := str(gs.current_season)
+	match chapter:
+		2:
+			return season in ["summer", "autumn", "winter"]
+		3:
+			return season in ["autumn", "winter"]
+		4:
+			return season == "winter"
+		_:
+			return true
+
+
+static func _count_villagers_at_hearts(gs: Node, min_hearts: int) -> int:
+	var cnt := 0
+	for nid in ["station_master", "grandma", "farmer", "companion", "florist", "painter", "blacksmith", "angler", "lumberjack"]:
+		if gs.get_npc_hearts(nid) >= min_hearts:
+			cnt += 1
+	return cnt
+
+
+static func evaluate_event_gate(event_id: String, gs: Node) -> Dictionary:
+	var ev: Dictionary = EVENTS.get(event_id, {})
+	if ev.is_empty():
+		return {"ok": false, "summary": "", "missing": [] as Array[String]}
+	var ch := int(ev.get("chapter", 1))
+	var missing: Array[String] = []
+	var summary := ""
+	if not is_season_reached(ch, gs):
+		var s_names := {2: "夏季", 3: "秋季", 4: "冬季"}
+		var need_s := str(s_names.get(ch, "下个季节"))
+		missing.append("等待进入%s（或第 2 年起开放补办）" % need_s)
+		return {"ok": false, "summary": "待进入%s解锁" % need_s, "missing": missing}
+	var cur_yr := int(gs.current_year)
+	var cur_s := str(gs.current_season)
+	var cur_d := int(gs.current_day)
+	match event_id:
+		"spring_s02_three_plots":
+			var w := int(gs.count_watered_spring_plots())
+			summary = "浇水春田 %d/3" % mini(w, 3)
+			if w < 3:
+				missing.append(summary)
+		"spring_s03_bench":
+			var wood := int(gs.get_item_count("wood"))
+			var style := str(gs.public_facilities.get("station_bench_style", ""))
+			summary = "木材 %d/8 或拜访梅婶借凳" % mini(wood, 8)
+			if style.is_empty() and wood < 8 and str(gs.get_story_event_state("spring_s03_bench").get("step", "")) != "ask_mei":
+				missing.append(summary)
+		"spring_s04_first_harvest":
+			var has_crop := not str(gs.find_first_unreserved_in_category("crop")).is_empty()
+			var h := int(gs.total_harvests)
+			summary = "收获作物 %d/1" % mini(h, 1)
+			if h < 1 and not has_crop:
+				missing.append("亲手收获并留 1 份作物")
+		"spring_s06_eaves_meal":
+			var role := str(gs.get_story_event_state("spring_s05_duty_roster").get("choice", "veggies"))
+			if role == "timber":
+				var wc := int(gs.get_item_count("wood"))
+				summary = "木材 %d/4" % mini(wc, 4)
+				if wc < 4:
+					missing.append("带 4 份木材整理桌面")
+			elif role == "river_fresh":
+				var has_f := not str(gs.find_first_unreserved_in_category("fish")).is_empty()
+				summary = "鲜鱼 %d/1" % (1 if has_f else 0)
+				if not has_f:
+					missing.append("带 1 条鲜鱼或河畔渔获")
+			else:
+				var has_c := not str(gs.find_first_unreserved_in_category("crop")).is_empty()
+				summary = "当季蔬菜 %d/1" % (1 if has_c else 0)
+				if not has_c:
+					missing.append("带 1 份当季作物")
+		"spring_s07_festival_seat":
+			var fest_ok := (cur_yr >= 2 or cur_s != "spring" or cur_d >= 13)
+			summary = "春 13 日花祭起可办（当前 %d 日）" % cur_d if not fest_ok else "可参与花祭留座"
+			if not fest_ok:
+				missing.append(summary)
+		"spring_s08_table_future":
+			var ship := int(gs.total_shipped_gold)
+			var ok_s8 := (ship >= 120 or int(gs.total_cooked_dishes) >= 1 or int(gs.total_crafted_items) >= 1 or (gs.bundles_completed as Array).size() >= 1)
+			summary = "出货 %d/120G 或完成 1 次料理/手作" % mini(ship, 120)
+			if not ok_s8:
+				missing.append(summary)
+		"summer_c2_01_storm_choice":
+			var rk := int(gs.get_item_count("rock"))
+			var wd := int(gs.get_item_count("wood"))
+			summary = "石块 %d/6 或木材 %d/8" % [mini(rk, 6), mini(wd, 8)]
+			if rk < 6 and wd < 8:
+				missing.append(summary)
+		"summer_c2_02_second_repair":
+			var first := str(gs.public_facilities.get("summer_first_repair", "drainage_first"))
+			var need_ok := (int(gs.get_item_count("wood")) >= 6 if first == "drainage_first" else int(gs.get_item_count("rock")) >= 6) or int(gs.get_item_count("copper_bar")) >= 1
+			summary = "补修材料 %s 或铜锭×1" % ("木材×6" if first == "drainage_first" else "石块×6")
+			if not need_ok:
+				missing.append(summary)
+		"summer_c2_03_lantern_wish":
+			var fest_ok2 := (cur_yr >= 2 or cur_s != "summer" or cur_d >= 11)
+			var mat_ok := int(gs.get_item_count("wildflower")) >= 1 or int(gs.get_item_count("wood")) >= 2
+			summary = "夏 11 日灯会起 · 野花×1 或木材×2"
+			if not fest_ok2:
+				missing.append("等待夏 11 日灯会（当前 %d 日）" % cur_d)
+			if not mat_ok:
+				missing.append("准备野花×1 或木材×2 扎河灯")
+		"summer_c2_04_after_rain":
+			var ok_c2 := (int(gs.total_harvests) >= 4 or int(gs.total_fish_caught) >= 2 or int(gs.total_crafted_items) >= 2 or int(gs.total_cooked_dishes) >= 2)
+			summary = "收获 %d/4 · 钓鱼 %d/2 · 手作/料理 %d/2" % [mini(int(gs.total_harvests), 4), mini(int(gs.total_fish_caught), 2), mini(int(gs.total_crafted_items) + int(gs.total_cooked_dishes), 2)]
+			if not ok_c2:
+				missing.append(summary)
+		"autumn_c3_01_trial_terms":
+			var sg := int(gs.total_shipped_gold)
+			summary = "累计出货 %d/300G" % mini(sg, 300)
+			if sg < 300:
+				missing.append(summary)
+		"autumn_c3_02_flexible_delivery":
+			var ok_c32 := (not str(gs.find_first_unreserved_in_category("crop")).is_empty() or not str(gs.find_first_unreserved_in_category("artisan")).is_empty() or not str(gs.find_first_unreserved_in_category("cooked")).is_empty())
+			summary = "准备 1 份作物或加工/料理"
+			if not ok_c32:
+				missing.append(summary)
+		"autumn_c3_03_harvest_names":
+			var fest_ok3 := (cur_yr >= 2 or cur_s != "autumn" or cur_d >= 16)
+			summary = "秋 16 日丰收祭起可办" if not fest_ok3 else "丰收祭署名展台已备好"
+			if not fest_ok3:
+				missing.append(summary)
+		"autumn_c3_04_crate_names_done":
+			var ok_c34 := (int(gs.standing_orders_completed) >= 1 or int(gs.total_shipped_gold) >= 500 or int(gs.total_harvests) >= 8)
+			summary = "持续订单 %d/1 或出货 %d/500G" % [mini(int(gs.standing_orders_completed), 1), mini(int(gs.total_shipped_gold), 500)]
+			if not ok_c34:
+				missing.append(summary)
+		"winter_c4_01_shuttle_prep":
+			var ok_c41 := (int(gs.get_item_count("copper_bar")) >= 1 or int(gs.get_item_count("iron_bar")) >= 1 or not str(gs.find_first_unreserved_in_category("cooked")).is_empty() or int(gs.duty_shifts_completed) >= 1)
+			summary = "铜/铁锭×1、料理×1 或轮值×1"
+			if not ok_c41:
+				missing.append(summary)
+		"winter_c4_02_shift_trust":
+			var ok_c42 := (int(gs.duty_shifts_completed) >= 1 or bool(gs.public_facilities.get("zhoubo_dayoff_active", false)) or _count_villagers_at_hearts(gs, 2) >= 2)
+			summary = "轮值 %d/1 或 2 位村民 ≥2 心" % mini(int(gs.duty_shifts_completed), 1)
+			if not ok_c42:
+				missing.append(summary)
+		"winter_c4_03_starlight_sendoff":
+			var fest_ok4 := (cur_yr >= 2 or cur_d >= 8)
+			var warm_ok := (not str(gs.find_first_unreserved_in_category("warm_drink")).is_empty() or int(gs.get_item_count("honey_pastry")) >= 1)
+			summary = "冬 8 日星光夜起 · 热饮/热汤/茶点×1"
+			if not fest_ok4:
+				missing.append("等待冬 8 日星光夜（当前 %d 日）" % cur_d)
+			if not warm_ok:
+				missing.append("准备热茶/热汤/茶点/矿晶×1")
+	return {"ok": missing.is_empty(), "summary": summary, "missing": missing}
+
+
 static func is_unlocked(event_id: String, gs: Node) -> bool:
 	var ev: Dictionary = EVENTS.get(event_id, {})
 	if ev.is_empty():
+		return false
+	if not is_season_reached(int(ev.get("chapter", 1)), gs):
 		return false
 	for req in (ev.get("requires", []) as Array):
 		if not gs.is_story_event_completed(str(req)):
@@ -693,12 +845,14 @@ static func get_active_primary_goal(gs: Node) -> Dictionary:
 	for eid in ORDERED_MAIN_ALL_IDS:
 		if not gs.is_story_event_completed(eid):
 			var ev: Dictionary = EVENTS[eid]
+			var gate := evaluate_event_gate(eid, gs)
 			return {
 				"id": eid,
 				"code": str(ev.get("code", "")),
 				"title": str(ev.get("title", "")),
 				"location": str(ev.get("location", "")),
 				"hint": str(ev.get("hint", "")),
+				"progress_text": str(gate.get("summary", "")),
 			}
 	var act_info: Dictionary = gs.get_story_act_info()
 	return {

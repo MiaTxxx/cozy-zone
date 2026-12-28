@@ -360,6 +360,105 @@ static func get_context_daily_line(npc_id: String, gs: Node, seed_num: int) -> S
 	return pool[posmod(seed_num, pool.size())]
 
 
+const NPC_RELATIONSHIP_NOTES := {
+	"companion": "与阿禾结伴打理庭院，常和梅婶、周伯在长桌商量山谷小事。",
+	"station_master": "与梅婶互为多年老友，最近把站台轮值钥匙放心交给了年轻一辈。",
+	"florist": "周二、周四常陪画师沈墨在溪流花谷写生选花色。",
+	"painter": "与杏儿志趣相投，常请教钓客柳叔关于水面光影的细节。",
+	"grandma": "和周伯是老街坊，常给忙碌的阿禾与站台值班人留热汤。",
+	"farmer": "与伙伴分担庭院农活，也和梅婶、小城保持互助试单往来。",
+	"blacksmith": "每周五下午和阿木核对木柄铁器，私下也惦记矿口的咔咔。",
+	"angler": "常在溪谷木桥边陪沈墨聊水纹，偶与白团通信交换鱼干与雪松茶。",
+	"lumberjack": "与阿锻、咕噜都很熟络，常顺手帮咔咔修补矿口路牌。",
+	"goblin": "最信任阿木和咔咔，喜欢把亮晶晶的小石头拿来和大家比谁更圆。",
+	"skeleton": "守护矿口三十年，和咕噜是安静搭档，忙完也会去小站蹭共餐。",
+	"city_grocer": "与阿速合作运行城乡小订单，常向阿禾询问当季新收成。",
+	"city_courier": "和周伯约好在候车亭设代收格，每天下午总算能歇一口气。",
+	"yeti": "听说咔咔护矿很辛苦，总想邀请大家冬天上山喝碗暖汤。",
+}
+
+const PAIR_CHATTER := {
+	"station_master|grandma": [
+		{"a": "梅婶，今儿站台风挺软和，炉子上的热茶可别烧干啦。", "b": "放心吧周伯，早给你温在陶壶里咯！"},
+		{"a": "长凳修稳以后，等车的人果然爱多坐两分钟。", "b": "可不是嘛，能歇脚的地方才留得住人。"},
+	],
+	"florist|painter": [
+		{"a": "沈墨，你看这株风铃草配群青色是不是刚刚好？", "b": "嗯，再加一点暖黄高光，水彩就会亮起来。"},
+		{"a": "你画画又忘了喝水吧，快歇五分钟！", "b": "好，收完这一笔我就歇。"},
+	],
+	"farmer|companion": [
+		{"a": "南边三格土刚翻松，今儿露水挺足的。", "b": "那我把观察手账拿过来，顺手记一笔发芽日子。"},
+		{"a": "小试单要是不够，记得先跟我说一声呀。", "b": "放心，咱俩从来不一个人硬扛。"},
+	],
+	"blacksmith|lumberjack": [
+		{"a": "阿木，新刨的松木柄尺寸再给我看一眼。", "b": "嘿，刚上完桐油，握着顺手着呢！"},
+		{"a": "等班车检查零件时，还得请你搭把手。", "b": "随时叫我，一顿热汤的事儿！"},
+	],
+	"goblin|skeleton": [
+		{"a": "咔咔，你看这颗蓝菇是不是比昨天更亮？", "b": "咔咔！比我的安全路牌还要显眼！"},
+		{"a": "咕噜数错账的时候，咔咔能帮忙数一遍吗？", "b": "没问题，一二三——慢慢数就行！"},
+	],
+	"city_grocer|city_courier": [
+		{"a": "阿速，今天往山谷带的咖啡豆可别压扁了。", "b": "放心小城，放进代收格里稳稳当当！"},
+		{"a": "听说这周箱子上又写了好几位邻居的名字。", "b": "嗯！熟客们收到的时候眼睛都亮了。"},
+	],
+	"station_master|city_courier": [
+		{"a": "阿速，今天不用赶着跑空单了吧？", "b": "托周伯的福，代收格省了我一半脚力！"},
+		{"a": "坐长凳上喝口炒大麦茶再走。", "b": "五星好评！我歇十分钟就发车！"},
+	],
+	"angler|painter": [
+		{"a": "沈墨，今儿水纹从上游往芦苇荡走，颜色最清。", "b": "柳叔果然懂水，我正好把倒影补进草稿。"},
+		{"a": "钓鱼跟画画一样，都得沉住气慢慢等。", "b": "这话说到我心坎里啦。"},
+	],
+	"grandma|farmer": [
+		{"a": "阿禾，刚出炉的小酥饼趁热塞两块进围裙！", "b": "哇谢梅婶！干完活配茶肯定香死了！"},
+		{"a": "收成好归好，太阳落山前早点歇着。", "b": "知道啦，绝不熬夜抢收！"},
+	],
+	"station_master|farmer": [
+		{"a": "阿禾，轮值表上写着明天你帮忙盯半天站台？", "b": "嗯！周伯您放心去花谷喝茶歇脚吧。"},
+		{"a": "呵呵，年轻人在，站台比以前还要热闹。", "b": "那咱们一起把日子越过越稳当！"},
+	],
+}
+
+
+static func get_relationship_note(npc_id: String) -> String:
+	return str(NPC_RELATIONSHIP_NOTES.get(npc_id, "住在微风山谷的友善邻居。"))
+
+
+static func get_pair_key(npc_a: String, npc_b: String) -> String:
+	if npc_a.is_empty() or npc_b.is_empty() or npc_a == npc_b:
+		return ""
+	var k1 := "%s|%s" % [npc_a, npc_b]
+	if PAIR_CHATTER.has(k1):
+		return k1
+	var k2 := "%s|%s" % [npc_b, npc_a]
+	if PAIR_CHATTER.has(k2):
+		return k2
+	return ""
+
+
+static func get_pair_chatter(npc_a: String, npc_b: String, gs: Node, seed_num: int) -> Dictionary:
+	var key := get_pair_key(npc_a, npc_b)
+	if key.is_empty():
+		return {}
+	var parts := key.split("|")
+	var list: Array = PAIR_CHATTER[key]
+	if list.is_empty():
+		return {}
+	var entry: Dictionary = list[posmod(seed_num, list.size())]
+	var line_a := str(entry.get("a", ""))
+	var line_b := str(entry.get("b", ""))
+	if gs != null and str(gs.current_weather) in ["rainy", "thunderstorm"]:
+		line_a = line_a.replace("风挺软和", "雨势不小")
+	return {
+		"pair_key": key,
+		"speaker_a": str(parts[0]),
+		"speaker_b": str(parts[1]),
+		"line_a": line_a,
+		"line_b": line_b,
+	}
+
+
 static func get_gift_line(npc_id: String, tier: String) -> String:
 	var per_npc: Dictionary = GIFT_LINES.get(npc_id, GIFT_LINES["companion"])
 	return str(per_npc.get(tier, "谢谢你的心意！"))

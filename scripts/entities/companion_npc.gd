@@ -87,7 +87,7 @@ func get_interaction_prompt() -> String:
 func receive_gift(chosen_item_id: String = "") -> Dictionary:
 	if NetworkManager.is_client():
 		# The server settles gifts; a local one is clipped to +5 by the snapshot.
-		NetworkManager.send_player_action("gift", {"npc_id": "companion"})
+		NetworkManager.send_player_action("gift", {"npc_id": "companion", "item_id": chosen_item_id})
 		return {"ok": true, "pending": true}
 	var result := GameState.give_gift("companion", GameState.get_companion_name(), chosen_item_id)
 	if not bool(result.get("ok", false)):

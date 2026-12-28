@@ -208,9 +208,10 @@ func TestWebSocketLiveConcurrency(t *testing.T) {
 			hello := server.Envelope{
 				Type: "hello",
 				Payload: map[string]any{
-					"player_uid":  fmt.Sprintf("load_bot_uid_%04d", idx),
-					"auth_token":  fmt.Sprintf("load_bot_token_%04d_12345678", idx),
-					"player_name": "并发旅人",
+					"protocol_version": 1,
+					"player_uid":       fmt.Sprintf("load_bot_uid_%04d", idx),
+					"auth_token":       fmt.Sprintf("load_bot_token_%04d_12345678", idx),
+					"player_name":      "并发旅人",
 				},
 			}
 			if err := conn.WriteJSON(hello); err != nil {
@@ -359,9 +360,10 @@ func TestAntiCheatHardening(t *testing.T) {
 	}
 
 	send("hello", map[string]any{
-		"player_uid":  "ac_tester_uid_0001",
-		"auth_token":  "ac_tester_token_0001_abcdef",
-		"player_name": "安全测试员",
+		"protocol_version": 1,
+		"player_uid":       "ac_tester_uid_0001",
+		"auth_token":       "ac_tester_token_0001_abcdef",
+		"player_name":      "安全测试员",
 	})
 	waitType("welcome")
 
@@ -437,7 +439,8 @@ func TestGoServerFullLifeLoop(t *testing.T) {
 	// 1. Connect & hello (token >= 16 chars required by auth validator)
 	c := dial()
 	_ = c.WriteJSON(server.Envelope{Type: "hello", Payload: map[string]any{
-		"player_uid": "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
+		"protocol_version": 1,
+		"player_uid":       "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
 		"player_name": "闭环农夫", "player_gender": "boy",
 	}})
 	welcome := readUntil(c, "welcome")
@@ -503,7 +506,8 @@ func TestGoServerFullLifeLoop(t *testing.T) {
 	c2 := dial()
 	defer c2.Close()
 	_ = c2.WriteJSON(server.Envelope{Type: "hello", Payload: map[string]any{
-		"player_uid": "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
+		"protocol_version": 1,
+		"player_uid":       "life_loop_uid_0001", "auth_token": "tok_life_0001_abcdef",
 		"player_name": "闭环农夫", "player_gender": "boy",
 	}})
 	w2 := readUntil(c2, "welcome")

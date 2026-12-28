@@ -98,7 +98,7 @@ func _pulse_heart() -> void:
 func receive_gift(chosen_item_id: String = "") -> Dictionary:
 	if NetworkManager.is_client():
 		# The server settles gifts; a local one is clipped to +5 by the snapshot.
-		NetworkManager.send_player_action("gift", {"npc_id": "farmer"})
+		NetworkManager.send_player_action("gift", {"npc_id": "farmer", "item_id": chosen_item_id})
 		return {"ok": true, "pending": true}
 	var result := GameState.give_gift("farmer", GameState.get_npc_name("farmer"), chosen_item_id)
 	if not bool(result.get("ok", false)):

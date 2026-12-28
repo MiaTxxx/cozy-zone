@@ -86,6 +86,7 @@ var _page_index: int = 0
 # snapshot instead of re-filtering the node.
 var _page_choices: Array = []
 var _waiting_for_unpause: bool = false
+var _last_choice_action_ok: bool = true
 
 
 func _process(_delta: float) -> void:
@@ -228,6 +229,30 @@ func _is_choice_affordable(ch: Dictionary) -> bool:
 				var req := raw_req as Dictionary
 				if GameState.get_item_count(str(req.get("id", ""))) < int(req.get("amount", 1)):
 					return false
+	if ch.has("requires_item") and typeof(ch["requires_item"]) == TYPE_DICTIONARY:
+		var req_i: Dictionary = ch["requires_item"]
+		if GameState.get_item_count(str(req_i.get("id", ""))) < int(req_i.get("amount", 1)):
+			return false
+	if ch.has("requires_items") and typeof(ch["requires_items"]) == TYPE_ARRAY:
+		for raw_ri in (ch["requires_items"] as Array):
+			if typeof(raw_ri) == TYPE_DICTIONARY:
+				var ri := raw_ri as Dictionary
+				if GameState.get_item_count(str(ri.get("id", ""))) < int(ri.get("amount", 1)):
+					return false
+	if ch.has("requires_flag"):
+		var req_flag := str(ch["requires_flag"])
+		if not req_flag.is_empty() and not bool(GameState.get_flag(req_flag, false)):
+			return false
+	if ch.has("requires_min_harvests"):
+		if GameState.total_harvests < int(ch["requires_min_harvests"]):
+			return false
+	if bool(ch.get("requires_any_crop", false)):
+		if GameState.find_first_unreserved_in_category("crop").is_empty():
+			return false
+	if ch.has("consume_any_from"):
+		var cat := str(ch["consume_any_from"])
+		if not cat.is_empty() and GameState.find_first_unreserved_in_category(cat).is_empty():
+			return false
 	return true
 
 
@@ -293,7 +318,11 @@ func _on_box_choice_selected(index: int) -> void:
 
 	_apply_node_effects(_current_node)
 	_page_choices.clear()
+	_last_choice_action_ok = true
 	apply_choice_effects(choice)
+	if not _last_choice_action_ok:
+		_close_dialogue()
+		return
 	var next_id := str(choice.get("next_id", ""))
 	if not next_id.is_empty():
 		_load_node(next_id)
@@ -394,8 +423,47 @@ func _apply_effects_dict(d: Dictionary) -> void:
 		var pfs := d["set_public_facilities"] as Dictionary
 		for pf_k in pfs.keys():
 			GameState.set_public_facility(str(pf_k), pfs[pf_k])
+	if d.has("consume_any_from"):
+		var cat := str(d["consume_any_from"])
+		if not cat.is_empty():
+			var consumed := GameState.consume_first_unreserved_in_category(cat)
+			if consumed.is_empty():
+				_last_choice_action_ok = false
+				GameState.toast_requested.emit("背包里没有符合要求且未保留的物品")
+				return
+			var cname := str(GameState.ITEM_NAMES.get(consumed, consumed))
+			GameState.toast_requested.emit("已交付：%s ×1" % cname)
 	if d.has("spring_bench_action"):
-		GameState.complete_spring_bench(str(d["spring_bench_action"]))
+		var bench_res := GameState.complete_spring_bench(str(d["spring_bench_action"]))
+		if not bool(bench_res.get("ok", false)):
+			_last_choice_action_ok = false
+			return
+	if d.has("routine_action"):
+		var vr := preload("res://scripts/utils/valley_routines_service.gd")
+		var r_act := str(d["routine_action"])
+		var r_res := {"ok": true}
+		match r_act:
+			"join_meal":
+				r_res = vr.join_weekly_meal(GameState, false)
+			"join_meal_donate":
+				r_res = vr.join_weekly_meal(GameState, true)
+			"tea_corner":
+				r_res = vr.use_tea_corner(GameState)
+			"seed_swap":
+				r_res = vr.use_seed_swap(GameState)
+			"duty_tidy":
+				r_res = vr.complete_duty_shift(GameState, "tidy")
+			"duty_tea":
+				r_res = vr.complete_duty_shift(GameState, "tea")
+			"order_deliver":
+				r_res = vr.deliver_standing_order_item(GameState, false)
+			"order_substitute":
+				r_res = vr.deliver_standing_order_item(GameState, true)
+			"order_settle":
+				r_res = vr.settle_standing_order(GameState)
+		if not bool(r_res.get("ok", false)):
+			_last_choice_action_ok = false
+			return
 	if bool(d.get("claim_ahe_seeds", false)):
 		GameState.claim_ahe_starter_seeds_once()
 	var flags: Dictionary = d.get("set_flags", {})
@@ -413,6 +481,12 @@ func _apply_effects_dict(d: Dictionary) -> void:
 				break
 	if bool(d.get("open_carpenter", false)):
 		call_deferred("_open_carpenter_deferred")
+	if d.has("play_cutscene"):
+		var cid := str(d["play_cutscene"])
+		if not cid.is_empty() and DisplayServer.get_name() != "headless":
+			call_deferred("_play_cutscene_deferred", cid)
+	if bool(d.get("open_year_photo", false)) and DisplayServer.get_name() != "headless":
+		call_deferred("_open_year_photo_deferred")
 	if bool(d.get("sleep_next_day", false)):
 		if NetworkManager.is_client():
 			NetworkManager.request_sleep_ready(true)
@@ -491,3 +565,19 @@ func _open_carpenter_deferred() -> void:
 	var cm := preload("res://scripts/ui/carpenter_modal.gd").new()
 	root_scene.add_child(cm)
 	cm.call("open_shop", "house")
+
+
+func _play_cutscene_deferred(cutscene_id: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var ov := preload("res://scripts/ui/story_cutscene_overlay.gd").new()
+	get_tree().root.add_child(ov)
+	ov.call("play_cutscene", cutscene_id)
+
+
+func _open_year_photo_deferred() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var pm := preload("res://scripts/ui/year_photo_modal.gd").new()
+	get_tree().root.add_child(pm)
+	pm.call("open_modal")

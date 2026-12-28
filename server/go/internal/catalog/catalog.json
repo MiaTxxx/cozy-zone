@@ -390,6 +390,423 @@
     "hot_cocoa": 36,
     "festival_trophy": 180
   },
+  "seed_prices": {
+    "carrot_seed": 5,
+    "cabbage_seed": 6,
+    "pumpkin_seed": 8,
+    "sunflower_seed": 8,
+    "beetroot_seed": 6,
+    "cauliflower_seed": 8,
+    "kale_seed": 6,
+    "parsnip_seed": 5,
+    "potato_seed": 6,
+    "radish_seed": 5,
+    "wheat_seed": 6,
+    "strawberry_seed": 14,
+    "garlic_seed": 7,
+    "blueberry_seed": 16,
+    "melon_seed": 18,
+    "tomato_seed": 10,
+    "corn_seed": 14,
+    "cranberry_seed": 18,
+    "eggplant_seed": 9,
+    "yam_seed": 10
+  },
+  "tool_purchase_prices": {
+    "axe": 120,
+    "pickaxe": 150,
+    "rod": 140,
+    "shovel": 100,
+    "sword": 80
+  },
+  "tool_upgrade_coins": [
+    200,
+    600,
+    1500,
+    4000
+  ],
+  "tool_upgrade_ores": [
+    "rock",
+    "iron_ore",
+    "gold_ore",
+    "crystal_gem"
+  ],
+  "tool_upgrade_ore_count": [
+    5,
+    5,
+    5,
+    3
+  ],
+  "craft_recipes": [
+    {
+      "id": "furnace",
+      "name": "熔炉",
+      "cost": {
+        "rock": 20,
+        "wood": 5
+      },
+      "desc": "把铜/铁/金/铱矿熔炼成金属锭"
+    },
+    {
+      "id": "keg",
+      "name": "酿造桶",
+      "cost": {
+        "wood": 30,
+        "iron_ore": 5
+      },
+      "desc": "把作物酿成高价葡萄酒（3天）"
+    },
+    {
+      "id": "preserves_jar",
+      "name": "腌制罐",
+      "cost": {
+        "wood": 20,
+        "rock": 10
+      },
+      "desc": "把作物腌成果酱（2天）"
+    },
+    {
+      "id": "sprinkler",
+      "name": "洒水器",
+      "cost": {
+        "iron_ore": 2,
+        "crystal_gem": 1
+      },
+      "desc": "每天清晨自动浇灌附近苗床"
+    },
+    {
+      "id": "scarecrow",
+      "name": "稻草人",
+      "cost": {
+        "wood": 10,
+        "wildflower": 3
+      },
+      "desc": "守护田园的可爱装饰"
+    },
+    {
+      "id": "wood_chest",
+      "name": "储物木箱",
+      "cost": {
+        "wood": 25
+      },
+      "desc": "放在庭院或室内，提供 24 格独立储物与快速堆叠"
+    },
+    {
+      "id": "speed_gro",
+      "name": "生长激素",
+      "cost": {
+        "wood": 3,
+        "apple_berry": 2
+      },
+      "desc": "施于耕地，每日35%概率额外加速1阶段"
+    },
+    {
+      "id": "retaining_soil",
+      "name": "保湿土壤",
+      "cost": {
+        "rock": 4,
+        "wildflower": 2
+      },
+      "desc": "施于耕地，次日50%概率保持湿润免浇水"
+    },
+    {
+      "id": "quality_fertilizer",
+      "name": "高级肥料",
+      "cost": {
+        "wood": 4,
+        "fish": 1
+      },
+      "desc": "施于耕地，收获银/金质作物概率+25%"
+    },
+    {
+      "id": "mayo_machine",
+      "name": "蛋黄酱机",
+      "cost": {
+        "wood": 15,
+        "rock": 15,
+        "copper_ore": 2
+      },
+      "desc": "把鸡蛋加工成蛋黄酱（1天）"
+    },
+    {
+      "id": "cheese_press",
+      "name": "奶酪压机",
+      "cost": {
+        "wood": 25,
+        "rock": 20,
+        "iron_ore": 2
+      },
+      "desc": "把鲜牛奶压制成奶酪（1天）"
+    },
+    {
+      "id": "loom",
+      "name": "织布机",
+      "cost": {
+        "wood": 30,
+        "wildflower": 5,
+        "iron_ore": 2
+      },
+      "desc": "把软羊毛织成布匹（1天）"
+    },
+    {
+      "id": "bee_house",
+      "name": "蜂箱",
+      "cost": {
+        "wood": 25,
+        "coal": 4,
+        "iron_ore": 2
+      },
+      "desc": "非冬季每3天自动产出野蜂蜜"
+    },
+    {
+      "id": "seed_maker",
+      "name": "种子制造机",
+      "cost": {
+        "wood": 20,
+        "coal": 5,
+        "gold_ore": 1
+      },
+      "desc": "将任意作物转换为2份同种种子"
+    },
+    {
+      "id": "quality_sprinkler",
+      "name": "高级洒水器",
+      "cost": {
+        "iron_bar": 1,
+        "gold_bar": 1,
+        "crystal_gem": 1
+      },
+      "desc": "清晨自动浇灌大范围（96px）苗床"
+    },
+    {
+      "id": "bait",
+      "name": "鱼饵",
+      "cost": {
+        "wood": 1,
+        "apple_berry": 1
+      },
+      "desc": "垂钓时自动消耗，加快咬钩并提升宝箱概率"
+    },
+    {
+      "id": "glow_ring",
+      "name": "微光戒指",
+      "cost": {
+        "copper_bar": 2,
+        "crystal_gem": 1
+      },
+      "desc": "装备后在矿洞中扩大照明范围"
+    },
+    {
+      "id": "ruby_ring",
+      "name": "红宝石戒指",
+      "cost": {
+        "gold_bar": 2,
+        "crystal_gem": 1
+      },
+      "desc": "装备后战斗攻击力 +15%"
+    },
+    {
+      "id": "leather_boots",
+      "name": "皮革长靴",
+      "cost": {
+        "wool": 4,
+        "wood": 5
+      },
+      "desc": "装备后防御 +2，移动更轻快"
+    },
+    {
+      "id": "starlight_ring",
+      "name": "星光求婚戒",
+      "cost": {
+        "gold_bar": 2,
+        "crystal_gem": 2,
+        "iridium_bar": 1
+      },
+      "desc": "在 8 心恋人关系下赠予伙伴，结为相守一生的伴侣"
+    },
+    {
+      "id": "town_crate_gift",
+      "name": "手作木艺礼盒",
+      "cost": {
+        "wood": 3
+      },
+      "desc": "城乡快递的订单：交给快递站换 35 金币（出货箱只给 20）"
+    }
+  ],
+  "cook_recipes": [
+    {
+      "id": "fried_egg",
+      "name": "香煎太阳蛋",
+      "cost": {
+        "egg": 1,
+        "milk": 1
+      },
+      "energy": 60
+    },
+    {
+      "id": "mushroom_stew",
+      "name": "鲜菇奶香浓汤",
+      "cost": {
+        "mushroom_red": 1,
+        "mushroom_blue": 1,
+        "milk": 1
+      },
+      "energy": 90
+    },
+    {
+      "id": "honey_pastry",
+      "name": "暖心蜂蜜茶点",
+      "cost": {
+        "wheat": 1,
+        "egg": 1,
+        "apple_berry": 1
+      },
+      "energy": 45
+    },
+    {
+      "id": "floral_tea",
+      "name": "清香花草茶",
+      "cost": {
+        "wildflower": 2,
+        "wheat": 1
+      },
+      "energy": 35
+    },
+    {
+      "id": "pumpkin_soup",
+      "name": "金秋南瓜浓汤",
+      "cost": {
+        "pumpkin": 1,
+        "milk": 1
+      },
+      "energy": 110,
+      "tv_unlock": true
+    },
+    {
+      "id": "glazed_carrot",
+      "name": "蜜汁烤胡萝卜",
+      "cost": {
+        "carrot": 2,
+        "apple_berry": 1
+      },
+      "energy": 75,
+      "tv_unlock": true
+    },
+    {
+      "id": "fish_chowder",
+      "name": "鲜鱼奶油烩汤",
+      "cost": {
+        "fish": 1,
+        "potato": 1,
+        "milk": 1
+      },
+      "energy": 125,
+      "tv_unlock": true
+    },
+    {
+      "id": "sunflower_tart",
+      "name": "暖阳葵花果挞",
+      "cost": {
+        "sunflower": 1,
+        "wheat": 1,
+        "egg": 1
+      },
+      "energy": 95,
+      "tv_unlock": true
+    },
+    {
+      "id": "triple_espresso",
+      "name": "三倍浓缩咖啡",
+      "cost": {
+        "city_coffee": 2
+      },
+      "energy": 45,
+      "buff": {
+        "speed": 0.25,
+        "duration": 180.0
+      }
+    },
+    {
+      "id": "spicy_eel",
+      "name": "香辣熔岩鳗",
+      "cost": {
+        "lava_eel": 1,
+        "garlic": 1
+      },
+      "energy": 115,
+      "buff": {
+        "speed": 0.2,
+        "luck": 0.08,
+        "duration": 240.0
+      }
+    },
+    {
+      "id": "seafoam_pudding",
+      "name": "海浪布丁",
+      "cost": {
+        "fish": 2,
+        "milk": 1
+      },
+      "energy": 95,
+      "buff": {
+        "fishing": 2.0,
+        "duration": 240.0
+      }
+    },
+    {
+      "id": "miners_treat",
+      "name": "矿工能量餐",
+      "cost": {
+        "potato": 2,
+        "milk": 1
+      },
+      "energy": 105,
+      "buff": {
+        "mining": 2.0,
+        "defense": 2.0,
+        "duration": 240.0
+      }
+    }
+  ],
+  "valid_story_events": [
+    "arc_ahe_2_trial_order",
+    "arc_ahe_3_shared_sign",
+    "arc_companion_2_notes",
+    "arc_companion_3_course",
+    "arc_zhoubo_2_lostfound",
+    "arc_zhoubo_3_dayoff",
+    "autumn_c3_01_trial_terms",
+    "autumn_c3_02_flexible_delivery",
+    "autumn_c3_03_harvest_names",
+    "autumn_c3_04_crate_names_done",
+    "short_aduan_copper_hammer",
+    "short_amu_timber",
+    "short_asu_pickup_cubbies",
+    "short_baituan_beginner_slope",
+    "short_gulu_mushroom_stall",
+    "short_kaka_safety_signs",
+    "short_liushu_fish_board",
+    "short_mei_letter",
+    "short_shenmo_album",
+    "short_xiaocheng_producer_shelf",
+    "short_xinger_flower_bed",
+    "spring_s01_arrival",
+    "spring_s02_three_plots",
+    "spring_s03_bench",
+    "spring_s04_first_harvest",
+    "spring_s05_duty_roster",
+    "spring_s06_eaves_meal",
+    "spring_s07_festival_seat",
+    "spring_s08_table_future",
+    "summer_c2_01_storm_choice",
+    "summer_c2_02_second_repair",
+    "summer_c2_03_lantern_wish",
+    "summer_c2_04_after_rain",
+    "winter_c4_01_shuttle_prep",
+    "winter_c4_02_shift_trust",
+    "winter_c4_03_starlight_sendoff",
+    "winter_c4_04_trial_train_finale"
+  ],
   "default_inventory": {
     "wildflower": 0,
     "valley_postcard": 0,

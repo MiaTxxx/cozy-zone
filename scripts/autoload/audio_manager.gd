@@ -147,9 +147,12 @@ func stop_all() -> void:
 	for p in [_bgm_a, _bgm_b, _amb_breeze, _amb_water, _amb_winter, _amb_rain_gentle, _amb_rain_storm, _blip_player]:
 		if p != null:
 			p.stop()
+			if p == _blip_player:
+				p.stream = null
 	for p in _sfx_pool:
 		if p != null:
 			p.stop()
+			p.stream = null
 
 func _ensure_initialized() -> void:
 	if _initialized:

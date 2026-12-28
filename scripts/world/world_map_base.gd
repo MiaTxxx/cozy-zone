@@ -60,6 +60,8 @@ const FARM_PLOT_SCENE := preload("res://scenes/entities/farm_plot.tscn")
 const REMOTE_PLAYER_SCENE := preload("res://scenes/entities/remote_player.tscn")
 var _remote_players_root: Node2D = null
 var _remote_players: Dictionary = {} # peer_id -> Node2D
+var _ambient_chatter_timer: float = 7.0
+var _ambient_chatter_seed: int = 0
 
 
 func _ready() -> void:
@@ -371,6 +373,79 @@ func _process(delta: float) -> void:
 		if not NetworkManager.is_multiplayer():
 			GameState.tick_clock(delta)
 		GameState.tick_buffs(delta)
+		if DisplayServer.get_name() != "headless":
+			_ambient_chatter_timer -= delta
+			if _ambient_chatter_timer <= 0.0:
+				_ambient_chatter_timer = 11.0
+				try_trigger_ambient_pair_chatter()
+
+
+func _show_npc_bubble(host: Node2D, text: String, delay_sec: float, hold_sec: float) -> void:
+	if host == null or not is_instance_valid(host) or text.is_empty():
+		return
+	var old := host.get_node_or_null("AmbientBubble")
+	if old != null:
+		old.queue_free()
+	var lbl := Label.new()
+	lbl.name = "AmbientBubble"
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.z_index = 25
+	var inv_z := 1.0 / maxf(0.01, _camera_zoom())
+	lbl.scale = Vector2(inv_z, inv_z)
+	lbl.position = Vector2(-42, -38)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.99, 0.96, 0.89, 0.94)
+	sb.border_color = Color(0.66, 0.48, 0.28, 0.92)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	lbl.add_theme_stylebox_override("normal", sb)
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color(0.28, 0.18, 0.10, 1.0))
+	host.add_child(lbl)
+	if DisplayServer.get_name() == "headless":
+		return
+	lbl.modulate.a = 0.0 if delay_sec > 0.0 else 1.0
+	var tw := lbl.create_tween()
+	if delay_sec > 0.0:
+		tw.tween_interval(delay_sec)
+		tw.tween_property(lbl, "modulate:a", 1.0, 0.22)
+	tw.tween_interval(hold_sec)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(lbl.queue_free)
+
+
+func try_trigger_ambient_pair_chatter() -> Dictionary:
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return {"ok": false}
+	var bank := preload("res://scripts/utils/npc_dialogue_bank.gd")
+	var npcs: Array[Node2D] = []
+	for ch in ysort.get_children():
+		if ch is Node2D and (ch as Node2D).visible and ch.has_method("get_npc_id"):
+			npcs.append(ch as Node2D)
+	for i in range(npcs.size()):
+		var na := npcs[i]
+		var ida := str(na.call("get_npc_id"))
+		for j in range(i + 1, npcs.size()):
+			var nb := npcs[j]
+			if na.position.distance_to(nb.position) > 160.0:
+				continue
+			var idb := str(nb.call("get_npc_id"))
+			var chat: Dictionary = bank.get_pair_chatter(ida, idb, GameState, _ambient_chatter_seed)
+			if chat.is_empty():
+				continue
+			_ambient_chatter_seed += 1
+			var first_node: Node2D = na if str(chat["speaker_a"]) == ida else nb
+			var second_node: Node2D = nb if first_node == na else na
+			_show_npc_bubble(first_node, str(chat["line_a"]), 0.0, 3.2)
+			_show_npc_bubble(second_node, str(chat["line_b"]), 1.4, 3.2)
+			return {"ok": true, "npc_a": str(chat["speaker_a"]), "npc_b": str(chat["speaker_b"]), "line_a": str(chat["line_a"]), "line_b": str(chat["line_b"])}
+	return {"ok": false}
 
 
 func _setup_seasonal_world() -> void:
@@ -680,49 +755,84 @@ func _on_story_facility_state_changed() -> void:
 	_apply_station_story_visuals()
 
 
-func _ensure_story_rect(parent: Node, node_name: String, pos: Vector2, sz: Vector2, col: Color, show_it: bool) -> void:
-	var r := parent.get_node_or_null(node_name) as ColorRect
+func _ensure_story_sprite(parent: Node, node_name: String, pos: Vector2, tex_path: String, show_it: bool, z_ord: int = 0) -> Sprite2D:
+	var sp := parent.get_node_or_null(node_name) as Sprite2D
 	if not show_it:
-		if r != null:
-			r.visible = false
+		if sp != null:
+			sp.visible = false
+			var tr_hide := sp.get_node_or_null("InteractTrigger") as Area2D
+			if tr_hide != null:
+				tr_hide.monitoring = false
+				tr_hide.monitorable = false
+		return sp
+	if sp == null:
+		sp = Sprite2D.new()
+		sp.name = node_name
+		sp.position = pos
+		sp.z_index = z_ord
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		parent.add_child(sp)
+	if ResourceLoader.exists(tex_path):
+		sp.texture = load(tex_path) as Texture2D
+	sp.position = pos
+	sp.visible = true
+	var tr_show := sp.get_node_or_null("InteractTrigger") as Area2D
+	if tr_show != null:
+		tr_show.monitoring = true
+		tr_show.monitorable = true
+	return sp
+
+
+func _ensure_story_trigger(host: Node2D, story_id: String, prompt_label: String, radius: float = 24.0) -> void:
+	if host == null:
 		return
-	if r == null:
-		r = ColorRect.new()
-		r.name = node_name
-		r.position = pos
-		r.size = sz
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		parent.add_child(r)
-	r.color = col
-	r.visible = true
+	var tr := host.get_node_or_null("InteractTrigger") as Area2D
+	if tr == null:
+		var TriggerScript := preload("res://scripts/entities/story_facility_trigger.gd")
+		tr = Area2D.new()
+		tr.name = "InteractTrigger"
+		tr.set_script(TriggerScript)
+		tr.collision_layer = 2
+		tr.collision_mask = 0
+		var col := CollisionShape2D.new()
+		var circ := CircleShape2D.new()
+		circ.radius = radius
+		col.shape = circ
+		tr.add_child(col)
+		host.add_child(tr)
+	tr.set("story_id", story_id)
+	tr.set("prompt_label", prompt_label)
 
 
 func _apply_station_story_visuals() -> void:
+	const SP_DIR := "res://assets/sprites/props/story/"
 	var ysort := get_node_or_null("YSortRoot")
 	if ysort == null:
 		return
 	if scene_id == "stream_valley":
 		var trial_bed := str(GameState.public_facilities.get("florist_trial_bed", ""))
-		var bed_col := Color(0.46, 0.66, 0.94, 0.92) if trial_bed == "blue_bell" else Color(0.95, 0.62, 0.30, 0.92)
-		_ensure_story_rect(ysort, "FloristTrialBed", Vector2(610, 480), Vector2(28, 12), bed_col, not trial_bed.is_empty())
+		var bed_tex := SP_DIR + ("florist_bed_blue_bell.png" if trial_bed == "blue_bell" else "florist_bed_sunset_daisy.png")
+		_ensure_story_sprite(ysort, "FloristTrialBed", Vector2(624, 486), bed_tex, not trial_bed.is_empty())
 		var fish_board := str(GameState.public_facilities.get("river_fish_board", ""))
-		_ensure_story_rect(ysort, "RiverFishBoard", Vector2(540, 520), Vector2(18, 14), Color(0.66, 0.50, 0.32, 0.95), not fish_board.is_empty())
+		_ensure_story_sprite(ysort, "RiverFishBoard", Vector2(549, 527), SP_DIR + "river_fish_board.png", not fish_board.is_empty())
 		return
 	if scene_id == "whispering_woods":
 		var gulu_stall := str(GameState.public_facilities.get("gulu_mushroom_stall", ""))
-		_ensure_story_rect(ysort, "GuluMushroomStall", Vector2(490, 460), Vector2(24, 14), Color(0.84, 0.32, 0.28, 0.94), not gulu_stall.is_empty())
+		_ensure_story_sprite(ysort, "GuluMushroomStall", Vector2(502, 467), SP_DIR + "gulu_mushroom_stall.png", not gulu_stall.is_empty())
 		var mine_signs := str(GameState.public_facilities.get("mine_safety_signs", ""))
-		_ensure_story_rect(ysort, "MineSafetySigns", Vector2(560, 430), Vector2(20, 12), Color(0.96, 0.84, 0.38, 0.96), not mine_signs.is_empty())
+		var sign_tex := SP_DIR + ("mine_safety_signs_arrow.png" if mine_signs == "big_arrow" else "mine_safety_signs_neat.png")
+		_ensure_story_sprite(ysort, "MineSafetySigns", Vector2(570, 436), sign_tex, not mine_signs.is_empty())
 		return
 	if scene_id == "tiny_ski":
 		var ski_rest := str(GameState.public_facilities.get("ski_beginner_slope", ""))
-		_ensure_story_rect(ysort, "SkiBeginnerSlopeRest", Vector2(520, 420), Vector2(26, 14), Color(0.92, 0.56, 0.30, 0.95), not ski_rest.is_empty())
+		var ski_tex := SP_DIR + ("ski_gentle_flags.png" if ski_rest == "gentle_flags" else "ski_soup_hut.png")
+		_ensure_story_sprite(ysort, "SkiBeginnerSlopeRest", Vector2(533, 427), ski_tex, not ski_rest.is_empty())
 		return
 	if scene_id == "windmill_market":
 		var hammer_ok := not str(GameState.public_facilities.get("aduan_repaired_hammer", "")).is_empty()
-		_ensure_story_rect(ysort, "AduanHammerDisplay", Vector2(660, 470), Vector2(14, 10), Color(0.90, 0.66, 0.34, 0.96), hammer_ok)
+		_ensure_story_sprite(ysort, "AduanHammerDisplay", Vector2(667, 475), SP_DIR + "aduan_hammer_display.png", hammer_ok)
 		var showcase_ok := (not str(GameState.public_facilities.get("autumn_harvest_showcase", "")).is_empty()) or bool(GameState.public_facilities.get("chapter3_autumn_completed", false))
-		_ensure_story_rect(ysort, "MarketProducerSign", Vector2(735, 505), Vector2(28, 12), Color(0.88, 0.78, 0.54, 0.96), showcase_ok)
+		_ensure_story_sprite(ysort, "MarketProducerSign", Vector2(749, 511), SP_DIR + "market_producer_sign.png", showcase_ok)
 		return
 	if scene_id != "station_path":
 		return
@@ -731,126 +841,57 @@ func _apply_station_story_visuals() -> void:
 	if sign_node != null:
 		var sign_fixed := bool(GameState.public_facilities.get("station_sign_fixed", false)) or GameState.is_story_event_completed("spring_s01_arrival")
 		sign_node.rotation_degrees = 0.0 if sign_fixed else -9.0
-	# S03: StationParkBench_1 shows crooked / wood_repair / mei_bench visual patch (no collision change!).
+	# S03: StationParkBench_1 shows crooked / wood_repair / mei_bench pixel sprite (no collision change!).
 	var bench := ysort.get_node_or_null("StationParkBench_1") as Node2D
 	if bench != null:
 		var style := str(GameState.public_facilities.get("station_bench_style", ""))
 		bench.rotation_degrees = 0.0 if not style.is_empty() else -6.5
-		var patch := bench.get_node_or_null("StoryBenchPatch") as ColorRect
-		if style.is_empty():
-			if patch != null:
-				patch.visible = false
-		else:
-			if patch == null:
-				patch = ColorRect.new()
-				patch.name = "StoryBenchPatch"
-				patch.size = Vector2(22, 5)
-				patch.position = Vector2(-11, -8)
-				patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				bench.add_child(patch)
-			patch.visible = true
-			var amu_seam := bool(GameState.public_facilities.get("amu_timber_seam", false))
-			if style == "wood_repair":
-				patch.color = Color(0.94, 0.78, 0.48, 0.98) if amu_seam else Color(0.84, 0.68, 0.42, 0.95)
-			else:
-				patch.color = Color(0.78, 0.34, 0.32, 0.92)
-	# S04/S06/S08: Communal meal table marker beside shelter (non-blocking visual cue).
+		var patch_tex := SP_DIR + ("bench_wood_patch.png" if style == "wood_repair" else "bench_mei_cushion.png")
+		_ensure_story_sprite(bench, "StoryBenchPatch", Vector2(0, -6), patch_tex, not style.is_empty(), 1)
+	# S04/S06/S08: Communal meal table sprite beside shelter (non-blocking interactive trigger).
 	var shelter := ysort.get_node_or_null("StationShelter") as Node2D
 	if shelter != null:
 		var stage := int(GameState.public_facilities.get("communal_table_stage", 0))
-		var tbl := ysort.get_node_or_null("StationCommunalTable") as Node2D
-		if stage <= 0:
-			if tbl != null:
-				tbl.visible = false
-		else:
-			if tbl == null:
-				tbl = Node2D.new()
-				tbl.name = "StationCommunalTable"
-				tbl.position = shelter.position + Vector2(64, 24)
-				var top := ColorRect.new()
-				top.name = "TableTop"
-				top.size = Vector2(44, 18)
-				top.position = Vector2(-22, -9)
-				top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				tbl.add_child(top)
-				var cloth := ColorRect.new()
-				cloth.name = "TableCloth"
-				cloth.size = Vector2(36, 10)
-				cloth.position = Vector2(-18, -5)
-				cloth.color = Color(0.98, 0.94, 0.84, 0.95)
-				cloth.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				tbl.add_child(cloth)
-				ysort.add_child(tbl)
-			tbl.visible = true
-			var tt := tbl.get_node_or_null("TableTop") as ColorRect
-			if tt != null:
-				tt.color = Color(0.62, 0.43, 0.24, 0.95) if stage >= 2 else Color(0.72, 0.56, 0.36, 0.85)
+		var tbl_tex := SP_DIR + ("communal_table_stage2.png" if stage >= 2 else "communal_table_stage1.png")
+		var tbl := _ensure_story_sprite(ysort, "StationCommunalTable", shelter.position + Vector2(64, 24), tbl_tex, stage > 0)
+		if tbl != null and stage > 0:
+			_ensure_story_trigger(tbl, "facility_communal_table", "屋檐长桌 · 聚餐/茶角/换种", 28.0)
 			# S08 fixture badge: tea_corner vs seed_swap
 			var fixture := str(GameState.public_facilities.get("communal_table_fixture", ""))
-			var fbadge := tbl.get_node_or_null("FixtureBadge") as ColorRect
-			if fixture.is_empty():
-				if fbadge != null:
-					fbadge.visible = false
-			else:
-				if fbadge == null:
-					fbadge = ColorRect.new()
-					fbadge.name = "FixtureBadge"
-					fbadge.size = Vector2(12, 8)
-					fbadge.position = Vector2(10, -14)
-					fbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					tbl.add_child(fbadge)
-				fbadge.visible = true
-				fbadge.color = Color(0.86, 0.52, 0.24, 0.96) if fixture == "tea_corner" else Color(0.38, 0.72, 0.34, 0.96)
-			# Mei's borrowable guest chair visual cue
+			var f_tex := SP_DIR + ("table_tea_corner.png" if fixture == "tea_corner" else "table_seed_swap.png")
+			_ensure_story_sprite(tbl, "FixtureBadge", Vector2(14, -10), f_tex, not fixture.is_empty(), 2)
+			# Mei's borrowable guest chair sprite
 			var mei_chair := bool(GameState.public_facilities.get("mei_guest_chair", false))
-			var chair_rect := tbl.get_node_or_null("MeiGuestChair") as ColorRect
-			if mei_chair:
-				if chair_rect == null:
-					chair_rect = ColorRect.new()
-					chair_rect.name = "MeiGuestChair"
-					chair_rect.size = Vector2(10, 10)
-					chair_rect.position = Vector2(-34, -4)
-					chair_rect.color = Color(0.72, 0.46, 0.28, 0.95)
-					chair_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					tbl.add_child(chair_rect)
-				chair_rect.visible = true
-			elif chair_rect != null:
-				chair_rect.visible = false
-	# S08: Restored hall porch warm marker (non-blocking)
+			_ensure_story_sprite(tbl, "MeiGuestChair", Vector2(-30, 0), SP_DIR + "mei_guest_chair.png", mei_chair, 1)
+	# S08: Restored hall porch sprite (non-blocking)
 	var porch_ok := bool(GameState.public_facilities.get("hall_porch_repaired", false))
-	var porch_node := ysort.get_node_or_null("HallPorchRestored") as ColorRect
-	if porch_ok:
-		if porch_node == null:
-			porch_node = ColorRect.new()
-			porch_node.name = "HallPorchRestored"
-			porch_node.size = Vector2(64, 8)
-			porch_node.position = CC_ANCHOR + Vector2(-32, 30)
-			porch_node.color = Color(0.96, 0.80, 0.44, 0.85)
-			porch_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ysort.add_child(porch_node)
-		porch_node.visible = true
-	elif porch_node != null:
-		porch_node.visible = false
-	# Shen Mo shared album board (non-blocking)
+	_ensure_story_sprite(ysort, "HallPorchRestored", CC_ANCHOR + Vector2(0, 32), SP_DIR + "hall_porch_restored.png", porch_ok)
+	# Shen Mo shared album easel (non-blocking interactive trigger)
 	var album_ok := bool(GameState.public_facilities.get("hall_shared_album", false))
-	_ensure_story_rect(ysort, "HallSharedAlbum", CC_ANCHOR + Vector2(38, 12), Vector2(18, 14), Color(0.94, 0.89, 0.76, 0.95), album_ok)
+	var album := _ensure_story_sprite(ysort, "HallSharedAlbum", CC_ANCHOR + Vector2(46, 18), SP_DIR + "hall_shared_album.png", album_ok)
+	if album != null and album_ok:
+		_ensure_story_trigger(album, "facility_shared_album", "翻阅共同画册与手账", 22.0)
 	# Chapter 2 — Summer rain shelter, drainage channel & temporary measures (non-blocking)
 	var s_first := str(GameState.public_facilities.get("summer_first_repair", ""))
 	var s_both := bool(GameState.public_facilities.get("summer_both_repaired", false))
 	if shelter != null:
 		var show_shelter := s_both or not s_first.is_empty()
-		var shelter_col := Color(0.76, 0.56, 0.34, 0.94) if (s_both or s_first == "eaves_first") else Color(0.46, 0.60, 0.76, 0.88)
-		_ensure_story_rect(ysort, "SummerRainShelter", shelter.position + Vector2(-58, 16), Vector2(32, 10), shelter_col, show_shelter)
-		var drain_col := Color(0.38, 0.68, 0.86, 0.90) if (s_both or s_first == "drainage_first") else Color(0.74, 0.58, 0.38, 0.90)
-		_ensure_story_rect(ysort, "SummerDrainageChannel", shelter.position + Vector2(-24, 34), Vector2(46, 6), drain_col, show_shelter)
-		# Chapter 3 — A-Su pickup cubbies beside shelter (non-blocking)
+		var shelter_tex := SP_DIR + ("summer_eaves_repaired.png" if (s_both or s_first == "eaves_first") else "summer_temp_awning.png")
+		_ensure_story_sprite(ysort, "SummerRainShelter", shelter.position + Vector2(-42, 21), shelter_tex, show_shelter)
+		var drain_tex := SP_DIR + ("summer_drainage_stone.png" if (s_both or s_first == "drainage_first") else "summer_plank_walkway.png")
+		_ensure_story_sprite(ysort, "SummerDrainageChannel", shelter.position + Vector2(-1, 37), drain_tex, show_shelter)
+		# Chapter 3 — A-Su pickup cubbies beside shelter (non-blocking interactive trigger)
 		var cubbies_ok := not str(GameState.public_facilities.get("station_pickup_cubbies", "")).is_empty()
-		_ensure_story_rect(ysort, "StationPickupCubbies", shelter.position + Vector2(-62, -4), Vector2(20, 14), Color(0.68, 0.48, 0.28, 0.95), cubbies_ok)
+		var cubbies := _ensure_story_sprite(ysort, "StationPickupCubbies", shelter.position + Vector2(-52, 2), SP_DIR + "station_pickup_cubbies.png", cubbies_ok)
+		if cubbies != null and cubbies_ok:
+			_ensure_story_trigger(cubbies, "facility_pickup_cubbies", "代收格 · 持续订单", 22.0)
 		# Chapter 4 — Zhou Bo's duty sign flipped to rest side & Trial train banner
 		var duty_rest_ok := bool(GameState.public_facilities.get("zhoubo_duty_sign_rest", false))
-		_ensure_story_rect(ysort, "ZhouboDutySignRest", shelter.position + Vector2(36, -18), Vector2(18, 10), Color(0.96, 0.78, 0.36, 0.96), duty_rest_ok)
+		var duty_sign := _ensure_story_sprite(ysort, "ZhouboDutySignRest", shelter.position + Vector2(45, -13), SP_DIR + "zhoubo_duty_sign_rest.png", duty_rest_ok)
+		if duty_sign != null and duty_rest_ok:
+			_ensure_story_trigger(duty_sign, "facility_duty_sign", "站台值班牌 · 轮值", 22.0)
 		var train_ok := bool(GameState.public_facilities.get("trial_train_running", false)) or bool(GameState.public_facilities.get("year_epilogue_photo", false))
-		_ensure_story_rect(ysort, "TrialTrainBanner", shelter.position + Vector2(-18, -32), Vector2(36, 10), Color(0.84, 0.34, 0.28, 0.95), train_ok)
+		_ensure_story_sprite(ysort, "TrialTrainBanner", shelter.position + Vector2(0, -27), SP_DIR + "trial_train_banner.png", train_ok, 2)
 
 
 func _on_season_changed(new_season: String) -> void:

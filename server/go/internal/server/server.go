@@ -27,47 +27,66 @@ const (
 	MaxOfflineDaysCap    = 3
 	SecondsPerOfflineDay = 3600
 	DefaultMaxPlayers    = 200
+	ProtocolVersion      = 1
+	ServerVersion        = "0.7.0"
 )
 
 type WorldState struct {
-	CurrentYear           int    `json:"current_year"`
-	CurrentSeason         string `json:"current_season"`
-	CurrentDay            int    `json:"current_day"`
-	ClockMinutes          int    `json:"clock_minutes"`
-	CurrentWeather        string `json:"current_weather"`
-	MineDeepest           int    `json:"mine_deepest"`
-	ServerEmptySinceUnix  int64  `json:"server_empty_since_unix"`
-	ServerOfflineDaysDone int    `json:"server_offline_days_settled"`
-	ServerFestivalPaused  bool   `json:"server_festival_paused"`
+	CurrentYear           int            `json:"current_year"`
+	CurrentSeason         string         `json:"current_season"`
+	CurrentDay            int            `json:"current_day"`
+	ClockMinutes          int            `json:"clock_minutes"`
+	CurrentWeather        string         `json:"current_weather"`
+	MineDeepest           int            `json:"mine_deepest"`
+	PublicFacilities      map[string]any `json:"public_facilities,omitempty"`
+	ServerEmptySinceUnix  int64          `json:"server_empty_since_unix"`
+	ServerOfflineDaysDone int            `json:"server_offline_days_settled"`
+	ServerFestivalPaused  bool           `json:"server_festival_paused"`
 }
 
 type PlayerRecord struct {
-	PlayerUID               string           `json:"player_uid"`
-	AuthToken               string           `json:"auth_token"`
-	FriendCode              string           `json:"friend_code"`
-	PlayerName              string           `json:"player_name"`
-	PlayerGender            string           `json:"player_gender"`
-	PlayerOutfitStyle       string           `json:"player_outfit_style"`
-	PlayerHairStyle         string           `json:"player_hair_style"`
-	CurrentSceneID          string           `json:"current_scene_id"`
-	CurrentFarmOwnerUID     string           `json:"current_farm_owner_uid"`
-	MineFloor               int              `json:"mine_floor"`
-	Coins                   int              `json:"coins"`
-	Energy                  float64          `json:"energy"`
-	MaxEnergy               float64          `json:"max_energy"`
-	Health                  float64          `json:"health"`
-	MaxHealth               float64          `json:"max_health"`
-	Fullness                float64          `json:"fullness"`
-	Inventory               map[string]int   `json:"inventory"`
-	Skills                  map[string]int   `json:"skills"`
-	ClaimBox                []claimbox.Entry `json:"claim_box"`
-	PersonalGatherCooldowns map[string]int64 `json:"personal_gather_cooldowns"`
-	PersonalPickedFlowers   map[string]bool  `json:"personal_picked_flowers"`
-	PersonalOpenedChests    map[string]bool  `json:"personal_opened_chests"`
-	ShippingBin             map[string]int   `json:"shipping_bin,omitempty"`
-	NpcFriendship           map[string]int   `json:"npc_friendship,omitempty"`
-	NpcGiftsToday           map[string]bool  `json:"npc_gifts_today,omitempty"`
-	FestivalClaims          map[string]bool  `json:"festival_claims,omitempty"`
+	PlayerUID               string                    `json:"player_uid"`
+	AuthToken               string                    `json:"auth_token"`
+	FriendCode              string                    `json:"friend_code"`
+	PlayerName              string                    `json:"player_name"`
+	PlayerGender            string                    `json:"player_gender"`
+	PlayerOutfitStyle       string                    `json:"player_outfit_style"`
+	PlayerHairStyle         string                    `json:"player_hair_style"`
+	CurrentSceneID          string                    `json:"current_scene_id"`
+	CurrentFarmOwnerUID     string                    `json:"current_farm_owner_uid"`
+	MineFloor               int                       `json:"mine_floor"`
+	Coins                   int                       `json:"coins"`
+	Energy                  float64                   `json:"energy"`
+	MaxEnergy               float64                   `json:"max_energy"`
+	Health                  float64                   `json:"health"`
+	MaxHealth               float64                   `json:"max_health"`
+	Fullness                float64                   `json:"fullness"`
+	Inventory               map[string]int            `json:"inventory"`
+	Skills                  map[string]int            `json:"skills"`
+	ClaimBox                []claimbox.Entry          `json:"claim_box"`
+	PersonalGatherCooldowns map[string]int64          `json:"personal_gather_cooldowns"`
+	PersonalPickedFlowers   map[string]bool           `json:"personal_picked_flowers"`
+	PersonalOpenedChests    map[string]bool           `json:"personal_opened_chests"`
+	ShippingBin             map[string]int            `json:"shipping_bin,omitempty"`
+	NpcFriendship           map[string]int            `json:"npc_friendship,omitempty"`
+	NpcGiftsToday           map[string]bool           `json:"npc_gifts_today,omitempty"`
+	FestivalClaims          map[string]bool           `json:"festival_claims,omitempty"`
+	StoryEvents             map[string]map[string]any `json:"story_events,omitempty"`
+	PersonalStoryFlags      map[string]bool           `json:"personal_story_flags,omitempty"`
+	RewardedEvents          map[string]bool           `json:"rewarded_events,omitempty"`
+	OwnedTools              []string                  `json:"owned_tools,omitempty"`
+	ToolLevels              map[string]int            `json:"tool_levels,omitempty"`
+	UnlockedRecipes         []string                  `json:"unlocked_recipes,omitempty"`
+	ActiveQuests            []map[string]any          `json:"active_quests,omitempty"`
+	AvailableQuests         []map[string]any          `json:"available_quests,omitempty"`
+	ReservedItems           map[string]bool           `json:"reserved_items,omitempty"`
+	GreenhousePlots         []string                  `json:"greenhouse_plots,omitempty"`
+	GreenhouseBonusSlots    int                       `json:"greenhouse_bonus_slots,omitempty"`
+	HotbarIDs               []string                  `json:"hotbar_ids,omitempty"`
+	ActiveTool              string                    `json:"active_tool,omitempty"`
+	Affection               int                       `json:"affection,omitempty"`
+	TotalShippedGold        int                       `json:"total_shipped_gold,omitempty"`
+	TotalHarvests           int                       `json:"total_harvests,omitempty"`
 }
 
 type LiveState struct {
@@ -135,7 +154,7 @@ func New(saveDir, password string, maxPlayers int) (*Server, error) {
 	srv := &Server{
 		Cat:        cat,
 		Store:      st,
-		World:      WorldState{CurrentYear: 1, CurrentSeason: "spring", CurrentDay: 1, ClockMinutes: cat.ClockStartMinutes, CurrentWeather: "sunny", MineDeepest: 1},
+		World:      WorldState{CurrentYear: 1, CurrentSeason: "spring", CurrentDay: 1, ClockMinutes: cat.ClockStartMinutes, CurrentWeather: "sunny", MineDeepest: 1, PublicFacilities: map[string]any{}},
 		Social:     social.New(),
 		Farm:       farm.New(),
 		MineCombat: world.NewMineCombat(),
@@ -150,6 +169,9 @@ func New(saveDir, password string, maxPlayers int) (*Server, error) {
 		startedAt:  time.Now(),
 	}
 	_, _ = st.LoadWorld(&srv.World)
+	if srv.World.PublicFacilities == nil {
+		srv.World.PublicFacilities = map[string]any{}
+	}
 	_, _ = st.LoadSocial(srv.Social)
 	srv.Social.EnsureMaps()
 	_, _ = st.LoadMarket(srv.Market)
@@ -198,6 +220,15 @@ func (s *Server) defaultPlayer(uid, token, name, gender, outfit, hair string) *P
 		PersonalGatherCooldowns: map[string]int64{},
 		PersonalPickedFlowers:   map[string]bool{},
 		PersonalOpenedChests:    map[string]bool{},
+		StoryEvents:             map[string]map[string]any{},
+		PersonalStoryFlags:      map[string]bool{"intro_seen": true},
+		RewardedEvents:          map[string]bool{},
+		OwnedTools:              []string{"seed", "water", "harvest"},
+		ToolLevels:              map[string]int{"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0},
+		UnlockedRecipes:         []string{"fried_egg", "mushroom_stew", "honey_pastry", "floral_tea", "triple_espresso", "spicy_eel", "seafoam_pudding", "miners_treat"},
+		ReservedItems:           map[string]bool{},
+		GreenhousePlots:         []string{},
+		ActiveTool:              "seed",
 	}
 }
 
@@ -1365,6 +1396,27 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 	if cl.Rec.FestivalClaims == nil {
 		cl.Rec.FestivalClaims = map[string]bool{}
 	}
+	if cl.Rec.StoryEvents == nil {
+		cl.Rec.StoryEvents = map[string]map[string]any{}
+	}
+	if cl.Rec.PersonalStoryFlags == nil {
+		cl.Rec.PersonalStoryFlags = map[string]bool{}
+	}
+	if cl.Rec.RewardedEvents == nil {
+		cl.Rec.RewardedEvents = map[string]bool{}
+	}
+	if cl.Rec.ToolLevels == nil {
+		cl.Rec.ToolLevels = map[string]int{"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
+	}
+	if len(cl.Rec.OwnedTools) == 0 {
+		cl.Rec.OwnedTools = []string{"seed", "water", "harvest"}
+	}
+	if cl.Rec.ReservedItems == nil {
+		cl.Rec.ReservedItems = map[string]bool{}
+	}
+	if s.World.PublicFacilities == nil {
+		s.World.PublicFacilities = map[string]any{}
+	}
 	switch act {
 	case "buy_seed", "buy_item":
 		iid := strField(p, "seed_id")
@@ -1372,7 +1424,10 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 			iid = strField(p, "item_id")
 		}
 		qty := max(1, min(99, intField(p, "amount", 1)))
-		price, ok := seedPrices[iid]
+		price, ok := s.Cat.SeedPrices[iid]
+		if !ok {
+			price, ok = seedPrices[iid]
+		}
 		if !ok {
 			if !s.Cat.IsValidItem(iid) {
 				s.AntiCheatBlocks.Add(1)
@@ -1393,6 +1448,196 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 			"inventory_items": map[string]int{iid: cl.Rec.Inventory[iid]},
 			"_toast":          fmt.Sprintf("购买了 %s ×%d（-%d G）", s.Cat.ItemName(iid), qty, total),
 		})
+	case "buy_tool":
+		tid := strings.TrimSpace(strField(p, "tool_id"))
+		price, ok := s.Cat.ToolPurchasePrices[tid]
+		if !ok {
+			return
+		}
+		for _, own := range cl.Rec.OwnedTools {
+			if own == tid {
+				return
+			}
+		}
+		if cl.Rec.Coins < price {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("金币不足，需要 %d G", price)})
+			return
+		}
+		cl.Rec.Coins -= price
+		cl.Rec.OwnedTools = append(cl.Rec.OwnedTools, tid)
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":       cl.Rec.Coins,
+			"owned_tools": cl.Rec.OwnedTools,
+			"_toast":      fmt.Sprintf("购得农具：%s（-%d G）", tid, price),
+		})
+	case "upgrade_tool":
+		tid := strings.TrimSpace(strField(p, "tool_id"))
+		lv := cl.Rec.ToolLevels[tid]
+		if lv < 0 || lv >= len(s.Cat.ToolUpgradeCoins) || lv >= len(s.Cat.ToolUpgradeOres) || lv >= len(s.Cat.ToolUpgradeOreCnt) {
+			return
+		}
+		coinCost := s.Cat.ToolUpgradeCoins[lv]
+		oreID := s.Cat.ToolUpgradeOres[lv]
+		oreCnt := s.Cat.ToolUpgradeOreCnt[lv]
+		if cl.Rec.Coins < coinCost || cl.Rec.Inventory[oreID] < oreCnt {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "金币或矿石材料不足"})
+			return
+		}
+		cl.Rec.Coins -= coinCost
+		cl.Rec.Inventory[oreID] -= oreCnt
+		cl.Rec.ToolLevels[tid] = lv + 1
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":           cl.Rec.Coins,
+			"inventory_items": map[string]int{oreID: cl.Rec.Inventory[oreID]},
+			"tool_levels":     cl.Rec.ToolLevels,
+			"_toast":          fmt.Sprintf("工具升级成功！当前等级 Lv.%d", lv+1),
+		})
+	case "craft_artisan_toolset":
+		// Mirror basic iron/wood artisan toolset upgrade safety check
+		if cl.Rec.Inventory["wood"] < 5 || cl.Rec.Inventory["rock"] < 5 {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "材料不足"})
+			return
+		}
+		cl.Rec.Inventory["wood"] -= 5
+		cl.Rec.Inventory["rock"] -= 5
+		for _, tid := range []string{"axe", "pickaxe", "shovel", "rod", "sword"} {
+			has := false
+			for _, o := range cl.Rec.OwnedTools {
+				if o == tid {
+					has = true
+					break
+				}
+			}
+			if !has {
+				cl.Rec.OwnedTools = append(cl.Rec.OwnedTools, tid)
+			}
+		}
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": map[string]int{"wood": cl.Rec.Inventory["wood"], "rock": cl.Rec.Inventory["rock"]},
+			"owned_tools":     cl.Rec.OwnedTools,
+			"_toast":          "工坊农具套装已整备完成！",
+		})
+	case "craft_item":
+		rid := strings.TrimSpace(strField(p, "recipe_id"))
+		rec, ok := s.Cat.GetCraftRecipe(rid)
+		if !ok {
+			return
+		}
+		for itemID, amt := range rec.Cost {
+			if cl.Rec.Inventory[itemID] < amt {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("缺少材料：%s ×%d", s.Cat.ItemName(itemID), amt)})
+				return
+			}
+		}
+		invDelta := map[string]int{}
+		for itemID, amt := range rec.Cost {
+			cl.Rec.Inventory[itemID] -= amt
+			invDelta[itemID] = cl.Rec.Inventory[itemID]
+		}
+		cl.Rec.Inventory[rid]++
+		invDelta[rid] = cl.Rec.Inventory[rid]
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": invDelta,
+			"_toast":          fmt.Sprintf("制作完成：%s ×1", rec.Name),
+		})
+	case "cook_recipe":
+		rid := strings.TrimSpace(strField(p, "recipe_id"))
+		rec, ok := s.Cat.GetCookRecipe(rid)
+		if !ok {
+			return
+		}
+		for itemID, amt := range rec.Cost {
+			if cl.Rec.Inventory[itemID] < amt {
+				s.sendLocked(cl, "player_delta", map[string]any{"_toast": fmt.Sprintf("缺少食材：%s ×%d", s.Cat.ItemName(itemID), amt)})
+				return
+			}
+		}
+		invDelta := map[string]int{}
+		for itemID, amt := range rec.Cost {
+			cl.Rec.Inventory[itemID] -= amt
+			invDelta[itemID] = cl.Rec.Inventory[itemID]
+		}
+		cl.Rec.Inventory[rid]++
+		invDelta[rid] = cl.Rec.Inventory[rid]
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"inventory_items": invDelta,
+			"_toast":          fmt.Sprintf("烹饪完成：%s ×1", rec.Name),
+		})
+	case "effort":
+		base := floatField(p, "base", 0)
+		if base > 0 {
+			if base > 50 {
+				base = 50
+			}
+			cl.Rec.Energy = max(0, cl.Rec.Energy-base)
+			s.sendLocked(cl, "player_delta", map[string]any{"energy": cl.Rec.Energy})
+		}
+	case "player_died":
+		loss := min(100, cl.Rec.Coins/10)
+		cl.Rec.Coins = max(0, cl.Rec.Coins-loss)
+		if cl.Rec.MaxHealth <= 0 {
+			cl.Rec.MaxHealth = 100
+		}
+		cl.Rec.Health = cl.Rec.MaxHealth
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"coins":  cl.Rec.Coins,
+			"health": cl.Rec.Health,
+			"_toast": fmt.Sprintf("你被击倒了……损失 %d 金币，被送回小屋庭院", loss),
+		})
+	case "advance_story_event":
+		eid := strings.TrimSpace(strField(p, "id"))
+		if !s.Cat.IsValidStoryEvent(eid) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		ev := map[string]any{}
+		if prev, ok := cl.Rec.StoryEvents[eid]; ok {
+			for k, v := range prev {
+				ev[k] = v
+			}
+		}
+		if step := strField(p, "step"); step != "" {
+			ev["step"] = step
+		}
+		if ch := strField(p, "choice"); ch != "" {
+			ev["choice"] = ch
+		}
+		if boolField(p, "delivered") {
+			ev["delivered"] = true
+		}
+		if boolField(p, "completed") {
+			ev["completed"] = true
+		}
+		cl.Rec.StoryEvents[eid] = ev
+		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
+		s.sendLocked(cl, "player_delta", map[string]any{
+			"story_events": map[string]any{eid: ev},
+		})
+	case "set_public_facility":
+		key := strings.TrimSpace(strField(p, "key"))
+		if !isSafeFacilityKey(key) {
+			s.AntiCheatBlocks.Add(1)
+			return
+		}
+		val := p["value"]
+		s.World.PublicFacilities[key] = val
+		_ = s.Store.SaveWorld(&s.World)
+		msg := map[string]any{
+			"key":               key,
+			"value":             val,
+			"public_facilities": s.World.PublicFacilities,
+		}
+		for _, other := range s.Clients {
+			s.sendLocked(other, "public_facility_sync", msg)
+		}
+	case "sync_personal_snapshot":
+		s.applyPersonalSnapshotLocked(cl, p)
 	case "ship_item":
 		iid := strField(p, "item_id")
 		qty := max(1, min(999, intField(p, "amount", 1)))
@@ -1446,15 +1691,32 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 	case "gift":
 		npc := strings.TrimSpace(strField(p, "npc_id"))
 		iid := strings.TrimSpace(strField(p, "item_id"))
-		if npc == "" || iid == "" {
+		if npc == "" {
 			return
 		}
 		if cl.Rec.NpcGiftsToday[npc] {
 			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "今天已经送过礼物了，明天再来吧"})
 			return
 		}
-		if cl.Rec.Inventory[iid] < 1 {
-			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包里没有该礼物"})
+		if iid == "" {
+			// Auto-pick first giftable item when client omits explicit item_id
+			for _, cand := range []string{"floral_tea", "honey_pastry", "wildflower", "apple_berry", "carrot", "cabbage", "pumpkin", "sunflower", "parsnip"} {
+				if cl.Rec.Inventory[cand] > 0 && !cl.Rec.ReservedItems[cand] {
+					iid = cand
+					break
+				}
+			}
+			if iid == "" {
+				for k, v := range cl.Rec.Inventory {
+					if v > 0 && !cl.Rec.ReservedItems[k] && s.Cat.SellPrice(k) > 0 {
+						iid = k
+						break
+					}
+				}
+			}
+		}
+		if iid == "" || cl.Rec.Inventory[iid] < 1 {
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "背包里没有可赠送的礼物"})
 			return
 		}
 		cl.Rec.Inventory[iid]--
@@ -1507,6 +1769,14 @@ func (s *Server) broadcastFarmPlotLocked(ownerUID, plotID string, plot *farm.Plo
 }
 
 func (s *Server) handleHelloLocked(cl *Client, d map[string]any) {
+	if rawPV, hasPV := d["protocol_version"]; hasPV {
+		pv := intField(map[string]any{"protocol_version": rawPV}, "protocol_version", -1)
+		if pv != ProtocolVersion {
+			s.AntiCheatBlocks.Add(1)
+			s.sendLocked(cl, "reject", map[string]any{"reason": fmt.Sprintf("客户端协议版本不兼容（客户端=%d，服务端=%d）", pv, ProtocolVersion)})
+			return
+		}
+	}
 	if s.Password != "" && strField(d, "password") != s.Password {
 		s.sendLocked(cl, "reject", map[string]any{"reason": "房间口令错误"})
 		return
@@ -1567,6 +1837,27 @@ func (s *Server) handleHelloLocked(cl *Client, d map[string]any) {
 	if rec.FestivalClaims == nil {
 		rec.FestivalClaims = map[string]bool{}
 	}
+	if rec.StoryEvents == nil {
+		rec.StoryEvents = map[string]map[string]any{}
+	}
+	if rec.PersonalStoryFlags == nil {
+		rec.PersonalStoryFlags = map[string]bool{}
+	}
+	if rec.RewardedEvents == nil {
+		rec.RewardedEvents = map[string]bool{}
+	}
+	if rec.ToolLevels == nil {
+		rec.ToolLevels = map[string]int{"axe": 0, "pickaxe": 0, "water": 0, "rod": 0, "shovel": 0, "sword": 0}
+	}
+	if len(rec.OwnedTools) == 0 {
+		rec.OwnedTools = []string{"seed", "water", "harvest"}
+	}
+	if rec.ReservedItems == nil {
+		rec.ReservedItems = map[string]bool{}
+	}
+	if s.World.PublicFacilities == nil {
+		s.World.PublicFacilities = map[string]any{}
+	}
 
 	scene := rec.CurrentSceneID
 	if scene == "" {
@@ -1606,15 +1897,17 @@ func (s *Server) handleHelloLocked(cl *Client, d map[string]any) {
 		}
 	}
 	welcome := map[string]any{
-		"peer_id":       cl.PeerID,
-		"world":         s.World,
-		"player":        cl.Rec,
-		"zone_key":      cl.ZoneKey,
-		"zone_peers":    peers,
-		"online_count":  len(s.Clients),
-		"name_collided": collided,
-		"social":        s.Social.Snapshot(uid, s.onlineUIDSetLocked()),
-		"claim_box":     cl.Rec.ClaimBox,
+		"peer_id":          cl.PeerID,
+		"server_version":   ServerVersion,
+		"protocol_version": ProtocolVersion,
+		"world":            s.World,
+		"player":           cl.Rec,
+		"zone_key":         cl.ZoneKey,
+		"zone_peers":       peers,
+		"online_count":     len(s.Clients),
+		"name_collided":    collided,
+		"social":           s.Social.Snapshot(uid, s.onlineUIDSetLocked()),
+		"claim_box":        cl.Rec.ClaimBox,
 		"public_events": map[string]any{
 			"ski_leaderboard": s.Events.SkiLeaderboard,
 			"derby_active":    s.Events.DerbyActive,
@@ -1804,6 +2097,8 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	payload := map[string]any{
 		"status":           "ok",
 		"engine":           "cozyzone-go",
+		"server_version":   ServerVersion,
+		"protocol_version": ProtocolVersion,
 		"online_players":   len(s.Clients),
 		"max_players":      s.MaxPlayers,
 		"year":             s.World.CurrentYear,

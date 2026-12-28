@@ -9,15 +9,55 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GS_PATH = os.path.join(ROOT, "scripts", "autoload", "game_state.gd")
+STORY_CATALOG_PATH = os.path.join(ROOT, "scripts", "utils", "story_event_catalog.gd")
 VALID_NODES_PATH = os.path.join(ROOT, "resources", "valid_nodes.json")
 OUT_PATH = os.path.join(ROOT, "server", "data", "catalog.json")
 
 
 def extract_gd_block(src: str, const_name: str) -> str:
-    m = re.search(rf"const\s+{const_name}\s*(?::\s*\w+)?\s*:?=\s*\{{(.*?)\n\}}", src, re.S)
+    m = re.search(rf"const\s+{const_name}\s*(?::\s*[\w\[\]]+)?\s*:?=\s*\{{", src)
     if not m:
-        raise RuntimeError(f"Could not find const {const_name} in game_state.gd")
-    return "{" + m.group(1) + "\n}"
+        raise RuntimeError(f"Could not find const {const_name} in source")
+    start = m.end() - 1
+    depth = 0
+    in_str = False
+    i = start
+    while i < len(src):
+        ch = src[i]
+        if ch == '"' and (i == 0 or src[i - 1] != "\\"):
+            in_str = not in_str
+        elif not in_str:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return src[start : i + 1]
+        i += 1
+    raise RuntimeError(f"Unclosed dict for const {const_name}")
+
+
+def extract_gd_array(src: str, const_name: str) -> str:
+    m = re.search(rf"const\s+{const_name}\s*(?::\s*[\w\[\]]+)?\s*:?=\s*\[", src)
+    if not m:
+        raise RuntimeError(f"Could not find array const {const_name} in source")
+    start = m.end() - 1
+    depth = 0
+    in_str = False
+    i = start
+    while i < len(src):
+        ch = src[i]
+        if ch == '"' and (i == 0 or src[i - 1] != "\\"):
+            in_str = not in_str
+        elif not in_str:
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    return src[start : i + 1]
+        i += 1
+    raise RuntimeError(f"Unclosed array for const {const_name}")
 
 
 def gd_dict_to_py(text: str):
@@ -48,6 +88,15 @@ def main():
     sell_prices = gd_dict_to_py(extract_gd_block(src, "ITEM_SELL_PRICES"))
     default_inv = gd_dict_to_py(extract_gd_block(src, "DEFAULT_INVENTORY"))
     festivals = gd_dict_to_py(extract_gd_block(src, "FESTIVALS"))
+    seed_prices = gd_dict_to_py(extract_gd_block(src, "SEED_PRICES"))
+    tool_purchase_prices = gd_dict_to_py(extract_gd_block(src, "TOOL_PURCHASE_PRICES"))
+    tool_upgrade_coins = gd_dict_to_py(extract_gd_array(src, "TOOL_UPGRADE_COINS"))
+    tool_upgrade_ores = gd_dict_to_py(extract_gd_array(src, "TOOL_UPGRADE_ORES"))
+    tool_upgrade_ore_count = gd_dict_to_py(extract_gd_array(src, "TOOL_UPGRADE_ORE_COUNT"))
+    craft_recipes = gd_dict_to_py(extract_gd_array(src, "CRAFT_RECIPES"))
+    cook_recipes = gd_dict_to_py(extract_gd_array(src, "COOK_RECIPES"))
+    story_src = open(STORY_CATALOG_PATH, encoding="utf-8").read()
+    valid_story_events = sorted(set(re.findall(r'^\t"([a-z0-9_]+)":\s*\{', story_src, re.M)))
     valid_nodes = json.load(open(VALID_NODES_PATH, encoding="utf-8"))
 
     catalog = {
@@ -60,6 +109,14 @@ def main():
         "farm_crops": crops,
         "item_names": item_names,
         "item_sell_prices": sell_prices,
+        "seed_prices": seed_prices,
+        "tool_purchase_prices": tool_purchase_prices,
+        "tool_upgrade_coins": tool_upgrade_coins,
+        "tool_upgrade_ores": tool_upgrade_ores,
+        "tool_upgrade_ore_count": tool_upgrade_ore_count,
+        "craft_recipes": craft_recipes,
+        "cook_recipes": cook_recipes,
+        "valid_story_events": valid_story_events,
         "default_inventory": default_inv,
         "festivals": festivals,
         "valid_nodes": valid_nodes,
@@ -69,7 +126,9 @@ def main():
         json.dump(catalog, f, ensure_ascii=False, indent=2)
     print(
         f"Exported catalog -> {OUT_PATH} "
-        f"(crops={len(crops)}, items={len(item_names)}, prices={len(sell_prices)}, festivals={len(festivals)})"
+        f"(crops={len(crops)}, items={len(item_names)}, prices={len(sell_prices)}, "
+        f"seeds={len(seed_prices)}, craft={len(craft_recipes)}, cook={len(cook_recipes)}, "
+        f"story_events={len(valid_story_events)}, festivals={len(festivals)})"
     )
 
 

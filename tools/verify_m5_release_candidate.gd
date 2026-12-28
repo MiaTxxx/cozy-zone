@@ -27,15 +27,18 @@ func _initialize() -> void:
 
 
 func _run_all() -> void:
-	# 1. Installer save-safety checks
+	# 1. Installer & cross-manifest version consistency checks
+	var proj_ver := str(ProjectSettings.get_setting("application/config/version", ""))
 	var iss := FileAccess.get_file_as_string("res://tools/installer/cozyzone.iss")
-	_check(iss.contains('#define AppVersion "0.6.0"'), "Installer AppVersion is 0.6.0")
+	_check(not proj_ver.is_empty() and iss.contains('#define AppVersion "%s"' % proj_ver), "Installer AppVersion matches project.godot (%s)" % proj_ver)
 	_check(not iss.contains("[UninstallDelete]"), "Installer no longer deletes shared save folder on uninstall")
 	_check(not iss.contains("checkedonce") and iss.contains('Name: "wipedata"; Description: "{cm:WipeDataTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked'), "Installer wipe-data task defaults to unchecked")
 
-	# 2. Export preset version checks
+	# 2. Export preset & Go server version checks
 	var cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
-	_check(cfg.contains('application/file_version="0.6.0.0"') and cfg.contains('application/product_version="0.6.0.0"'), "export_presets.cfg versions are 0.6.0.0")
+	_check(cfg.contains('application/file_version="%s.0"' % proj_ver) and cfg.contains('application/product_version="%s.0"' % proj_ver), "export_presets.cfg versions match project.godot (%s.0)" % proj_ver)
+	var go_srv := FileAccess.get_file_as_string("res://server/go/internal/server/server.go")
+	_check(go_srv.contains('ServerVersion        = "%s"' % proj_ver) or go_srv.contains('ServerVersion = "%s"' % proj_ver), "Go server ServerVersion matches project.godot (%s)" % proj_ver)
 
 	# 3. Default multiplayer endpoint check (ENet=7777, Go WebSocket public server=7778)
 	var nm := root.get_node("NetworkManager")
@@ -88,4 +91,7 @@ func _run_all() -> void:
 	_check(str(gs.ACCESSIBILITY_SETTINGS_PATH) == "user://cozy_zone_accessibility.json", "Accessibility settings use isolated file")
 
 	print("=== M5 RELEASE CANDIDATE VERIFY: passed=%d failed=%d ===" % [_passed, _failed])
+	root.get_node("AudioManager").stop_all()
+	await process_frame
+	await process_frame
 	quit(0 if _failed == 0 else 1)

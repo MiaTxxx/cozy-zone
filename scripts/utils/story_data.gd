@@ -167,27 +167,27 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"spring_s02_three_plots":
-			return {
-				"pages": [
-					{"speaker": "companion", "portrait": "companion", "text": "院子南边这几格松土正适合种春菜。我上午得去小站整理自己的园艺笔记本，不能一整天都守在院子里呢。"},
-					{"speaker": "companion", "portrait": "companion", "text": "你先选三格播下防风草或胡萝卜并浇上水。要是手头种子不够，阿禾留了一小包备用的。"},
-				],
-				"choices": [
-					{"text": "好，我这就动手种下三格田", "advance_story_event": {"id": "spring_s02_three_plots", "step": "done", "choice": "planted", "completed": true}, "next_id": ""},
-					{"text": "顺手向阿禾领取备用种子（限一次）", "claim_ahe_seeds": true, "advance_story_event": {"id": "spring_s02_three_plots", "step": "done", "choice": "used_backup", "completed": true}, "next_id": ""},
-				]
-			}
+			return _build_spring_s02_three_plots()
 
 		"spring_s03_bench_start":
+			return _build_spring_s03_bench_start()
+
+		"spring_s03_bench_ask_mei":
 			return {
 				"pages": [
-					{"speaker": "narrator", "portrait": "", "text": "周伯把缺了半截脚的长凳转了半圈，又往阴影里挪。"},
-					{"speaker": "station_master", "portrait": "station_master", "text": "这条腿短一点。坐左边就稳……可明天等车的人，不一定爱坐同一个位置。"},
+					{"speaker": "station_master", "portrait": "station_master", "text": "梅婶人最热心啦！她在橡树小屋庭院那边照看果木和烤炉，去问问她有没有闲置旧凳，顺便打声招呼吧。"},
+				],
+				"choices": []
+			}
+
+		"spring_s03_bench_mei_deliver":
+			return {
+				"pages": [
+					{"speaker": "grandma", "portrait": "grandma", "text": "周伯托你来问旧凳呀？门口那张平时没人坐，梅婶给你塞个碎花布垫子，你替我搬回站台去吧！"},
 				],
 				"choices": [
-					{"text": "交 8 份木材，请阿木补好凳脚", "requires_item": {"id": "wood", "amount": 8}, "spring_bench_action": "wood_repair", "next_id": "spring_s03_bench_wood"},
-					{"text": "问问梅婶，帮忙搬来一张闲置旧凳", "spring_bench_action": "mei_bench", "next_id": "spring_s03_bench_mei"},
-					{"text": "我先去准备一下", "advance_story_event": {"id": "spring_s03_bench", "step": "offered"}, "next_id": ""},
+					{"text": "接过旧凳与布垫，送回林间小站", "spring_bench_action": "mei_bench", "next_id": "spring_s03_bench_mei"},
+					{"text": "等会儿再来取", "next_id": ""},
 				]
 			}
 
@@ -219,13 +219,13 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"spring_s04_first_harvest":
+			return _build_spring_s04_first_harvest()
+
+		"spring_s04_first_harvest_done":
 			return {
 				"pages": [
-					{"speaker": "farmer", "portrait": "farmer", "text": "哟，真种出来了！第一份收成最珍贵——留一份拿去凑公共长桌的小饭，剩下的放进出货箱换钱买下一轮种子。"},
-					{"speaker": "grandma", "portrait": "grandma", "text": "太好咯，我这就把菜单写下来，明天屋檐下就支起备餐的小筐！"},
+					{"speaker": "grandma", "portrait": "grandma", "text": "水灵灵的新鲜菜收到啦！我这就把菜单写下来，屋檐下已经支起备餐的小筐咯！"},
 				],
-				"advance_story_event": {"id": "spring_s04_first_harvest", "step": "done", "choice": "menu_ready", "completed": true},
-				"set_public_facility": {"key": "communal_table_stage", "value": 1},
 				"choices": []
 			}
 
@@ -260,6 +260,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"speaker": "station_master", "portrait": "station_master", "text": "好久没这么热闹了。这张桌子就留在屋檐下吧——春季花祭那天，我们再多留一个空位。"},
 				],
 				"set_flags": {"first_communal_meal_done": true},
+				"play_cutscene": "spring_eaves_meal",
 				"choices": []
 			}
 
@@ -403,7 +404,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"speaker": "farmer", "portrait": "farmer", "text": "……我也告诉你。这次不比谁干得快，咱们挑最稳妥的办法就行。"},
 				],
 				"choices": [
-					{"text": "留一份新鲜蔬菜直接拼进试单（手头有菜就交）", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "deliver_crop", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
+					{"text": "交付 1 份新鲜作物拼进试单", "requires_any_crop": true, "consume_any_from": "crop", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "deliver_crop", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
 					{"text": "一起调整菜单，换成当季更好凑的搭配", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "swap_recipe", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
 					{"text": "请梅婶搭把手，加一份家常配菜凑齐", "advance_story_event": {"id": "arc_ahe_2_trial_order", "step": "done", "choice": "ask_neighbor", "completed": true, "delivered": true}, "next_id": "arc_ahe_2_done"},
 				]
@@ -541,6 +542,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"speaker": "narrator", "portrait": "", "text": "暖黄的河灯晃晃悠悠漂向湖心，谁也没急着催散场。每个人心里念叨的小事，都被夏夜的风轻轻接住了。"},
 				],
 				"give_item": {"id": "seafoam_pudding", "amount": 1},
+				"play_cutscene": "summer_lanterns",
 				"choices": []
 			}
 
@@ -675,6 +677,7 @@ static func get_story(story_id: String) -> Dictionary:
 				],
 				"give_item": {"id": "pumpkin_soup", "amount": 1},
 				"add_npc_friendship": {"npc_id": "station_master", "points": 40},
+				"play_cutscene": "autumn_harvest",
 				"choices": []
 			}
 
@@ -1593,6 +1596,14 @@ static func get_story(story_id: String) -> Dictionary:
 				"pages": [{"speaker": "narrator", "portrait": "", "text": "舀起一桶清冽甘甜的泉水，水珠在阳光下晶莹透亮。"}],
 				"choices": []
 			}
+		"facility_communal_table":
+			return _build_facility_communal_table()
+		"facility_duty_sign":
+			return _build_facility_duty_sign()
+		"facility_pickup_cubbies":
+			return _build_facility_pickup_cubbies()
+		"facility_shared_album":
+			return _build_facility_shared_album()
 		"facility_campfire":
 			return {
 				"pages": [
@@ -1892,12 +1903,169 @@ static func _prepend_spring_event_choice(choices: Array, npc_id: String) -> void
 	var target_node := pending
 	if pending == "spring_s03_bench":
 		var bench_style := str(GameState.public_facilities.get("station_bench_style", ""))
-		target_node = "spring_s03_bench_maintain" if not bench_style.is_empty() else "spring_s03_bench_start"
+		if not bench_style.is_empty():
+			target_node = "spring_s03_bench_maintain"
+		elif npc_id == "grandma":
+			target_node = "spring_s03_bench_mei_deliver"
+		else:
+			target_node = "spring_s03_bench_start"
 	var ev := catalog.get_event(pending)
 	choices.push_front({
 		"text": "【%s】%s" % [str(ev.get("code", "剧情")), str(ev.get("title", ""))],
 		"next_id": target_node,
 	})
+
+
+static func _build_spring_s02_three_plots() -> Dictionary:
+	var watered_cnt := GameState.count_watered_spring_plots()
+	if watered_cnt >= 3:
+		return {
+			"pages": [
+				{"speaker": "companion", "portrait": "companion", "text": "哇，院子里已经浇透 %d 格春田啦！泥土亮晶晶的，明天一早肯定会发芽。" % watered_cnt},
+				{"speaker": "companion", "portrait": "companion", "text": "周伯还在林间小站惦记那张缺腿长凳，你有空去看看吧！"},
+			],
+			"choices": [
+				{"text": "好，我去林间小站帮周伯看看长凳", "advance_story_event": {"id": "spring_s02_three_plots", "step": "done", "choice": "planted", "completed": true, "delivered": true}, "next_id": ""},
+			]
+		}
+	return {
+		"pages": [
+			{"speaker": "companion", "portrait": "companion", "text": "院子南边这几格松土正适合种春菜。我上午得去小站整理自己的园艺笔记本，不能一整天都守在院子里呢。"},
+			{"speaker": "companion", "portrait": "companion", "text": "你先选三格播下防风草或胡萝卜并浇上水（当前已浇水 %d/3）。要是手头种子不够，阿禾留了一小包备用的。" % watered_cnt},
+		],
+		"choices": [
+			{"text": "好，我这就去种满并浇水 3 格田", "advance_story_event": {"id": "spring_s02_three_plots", "step": "offered"}, "next_id": ""},
+			{"text": "顺手向阿禾领取备用种子（限一次）", "claim_ahe_seeds": true, "advance_story_event": {"id": "spring_s02_three_plots", "step": "offered"}, "next_id": ""},
+		]
+	}
+
+
+static func _build_spring_s03_bench_start() -> Dictionary:
+	var wood_cnt := GameState.get_item_count("wood")
+	var choices: Array = []
+	if wood_cnt >= 8:
+		choices.append({"text": "交 8 份木材，请阿木补好凳脚", "requires_item": {"id": "wood", "amount": 8}, "spring_bench_action": "wood_repair", "next_id": "spring_s03_bench_wood"})
+	else:
+		choices.append({"text": "先去微风松林砍够 8 份木材（当前 %d/8）" % wood_cnt, "advance_story_event": {"id": "spring_s03_bench", "step": "offered"}, "next_id": ""})
+	choices.append({"text": "去问梅婶，帮忙借来一张闲置旧凳", "advance_story_event": {"id": "spring_s03_bench", "step": "ask_mei"}, "next_id": "spring_s03_bench_ask_mei"})
+	choices.append({"text": "我先去准备一下", "advance_story_event": {"id": "spring_s03_bench", "step": "offered"}, "next_id": ""})
+	return {
+		"pages": [
+			{"speaker": "narrator", "portrait": "", "text": "周伯把缺了半截脚的长凳转了半圈，又往阴影里挪。"},
+			{"speaker": "station_master", "portrait": "station_master", "text": "这条腿短一点。坐左边就稳……可明天等车的人，不一定爱坐同一个位置。"},
+		],
+		"choices": choices
+	}
+
+
+static func _build_facility_communal_table() -> Dictionary:
+	var vr := preload("res://scripts/utils/valley_routines_service.gd")
+	var choices: Array = []
+	var intro := "林间小站屋檐下的公共长桌，木纹擦得干干净净。"
+	if vr.is_communal_meal_unlocked(GameState):
+		if vr.can_join_weekly_meal(GameState):
+			intro = "屋檐长桌每周日傍晚都会热热闹闹开饭！本周你还没和大家一起聚餐呢。"
+			choices.append({"text": "参加本周屋檐聚餐（回满体力饱腹，在场友情+20）", "routine_action": "join_meal", "next_id": ""})
+			choices.append({"text": "带一份菜或料理加入聚餐（友情额外+15）", "routine_action": "join_meal_donate", "next_id": ""})
+		else:
+			intro = "这周的屋檐聚餐已经吃过啦！大伙儿都在盼着下周日呢。"
+	var fixture := str(GameState.public_facilities.get("communal_table_fixture", ""))
+	if fixture == "tea_corner":
+		choices.append({"text": "在「公共茶角」喝杯热茶（每日一次，体力+35）", "routine_action": "tea_corner", "next_id": ""})
+	elif fixture == "seed_swap":
+		choices.append({"text": "使用「种子交换格」（1份作物或种子换2份当季种子）", "routine_action": "seed_swap", "next_id": ""})
+	if GameState.is_story_event_completed("spring_s08_table_future"):
+		choices.append({"text": "调整长桌常设用途（茶角 / 种子交换格）", "next_id": "spring_s08_switch_fixture"})
+	choices.append({"text": "起身走走", "next_id": ""})
+	return {"pages": [{"speaker": "narrator", "portrait": "", "text": intro}], "choices": choices}
+
+
+static func _build_facility_duty_sign() -> Dictionary:
+	var vr := preload("res://scripts/utils/valley_routines_service.gd")
+	var duty: Dictionary = vr.get_today_station_duty(GameState)
+	var duty_txt := "今日站台轮值：%s%s" % [str(duty.get("label", "周伯")), "（正是你的轮值日！）" if bool(duty.get("is_player_day", false)) else ""]
+	if bool(GameState.public_facilities.get("zhoubo_duty_sign_rest", false)):
+		duty_txt += "\n值班牌正温暖地亮着「休息中」那一面——这一站一直有人接着呢。"
+	var choices: Array = []
+	if vr.can_do_duty_shift(GameState):
+		choices.append({"text": "完成本周轮值：擦拭站牌与失物格（+35G · 周伯友情+25）", "routine_action": "duty_tidy", "next_id": ""})
+		choices.append({"text": "完成本周轮值：泡迎客热茶看守站台（+35G · 周伯友情+25）", "routine_action": "duty_tea", "next_id": ""})
+	choices.append({"text": "先放着", "next_id": ""})
+	return {"pages": [{"speaker": "narrator", "portrait": "", "text": duty_txt}], "choices": choices}
+
+
+static func _build_facility_pickup_cubbies() -> Dictionary:
+	var vr := preload("res://scripts/utils/valley_routines_service.gd")
+	var choices: Array = []
+	if not vr.is_standing_orders_unlocked(GameState):
+		return {
+			"pages": [{"speaker": "narrator", "portrait": "", "text": "一排整齐的小站木质代收格，阿速再也不用担心包裹扑空啦！完成秋季试单后会开启季节轮换署名订单。"}],
+			"choices": []
+		}
+	var order: Dictionary = vr.ensure_weekly_standing_order(GameState)
+	var desc := vr.get_order_status_line(GameState)
+	if not bool(order.get("settled", false)):
+		choices.append({"text": "装入 1 份「%s」" % str(order.get("primary_name", "")), "routine_action": "order_deliver", "next_id": ""})
+		choices.append({"text": "用 1 份加工品/料理替代装入", "routine_action": "order_substitute", "next_id": ""})
+		var min_p := int(ceil(float(int(order.get("target_qty", 3))) * 0.5))
+		if int(order.get("delivered_qty", 0)) >= min_p:
+			choices.append({"text": "协商减量提前结算（已装 %d 件）" % int(order.get("delivered_qty", 0)), "routine_action": "order_settle", "next_id": ""})
+	choices.append({"text": "合上代收格", "next_id": ""})
+	return {"pages": [{"speaker": "narrator", "portrait": "", "text": desc}], "choices": choices}
+
+
+static func _build_facility_shared_album() -> Dictionary:
+	var cat := preload("res://scripts/utils/story_event_catalog.gd")
+	var summary: Dictionary = cat.get_year_journal_summary(GameState)
+	var hl: Array = summary.get("highlights", [])
+	var body := str(summary.get("summary_line", "沈墨装订的山谷共同画册，留着大家不同的回忆笔迹。"))
+	if not hl.is_empty():
+		body += "\n\n【手账摘录】\n· " + "\n· ".join(hl.slice(0, 6))
+	var choices: Array = []
+	if bool(summary.get("finale_done", false)) or bool(GameState.public_facilities.get("year_epilogue_photo", false)):
+		choices.append({"text": "打开年度全员合影（可保存本地 PNG）", "open_year_photo": true, "next_id": ""})
+	if GameState.is_story_event_completed("spring_s06_eaves_meal"):
+		choices.append({"text": "重温「春季 · 屋檐下第一顿饭」演出", "play_cutscene": "spring_eaves_meal", "next_id": ""})
+	if GameState.is_story_event_completed("summer_c2_03_lantern_wish"):
+		choices.append({"text": "重温「夏季 · 镜湖河灯」演出", "play_cutscene": "summer_lanterns", "next_id": ""})
+	if GameState.is_story_event_completed("autumn_c3_03_harvest_names"):
+		choices.append({"text": "重温「秋季 · 写满名字的丰收箱」演出", "play_cutscene": "autumn_harvest", "next_id": ""})
+	if GameState.is_story_event_completed("winter_c4_04_trial_train_finale"):
+		choices.append({"text": "重温「冬季 · 试行班车到站」演出", "play_cutscene": "winter_trial_train", "next_id": ""})
+	if not choices.is_empty():
+		choices.append({"text": "合上画册", "next_id": ""})
+	return {"pages": [{"speaker": "narrator", "portrait": "", "text": body}], "choices": choices}
+
+
+static func _build_spring_s04_first_harvest() -> Dictionary:
+	var has_crop := not GameState.find_first_unreserved_in_category("crop").is_empty()
+	var harvested_once := GameState.total_harvests >= 1
+	if not harvested_once and not has_crop:
+		return {
+			"pages": [
+				{"speaker": "farmer", "portrait": "farmer", "text": "苗床里的春菜还在攒劲儿呢！等亲手收获第一份作物后，留 1 份拿来凑公共长桌的小饭吧。"},
+			],
+			"advance_story_event": {"id": "spring_s04_first_harvest", "step": "waiting_harvest"},
+			"choices": []
+		}
+	var choices: Array = []
+	if has_crop:
+		choices.append({
+			"text": "留 1 份当季作物凑公共长桌的小饭",
+			"requires_any_crop": true,
+			"consume_any_from": "crop",
+			"advance_story_event": {"id": "spring_s04_first_harvest", "step": "done", "choice": "menu_ready", "completed": true, "delivered": true},
+			"set_public_facility": {"key": "communal_table_stage", "value": 1},
+			"next_id": "spring_s04_first_harvest_done",
+		})
+	choices.append({"text": "我先把作物整理好（记得留 1 份未保留的作物）", "advance_story_event": {"id": "spring_s04_first_harvest", "step": "waiting_harvest"}, "next_id": ""})
+	return {
+		"pages": [
+			{"speaker": "farmer", "portrait": "farmer", "text": "哟，真种出来了！第一份收成最珍贵——留一份拿去凑公共长桌的小饭，剩下的放进出货箱换钱买下一轮种子。"},
+			{"speaker": "grandma", "portrait": "grandma", "text": "只要交来一份菜，我这就把菜单写下来，明天屋檐下就支起备餐的小筐！"},
+		],
+		"choices": choices
+	}
 
 
 static func _build_summer_c2_02_second_repair() -> Dictionary:
@@ -1987,6 +2155,7 @@ static func _build_winter_c4_04_done() -> Dictionary:
 		"set_flags": {"chapter4_winter_completed": true},
 		"add_npc_friendship": {"npc_id": "station_master", "points": 60},
 		"add_coins": 120,
+		"play_cutscene": "winter_trial_train",
 		"choices": []
 	}
 

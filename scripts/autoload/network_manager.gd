@@ -2226,6 +2226,21 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 	if delta.has("affection"):
 		GameState.affection = maxi(0, int(delta["affection"]))
 		GameState.affection_changed.emit(GameState.affection)
+	if delta.has("story_events") and typeof(delta["story_events"]) == TYPE_DICTIONARY:
+		var se := delta["story_events"] as Dictionary
+		GameState._applying_remote_story_sync = true
+		for eid in se.keys():
+			if typeof(se[eid]) == TYPE_DICTIONARY:
+				GameState.story_events[str(eid)] = (se[eid] as Dictionary).duplicate(true)
+		GameState._applying_remote_story_sync = false
+		GameState.state_changed.emit()
+	if delta.has("public_facilities") and typeof(delta["public_facilities"]) == TYPE_DICTIONARY:
+		GameState._applying_remote_story_sync = true
+		var pfd := delta["public_facilities"] as Dictionary
+		for pk in pfd.keys():
+			GameState.public_facilities[str(pk)] = pfd[pk]
+		GameState._applying_remote_story_sync = false
+		GameState.state_changed.emit()
 	if delta.has("hotbar_ids") and typeof(delta["hotbar_ids"]) == TYPE_ARRAY:
 		GameState.hotbar_ids.clear()
 		for h in (delta["hotbar_ids"] as Array):
@@ -3553,6 +3568,35 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 				rec["personal_story_flags"] = flags
 			if not correction.is_empty():
 				_send_player_delta(sender_id, correction, "部分进度超出单次同步上限，已按服务器数值为准")
+		"advance_story_event":
+			var eid := str(payload.get("id", ""))
+			if eid.is_empty():
+				return
+			var se: Dictionary = rec.get("story_events", {}) if typeof(rec.get("story_events", null)) == TYPE_DICTIONARY else {}
+			var ev: Dictionary = se.get(eid, {}) if typeof(se.get(eid, null)) == TYPE_DICTIONARY else {}
+			var step := str(payload.get("step", ""))
+			if not step.is_empty():
+				ev["step"] = step
+			var ch := str(payload.get("choice", ""))
+			if not ch.is_empty():
+				ev["choice"] = ch
+			if bool(payload.get("delivered", false)):
+				ev["delivered"] = true
+			if bool(payload.get("completed", false)):
+				ev["completed"] = true
+			se[eid] = ev
+			rec["story_events"] = se
+			_send_player_delta(sender_id, {"story_events": {eid: ev}}, "")
+		"set_public_facility":
+			var fkey := str(payload.get("key", ""))
+			if fkey.is_empty():
+				return
+			GameState._applying_remote_story_sync = true
+			GameState.public_facilities[fkey] = payload.get("value")
+			GameState._applying_remote_story_sync = false
+			var pf_copy: Dictionary = GameState.public_facilities.duplicate(true)
+			for pid in peers_by_id.keys():
+				_send_player_delta(int(pid), {"public_facilities": pf_copy}, "")
 
 
 func push_local_personal_snapshot() -> void:
@@ -3583,6 +3627,11 @@ func push_local_personal_snapshot() -> void:
 		"available_quests": GameState.available_quests.duplicate(true),
 		"affection": GameState.affection,
 		"personal_story_flags": personal_flags,
+		"story_events": GameState.story_events.duplicate(true),
+		"reserved_items": GameState.reserved_items.duplicate(true),
+		"greenhouse_plots": GameState.greenhouse_plots.duplicate(),
+		"greenhouse_bonus_slots": GameState.greenhouse_bonus_slots,
+		"total_harvests": GameState.total_harvests,
 	})
 
 
@@ -5032,6 +5081,14 @@ func _handle_ws_message(env: Dictionary) -> void:
 			rpc_mine_monsters_state(int(d.get("floor", GameState.mine_floor)), mons)
 		"player_delta":
 			rpc_sync_player_delta(d)
+		"public_facility_sync":
+			GameState._applying_remote_story_sync = true
+			if d.has("public_facilities") and typeof(d["public_facilities"]) == TYPE_DICTIONARY:
+				GameState.public_facilities = (d["public_facilities"] as Dictionary).duplicate(true)
+			elif d.has("key"):
+				GameState.public_facilities[str(d["key"])] = d.get("value")
+			GameState._applying_remote_story_sync = false
+			GameState.state_changed.emit()
 		"clock_sync":
 			rpc_sync_clock(int(d.get("clock_minutes", GameState.clock_minutes)))
 		"day_started":

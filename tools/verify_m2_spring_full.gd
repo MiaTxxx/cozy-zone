@@ -282,4 +282,7 @@ func _run_all() -> void:
 	gs.set_accessibility_setting("reduce_motion", false, false)
 
 	print("=== M2 SPRING FULL VERIFY: passed=%d failed=%d ===" % [_passed, _failed])
+	root.get_node("AudioManager").stop_all()
+	await create_timer(0.12).timeout
+	await process_frame
 	quit(0 if _failed == 0 else 1)

@@ -49,18 +49,18 @@ type SharedChest struct {
 }
 
 type Farm struct {
-	OwnerUID        string                  `json:"owner_uid"`
-	Access          AccessConfig            `json:"access"`
-	FriendPerms     map[string]FriendPerms  `json:"friend_perms"`
-	HarvestRules    map[string]HarvestRule  `json:"harvest_rules"`
+	OwnerUID        string                    `json:"owner_uid"`
+	Access          AccessConfig              `json:"access"`
+	FriendPerms     map[string]FriendPerms    `json:"friend_perms"`
+	HarvestRules    map[string]HarvestRule    `json:"harvest_rules"`
 	SplitRemainders map[string]map[string]int `json:"split_remainders"`
-	SharedChests    map[string]*SharedChest `json:"shared_chests"`
-	FarmPlots       map[string]*PlotState   `json:"farm_plots"`
-	TilledPlots     map[string]any          `json:"tilled_plots"`
-	PlotFertilizers map[string]string       `json:"plot_fertilizers"`
-	PlacedMachines  []map[string]any        `json:"placed_machines"`
-	FarmhouseLevel  int                     `json:"farmhouse_level"`
-	FarmBuildings   map[string]bool         `json:"farm_buildings"`
+	SharedChests    map[string]*SharedChest   `json:"shared_chests"`
+	FarmPlots       map[string]*PlotState     `json:"farm_plots"`
+	TilledPlots     map[string]any            `json:"tilled_plots"`
+	PlotFertilizers map[string]string         `json:"plot_fertilizers"`
+	PlacedMachines  []map[string]any          `json:"placed_machines"`
+	FarmhouseLevel  int                       `json:"farmhouse_level"`
+	FarmBuildings   map[string]bool           `json:"farm_buildings"`
 }
 
 type Eviction struct {
@@ -71,10 +71,10 @@ type Eviction struct {
 }
 
 type Service struct {
-	Farms           map[string]*Farm
-	EntryTickets    map[string]map[string]int64 // owner -> visitor -> expiry unix
-	Applications    map[string][]string         // owner -> visitor uids
-	EvictingPeers   map[int64]*Eviction
+	Farms         map[string]*Farm
+	EntryTickets  map[string]map[string]int64 // owner -> visitor -> expiry unix
+	Applications  map[string][]string         // owner -> visitor uids
+	EvictingPeers map[int64]*Eviction
 }
 
 func New() *Service {

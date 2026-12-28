@@ -90,6 +90,9 @@ func _run() -> void:
 	var tbl := st_scene.get_node_or_null("YSortRoot/StationCommunalTable") as Node2D
 	_check(tbl != null and tbl.visible, "Station communal table appears after S04/S06")
 	st_scene.queue_free()
+	root.get_node("AudioManager").stop_all()
+	await process_frame
+	await process_frame
 
 	print("M1 SPRING PILOT VERIFY: passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

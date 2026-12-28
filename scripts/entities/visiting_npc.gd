@@ -105,7 +105,7 @@ func interact(player_node: Node2D) -> void:
 
 func receive_gift(chosen_item_id: String = "") -> Dictionary:
 	if NetworkManager.is_client():
-		NetworkManager.send_player_action("gift", {"npc_id": npc_id})
+		NetworkManager.send_player_action("gift", {"npc_id": npc_id, "item_id": chosen_item_id})
 		return {"ok": true, "pending": true}
 	var label := GameState.get_companion_name() if npc_id == "companion" else GameState.get_npc_name(npc_id)
 	var res := GameState.give_gift(npc_id, label, chosen_item_id)

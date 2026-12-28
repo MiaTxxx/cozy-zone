@@ -154,7 +154,7 @@ func receive_gift(chosen_item_id: String = "") -> Dictionary:
 		# Gifts are settled by the server: a locally computed 45/80-point gift is
 		# clipped to +5 by the personal snapshot, and the player is then told it was
 		# clipped. The server picks the item from the record and pays in full.
-		NetworkManager.send_player_action("gift", {"npc_id": npc_id})
+		NetworkManager.send_player_action("gift", {"npc_id": npc_id, "item_id": chosen_item_id})
 		return {"ok": true, "pending": true}
 	var result := GameState.give_gift(npc_id, GameState.get_npc_name(npc_id), chosen_item_id)
 	if not bool(result.get("ok", false)):

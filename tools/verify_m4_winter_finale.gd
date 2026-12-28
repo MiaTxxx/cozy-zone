@@ -152,4 +152,7 @@ func _run_all() -> void:
 	_cleanup(TEST_SAVE)
 
 	print("=== M4 WINTER FINALE VERIFY: passed=%d failed=%d ===" % [_passed, _failed])
+	root.get_node("AudioManager").stop_all()
+	await process_frame
+	await process_frame
 	quit(0 if _failed == 0 else 1)

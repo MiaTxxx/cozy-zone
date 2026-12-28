@@ -34,19 +34,39 @@ type SceneValidNodes struct {
 	KindsByID map[string]string `json:"kinds_by_id"`
 }
 
+type RecipeDef struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Cost     map[string]int `json:"cost"`
+	Energy   int            `json:"energy,omitempty"`
+	TVUnlock bool           `json:"tv_unlock,omitempty"`
+	Desc     string         `json:"desc,omitempty"`
+}
+
 type Catalog struct {
-	ProtocolVersion   int                        `json:"protocol_version"`
-	FarmMaxStage      int                        `json:"farm_max_stage"`
-	ClockStartMinutes int                        `json:"clock_start_minutes"`
-	ClockEndMinutes   int                        `json:"clock_end_minutes"`
-	DaysPerSeason     int                        `json:"days_per_season"`
-	Seasons           []string                   `json:"seasons"`
-	FarmCrops         map[string]CropDef         `json:"farm_crops"`
-	ItemNames         map[string]string          `json:"item_names"`
-	ItemSellPrices    map[string]int             `json:"item_sell_prices"`
-	DefaultInventory  map[string]int             `json:"default_inventory"`
-	Festivals         map[string]FestivalDef     `json:"festivals"`
-	ValidNodes        map[string]SceneValidNodes `json:"valid_nodes"`
+	ProtocolVersion    int                        `json:"protocol_version"`
+	FarmMaxStage       int                        `json:"farm_max_stage"`
+	ClockStartMinutes  int                        `json:"clock_start_minutes"`
+	ClockEndMinutes    int                        `json:"clock_end_minutes"`
+	DaysPerSeason      int                        `json:"days_per_season"`
+	Seasons            []string                   `json:"seasons"`
+	FarmCrops          map[string]CropDef         `json:"farm_crops"`
+	ItemNames          map[string]string          `json:"item_names"`
+	ItemSellPrices     map[string]int             `json:"item_sell_prices"`
+	SeedPrices         map[string]int             `json:"seed_prices"`
+	ToolPurchasePrices map[string]int             `json:"tool_purchase_prices"`
+	ToolUpgradeCoins   []int                      `json:"tool_upgrade_coins"`
+	ToolUpgradeOres    []string                   `json:"tool_upgrade_ores"`
+	ToolUpgradeOreCnt  []int                      `json:"tool_upgrade_ore_count"`
+	CraftRecipes       []RecipeDef                `json:"craft_recipes"`
+	CookRecipes        []RecipeDef                `json:"cook_recipes"`
+	ValidStoryEvents   []string                   `json:"valid_story_events"`
+	DefaultInventory   map[string]int             `json:"default_inventory"`
+	Festivals          map[string]FestivalDef     `json:"festivals"`
+	ValidNodes         map[string]SceneValidNodes `json:"valid_nodes"`
+	storyEventSet      map[string]bool
+	craftRecipeMap     map[string]RecipeDef
+	cookRecipeMap      map[string]RecipeDef
 }
 
 var Default *Catalog
@@ -71,8 +91,37 @@ func Load() (*Catalog, error) {
 	if c.DaysPerSeason <= 0 {
 		c.DaysPerSeason = 28
 	}
+	c.storyEventSet = make(map[string]bool, len(c.ValidStoryEvents))
+	for _, eid := range c.ValidStoryEvents {
+		c.storyEventSet[eid] = true
+	}
+	c.craftRecipeMap = make(map[string]RecipeDef, len(c.CraftRecipes))
+	for _, r := range c.CraftRecipes {
+		c.craftRecipeMap[r.ID] = r
+	}
+	c.cookRecipeMap = make(map[string]RecipeDef, len(c.CookRecipes))
+	for _, r := range c.CookRecipes {
+		c.cookRecipeMap[r.ID] = r
+	}
 	Default = &c
 	return Default, nil
+}
+
+func (c *Catalog) IsValidStoryEvent(id string) bool {
+	if len(c.storyEventSet) == 0 {
+		return id != ""
+	}
+	return c.storyEventSet[id]
+}
+
+func (c *Catalog) GetCraftRecipe(id string) (RecipeDef, bool) {
+	r, ok := c.craftRecipeMap[id]
+	return r, ok
+}
+
+func (c *Catalog) GetCookRecipe(id string) (RecipeDef, bool) {
+	r, ok := c.cookRecipeMap[id]
+	return r, ok
 }
 
 func (c *Catalog) ItemName(id string) string {

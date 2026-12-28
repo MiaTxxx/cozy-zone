@@ -68,16 +68,16 @@ func (s *DiskStore) readJSON(relPath string, dst any) (bool, error) {
 	return true, nil
 }
 
-func (s *DiskStore) SaveWorld(v any) error        { return s.atomicWriteJSON("world.json", v) }
+func (s *DiskStore) SaveWorld(v any) error           { return s.atomicWriteJSON("world.json", v) }
 func (s *DiskStore) LoadWorld(dst any) (bool, error) { return s.readJSON("world.json", dst) }
 
-func (s *DiskStore) SaveSocial(v any) error        { return s.atomicWriteJSON("social.json", v) }
+func (s *DiskStore) SaveSocial(v any) error           { return s.atomicWriteJSON("social.json", v) }
 func (s *DiskStore) LoadSocial(dst any) (bool, error) { return s.readJSON("social.json", dst) }
 
-func (s *DiskStore) SaveMarket(v any) error        { return s.atomicWriteJSON("market.json", v) }
+func (s *DiskStore) SaveMarket(v any) error           { return s.atomicWriteJSON("market.json", v) }
 func (s *DiskStore) LoadMarket(dst any) (bool, error) { return s.readJSON("market.json", dst) }
 
-func (s *DiskStore) SaveEvents(v any) error        { return s.atomicWriteJSON("events.json", v) }
+func (s *DiskStore) SaveEvents(v any) error           { return s.atomicWriteJSON("events.json", v) }
 func (s *DiskStore) LoadEvents(dst any) (bool, error) { return s.readJSON("events.json", dst) }
 
 func (s *DiskStore) SavePlayer(uid string, v any) error {
