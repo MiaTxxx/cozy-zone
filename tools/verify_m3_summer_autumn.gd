@@ -59,6 +59,10 @@ func _run_all() -> void:
 	gs.set_public_facility("communal_table_stage", 2)
 
 	# 2. Chapter 2 dual-branch check (drainage_first vs eaves_first) + no crop/machine destruction
+	gs.current_season = "summer"
+	gs.current_day = 5
+	gs.inventory["rock"] = 10
+	gs.inventory["wood"] = 10
 	gs.farm_plots["yard_plot_carrot"] = {"crop": "carrot", "stage": 2, "growth": 0.0, "watered": true}
 	var c2_01: Dictionary = story_data.get_story("summer_c2_01_storm_choice")
 	dm.apply_choice_effects((c2_01["choices"] as Array)[0]) # drainage_first
@@ -80,6 +84,9 @@ func _run_all() -> void:
 	_check(bool(gs.public_facilities.get("summer_both_repaired", false)) and bool(gs.public_facilities.get("rain_shortcut_open", false)), "Both repairs & rain shortcut active")
 
 	# Lantern wish & Chapter 2 completion
+	gs.current_day = 11
+	gs.inventory["wildflower"] = 2
+	gs.total_harvests = 4
 	var c2_03: Dictionary = story_data.get_story("summer_c2_03_lantern_wish")
 	dm.apply_choice_effects((c2_03["choices"] as Array)[2]) # liushu
 	_check(str(gs.public_facilities.get("summer_lantern_guest", "")) == "liushu", "Lantern wish guest recorded")
@@ -91,6 +98,10 @@ func _run_all() -> void:
 	_check(bool(gs.public_facilities.get("chapter2_summer_completed", false)) and gs.coins == coins_before + 80, "Chapter 2 completed with reward")
 
 	# 3. Chapter 3 flexible trial delivery & Harvest showcase
+	gs.current_season = "autumn"
+	gs.current_day = 16
+	gs.total_shipped_gold = 550
+	gs.standing_orders_completed = 1
 	var c3_01: Dictionary = story_data.get_story("autumn_c3_01_trial_terms")
 	dm.apply_choice_effects((c3_01["choices"] as Array)[1]) # artisan_jar
 	_check(str(gs.public_facilities.get("autumn_trial_contract", "")) == "artisan_jar", "Autumn contract recorded")

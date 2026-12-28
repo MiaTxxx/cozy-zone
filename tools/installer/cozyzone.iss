@@ -9,7 +9,7 @@
 ;   2. Uninstall preserves the user's save/settings/identity folder.
 
 #define AppName "Cozy Zone"
-#define AppVersion "0.7.0"
+#define AppVersion "0.7.1"
 #define AppPublisher "Cozy Zone"
 #define AppExeName "CozyZone.exe"
 #define SourceExe "..\..\build\windows\CozyZone.exe"

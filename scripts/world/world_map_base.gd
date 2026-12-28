@@ -792,7 +792,7 @@ func _ensure_story_trigger(host: Node2D, story_id: String, prompt_label: String,
 		tr = Area2D.new()
 		tr.name = "InteractTrigger"
 		tr.set_script(TriggerScript)
-		tr.collision_layer = 2
+		tr.collision_layer = 4
 		tr.collision_mask = 0
 		var col := CollisionShape2D.new()
 		var circ := CircleShape2D.new()

@@ -28,7 +28,7 @@ const (
 	SecondsPerOfflineDay = 3600
 	DefaultMaxPlayers    = 200
 	ProtocolVersion      = 1
-	ServerVersion        = "0.7.0"
+	ServerVersion        = "0.7.1"
 )
 
 type WorldState struct {
@@ -87,6 +87,8 @@ type PlayerRecord struct {
 	Affection               int                       `json:"affection,omitempty"`
 	TotalShippedGold        int                       `json:"total_shipped_gold,omitempty"`
 	TotalHarvests           int                       `json:"total_harvests,omitempty"`
+	TotalCookedDishes       int                       `json:"total_cooked_dishes,omitempty"`
+	TotalCraftedItems       int                       `json:"total_crafted_items,omitempty"`
 }
 
 type LiveState struct {
@@ -1473,6 +1475,24 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 		})
 	case "upgrade_tool":
 		tid := strings.TrimSpace(strField(p, "tool_id"))
+		validUpgradable := tid == "hoe" || tid == "watering_can" || tid == "water" || tid == "axe" || tid == "pickaxe" || tid == "fishing_rod" || tid == "rod" || tid == "shovel" || tid == "sword"
+		if !validUpgradable {
+			if _, ok := s.Cat.ToolPurchasePrices[tid]; ok {
+				validUpgradable = true
+			}
+		}
+		owned := false
+		for _, o := range cl.Rec.OwnedTools {
+			if o == tid {
+				owned = true
+				break
+			}
+		}
+		if tid == "" || !validUpgradable || !owned {
+			s.AntiCheatBlocks.Add(1)
+			s.sendLocked(cl, "player_delta", map[string]any{"_toast": "尚未拥有该工具，无法升级"})
+			return
+		}
 		lv := cl.Rec.ToolLevels[tid]
 		if lv < 0 || lv >= len(s.Cat.ToolUpgradeCoins) || lv >= len(s.Cat.ToolUpgradeOres) || lv >= len(s.Cat.ToolUpgradeOreCnt) {
 			return
@@ -1539,10 +1559,12 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 		}
 		cl.Rec.Inventory[rid]++
 		invDelta[rid] = cl.Rec.Inventory[rid]
+		cl.Rec.TotalCraftedItems++
 		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
 		s.sendLocked(cl, "player_delta", map[string]any{
-			"inventory_items": invDelta,
-			"_toast":          fmt.Sprintf("制作完成：%s ×1", rec.Name),
+			"inventory_items":     invDelta,
+			"total_crafted_items": cl.Rec.TotalCraftedItems,
+			"_toast":              fmt.Sprintf("制作完成：%s ×1", rec.Name),
 		})
 	case "cook_recipe":
 		rid := strings.TrimSpace(strField(p, "recipe_id"))
@@ -1563,10 +1585,12 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 		}
 		cl.Rec.Inventory[rid]++
 		invDelta[rid] = cl.Rec.Inventory[rid]
+		cl.Rec.TotalCookedDishes++
 		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
 		s.sendLocked(cl, "player_delta", map[string]any{
-			"inventory_items": invDelta,
-			"_toast":          fmt.Sprintf("烹饪完成：%s ×1", rec.Name),
+			"inventory_items":     invDelta,
+			"total_cooked_dishes": cl.Rec.TotalCookedDishes,
+			"_toast":              fmt.Sprintf("烹饪完成：%s ×1", rec.Name),
 		})
 	case "effort":
 		base := floatField(p, "base", 0)
@@ -2000,11 +2024,11 @@ func (s *Server) settleOnlineNewDayLocked() {
 	_ = s.Store.SaveWorld(&s.World)
 
 	worldSync := map[string]any{
-		"year":          s.World.CurrentYear,
-		"season":        s.World.CurrentSeason,
-		"day":           s.World.CurrentDay,
-		"weather":       s.World.CurrentWeather,
-		"clock_minutes": s.World.ClockMinutes,
+		"current_year":    s.World.CurrentYear,
+		"current_season":  s.World.CurrentSeason,
+		"current_day":     s.World.CurrentDay,
+		"current_weather": s.World.CurrentWeather,
+		"clock_minutes":   s.World.ClockMinutes,
 	}
 	for _, cl := range s.Clients {
 		if cl.Rec == nil {
@@ -2029,13 +2053,17 @@ func (s *Server) settleOnlineNewDayLocked() {
 			cl.Rec.MaxHealth = 100
 		}
 		cl.Rec.Health = cl.Rec.MaxHealth
+		if cl.Rec.Fullness < 100 {
+			cl.Rec.Fullness = 100
+		}
 		_ = s.Store.SavePlayer(cl.UID, cl.Rec)
 		s.sendLocked(cl, "day_started", map[string]any{
 			"world_sync": worldSync,
 			"personal_sync": map[string]any{
-				"coins":  cl.Rec.Coins,
-				"energy": cl.Rec.Energy,
-				"health": cl.Rec.Health,
+				"coins":    cl.Rec.Coins,
+				"energy":   cl.Rec.Energy,
+				"health":   cl.Rec.Health,
+				"fullness": cl.Rec.Fullness,
 			},
 			"report": map[string]any{
 				"coins_earned": earned,
@@ -2044,6 +2072,14 @@ func (s *Server) settleOnlineNewDayLocked() {
 				"day":          s.World.CurrentDay,
 			},
 		})
+		if cl.Rec.CurrentSceneID == "cottage_yard" && cl.FarmOwner != "" {
+			f := s.GetOrLoadFarmLocked(cl.FarmOwner)
+			s.sendLocked(cl, "private_farm_sync", map[string]any{
+				"owner_uid":    cl.FarmOwner,
+				"farm_view":    s.buildFarmViewLocked(f, cl.UID),
+				"switch_scene": false,
+			})
+		}
 	}
 }
 

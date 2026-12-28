@@ -464,8 +464,8 @@ func TestGoServerFullLifeLoop(t *testing.T) {
 	srv.Tick(base+6, (base+6)*1000)
 	dayMsg := readUntil(c, "day_started")
 	wsync := dayMsg["world_sync"].(map[string]any)
-	if int(wsync["day"].(float64)) != 2 {
-		t.Fatalf("expected online clock day rollover to day 2, got %v", wsync["day"])
+	if int(wsync["current_day"].(float64)) != 2 {
+		t.Fatalf("expected online clock day rollover to day 2, got %v", wsync["current_day"])
 	}
 
 	// 4. Ship 1 parsnip_seed via player_action, then roll another day for automatic payout

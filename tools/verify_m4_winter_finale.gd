@@ -86,6 +86,9 @@ func _run_all() -> void:
 	_check(bool(gs.public_facilities.get("zhoubo_duty_sign_rest", false)), "Zhou Bo duty sign flipped to rest side")
 
 	# Starlight sendoff single-claim idempotency
+	gs.current_season = "winter"
+	gs.current_day = 10
+	gs.inventory["hot_cocoa"] = 1
 	var c4_03: Dictionary = story_data.get_story("winter_c4_03_starlight_sendoff")
 	dm.apply_choice_effects((c4_03["choices"] as Array)[1])
 	dm._current_root_id = "winter_c4_03_done"

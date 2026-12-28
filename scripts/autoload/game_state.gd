@@ -4025,7 +4025,7 @@ func get_items_for_category(cat: String) -> Array[String]:
 				if not rid.is_empty():
 					out.append(rid)
 		"warm_drink":
-			out.assign(["floral_tea", "triple_espresso", "pumpkin_soup", "mushroom_stew", "fish_chowder", "crystal_gem"])
+			out.assign(["floral_tea", "hot_cocoa", "city_coffee", "triple_espresso", "pumpkin_soup", "mushroom_stew", "fish_chowder", "crystal_gem"])
 	return out
 
 
@@ -4121,10 +4121,15 @@ func complete_spring_bench(branch: String) -> Dictionary:
 		else:
 			add_npc_friendship("grandma", 35)
 		got_reward = true
-	story_events["spring_s03_bench"] = ev
+	advance_story_event("spring_s03_bench", "done", chosen, true, true)
+	if got_reward:
+		var ev_synced := get_story_event_state("spring_s03_bench")
+		ev_synced["rewarded"] = true
+		story_events["spring_s03_bench"] = ev_synced
 	if str(public_facilities.get("station_bench_style", "")).is_empty():
-		public_facilities["station_bench_style"] = chosen
-	state_changed.emit()
+		set_public_facility("station_bench_style", chosen)
+	else:
+		state_changed.emit()
 	var msg := "阿木替长凳换上了新木接缝！以后随时可以坐下歇脚" if chosen == "wood_repair" else "梅婶送来一张旧布坐垫长凳！以后随时可以坐下歇脚"
 	toast_requested.emit(msg)
 	return {"ok": true, "already_done": false, "branch": chosen, "rewarded": got_reward}

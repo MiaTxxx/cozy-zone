@@ -2249,6 +2249,10 @@ func rpc_sync_player_delta(delta: Dictionary) -> void:
 		var pf := delta["personal_story_flags"] as Dictionary
 		for pk in pf.keys():
 			GameState.story_flags[str(pk)] = pf[pk]
+	if delta.has("total_crafted_items"):
+		GameState.total_crafted_items = maxi(GameState.total_crafted_items, int(delta["total_crafted_items"]))
+	if delta.has("total_cooked_dishes"):
+		GameState.total_cooked_dishes = maxi(GameState.total_cooked_dishes, int(delta["total_cooked_dishes"]))
 	if not toast_msg.is_empty():
 		GameState.toast_requested.emit(toast_msg)
 	GameState.state_changed.emit()
@@ -3319,6 +3323,7 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			_rec_add_item(rec, recipe_id, 1)
 			inv_d[recipe_id] = _rec_get_item(rec, recipe_id)
 			_rec_add_skill_xp(rec, "farming", 2)
+			rec["total_crafted_items"] = int(rec.get("total_crafted_items", 0)) + 1
 			var hotbar: Array = rec.get("hotbar_ids", [])
 			if GameState.is_machine_item(recipe_id):
 				for i in range(hotbar.size()):
@@ -3329,6 +3334,7 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			_send_player_delta(sender_id, {
 				"inventory_items": inv_d,
 				"hotbar_ids": hotbar,
+				"total_crafted_items": int(rec["total_crafted_items"]),
 			}, "制作完成：%s ×1" % str(recipe.get("name", recipe_id)))
 		"cook_recipe":
 			var recipe_id := str(payload.get("recipe_id", ""))
@@ -3348,8 +3354,10 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			_rec_add_item(rec, recipe_id, 1)
 			inv_d[recipe_id] = _rec_get_item(rec, recipe_id)
 			_rec_add_skill_xp(rec, "farming", 1)
+			rec["total_cooked_dishes"] = int(rec.get("total_cooked_dishes", 0)) + 1
 			_send_player_delta(sender_id, {
 				"inventory_items": inv_d,
+				"total_cooked_dishes": int(rec["total_cooked_dishes"]),
 			}, "烹饪完成：%s ×1" % str(recipe.get("name", recipe_id)))
 		"effort":
 			# Mirror the local cost immediately so disconnecting before the next
@@ -3927,7 +3935,16 @@ func rpc_day_started(world_sync: Dictionary, personal_sync: Dictionary, report: 
 		DialogueManager.force_close()
 	local_sleep_ready = false
 	sleep_ready_count = 0
-	SaveManager.apply_world_state(world_sync, true)
+	var ws: Dictionary = world_sync.duplicate(true)
+	if ws.has("year") and not ws.has("current_year"):
+		ws["current_year"] = ws["year"]
+	if ws.has("season") and not ws.has("current_season"):
+		ws["current_season"] = ws["season"]
+	if ws.has("day") and not ws.has("current_day"):
+		ws["current_day"] = ws["day"]
+	if ws.has("weather") and not ws.has("current_weather"):
+		ws["current_weather"] = ws["weather"]
+	SaveManager.apply_world_state(ws, true)
 	GameState.coins = maxi(0, int(personal_sync.get("coins", GameState.coins)))
 	GameState.total_shipped_gold = maxi(0, int(personal_sync.get("total_shipped_gold", GameState.total_shipped_gold)))
 	GameState.times_passed_out = maxi(0, int(personal_sync.get("times_passed_out", GameState.times_passed_out)))

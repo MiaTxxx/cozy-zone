@@ -243,15 +243,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"spring_s06_eaves_meal":
-			return {
-				"pages": [
-					{"speaker": "grandma", "portrait": "grandma", "text": "热汤已经端上来啦，周伯、阿禾和你的伙伴都在屋檐下留了座。现在就一起吃这顿小饭吗？"},
-				],
-				"choices": [
-					{"text": "好呀，今天就在屋檐下开饭！", "advance_story_event": {"id": "spring_s06_eaves_meal", "step": "done", "choice": "dined_together", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_stage", "value": 2}, "add_npc_friendship": {"npc_id": "station_master", "points": 45}, "next_id": "spring_s06_eaves_meal_done"},
-					{"text": "今天还有农活，另约一天吧", "advance_story_event": {"id": "spring_s06_eaves_meal", "step": "rescheduled"}, "next_id": ""},
-				]
-			}
+			return _build_spring_s06_eaves_meal()
 
 		"spring_s06_eaves_meal_done":
 			return {
@@ -279,7 +271,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"spring_s08_table_future":
-			return {
+			return _gated_story_or_pending("spring_s08_table_future", "station_master", {
 				"pages": [
 					{"speaker": "station_master", "portrait": "station_master", "text": "花祭热闹过一阵子，大家反而问我最多的是同一个问题：「这屋檐下的长桌，下周还开吗？」"},
 					{"speaker": "grandma", "portrait": "grandma", "text": "旧礼堂门廊的木檐也顺手补稳啦。往后每周咱们都留个固定饭点，你来替这张长桌挑个常设角落吧——以后想换也随时能换。"},
@@ -288,7 +280,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "设为「公共茶角」（温热茶壶，过路都能歇脚）", "advance_story_event": {"id": "spring_s08_table_future", "step": "done", "choice": "tea_corner", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_fixture", "value": "tea_corner"}, "next_id": "spring_s08_table_future_done"},
 					{"text": "设为「种子交换格」（分享余种，新手也能试种）", "advance_story_event": {"id": "spring_s08_table_future", "step": "done", "choice": "seed_swap", "completed": true, "delivered": true}, "set_public_facility": {"key": "communal_table_fixture", "value": "seed_swap"}, "next_id": "spring_s08_table_future_done"},
 				]
-			}
+			})
 
 		"spring_s08_table_future_done":
 			return {
@@ -479,16 +471,16 @@ static func get_story(story_id: String) -> Dictionary:
 
 		# Chapter 2 — Summer ("雨停以前")
 		"summer_c2_01_storm_choice":
-			return {
+			return _gated_story_or_pending("summer_c2_01_storm_choice", "station_master", {
 				"pages": [
 					{"speaker": "station_master", "portrait": "station_master", "text": "入夏的第一场大雨要来了！别担心，庄稼和加工设备都护得稳稳的，不会被暴雨冲毁。"},
 					{"speaker": "farmer", "portrait": "farmer", "text": "只是人手有限——排水沟淤住了，旧屋檐也在滴水。柳叔说水流还会惊到河里的鱼群。今天咱们先收拾哪一头？另一头邻居会先搭个临时方案。"},
 				],
 				"choices": [
-					{"text": "先疏通排水沟（屋檐由邻居先搭临时雨棚）", "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "drainage_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "drainage_first", "summer_temp_measure": "temp_awning"}, "next_id": "summer_c2_01_drainage_done"},
-					{"text": "先修补旧屋檐（水沟旁由邻居先铺木板路）", "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "eaves_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "eaves_first", "summer_temp_measure": "plank_walkway"}, "next_id": "summer_c2_01_eaves_done"},
+					{"text": "先疏通排水沟（交石块×6，屋檐先搭临时雨棚）", "consume_item": {"id": "rock", "amount": 6}, "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "drainage_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "drainage_first", "summer_temp_measure": "temp_awning"}, "next_id": "summer_c2_01_drainage_done"},
+					{"text": "先修补旧屋檐（交木材×8，水沟先铺木板路）", "consume_item": {"id": "wood", "amount": 8}, "advance_story_event": {"id": "summer_c2_01_storm_choice", "step": "done", "choice": "eaves_first", "completed": true, "delivered": true}, "set_public_facilities": {"summer_first_repair": "eaves_first", "summer_temp_measure": "plank_walkway"}, "next_id": "summer_c2_01_eaves_done"},
 				]
-			}
+			})
 
 		"summer_c2_01_drainage_done":
 			return {
@@ -524,7 +516,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"summer_c2_03_lantern_wish":
-			return {
+			return _gated_story_or_pending("summer_c2_03_lantern_wish", "florist", {
 				"pages": [
 					{"speaker": "florist", "portrait": "florist", "text": "夏夜灯会的水面真亮呀！一盏小小的河灯，刚好能照见一个人今天心里最想做的事。"},
 					{"speaker": "florist", "portrait": "florist", "text": "你想帮哪位邻居一起把这盏灯放到湖面上？"},
@@ -534,7 +526,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "帮阿禾放灯（愿小农场有人分担、不再硬扛）", "advance_story_event": {"id": "summer_c2_03_lantern_wish", "step": "done", "choice": "ahe", "completed": true, "delivered": true}, "set_public_facility": {"key": "summer_lantern_guest", "value": "ahe"}, "add_npc_friendship": {"npc_id": "farmer", "points": 35}, "next_id": "summer_c2_03_done"},
 					{"text": "帮柳叔放灯（愿溪水清亮、大家慢下来听水声）", "advance_story_event": {"id": "summer_c2_03_lantern_wish", "step": "done", "choice": "liushu", "completed": true, "delivered": true}, "set_public_facility": {"key": "summer_lantern_guest", "value": "liushu"}, "add_npc_friendship": {"npc_id": "angler", "points": 35}, "next_id": "summer_c2_03_done"},
 				]
-			}
+			})
 
 		"summer_c2_03_done":
 			return {
@@ -547,7 +539,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"summer_c2_04_after_rain":
-			return {
+			return _gated_story_or_pending("summer_c2_04_after_rain", "station_master", {
 				"pages": [
 					{"speaker": "station_master", "portrait": "station_master", "text": "第二场夏雨过去以后，小站屋檐没漏一滴水，雨天短路也走得干干净净。"},
 					{"speaker": "station_master", "portrait": "station_master", "text": "第二章《雨停以前》就先记在手账里吧！听说晴空小镇的小城想谈一笔山谷小批量试单，秋天正合适去聊聊。"},
@@ -558,7 +550,7 @@ static func get_story(story_id: String) -> Dictionary:
 				"add_coins": 80,
 				"add_npc_friendship": {"npc_id": "station_master", "points": 50},
 				"choices": []
-			}
+			})
 
 		"short_xinger_flower_bed":
 			return {
@@ -624,7 +616,7 @@ static func get_story(story_id: String) -> Dictionary:
 
 		# Chapter 3 — Autumn ("把名字写在箱子上")
 		"autumn_c3_01_trial_terms":
-			return {
+			return _gated_story_or_pending("autumn_c3_01_trial_terms", "city_grocer", {
 				"pages": [
 					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "晴空小镇的熟客很喜欢山谷特产，就是每次都要稳定收到一样的货。我不想拿大单子压垮你们，先试一笔小单怎么样？"},
 					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "条款先说好：数量不大、允许替代品、也能宽限一班。你想先试哪一类？"},
@@ -634,7 +626,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "果酱与发酵加工小试单", "advance_story_event": {"id": "autumn_c3_01_trial_terms", "step": "done", "choice": "artisan_jar", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_trial_contract", "value": "artisan_jar"}, "next_id": "autumn_c3_01_done"},
 					{"text": "鲜菜与山货混装箱", "advance_story_event": {"id": "autumn_c3_01_trial_terms", "step": "done", "choice": "mixed_crate", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_trial_contract", "value": "mixed_crate"}, "next_id": "autumn_c3_01_done"},
 				]
-			}
+			})
 
 		"autumn_c3_01_done":
 			return {
@@ -658,7 +650,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"autumn_c3_03_harvest_names":
-			return {
+			return _gated_story_or_pending("autumn_c3_03_harvest_names", "station_master", {
 				"pages": [
 					{"speaker": "station_master", "portrait": "station_master", "text": "丰收祭的木箱摆满集市啦！今年咱们不只比谁种得大，还要替三件好物写上真正种它、照顾它的名字。"},
 					{"speaker": "station_master", "portrait": "station_master", "text": "你想优先把哪一组放上署名展台？"},
@@ -668,7 +660,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "溪谷山货与鲜鱼（写上你与柳叔的名字）", "advance_story_event": {"id": "autumn_c3_03_harvest_names", "step": "done", "choice": "forage_and_fish", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_harvest_showcase", "value": "forage_and_fish"}, "next_id": "autumn_c3_03_done"},
 					{"text": "邻里协作礼盒（写上参与协助的伙伴们）", "advance_story_event": {"id": "autumn_c3_03_harvest_names", "step": "done", "choice": "coop_bundle", "completed": true, "delivered": true}, "set_public_facility": {"key": "autumn_harvest_showcase", "value": "coop_bundle"}, "next_id": "autumn_c3_03_done"},
 				]
-			}
+			})
 
 		"autumn_c3_03_done":
 			return {
@@ -682,7 +674,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"autumn_c3_04_crate_names_done":
-			return {
+			return _gated_story_or_pending("autumn_c3_04_crate_names_done", "city_grocer", {
 				"pages": [
 					{"speaker": "city_grocer", "portrait": "city_grocer", "text": "试单反馈好得出奇！往后就按季节轮换这些小订单——既有持续经费，山谷里的人也守得住自己的节奏。"},
 					{"speaker": "city_courier", "portrait": "city_courier", "text": "有稳定包裹来往，恢复冬季试行班车终于有充分理由啦！第三章《把名字写在箱子上》，圆满记入你的手账！"},
@@ -693,7 +685,7 @@ static func get_story(story_id: String) -> Dictionary:
 				"add_coins": 100,
 				"add_npc_friendship": {"npc_id": "city_grocer", "points": 50},
 				"choices": []
-			}
+			})
 
 		"short_aduan_copper_hammer":
 			return {
@@ -775,7 +767,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"winter_c4_03_starlight_sendoff":
-			return {
+			return _gated_story_or_pending("winter_c4_03_starlight_sendoff", "station_master", {
 				"pages": [
 					{"speaker": "station_master", "portrait": "station_master", "text": "星光夜的山丘风有点凉，可看到大家围在一块儿替试行班车准备送行，心里头烫得很！"},
 					{"speaker": "station_master", "portrait": "station_master", "text": "你想怎么为这趟车送上一份小小的暖意？"},
@@ -785,7 +777,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "轻轻摇响老站台的铜铃，替班车报个平安", "advance_story_event": {"id": "winter_c4_03_starlight_sendoff", "step": "done", "choice": "station_bell_ring", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_starlight_sendoff", "value": "station_bell_ring"}, "next_id": "winter_c4_03_done"},
 					{"text": "挂上一盏星辉纸灯，照亮下一位来客的路", "advance_story_event": {"id": "winter_c4_03_starlight_sendoff", "step": "done", "choice": "lantern_keepsake", "completed": true, "delivered": true}, "set_public_facility": {"key": "winter_starlight_sendoff", "value": "lantern_keepsake"}, "next_id": "winter_c4_03_done"},
 				]
-			}
+			})
 
 		"winter_c4_03_done":
 			return {
@@ -797,7 +789,7 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 
 		"winter_c4_04_trial_train_finale":
-			return {
+			return _gated_story_or_pending("winter_c4_04_trial_train_finale", "station_master", {
 				"pages": [
 					{"speaker": "narrator", "portrait": "", "text": "呜——久违的汽笛声穿过林间雾气，试行班车稳稳停靠在微风山谷小站。"},
 					{"speaker": "station_master", "portrait": "station_master", "text": "呵呵，头一回不是站在站台上摇旗子，而是提着小包袱上车！{player_name}，这一趟你想……"},
@@ -806,7 +798,7 @@ static func get_story(story_id: String) -> Dictionary:
 					{"text": "陪周伯一起上车，随行体验这一程风景", "advance_story_event": {"id": "winter_c4_04_trial_train_finale", "step": "done", "choice": "ride_along", "completed": true, "delivered": true}, "set_public_facilities": {"chapter4_winter_completed": true, "year_epilogue_photo": true, "trial_train_running": true}, "next_id": "winter_c4_04_done"},
 					{"text": "留在站台挥手送行，迎接下一位到站的人", "advance_story_event": {"id": "winter_c4_04_trial_train_finale", "step": "done", "choice": "stay_greet_next", "completed": true, "delivered": true}, "set_public_facilities": {"chapter4_winter_completed": true, "year_epilogue_photo": true, "trial_train_running": true}, "next_id": "winter_c4_04_done"},
 				]
-			}
+			})
 
 		"winter_c4_04_done":
 			return _build_winter_c4_04_done()
@@ -3499,3 +3491,53 @@ static func _build_farmer_heart_4() -> Dictionary:
 		"set_flags": {"farmer_heart_4_seen": true},
 		"choices": []
 	}
+
+
+static func _gated_story_or_pending(event_id: String, speaker: String, ready_node: Dictionary) -> Dictionary:
+	var cat := preload("res://scripts/utils/story_event_catalog.gd")
+	var gate: Dictionary = cat.evaluate_event_gate(event_id, GameState)
+	if bool(gate.get("ok", true)):
+		return ready_node
+	var missing_arr: Array = gate.get("missing", [])
+	var reason := ""
+	if not missing_arr.is_empty():
+		var parts: Array[String] = []
+		for m in missing_arr:
+			parts.append(str(m))
+		reason = "、".join(parts)
+	else:
+		reason = str(gate.get("summary", "再准备一下吧"))
+	return {
+		"pages": [
+			{"speaker": speaker, "portrait": speaker, "text": "不急着现在开场，还差一点准备：%s。备齐了再来找我吧！" % reason}
+		],
+		"choices": [
+			{"text": "好，我先去准备", "next_id": ""}
+		]
+	}
+
+
+static func _build_spring_s06_eaves_meal() -> Dictionary:
+	var role := str(GameState.get_story_event_state("spring_s05_duty_roster").get("choice", "veggies"))
+	var confirm_choice: Dictionary = {
+		"text": "好呀，今天就在屋檐下开饭！",
+		"advance_story_event": {"id": "spring_s06_eaves_meal", "step": "done", "choice": "dined_together", "completed": true, "delivered": true},
+		"set_public_facility": {"key": "communal_table_stage", "value": 2},
+		"add_npc_friendship": {"npc_id": "station_master", "points": 45},
+		"next_id": "spring_s06_eaves_meal_done",
+	}
+	if role == "timber":
+		confirm_choice["consume_item"] = {"id": "wood", "amount": 4}
+	elif role == "river_fresh":
+		confirm_choice["consume_any_from"] = "fish"
+	else:
+		confirm_choice["consume_any_from"] = "crop"
+	return _gated_story_or_pending("spring_s06_eaves_meal", "grandma", {
+		"pages": [
+			{"speaker": "grandma", "portrait": "grandma", "text": "热汤已经端上来啦，周伯、阿禾和你的伙伴都在屋檐下留了座。现在就一起吃这顿小饭吗？"},
+		],
+		"choices": [
+			confirm_choice,
+			{"text": "今天还有农活，另约一天吧", "advance_story_event": {"id": "spring_s06_eaves_meal", "step": "rescheduled"}, "next_id": ""},
+		]
+	})

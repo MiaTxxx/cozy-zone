@@ -253,6 +253,13 @@ func _is_choice_affordable(ch: Dictionary) -> bool:
 		var cat := str(ch["consume_any_from"])
 		if not cat.is_empty() and GameState.find_first_unreserved_in_category(cat).is_empty():
 			return false
+	if ch.has("requires_event_gate"):
+		var gate_id := str(ch["requires_event_gate"])
+		if not gate_id.is_empty():
+			var cat := preload("res://scripts/utils/story_event_catalog.gd")
+			var gate: Dictionary = cat.evaluate_event_gate(gate_id, GameState)
+			if not bool(gate.get("ok", true)):
+				return false
 	return true
 
 

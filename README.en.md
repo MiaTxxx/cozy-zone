@@ -43,13 +43,13 @@
 
 ## Download and save files
 
-**[v0.5.0 · A Letter from Grandpa](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.5.0)** includes the release notes and SHA-256 checksums. Neither package requires Godot.
+**[v0.7.1 · Four Seasons Hotfix](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.7.1)** includes the release notes and SHA-256 checksums. Neither package requires Godot.
 
-- **[Portable ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Portable_v0.5.0_win64.zip)** — Extract all files to a fresh folder and launch `CozyZone.exe`.
-- **[Windows installer](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.5.0/CozyZone_Setup_v0.5.0.exe)** — To keep existing progress, uncheck **删除旧版本的全部存档数据**.
+- **[Portable ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Portable_v0.7.1_win64.zip)** (204.2 MiB) — Extract all files to a fresh folder and launch `CozyZone.exe`.
+- **[Windows installer](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Setup_v0.7.1.exe)** (191.9 MiB) — Keeps existing saves and multiplayer identity by default; uninstalling does not wipe the save directory.
 
-> [!WARNING]
-> **Uninstalling the installed edition deletes the saves shared by both editions.** Do not uninstall before upgrading. Close the game and back up the entire `%APPDATA%\Godot\app_userdata\Cozy Zone` folder first. Keep `player_identity.json` to retain your multiplayer identity.
+> [!TIP]
+> **Automatic save backup:** Loading an older save automatically creates a `.pre_v7.bak` backup and protects existing free-tilled crops. Still back up `%APPDATA%\Godot\app_userdata\Cozy Zone` (including `player_identity.json`) before upgrading or moving PCs.
 
 ## Play together
 
@@ -119,7 +119,7 @@ Check your mail for a fishing rod on day 2, a recipe on day 3, a wooden sword on
 
 ## Development and community
 
-[v0.4.1](https://miatxxx.github.io/cozy-zone/updates.html) introduced dedicated servers, friend codes and shared storage. v0.5.0 added six opening illustrations, a three-act story and 36 letters. More co-op activities, village stories and farm decoration are [open for feedback](https://miatxxx.github.io/cozy-zone/community.html) with no scheduled dates.
+[v0.4.1](https://miatxxx.github.io/cozy-zone/updates.html) introduced dedicated servers, friend codes and shared storage. v0.5.0 added six opening illustrations and 36 letters. v0.7.0 completed the four-season main storyline driven by real farm and village routines, weekly communal meals, standing orders, pixel-art public facilities, five seasonal CG cutscenes, the year-end group photo, and server protocol parity. v0.7.1 fixes public facility interaction layers, online day-rollover sync keys, dialogue-layer story gates, cutscene skip/pause handling, and multiplayer crafting/cooking counters and tool-upgrade validation. More co-op activities and farm decoration are [open for feedback](https://miatxxx.github.io/cozy-zone/community.html) with no scheduled dates.
 
 - [Report an issue](https://github.com/MiaTxxx/cozy-zone/issues/new) with your version, OS, mode, steps and actual result. Keep saves, identity files and passwords private.
 - [Build, host and test](CONTRIBUTING.md) using Godot 4.7.2 and Go 1.24+. The detailed guide is in Chinese.

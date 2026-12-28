@@ -64,9 +64,22 @@ func _run_all() -> void:
 	var ov: Node = ov_script.new()
 	root.add_child(ov)
 	await process_frame
+	var finished_ids: Array[String] = []
+	ov.finished.connect(func(cid: String) -> void: finished_ids.append(cid))
 	_check(bool(ov.call("play_cutscene", "spring_eaves_meal", false)), "StoryCutsceneOverlay plays spring_eaves_meal")
-	ov.queue_free()
+	_check(paused, "StoryCutsceneOverlay pauses single-player tree while active")
+	var skip_btn := ov.get("_skip_btn") as Button
+	_check(skip_btn != null and is_equal_approx(skip_btn.anchor_right, 1.0), "StoryCutsceneOverlay skip button uses right-top anchor")
+	var click_skip := InputEventMouseButton.new()
+	click_skip.button_index = MOUSE_BUTTON_LEFT
+	click_skip.pressed = true
+	click_skip.position = skip_btn.get_global_rect().get_center()
+	ov.call("_input", click_skip)
+	_check(finished_ids.is_empty() and int(ov.get("_line_idx")) == 0, "Clicking skip button rect is NOT swallowed by _input advancing dialogue")
+	skip_btn.pressed.emit()
+	_check(finished_ids.size() == 1 and finished_ids[0] == "spring_eaves_meal" and not paused, "Skip button finishes cutscene and unpauses tree")
 	await process_frame
+	paused = false
 
 	# 3. YearPhotoModal caption & PNG export
 	var caption: String = pm_script.build_photo_caption(gs)

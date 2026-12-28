@@ -801,6 +801,11 @@ static func evaluate_event_gate(event_id: String, gs: Node) -> Dictionary:
 				missing.append("等待冬 8 日星光夜（当前 %d 日）" % cur_d)
 			if not warm_ok:
 				missing.append("准备热茶/热汤/茶点/矿晶×1")
+		"winter_c4_04_trial_train_finale":
+			var c43_done := bool(gs.is_story_event_completed("winter_c4_03_starlight_sendoff"))
+			summary = "完成冬 8 日星光夜送行"
+			if not c43_done:
+				missing.append("先完成冬 8 日星光夜送行")
 	return {"ok": missing.is_empty(), "summary": summary, "missing": missing}
 
 

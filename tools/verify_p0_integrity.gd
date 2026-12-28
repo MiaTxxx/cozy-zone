@@ -36,7 +36,7 @@ func _run_all() -> void:
 	var cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
 	var iss := FileAccess.get_file_as_string("res://tools/installer/cozyzone.iss")
 	var go_srv := FileAccess.get_file_as_string("res://server/go/internal/server/server.go")
-	_check(proj_ver == "0.7.0", "project.godot config/version is 0.7.0 (got %s)" % proj_ver)
+	_check(proj_ver == "0.7.1", "project.godot config/version is 0.7.1 (got %s)" % proj_ver)
 	_check(cfg.contains('application/file_version="%s.0"' % proj_ver) and cfg.contains('application/product_version="%s.0"' % proj_ver), "export_presets.cfg matches %s.0" % proj_ver)
 	_check(iss.contains('#define AppVersion "%s"' % proj_ver), "cozyzone.iss AppVersion matches %s" % proj_ver)
 	_check(go_srv.contains('ServerVersion        = "%s"' % proj_ver), "Go server ServerVersion matches %s" % proj_ver)
@@ -91,6 +91,7 @@ func _run_all() -> void:
 	dm.apply_choice_effects((mei_deliver["choices"] as Array)[0] as Dictionary)
 	_check(bool(dm._last_choice_action_ok) and gs.is_story_event_completed("spring_s03_bench"), "Grandma Mei delivers bench and completes S03")
 	_check(str(gs.public_facilities.get("station_bench_style", "")) == "mei_bench", "Bench facility records mei_bench")
+	_check(gs.story_event_days.has("spring_s03_bench"), "complete_spring_bench records story_event_days")
 
 	# Verify wood_repair works cleanly with >= 8 wood on a fresh state
 	gs.reset_new_game("木材验证", "girl", "spring", "sunny", false)
@@ -100,6 +101,17 @@ func _run_all() -> void:
 	dm._last_choice_action_ok = true
 	dm.apply_choice_effects((s03_rich["choices"] as Array)[0] as Dictionary)
 	_check(bool(dm._last_choice_action_ok) and gs.get_item_count("wood") == 4, "S03 wood_repair consumes 8 wood (12->4)")
+	_check(gs.story_event_days.has("spring_s03_bench") and str(gs.public_facilities.get("station_bench_style", "")) == "wood_repair", "S03 wood_repair records story_event_days & bench style")
+
+	# Verify SaveManager.apply_world_state updates date/season/year/weather from canonical keys
+	sm.apply_world_state({
+		"current_year": 2,
+		"current_season": "autumn",
+		"current_day": 14,
+		"current_weather": "rainy",
+		"clock_minutes": 420,
+	}, false)
+	_check(gs.current_year == 2 and gs.current_season == "autumn" and gs.current_day == 14 and gs.current_weather == "rainy" and gs.clock_minutes == 420, "apply_world_state updates year/season/day/weather/clock from canonical keys")
 
 	# 4. S04 cannot be bypassed empty-handed; consumes 1 unreserved crop when completed
 	gs.total_harvests = 0

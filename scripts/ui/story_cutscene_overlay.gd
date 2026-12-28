@@ -42,11 +42,14 @@ var _typing_done: bool = false
 var _elapsed: float = 0.0
 var _open_photo_after: bool = false
 var _closing: bool = false
+var _paused_world: bool = false
+var _tree: SceneTree = null
 
 var _cg_rect: TextureRect = null
 var _title_lbl: Label = null
 var _body_lbl: Label = null
 var _hint_lbl: Label = null
+var _skip_btn: Button = null
 var _particles: Array[Dictionary] = []
 var _fx_layer: Control = null
 
@@ -107,6 +110,7 @@ static func get_rendered_lines(cutscene_id: String, gs: Node = null) -> Array[St
 func _ready() -> void:
 	layer = 96
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
 	_build_ui()
 
 
@@ -156,10 +160,18 @@ func _build_ui() -> void:
 
 	var skip_btn := Button.new()
 	skip_btn.text = "跳过演出 (Esc)"
-	skip_btn.position = Vector2(1110, 26)
+	skip_btn.anchor_left = 1.0
+	skip_btn.anchor_right = 1.0
+	skip_btn.anchor_top = 0.0
+	skip_btn.anchor_bottom = 0.0
+	skip_btn.offset_left = -170.0
+	skip_btn.offset_right = -36.0
+	skip_btn.offset_top = 26.0
+	skip_btn.offset_bottom = 62.0
 	skip_btn.custom_minimum_size = Vector2(134, 36)
 	skip_btn.pressed.connect(_finish)
 	root.add_child(skip_btn)
+	_skip_btn = skip_btn
 
 	var cap_box := PanelContainer.new()
 	cap_box.anchor_left = 0.08
@@ -219,6 +231,9 @@ func play_cutscene(cutscene_id: String, open_photo_override: Variant = null) -> 
 		AudioManager.play_bgm(bgm_id, 0.8)
 	_spawn_mood_particles(str(meta.get("mood", "petals")))
 	_show_line(0)
+	if not NetworkManager.is_multiplayer() and _tree != null and not _tree.paused:
+		_paused_world = true
+		_tree.paused = true
 	return true
 
 
@@ -307,12 +322,23 @@ func _finish() -> void:
 	_closing = true
 	var cid := _cutscene_id
 	var want_photo := _open_photo_after
+	if _paused_world:
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 	finished.emit(cid)
 	if want_photo and DisplayServer.get_name() != "headless":
 		var pm := preload("res://scripts/ui/year_photo_modal.gd").new()
 		get_tree().root.add_child(pm)
 		pm.call("open_modal")
 	queue_free()
+
+
+func _exit_tree() -> void:
+	if _paused_world:
+		_paused_world = false
+		if is_instance_valid(_tree):
+			_tree.paused = false
 
 
 func _input(event: InputEvent) -> void:
@@ -324,6 +350,10 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
 		_advance()
 		get_viewport().set_input_as_handled()
+	elif event.is_action("move_up") or event.is_action("move_down") or event.is_action("move_left") or event.is_action("move_right"):
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if _skip_btn != null and _skip_btn.visible and _skip_btn.get_global_rect().has_point(event.position):
+			return
 		_advance()
 		get_viewport().set_input_as_handled()

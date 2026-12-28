@@ -170,6 +170,13 @@ func _run_all() -> void:
 		"res://scenes/world/windmill_market.tscn": ["AduanHammerDisplay", "MarketProducerSign"],
 		"res://scenes/world/tiny_ski.tscn": ["SkiBeginnerSlopeRest"],
 	}
+	var sd := load("res://scripts/utils/story_data.gd")
+	var player_scene := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	var finder := player_scene.get_node_or_null("InteractionFinder") as Area2D
+	var finder_mask: int = int(finder.collision_mask) if finder != null else 0
+	player_scene.free()
+	_check(finder_mask > 0, "Player InteractionFinder has non-zero collision_mask (%d)" % finder_mask)
+
 	for spath in checks_by_scene.keys():
 		var inst := (load(str(spath)) as PackedScene).instantiate()
 		root.add_child(inst)
@@ -185,9 +192,56 @@ func _run_all() -> void:
 			_check(tbl != null and tbl.get_node_or_null("FixtureBadge") is Sprite2D and tbl.get_node_or_null("MeiGuestChair") is Sprite2D, "FixtureBadge & MeiGuestChair are Sprite2D")
 			for trig_host in ["StationCommunalTable", "HallSharedAlbum", "StationPickupCubbies", "ZhouboDutySignRest"]:
 				var h := ysort.get_node_or_null(trig_host)
-				_check(h != null and h.get_node_or_null("InteractTrigger") is Area2D, "%s has non-blocking Area2D InteractTrigger" % trig_host)
+				var tr := h.get_node_or_null("InteractTrigger") as Area2D if h != null else null
+				_check(tr != null and (tr.collision_layer & finder_mask) != 0, "%s InteractTrigger layer (%d) overlaps player InteractionFinder mask (%d)" % [trig_host, tr.collision_layer if tr != null else 0, finder_mask])
 		inst.queue_free()
 		await process_frame
+
+	# 8. Regression: empty-handed players are gated inside story_data.gd (not just journal text)
+	gs.reset_new_game("门槛实测", "boy", "spring", "sunny", false)
+	gs.advance_story_event("spring_s05_duty_roster", "done", "veggies", true, true)
+	for cid in gs.get_all_crop_produce_ids():
+		gs.inventory[cid] = 0
+	var s06_blk: Dictionary = sd.get_story("spring_s06_eaves_meal")
+	_check((s06_blk.get("choices", []) as Array).size() == 1 and str((s06_blk["choices"][0] as Dictionary).get("next_id", "")) == "", "story_data blocks spring_s06_eaves_meal empty-handed")
+	gs.inventory["carrot"] = 1
+	var s06_ok: Dictionary = sd.get_story("spring_s06_eaves_meal")
+	_check((s06_ok.get("choices", []) as Array).size() >= 2 and (s06_ok["choices"][0] as Dictionary).has("consume_any_from"), "story_data allows spring_s06_eaves_meal with crop and consumes it")
+
+	gs.total_shipped_gold = 0
+	gs.total_cooked_dishes = 0
+	gs.total_crafted_items = 0
+	gs.bundles_completed.clear()
+	var s08_blk: Dictionary = sd.get_story("spring_s08_table_future")
+	_check((s08_blk.get("choices", []) as Array).size() == 1 and str((s08_blk["choices"][0] as Dictionary).get("next_id", "")) == "", "story_data blocks spring_s08_table_future empty-handed")
+	gs.total_shipped_gold = 120
+	var s08_ok: Dictionary = sd.get_story("spring_s08_table_future")
+	_check((s08_ok.get("choices", []) as Array).size() == 2, "story_data allows spring_s08_table_future after 120G shipped")
+
+	gs.current_season = "summer"
+	gs.inventory["rock"] = 0
+	gs.inventory["wood"] = 0
+	var c21_blk: Dictionary = sd.get_story("summer_c2_01_storm_choice")
+	_check((c21_blk.get("choices", []) as Array).size() == 1 and str((c21_blk["choices"][0] as Dictionary).get("next_id", "")) == "", "story_data blocks summer_c2_01_storm_choice empty-handed")
+	gs.inventory["rock"] = 6
+	var c21_ok: Dictionary = sd.get_story("summer_c2_01_storm_choice")
+	_check((c21_ok.get("choices", []) as Array).size() == 2 and (c21_ok["choices"][0] as Dictionary).has("consume_item"), "story_data allows summer_c2_01_storm_choice with rock and consumes it")
+
+	gs.current_season = "autumn"
+	gs.total_shipped_gold = 0
+	var c31_blk: Dictionary = sd.get_story("autumn_c3_01_trial_terms")
+	_check((c31_blk.get("choices", []) as Array).size() == 1 and str((c31_blk["choices"][0] as Dictionary).get("next_id", "")) == "", "story_data blocks autumn_c3_01_trial_terms empty-handed")
+	gs.total_shipped_gold = 300
+	var c31_ok: Dictionary = sd.get_story("autumn_c3_01_trial_terms")
+	_check((c31_ok.get("choices", []) as Array).size() == 3, "story_data allows autumn_c3_01_trial_terms after 300G shipped")
+
+	gs.current_season = "winter"
+	gs.current_day = 10
+	var c44_blk: Dictionary = sd.get_story("winter_c4_04_trial_train_finale")
+	_check((c44_blk.get("choices", []) as Array).size() == 1 and str((c44_blk["choices"][0] as Dictionary).get("next_id", "")) == "", "story_data blocks winter_c4_04_trial_train_finale before C4-03")
+	gs.advance_story_event("winter_c4_03_starlight_sendoff", "done", "warm_cocoa_toast", true, true)
+	var c44_ok: Dictionary = sd.get_story("winter_c4_04_trial_train_finale")
+	_check((c44_ok.get("choices", []) as Array).size() == 2, "story_data allows winter_c4_04_trial_train_finale after C4-03")
 
 	root.get_node("AudioManager").stop_all()
 	await create_timer(0.12).timeout
