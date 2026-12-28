@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong>第一茬菜，留一份给邻居</strong><br>
-  <sub>田园 RPG · Windows 64 位 · 单人 / 联机</sub>
+  <strong>同一座山谷，各自一座农场</strong><br>
+  <sub>Windows 64 位 · 单人 / 好友联机 · v0.7.1</sub>
 </p>
 
 <p align="center">
@@ -14,40 +14,49 @@
   <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2"><img src=".github/readme/watch.svg" alt="观看 24 秒有声宣传片"></a>
 </p>
 
-**Cozy Zone · 温柔田园** 是一款像素风田园 RPG。搭上清晨的列车，回到外公留下的小屋，续写他的《四季手账》。你可以独自打理菜地，和邻居一起修复旧礼堂，也可以拎上洒水壶去朋友家串门。
+**Cozy Zone · 温柔田园** 是一款可以和朋友一起玩的像素田园 RPG。外公留下的小屋还在，门口的信箱里多了一封信。你可以照着他的《四季手账》修复旧礼堂，也可以先拎上洒水壶，到朋友家串个门。
 
-## 下载与存档
-
-**[v0.7.1 · 邻里四季](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.7.1)**　免费游玩，无需安装 Godot。
-
-- **[安装版 EXE](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Setup_v0.7.1.exe)**（191.9 MiB）　首次游玩推荐。按向导安装，默认保留已有存档和联机身份。
-- **[免安装版 ZIP](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Portable_v0.7.1_win64.zip)**（204.2 MiB）　完整解压到新文件夹，双击 `CozyZone.exe`。
-
-[文件校验与备份](https://miatxxx.github.io/cozy-zone/download.html) · [新手七日指南](https://miatxxx.github.io/cozy-zone/guide.html) · [好友联机](#和好友一起玩) · [从源码运行](CONTRIBUTING.md)
-
-<details>
-<summary><strong>升级或换电脑，如何保留进度？</strong></summary>
-
-退出游戏，备份整个 `%APPDATA%\Godot\app_userdata\Cozy Zone` 文件夹。单人进度保存在本机，联机进度由服务器保存。换电脑时请一并迁移联机身份文件 `player_identity.json`，不要把它发给别人。
-
-卸载游戏会保留存档目录。只有首次迁移格式版本低于 7 的存档时，游戏才会尝试创建 `.pre_v7.bak` 备份。这里的数字指存档格式，与游戏发布版本号分开计算。
-
-</details>
+<p align="center">
+  <a href="#初到微风山谷">新手指南</a> · <a href="#和好友一起玩">好友联机</a> · <a href="CONTRIBUTING.md">源码运行</a>
+</p>
 
 ## 在山谷过一天
 
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="https://miatxxx.github.io/cozy-zone/#life"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp"><img width="100%" src=".github/readme/valley.webp" alt="田园经营"></picture></a><br><strong>田园经营</strong><br>浇水、收菜，留一篮给朋友。</td>
-    <td width="50%" valign="top"><a href="docs/screenshots/world_mirror_lake.webp"><img src="docs/screenshots/world_mirror_lake.webp" width="100%" alt="镜湖垂钓"></a><br><strong>镜湖垂钓</strong><br>收到柳叔的钓竿后，去湖边找水花。</td>
+    <td width="50%" valign="top"><a href="https://miatxxx.github.io/cozy-zone/#life"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp"><img width="100%" src=".github/readme/valley.webp" alt="庭院里的作物从发芽到成熟，访客来帮忙收获"></picture></a><br><strong>清晨 · 菜地</strong><br>给菜苗浇水，邀朋友来收菜。</td>
+    <td width="50%" valign="top"><a href="docs/screenshots/world_mirror_lake.webp"><img src="docs/screenshots/world_mirror_lake.webp" width="100%" alt="镜湖浅滩的钓鱼水域"></a><br><strong>午后 · 镜湖</strong><br>拿上柳叔送的钓竿，朝水花抛钩。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/screenshots/world_mine.webp"><img src="docs/screenshots/world_mine.webp" width="100%" alt="矿洞探险"></a><br><strong>矿洞探险</strong><br>带上镐和木剑，下矿找矿石、打首领。</td>
-    <td width="50%" valign="top"><a href=".github/readme/market.webp"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/mp_windmill_stalls.webp"><img width="100%" src=".github/readme/market.webp" alt="好友联机"></picture></a><br><strong>好友联机</strong><br>在风车集市碰面，摆摊卖菜。</td>
+    <td width="50%" valign="top"><a href="docs/screenshots/world_mine.webp"><img src="docs/screenshots/world_mine.webp" width="100%" alt="松林矿洞的火把、矿石与木支架"></a><br><strong>傍晚 · 矿洞</strong><br>带上镐和木剑，和朋友一起打首领。</td>
+    <td width="50%" valign="top"><a href=".github/readme/market.webp"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/mp_windmill_stalls.webp"><img width="100%" src=".github/readme/market.webp" alt="两名联机玩家在风车集市碰面"></picture></a><br><strong>收工 · 集市</strong><br>把收成摆上摊，下线后也能成交。</td>
   </tr>
 </table>
 
-<sub>农场动图压缩了生长时间，访客由游戏模拟。集市动图由本机的两个游戏客户端连接同一独立服录制，走位和聊天由脚本控制。<a href="https://miatxxx.github.io/cozy-zone/#life">看有声短片 ↗</a> · <a href="https://miatxxx.github.io/cozy-zone/explore.html#gallery">查看 18 张实机截图</a></sub>
+<sub>农场动图加速了作物生长，访客由游戏模拟。集市动图录自连接同一独立服的两个客户端，移动和聊天由脚本控制。</sub>
+
+[看三段有声短片](https://miatxxx.github.io/cozy-zone/#life) · [浏览 18 张实机截图](https://miatxxx.github.io/cozy-zone/explore.html#gallery) · [探索 11 张地图](https://miatxxx.github.io/cozy-zone/explore.html)
+
+## 下载与存档
+
+**[v0.7.1 · 邻里四季](https://github.com/MiaTxxx/cozy-zone/releases/tag/v0.7.1)**　Windows 64 位，免费游玩，无需安装 Godot。
+
+| 下载 | 打开方式 |
+| --- | --- |
+| **[安装版](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Setup_v0.7.1.exe)**<br><sub>191.9&nbsp;MiB</sub> | 运行 EXE，按向导安装。首次游玩推荐。 |
+| **[免安装版](https://github.com/MiaTxxx/cozy-zone/releases/download/v0.7.1/CozyZone_Portable_v0.7.1_win64.zip)**<br><sub>204.2&nbsp;MiB</sub> | 解压 ZIP 到新文件夹，双击 `CozyZone.exe`。 |
+
+安装包未签名，可在[下载页核对 SHA-256](https://miatxxx.github.io/cozy-zone/download.html)。macOS 和 Linux 用户可尝试[从源码启动](CONTRIBUTING.md#运行客户端)。
+
+<details>
+<summary><strong>更新游戏、卸载或换电脑，进度会丢吗？</strong></summary>
+
+安装程序默认保留存档和联机身份，卸载也会保留存档目录。升级或换电脑前，先退出游戏，备份整个 `%APPDATA%\Godot\app_userdata\Cozy Zone` 文件夹。
+
+- **单人进度**保存在本机。首次迁移格式版本低于 7 的存档时，游戏会尝试创建 `.pre_v7.bak` 备份。
+- **联机进度**由服务器保存。换电脑后，请保留原来的 `player_identity.json` 并连接原服务器。不要把身份文件发给别人。
+
+</details>
 
 ## 微风山谷的四季
 
@@ -57,17 +66,20 @@
 
 [![春季剧情插画，邻居们在林间小站的屋檐下分享第一顿饭](assets/sprites/cutscenes/story_spring_eaves_meal.png)](https://miatxxx.github.io/cozy-zone/explore.html#story)
 
-春天，长凳坏了。你可以攒 **8 份木材**，请[阿木](https://miatxxx.github.io/cozy-zone/villagers.html?who=lumberjack)修好凳脚，也可以找梅婶借一张闲置的旧凳。等大家坐到一起吃过第一顿饭，每周日傍晚，小站的屋檐下就有了固定的饭局。
+**春天，小站缺一张能坐稳的长凳。** 攒够 8 份木材，请[阿木](https://miatxxx.github.io/cozy-zone/villagers.html?who=lumberjack)修好凳脚，或者找梅婶搬来一张旧凳。她还会给你塞个碎花布垫子。
+
+等大家吃过第一顿饭，每周日傍晚就有了固定的聚餐。长桌旁空出来的一角，留给路人喝茶，还是给邻居交换种子？你可以先选一种，往后再换。
+
+<details>
+<summary><strong>翻到夏、秋、冬（含少量剧情提示）</strong></summary>
 
 - **夏天**，暴雨要来了。和周伯商量先疏通排水沟，还是先修漏雨的屋檐。
 - **秋天**，接下小镇的第一笔订单。收成不够时，可以用加工品补足，也可以商量晚一班再送。
 - **冬天**，试行班车要出发了。守了这么多年站台的周伯，这次能当一回乘客吗？
 
-每季 28 天，你可以慢慢走完 11 张地图，试种 20 种作物。年末的合影可以保存为 PNG，没做完的邻里小事，来年还能接着做。
+年末的合影可以保存为 PNG。没做完的邻里小事，来年还能接着做。
 
-[读六幕开场故事](https://miatxxx.github.io/cozy-zone/explore.html#story) · [查作物与礼物](https://miatxxx.github.io/cozy-zone/atlas.html) · [去官网听四季配乐](https://miatxxx.github.io/cozy-zone/)
-
-<sub>在官网首页点季节栏最右侧的展开按钮，进入赏景模式。左右拖动画面看全景，点音符开启配乐。</sub>
+</details>
 
 <p align="center">
   <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=station_master"><img width="13%" src="docs/portraits/station_master_portrait.png" alt="周伯"></a>
@@ -80,25 +92,39 @@
   <sub>点头像读故事 · <a href="https://miatxxx.github.io/cozy-zone/villagers.html">认识全部 14 位邻居</a></sub>
 </p>
 
+<p align="center">
+  <a href="https://miatxxx.github.io/cozy-zone/explore.html#story">读六幕开场故事</a> · <a href="https://miatxxx.github.io/cozy-zone/">去官网看四季全景、听配乐</a>
+</p>
+
 ## 和好友一起玩
 
-在标题界面选择「联机共游」，和朋友进入同一台服务器。每人一座农场，主人可以单独设置谁能进门、浇水和收获。
+你们各自拥有一座农场。想让朋友趁你下线时收南瓜，可以只给这位好友开放收获权限，再勾选「主人离线可进入」。
 
-- **主人下线也能串门。** 勾选「主人离线可进入」。约好朋友拿三成，分几次收完 10 个南瓜，朋友也能分到 3 个。还可以把收成放进[共享仓库](docs/screenshots/mp_shared_chest.webp)。
-- **收成可以挂在集市。** 去[风车集市](docs/screenshots/mp_windmill_stalls.webp)摆摊，下线后照样能成交。回来记得到「待领箱」取货款。
-- **一起下矿打首领。** 参与战斗的玩家各自领取掉落，多出来的材料可以[当面交易](docs/screenshots/mp_face_trade.webp)。
+<p align="center">
+  <a href="docs/screenshots/mp_farm_perms.webp"><img width="49%" src="docs/screenshots/mp_farm_perms.webp" alt="农场权限，可为每位好友单独设置"></a>
+  <a href="docs/screenshots/mp_shared_chest.webp"><img width="49%" src="docs/screenshots/mp_shared_chest.webp" alt="双人共享仓库，分别记录共同收成和个人存入"></a><br>
+  <sub>农场权限与双人共享仓库 · 点击图片放大</sub>
+</p>
+
+**收成怎么分？** 约好朋友拿三成，哪怕分几次收完 10 个南瓜，朋友也能拿到 3 个。想攒着一起用，就把共同收成放进共享仓库。
 
 <details>
-<summary><strong>联机步骤 · 连接公共服、交换好友码、设置分成</strong></summary>
+<summary><strong>第一次联机，怎么找到朋友？</strong></summary>
 
-1. **进入同一台服务器。** 首次打开时预填的地址是 `8.139.5.28`，端口是 `7778`。使用默认配置时口令留空，点击「连接并进入世界」。联机进度由服务器保存，与单人存档分开。
-2. **交换好友码。** 打开「好友」→「添加好友 / 名片」，输入对方的好友码或昵称。对方在「好友申请」中同意后，就能从「好友列表」选择「拜访农场」。
-3. **开放农场权限。** 新农场默认需要申请访问。主人打开[农场权限](docs/screenshots/mp_farm_perms.webp)，按好友设置参观、浇水、种植和收获权限。
-4. **商量怎么分收成。** 可以让朋友代收、按比例分成，或把共同收成放入两人的[共享仓库](docs/screenshots/mp_shared_chest.webp)。分成时会累计余数，可以先用[分成计算器](https://miatxxx.github.io/cozy-zone/multiplayer.html#simulators)试算。
+1. 在标题界面选「联机共游」。公共服地址为 `8.139.5.28`，端口 `7778`，口令留空。两人都点「连接并进入世界」。
+2. 打开「好友」→「添加好友 / 名片」，输入好友码或昵称。对方在「好友申请」中同意后，从[好友列表](docs/screenshots/mp_social_hub.webp)选择「拜访农场」。
+3. 新农场默认需要申请访问。主人在「农场权限」中按好友开放参观、浇水、种植或收获。
 
-[查看好友列表](docs/screenshots/mp_social_hub.webp) · [同服市场](docs/screenshots/mp_market_board.webp)
+只想和熟人一起玩，可以[自建服务器](CONTRIBUTING.md#自建服务器)并设置口令。农场的「仅限邀请」只控制谁能进入这座农场。
 
-**下线后会怎样？** 所有人都离开后，现实每过一小时，游戏日历推进一天，最多推进三天。遇到节日，日历会停下来等大家回来。
+</details>
+
+<details>
+<summary><strong>交易、组队下矿和离线时间怎么算？</strong></summary>
+
+- 在[风车集市](docs/screenshots/mp_windmill_stalls.webp)摆摊，商品会同步到[同服市场](docs/screenshots/mp_market_board.webp)。离线期间也能成交，回来后去「待领箱」取货款。
+- 一起下矿打首领，参战玩家各自领取掉落。想交换材料，可以发起[面对面交易](docs/screenshots/mp_face_trade.webp)。
+- 服务器无人在线时，每过一小时结算一个游戏日，最多三天。遇到节日，公共日历会停下来等大家，私人农场仍会在这三天内结算。
 
 </details>
 
@@ -106,21 +132,17 @@
 
 ## 初到微风山谷
 
-第一次玩，先到家门口的红色信箱旁按 `E`。收下周伯寄来的种子和金币，再去田里试试。需要查按键时，可以打开[操作速查](https://miatxxx.github.io/cozy-zone/guide.html#keys)。
+单人游玩时，选一个空存档槽，点击「新的故事」。建议从春天开始。带「●」的槽位已有进度。
+
+1. **找到家。** 从林间小站往东，穿过溪流花谷就是[橡树小屋庭院](docs/screenshots/world_cottage_yard.webp)。按 `M` 看地图。
+2. **拆开周伯的信。** 在[红色信箱](docs/screenshots/feat_mailbox.webp)旁按 `E`，点「收取随信附赠」，领 50 金币和 5 袋防风草种子。
+3. **种下第一块田。** 面向空苗床，按 `Q` 选种子，按 `1` 选播种袋，按 `F` 播种。再按 `2` 换洒水壶，按 `F` 浇水。
+4. **回屋睡一觉。** 睡醒就到第二天。想中途离开，按 `Esc` 选择「保存进度」。作物成熟后，按 `3` 换采收篮，按 `F` 收获。
+
+[新手七日指南](https://miatxxx.github.io/cozy-zone/guide.html) · [操作速查](https://miatxxx.github.io/cozy-zone/guide.html#keys) · [常见问题](https://miatxxx.github.io/cozy-zone/guide.html#faq)
 
 <details>
-<summary><strong>第一块田、头五天的来信与温室解锁</strong></summary>
-
-在标题界面的三个存档槽中选一个空槽，点击「新的故事」。带「●」的槽位已有进度。第一次玩建议从春季开始，随身的胡萝卜和防风草种子正好能种。
-
-1. **从车站回家。** 从「林间小站」向东走，穿过「溪流花谷」，继续向东就到「橡树小屋庭院」。按 `M` 随时查看世界地图。
-2. **拆开第一封信。** 走到门前的[红色信箱](docs/screenshots/feat_mailbox.webp)旁按 `E`，选中周伯的来信，点击「收取随信附赠」，领到 50 金币和 5 袋防风草种子。
-3. **种下第一块田。** 面向空苗床，按 `Q` 选种子。按 `1` 选播种袋，再按 `F` 播种。按 `2` 换洒水壶，用 `F` 浇水。水用完了，可以去风车集市的水井或蓄水槽旁按 `F` 补满。
-4. **回屋休息。** 上床睡觉进入下一天。想中途存档，按 `Esc` 选择「保存进度」。等作物成熟后，用 `3` 号采收篮收获。放进[出货箱](docs/screenshots/feat_shipping_bin.webp)的物品会在夜间结算。
-
-[查看庭院](docs/screenshots/world_cottage_yard.webp) · [看看集市](docs/screenshots/mp_windmill_stalls.webp)
-
-### 接下来的四封信
+<summary><strong>接下来的四封信与温室解锁</strong></summary>
 
 | 时间 | 拆信后可以做什么 |
 | --- | --- |
@@ -136,7 +158,7 @@
 <details>
 <summary><strong>节日日历与山谷去处</strong></summary>
 
-每季 28 天。到节日当天，可以去会场领礼物、参加小游戏。
+每季 28 天。节日当天可以去会场领礼物、参加小游戏。
 
 | 日期 | 节日 | 地点 |
 | --- | --- | --- |
@@ -169,9 +191,26 @@
 | `G` / `X` | 给附近村民送礼 / 吃背包里恢复体力最多的食物 |
 | `Enter` / `Esc` | 联机聊天 / 关闭当前界面或打开暂停菜单 |
 
+洒水壶空了，选中它，到风车集市的水井或蓄水槽旁按 `F` 补水。
+
 用手柄时，左摇杆移动，`A` 互动，`X` 使用工具，左右肩键切换工具，`Y` 吃东西。
 
 </details>
+
+<p align="center">
+  <img width="13%" src="assets/sprites/crops/sunflower_00.png" alt="">
+  <img width="13%" src="assets/sprites/crops/sunflower_01.png" alt="">
+  <img width="13%" src="assets/sprites/crops/sunflower_02.png" alt="">
+  <img width="13%" src="assets/sprites/crops/sunflower_03.png" alt="">
+  <img width="13%" src="assets/sprites/crops/sunflower_04.png" alt="">
+  <img width="13%" src="assets/sprites/crops/sunflower_05.png" alt="">
+  <br>
+  <strong>夏天的第一朵向日葵，你会留给谁？</strong>
+</p>
+
+放进[出货箱](docs/screenshots/feat_shipping_bin.webp)，夜里能结算 **34 金币**。送给[阿禾](https://miatxxx.github.io/cozy-zone/villagers.html?who=farmer)，正好是她喜欢的礼物。也可以在电视美食频道学会食谱，加一份小麦和一枚鸡蛋，做成能恢复 **95 点体力**的暖阳葵花果挞。
+
+<p align="center"><a href="https://miatxxx.github.io/cozy-zone/atlas.html">查 20 种作物、食谱与邻居喜好 →</a></p>
 
 ## 版本与社区
 
