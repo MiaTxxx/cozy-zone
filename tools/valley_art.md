@@ -1,0 +1,19 @@
+# Valley map artwork
+
+Generated with OpenAI’s built-in ImageGen. The three edits use the spring illustration as the reference. The website serves WebP encodings in `docs/art/`.
+
+## valley-spring.webp
+
+Create a wide 3:2 edge-to-edge illustrated pixel art world map for a premium cozy farming RPG. No typography, borders, icons, UI, lettering, markers, dots, compass or legend. One continuous geographic miniature landscape seen from very high above, near orthographic looking slightly down toward the front of buildings. Charming crisp 16 bit pixel clusters, lovingly detailed trees and tiny buildings, generous meadow space, spring sage greens, golden afternoon light, blue alpine mountains lining very top, azure river winding through center. NO SKY. Strong and legible silhouettes; roads and footpaths are subtle, not graphic overlays. Place landmarks carefully in three bands to align with clickable elements added later. Upper row: far left dark mine tunnel with wooden frame on a rocky bluff, left-center a dense dark pine forest, middle snowy mountain with small chairlift and snowy ski chalet, upper right stargazing observatory with a telescope on a hill. Middle row at halfway height: a red roofed miniature village with a little church at far left, train station with cute red steam locomotive and horizontal rail track at one third, flowering pink cherry trees around a stone arch bridge and stream in center. Middle right: fenced kitchen garden rows and a SINGLE prominent orange roof cottage on far right. Lower row: gorgeous turquoise mirror lake with a tiny dock and boat at lower center-left, a cream windmill with four blades beside a cluster of colorful striped market tents at lower right. Surround with forest, varied tree clusters, field boundaries, flowers, rock and water detail. No huge objects in foreground, no people, no inset pictures. Original game illustration.
+
+## valley-summer.webp
+
+Repaint this same pixel art world map for a new season. Summer twilight with indigo shadows, bright glowing golden lit windows, lush green leaves, fireflies, warm red festival paper lanterns along the bridge, railway and lake; magical blue lake starlight reflections. Keep the exact same camera, framing, dimensions, geometry, landmarks, station, train, cottage, buildings, garden, bridge, dock, chairlift, ski mountain, observatory, windmill and paths centered at identical coordinates so the same interactive labels can be used. No text, no UI. Retain crisp pixel clusters, vivid harmonious colors and high legibility. The whole image is the map.
+
+## valley-autumn.webp
+
+Repaint this same pixel art world map for a new season. Autumn, early golden evening, red orange maples, yellow birches, deep green pines, orange pumpkins, harvest crates and hay bales at the market, glowing windows. Keep the exact same camera, framing, dimensions, geometry, landmarks, station, train, cottage, buildings, garden, bridge, dock, chairlift, ski mountain, observatory, windmill and paths centered at identical coordinates so the same interactive labels can be used. No text, no UI. Retain crisp pixel clusters, vivid harmonious colors and high legibility. The whole image is the map.
+
+## valley-winter.webp
+
+Repaint this same pixel art world map for a new season. Winter blue hour at dusk with snowy rooftops and snowy trees, soft snow on paths, warm amber lit windows, Christmas lights and a little snowman. The lake remains partially open. Keep the exact same camera, framing, dimensions, geometry, landmarks, station, train, cottage, buildings, garden, bridge, dock, chairlift, ski mountain, observatory, windmill and paths centered at identical coordinates so the same interactive labels can be used. No text, no UI. Retain crisp pixel clusters, vivid harmonious colors and high legibility. The whole image is the map.

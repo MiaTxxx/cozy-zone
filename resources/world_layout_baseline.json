@@ -1,0 +1,6670 @@
+{
+  "schema_version": 1,
+  "note": "Authored world-pixel anchors. Mine exit and progress-dependent facilities are generated at runtime.",
+  "maps": [
+    {
+      "scene": "cottage_interior",
+      "file": "scenes/world/cottage_interior.tscn",
+      "size_tiles": [
+        48,
+        34
+      ],
+      "portals": [
+        {
+          "name": "ToCottageYard",
+          "position": [
+            384.0,
+            534.4
+          ],
+          "target_scene_id": "cottage_yard",
+          "target_spawn_name": "FromInterior"
+        },
+        {
+          "name": "ToFarmGarden",
+          "position": [
+            758.4,
+            280.0
+          ],
+          "target_scene_id": "cottage_yard",
+          "target_spawn_name": "FromInteriorFarm"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            384.0,
+            456.0
+          ]
+        },
+        {
+          "name": "FromYard",
+          "position": [
+            384.0,
+            464.0
+          ]
+        },
+        {
+          "name": "FromFarm",
+          "position": [
+            680.0,
+            280.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "WallPainting",
+          "position": [
+            384.0,
+            20.8
+          ]
+        },
+        {
+          "name": "PottedSunflower_1",
+          "position": [
+            40.0,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_2",
+          "position": [
+            232.0,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_3",
+          "position": [
+            284.8,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_4",
+          "position": [
+            483.2,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_5",
+          "position": [
+            531.2,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_6",
+          "position": [
+            728.0,
+            40.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_7",
+          "position": [
+            40.0,
+            275.2
+          ]
+        },
+        {
+          "name": "PottedSunflower_8",
+          "position": [
+            232.0,
+            275.2
+          ]
+        },
+        {
+          "name": "PottedSunflower_9",
+          "position": [
+            328.0,
+            496.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_10",
+          "position": [
+            440.0,
+            496.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_11",
+          "position": [
+            40.0,
+            496.0
+          ]
+        },
+        {
+          "name": "PottedSunflower_12",
+          "position": [
+            728.0,
+            416.0
+          ]
+        },
+        {
+          "name": "WoodChair_1",
+          "position": [
+            348.8,
+            344.0
+          ]
+        },
+        {
+          "name": "WoodChair_2",
+          "position": [
+            419.2,
+            344.0
+          ]
+        },
+        {
+          "name": "WoodChair_3",
+          "position": [
+            595.2,
+            144.0
+          ]
+        },
+        {
+          "name": "WoodChair_4",
+          "position": [
+            668.8,
+            144.0
+          ]
+        },
+        {
+          "name": "BedRed",
+          "position": [
+            104.0,
+            88.0
+          ]
+        },
+        {
+          "name": "Wardrobe",
+          "position": [
+            200.0,
+            72.0
+          ]
+        },
+        {
+          "name": "Bookshelf",
+          "position": [
+            328.0,
+            72.0
+          ]
+        },
+        {
+          "name": "DiningTable",
+          "position": [
+            384.0,
+            344.0
+          ]
+        },
+        {
+          "name": "RetroTV",
+          "position": [
+            384.0,
+            275.2
+          ]
+        },
+        {
+          "name": "Bookshelf_Bed",
+          "position": [
+            56.0,
+            72.0
+          ]
+        },
+        {
+          "name": "TeaTable_Bed",
+          "position": [
+            168.0,
+            92.8
+          ]
+        },
+        {
+          "name": "Bookshelf_Lib2",
+          "position": [
+            440.0,
+            72.0
+          ]
+        },
+        {
+          "name": "Bookshelf_Lib3",
+          "position": [
+            291.2,
+            72.0
+          ]
+        },
+        {
+          "name": "Bookshelf_Lib4",
+          "position": [
+            476.8,
+            72.0
+          ]
+        },
+        {
+          "name": "TeaTable_Lib",
+          "position": [
+            384.0,
+            144.0
+          ]
+        },
+        {
+          "name": "TeaTable_Sun",
+          "position": [
+            632.0,
+            144.0
+          ]
+        },
+        {
+          "name": "TeaTable_SW",
+          "position": [
+            128.0,
+            392.0
+          ]
+        },
+        {
+          "name": "Wardrobe_Pantry",
+          "position": [
+            64.0,
+            288.0
+          ]
+        },
+        {
+          "name": "Bookshelf_Pantry",
+          "position": [
+            192.0,
+            288.0
+          ]
+        },
+        {
+          "name": "TeaTable_SE",
+          "position": [
+            632.0,
+            392.0
+          ]
+        },
+        {
+          "name": "Wardrobe_SE",
+          "position": [
+            696.0,
+            464.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "cottage_yard",
+      "file": "scenes/world/cottage_yard.tscn",
+      "size_tiles": [
+        148,
+        80
+      ],
+      "portals": [
+        {
+          "name": "ToWindmillMarket",
+          "position": [
+            1080.0,
+            1272.0
+          ],
+          "target_scene_id": "windmill_market",
+          "target_spawn_name": "FromYard"
+        },
+        {
+          "name": "ToCottageInterior",
+          "position": [
+            1064.0,
+            536.0
+          ],
+          "target_scene_id": "cottage_interior",
+          "target_spawn_name": "FromYard"
+        },
+        {
+          "name": "ToCottageSunroom",
+          "position": [
+            1228.8,
+            536.0
+          ],
+          "target_scene_id": "cottage_interior",
+          "target_spawn_name": "FromFarm"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            944.0,
+            592.0
+          ]
+        },
+        {
+          "name": "FromValley",
+          "position": [
+            72.0,
+            592.0
+          ]
+        },
+        {
+          "name": "FromHill",
+          "position": [
+            1128.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMarket",
+          "position": [
+            1080.0,
+            1208.0
+          ]
+        },
+        {
+          "name": "FromInterior",
+          "position": [
+            1064.0,
+            600.0
+          ]
+        },
+        {
+          "name": "FromInteriorFarm",
+          "position": [
+            1228.8,
+            600.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "Cottage",
+          "position": [
+            1064.0,
+            520.0
+          ]
+        },
+        {
+          "name": "ChimneySmoke",
+          "position": [
+            1091.2,
+            457.6
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            960.0,
+            504.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            832.0,
+            496.0
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            1160.0,
+            544.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            848.0,
+            672.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            1184.0,
+            656.0
+          ]
+        },
+        {
+          "name": "YardSign",
+          "position": [
+            880.0,
+            544.0
+          ]
+        },
+        {
+          "name": "FarmSign",
+          "position": [
+            1240.0,
+            608.0
+          ]
+        },
+        {
+          "name": "FarmerNPC",
+          "position": [
+            1248.0,
+            563.2
+          ]
+        },
+        {
+          "name": "FarmPlotCarrot",
+          "position": [
+            1288.0,
+            552.0
+          ]
+        },
+        {
+          "name": "FarmPlotCabbage",
+          "position": [
+            1328.0,
+            552.0
+          ]
+        },
+        {
+          "name": "FarmPlotPumpkin",
+          "position": [
+            1368.0,
+            552.0
+          ]
+        },
+        {
+          "name": "FarmPlotSunflower",
+          "position": [
+            1408.0,
+            552.0
+          ]
+        },
+        {
+          "name": "FarmChickenA",
+          "position": [
+            1304.0,
+            686.0
+          ]
+        },
+        {
+          "name": "FarmChickenB",
+          "position": [
+            1376.0,
+            672.0
+          ]
+        },
+        {
+          "name": "FarmDuck",
+          "position": [
+            1296.0,
+            680.0
+          ]
+        },
+        {
+          "name": "FarmSheep",
+          "position": [
+            1336.0,
+            688.0
+          ]
+        },
+        {
+          "name": "FarmCow",
+          "position": [
+            1368.0,
+            686.0
+          ]
+        },
+        {
+          "name": "FarmPig",
+          "position": [
+            1312.0,
+            686.0
+          ]
+        },
+        {
+          "name": "YardShippingCrate",
+          "position": [
+            1478.0,
+            560.0
+          ]
+        },
+        {
+          "name": "YardSharedChest",
+          "position": [
+            1514.0,
+            560.0
+          ]
+        },
+        {
+          "name": "TimberTree_1",
+          "position": [
+            872.0,
+            536.0
+          ]
+        },
+        {
+          "name": "TimberTree_2",
+          "position": [
+            872.0,
+            632.0
+          ]
+        },
+        {
+          "name": "YardSpruce_1",
+          "position": [
+            808.0,
+            632.0
+          ]
+        },
+        {
+          "name": "YardSapling_1",
+          "position": [
+            1288.0,
+            472.0
+          ]
+        },
+        {
+          "name": "YardBoulder_1",
+          "position": [
+            800.0,
+            552.0
+          ]
+        },
+        {
+          "name": "YardBoulder_2",
+          "position": [
+            968.0,
+            720.0
+          ]
+        },
+        {
+          "name": "YardBoulder_3",
+          "position": [
+            1352.0,
+            472.0
+          ]
+        },
+        {
+          "name": "YardBramble_1",
+          "position": [
+            824.0,
+            712.0
+          ]
+        },
+        {
+          "name": "YardBramble_2",
+          "position": [
+            1192.0,
+            720.0
+          ]
+        },
+        {
+          "name": "YardMailbox",
+          "position": [
+            1032.0,
+            552.0
+          ]
+        },
+        {
+          "name": "BenchInteractable",
+          "position": [
+            1176.0,
+            560.0
+          ]
+        },
+        {
+          "name": "CompanionNPC",
+          "position": [
+            1112.0,
+            568.0
+          ]
+        },
+        {
+          "name": "VillagerGrandma",
+          "position": [
+            1016.0,
+            624.0
+          ]
+        },
+        {
+          "name": "yard_flower_1",
+          "position": [
+            968.0,
+            640.0
+          ]
+        },
+        {
+          "name": "yard_flower_2",
+          "position": [
+            1192.0,
+            616.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            1488.0,
+            672.0
+          ]
+        },
+        {
+          "name": "BushLarge_3",
+          "position": [
+            1536.0,
+            520.0
+          ]
+        },
+        {
+          "name": "BushLarge_4",
+          "position": [
+            1536.0,
+            800.0
+          ]
+        },
+        {
+          "name": "BushLarge_5",
+          "position": [
+            1248.0,
+            816.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            128.0,
+            160.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            352.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            576.0,
+            144.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            896.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            1312.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            160.0,
+            768.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            448.0,
+            1056.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            768.0,
+            1088.0
+          ]
+        },
+        {
+          "name": "OakTree_11",
+          "position": [
+            1440.0,
+            1088.0
+          ]
+        },
+        {
+          "name": "OakTree_12",
+          "position": [
+            1888.0,
+            1088.0
+          ]
+        },
+        {
+          "name": "OakTree_13",
+          "position": [
+            2240.0,
+            832.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            1664.0,
+            160.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            1824.0,
+            160.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            1984.0,
+            160.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            2208.0,
+            288.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            1664.0,
+            384.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            1856.0,
+            480.0
+          ]
+        },
+        {
+          "name": "CherryTree_9",
+          "position": [
+            2016.0,
+            384.0
+          ]
+        },
+        {
+          "name": "CherryTree_10",
+          "position": [
+            288.0,
+            416.0
+          ]
+        },
+        {
+          "name": "CherryTree_11",
+          "position": [
+            680.0,
+            416.0
+          ]
+        },
+        {
+          "name": "CherryTree_12",
+          "position": [
+            672.0,
+            992.0
+          ]
+        },
+        {
+          "name": "CherryTree_13",
+          "position": [
+            1728.0,
+            992.0
+          ]
+        },
+        {
+          "name": "YardSpruce_2",
+          "position": [
+            280.0,
+            312.0
+          ]
+        },
+        {
+          "name": "YardSpruce_3",
+          "position": [
+            2208.0,
+            448.0
+          ]
+        },
+        {
+          "name": "YardSpruce_4",
+          "position": [
+            416.0,
+            736.0
+          ]
+        },
+        {
+          "name": "YardSapling_2",
+          "position": [
+            1856.0,
+            744.0
+          ]
+        },
+        {
+          "name": "YardSapling_3",
+          "position": [
+            1952.0,
+            736.0
+          ]
+        },
+        {
+          "name": "YardTree_3",
+          "position": [
+            864.0,
+            288.0
+          ]
+        },
+        {
+          "name": "YardTree_4",
+          "position": [
+            1648.0,
+            464.0
+          ]
+        },
+        {
+          "name": "YardTree_5",
+          "position": [
+            2024.0,
+            464.0
+          ]
+        },
+        {
+          "name": "YardForestOak_1",
+          "position": [
+            128.0,
+            1056.0
+          ]
+        },
+        {
+          "name": "YardForestOak_2",
+          "position": [
+            2176.0,
+            1120.0
+          ]
+        },
+        {
+          "name": "YardBoulder_4",
+          "position": [
+            288.0,
+            144.0
+          ]
+        },
+        {
+          "name": "YardBoulder_5",
+          "position": [
+            512.0,
+            304.0
+          ]
+        },
+        {
+          "name": "YardBoulder_6",
+          "position": [
+            960.0,
+            192.0
+          ]
+        },
+        {
+          "name": "YardBoulder_7",
+          "position": [
+            1440.0,
+            192.0
+          ]
+        },
+        {
+          "name": "YardBoulder_8",
+          "position": [
+            2208.0,
+            192.0
+          ]
+        },
+        {
+          "name": "YardBoulder_9",
+          "position": [
+            160.0,
+            672.0
+          ]
+        },
+        {
+          "name": "YardBoulder_10",
+          "position": [
+            512.0,
+            928.0
+          ]
+        },
+        {
+          "name": "YardBoulder_11",
+          "position": [
+            896.0,
+            960.0
+          ]
+        },
+        {
+          "name": "YardBoulder_12",
+          "position": [
+            1600.0,
+            992.0
+          ]
+        },
+        {
+          "name": "YardBoulder_13",
+          "position": [
+            2208.0,
+            704.0
+          ]
+        },
+        {
+          "name": "YardBoulder_14",
+          "position": [
+            2016.0,
+            1024.0
+          ]
+        },
+        {
+          "name": "YardBoulder_15",
+          "position": [
+            1312.0,
+            1152.0
+          ]
+        },
+        {
+          "name": "YardBramble_3",
+          "position": [
+            320.0,
+            416.0
+          ]
+        },
+        {
+          "name": "YardBramble_4",
+          "position": [
+            736.0,
+            256.0
+          ]
+        },
+        {
+          "name": "YardBramble_5",
+          "position": [
+            1632.0,
+            448.0
+          ]
+        },
+        {
+          "name": "YardBramble_6",
+          "position": [
+            2048.0,
+            448.0
+          ]
+        },
+        {
+          "name": "YardBramble_7",
+          "position": [
+            384.0,
+            800.0
+          ]
+        },
+        {
+          "name": "YardBramble_8",
+          "position": [
+            768.0,
+            800.0
+          ]
+        },
+        {
+          "name": "YardBramble_9",
+          "position": [
+            1696.0,
+            832.0
+          ]
+        },
+        {
+          "name": "YardBramble_10",
+          "position": [
+            2208.0,
+            960.0
+          ]
+        },
+        {
+          "name": "YardBerryBush_1",
+          "position": [
+            1728.0,
+            448.0
+          ]
+        },
+        {
+          "name": "YardBerryBush_2",
+          "position": [
+            1888.0,
+            448.0
+          ]
+        },
+        {
+          "name": "YardBerryBush_3",
+          "position": [
+            576.0,
+            768.0
+          ]
+        },
+        {
+          "name": "YardBerryBush_4",
+          "position": [
+            1856.0,
+            832.0
+          ]
+        },
+        {
+          "name": "YardDigSpot_1",
+          "position": [
+            480.0,
+            384.0
+          ]
+        },
+        {
+          "name": "YardDigSpot_2",
+          "position": [
+            1824.0,
+            208.0
+          ]
+        },
+        {
+          "name": "YardDigSpot_3",
+          "position": [
+            576.0,
+            992.0
+          ]
+        },
+        {
+          "name": "YardDigSpot_4",
+          "position": [
+            1824.0,
+            992.0
+          ]
+        },
+        {
+          "name": "yard_flower_3",
+          "position": [
+            448.0,
+            192.0
+          ]
+        },
+        {
+          "name": "yard_flower_4",
+          "position": [
+            1632.0,
+            224.0
+          ]
+        },
+        {
+          "name": "yard_flower_5",
+          "position": [
+            2048.0,
+            224.0
+          ]
+        },
+        {
+          "name": "yard_flower_6",
+          "position": [
+            352.0,
+            832.0
+          ]
+        },
+        {
+          "name": "yard_flower_7",
+          "position": [
+            864.0,
+            928.0
+          ]
+        },
+        {
+          "name": "yard_flower_8",
+          "position": [
+            1888.0,
+            960.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            1520.0,
+            240.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            2112.0,
+            240.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            208.0,
+            208.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            240.0,
+            848.0
+          ]
+        },
+        {
+          "name": "StoneLantern_5",
+          "position": [
+            2064.0,
+            880.0
+          ]
+        },
+        {
+          "name": "StoneLantern_6",
+          "position": [
+            1048.0,
+            928.0
+          ]
+        },
+        {
+          "name": "YardBench_1",
+          "position": [
+            1824.0,
+            240.0
+          ]
+        },
+        {
+          "name": "YardBench_2",
+          "position": [
+            480.0,
+            848.0
+          ]
+        },
+        {
+          "name": "YardBench_3",
+          "position": [
+            1664.0,
+            880.0
+          ]
+        },
+        {
+          "name": "AmbientBird_1",
+          "position": [
+            1696.0,
+            320.0
+          ]
+        },
+        {
+          "name": "AmbientBird_2",
+          "position": [
+            448.0,
+            704.0
+          ]
+        },
+        {
+          "name": "AmbientBird_3",
+          "position": [
+            1760.0,
+            992.0
+          ]
+        },
+        {
+          "name": "GreenhouseOrchard",
+          "position": [
+            1840.0,
+            352.0
+          ]
+        },
+        {
+          "name": "DecoWell_NE",
+          "position": [
+            1696.0,
+            352.0
+          ]
+        },
+        {
+          "name": "ProduceBin_NE1",
+          "position": [
+            1912.0,
+            360.0
+          ]
+        },
+        {
+          "name": "ProduceBin_NE2",
+          "position": [
+            1984.0,
+            360.0
+          ]
+        },
+        {
+          "name": "MarketStall_Orchard",
+          "position": [
+            2000.0,
+            348.8
+          ]
+        },
+        {
+          "name": "CabinWorkshop",
+          "position": [
+            448.0,
+            344.0
+          ]
+        },
+        {
+          "name": "StationShelter_Woodshed",
+          "position": [
+            576.0,
+            344.0
+          ]
+        },
+        {
+          "name": "Campfire_NW",
+          "position": [
+            504.0,
+            416.0
+          ]
+        },
+        {
+          "name": "Campfire_NW_Flame",
+          "position": [
+            504.0,
+            404.8
+          ]
+        },
+        {
+          "name": "DecoWell_NW",
+          "position": [
+            360.0,
+            408.0
+          ]
+        },
+        {
+          "name": "CottageBarn",
+          "position": [
+            1696.0,
+            732.8
+          ]
+        },
+        {
+          "name": "DecoWell_SE",
+          "position": [
+            1808.0,
+            744.0
+          ]
+        },
+        {
+          "name": "PastureCow_1",
+          "position": [
+            1872.0,
+            784.0
+          ]
+        },
+        {
+          "name": "PastureCow_2",
+          "position": [
+            1952.0,
+            816.0
+          ]
+        },
+        {
+          "name": "PastureSheep_1",
+          "position": [
+            1664.0,
+            816.0
+          ]
+        },
+        {
+          "name": "PastureSheep_2",
+          "position": [
+            1792.0,
+            832.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_SW",
+          "position": [
+            560.0,
+            752.0
+          ]
+        },
+        {
+          "name": "HeroStatue_SW",
+          "position": [
+            480.0,
+            752.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "mine",
+      "file": "scenes/world/mine.tscn",
+      "size_tiles": [
+        68,
+        48
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            544.0,
+            144.0
+          ]
+        }
+      ],
+      "fixed_objects": []
+    },
+    {
+      "scene": "mirror_lake",
+      "file": "scenes/world/mirror_lake.tscn",
+      "size_tiles": [
+        106,
+        64
+      ],
+      "portals": [
+        {
+          "name": "ToStreamValley",
+          "position": [
+            776.0,
+            8.0
+          ],
+          "target_scene_id": null,
+          "target_spawn_name": "FromLake"
+        },
+        {
+          "name": "ToWindmillMarket",
+          "position": [
+            1688.0,
+            512.0
+          ],
+          "target_scene_id": "windmill_market",
+          "target_spawn_name": "FromLake"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            776.0,
+            440.0
+          ]
+        },
+        {
+          "name": "FromValley",
+          "position": [
+            776.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMarket",
+          "position": [
+            1624.0,
+            512.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "WoodPavilion",
+          "position": [
+            904.0,
+            408.0
+          ]
+        },
+        {
+          "name": "LakeBench",
+          "position": [
+            835.2,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeSign",
+          "position": [
+            739.2,
+            424.0
+          ]
+        },
+        {
+          "name": "SummerFestivalStall",
+          "position": [
+            1072.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeFishingDerbyBoard",
+          "position": [
+            732.0,
+            435.2
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            680.0,
+            396.8
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            1016.0,
+            403.2
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            592.0,
+            504.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            600.0,
+            648.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            1096.0,
+            632.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            632.0,
+            600.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            1080.0,
+            424.0
+          ]
+        },
+        {
+          "name": "CoracleBoat",
+          "position": [
+            824.0,
+            547.2
+          ]
+        },
+        {
+          "name": "LakeIsletChest",
+          "position": [
+            920.0,
+            576.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_1",
+          "position": [
+            712.0,
+            488.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_2",
+          "position": [
+            960.0,
+            652.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_3",
+          "position": [
+            848.0,
+            488.0
+          ]
+        },
+        {
+          "name": "LakeSpruce_1",
+          "position": [
+            584.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeSpruce_2",
+          "position": [
+            1112.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeSapling_1",
+          "position": [
+            952.0,
+            392.0
+          ]
+        },
+        {
+          "name": "LakeForestOak_1",
+          "position": [
+            584.0,
+            584.0
+          ]
+        },
+        {
+          "name": "LakeTree_1",
+          "position": [
+            1096.0,
+            576.0
+          ]
+        },
+        {
+          "name": "LakeTree_2",
+          "position": [
+            632.0,
+            400.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_1",
+          "position": [
+            648.0,
+            632.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_2",
+          "position": [
+            1048.0,
+            648.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_3",
+          "position": [
+            584.0,
+            456.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_4",
+          "position": [
+            1112.0,
+            464.0
+          ]
+        },
+        {
+          "name": "LakeBramble_1",
+          "position": [
+            616.0,
+            552.0
+          ]
+        },
+        {
+          "name": "LakeBramble_2",
+          "position": [
+            1064.0,
+            408.0
+          ]
+        },
+        {
+          "name": "LakeSeashell",
+          "position": [
+            1004.8,
+            536.0
+          ]
+        },
+        {
+          "name": "LakeStarfish",
+          "position": [
+            664.0,
+            584.0
+          ]
+        },
+        {
+          "name": "LakeDigSpot",
+          "position": [
+            1048.0,
+            600.0
+          ]
+        },
+        {
+          "name": "BeachCrab_1",
+          "position": [
+            675.2,
+            632.0
+          ]
+        },
+        {
+          "name": "BeachCrab_2",
+          "position": [
+            1004.8,
+            592.0
+          ]
+        },
+        {
+          "name": "lake_flower_1",
+          "position": [
+            712.0,
+            419.2
+          ]
+        },
+        {
+          "name": "lake_flower_2",
+          "position": [
+            1080.0,
+            552.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            128.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            416.0,
+            112.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            640.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            1088.0,
+            112.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            1536.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            128.0,
+            896.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            576.0,
+            928.0
+          ]
+        },
+        {
+          "name": "OakTree_11",
+          "position": [
+            1568.0,
+            896.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            352.0,
+            288.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            544.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            1184.0,
+            288.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            1344.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            448.0,
+            768.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            1024.0,
+            768.0
+          ]
+        },
+        {
+          "name": "LakeSpruce_3",
+          "position": [
+            416.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeSpruce_4",
+          "position": [
+            1280.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeSapling_2",
+          "position": [
+            480.0,
+            608.0
+          ]
+        },
+        {
+          "name": "LakeSapling_3",
+          "position": [
+            1536.0,
+            640.0
+          ]
+        },
+        {
+          "name": "LakeForestOak_2",
+          "position": [
+            96.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LakeForestOak_3",
+          "position": [
+            1536.0,
+            352.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_4",
+          "position": [
+            200.0,
+            552.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_5",
+          "position": [
+            328.0,
+            728.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_6",
+          "position": [
+            1208.0,
+            664.0
+          ]
+        },
+        {
+          "name": "LakeFishSpot_7",
+          "position": [
+            1336.0,
+            824.0
+          ]
+        },
+        {
+          "name": "LakeSeashell_2",
+          "position": [
+            384.0,
+            640.0
+          ]
+        },
+        {
+          "name": "LakeSeashell_3",
+          "position": [
+            1120.0,
+            736.0
+          ]
+        },
+        {
+          "name": "LakeStarfish_2",
+          "position": [
+            128.0,
+            640.0
+          ]
+        },
+        {
+          "name": "LakeDigSpot_2",
+          "position": [
+            448.0,
+            288.0
+          ]
+        },
+        {
+          "name": "LakeDigSpot_3",
+          "position": [
+            1216.0,
+            352.0
+          ]
+        },
+        {
+          "name": "LakeDigSpot_4",
+          "position": [
+            864.0,
+            800.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_5",
+          "position": [
+            288.0,
+            128.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_6",
+          "position": [
+            576.0,
+            256.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_7",
+          "position": [
+            1088.0,
+            288.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_8",
+          "position": [
+            1536.0,
+            224.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_9",
+          "position": [
+            352.0,
+            928.0
+          ]
+        },
+        {
+          "name": "LakeBoulder_10",
+          "position": [
+            1056.0,
+            928.0
+          ]
+        },
+        {
+          "name": "LakeBramble_3",
+          "position": [
+            384.0,
+            352.0
+          ]
+        },
+        {
+          "name": "LakeBramble_4",
+          "position": [
+            1248.0,
+            256.0
+          ]
+        },
+        {
+          "name": "LakeBramble_5",
+          "position": [
+            480.0,
+            800.0
+          ]
+        },
+        {
+          "name": "LakeBramble_6",
+          "position": [
+            1504.0,
+            768.0
+          ]
+        },
+        {
+          "name": "lake_flower_3",
+          "position": [
+            416.0,
+            256.0
+          ]
+        },
+        {
+          "name": "lake_flower_4",
+          "position": [
+            1152.0,
+            256.0
+          ]
+        },
+        {
+          "name": "lake_flower_5",
+          "position": [
+            448.0,
+            704.0
+          ]
+        },
+        {
+          "name": "lake_flower_6",
+          "position": [
+            1088.0,
+            640.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            232.0,
+            528.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            296.0,
+            752.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            1136.0,
+            640.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            1408.0,
+            848.0
+          ]
+        },
+        {
+          "name": "LakeBench_W",
+          "position": [
+            336.0,
+            512.0
+          ]
+        },
+        {
+          "name": "LakeBench_SE",
+          "position": [
+            1248.0,
+            627.2
+          ]
+        },
+        {
+          "name": "BeachCrab_3",
+          "position": [
+            400.0,
+            704.0
+          ]
+        },
+        {
+          "name": "BeachCrab_4",
+          "position": [
+            1120.0,
+            784.0
+          ]
+        },
+        {
+          "name": "CottageLakeview",
+          "position": [
+            480.0,
+            312.0
+          ]
+        },
+        {
+          "name": "DecoWell_Lake",
+          "position": [
+            576.0,
+            328.0
+          ]
+        },
+        {
+          "name": "StationShelter_LakeN",
+          "position": [
+            1152.0,
+            312.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_PondW",
+          "position": [
+            456.0,
+            504.0
+          ]
+        },
+        {
+          "name": "CabinBoathouse",
+          "position": [
+            472.0,
+            632.0
+          ]
+        },
+        {
+          "name": "Campfire_LakeW",
+          "position": [
+            528.0,
+            680.0
+          ]
+        },
+        {
+          "name": "Campfire_LakeW_Flame",
+          "position": [
+            528.0,
+            668.8
+          ]
+        },
+        {
+          "name": "WoodPavilion_Lotus",
+          "position": [
+            1264.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "starlight_hill",
+      "file": "scenes/world/starlight_hill.tscn",
+      "size_tiles": [
+        100,
+        58
+      ],
+      "portals": [
+        {
+          "name": "ToWhisperingWoods",
+          "position": [
+            8.0,
+            480.0
+          ],
+          "target_scene_id": "whispering_woods",
+          "target_spawn_name": "FromHill"
+        },
+        {
+          "name": "ToWindmillMarket",
+          "position": [
+            808.0,
+            920.0
+          ],
+          "target_scene_id": "windmill_market",
+          "target_spawn_name": "FromHill"
+        },
+        {
+          "name": "ToTinySki",
+          "position": [
+            1000.0,
+            8.0
+          ],
+          "target_scene_id": "tiny_ski",
+          "target_spawn_name": "FromHill"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            808.0,
+            472.0
+          ]
+        },
+        {
+          "name": "FromWoods",
+          "position": [
+            72.0,
+            480.0
+          ]
+        },
+        {
+          "name": "FromYard",
+          "position": [
+            808.0,
+            856.0
+          ]
+        },
+        {
+          "name": "FromSki",
+          "position": [
+            1000.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMarket",
+          "position": [
+            808.0,
+            856.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "WoodPavilion",
+          "position": [
+            800.0,
+            396.8
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            664.0,
+            384.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            952.0,
+            384.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            1000.0,
+            536.0
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            592.0,
+            568.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            1032.0,
+            424.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            680.0,
+            536.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            928.0,
+            536.0
+          ]
+        },
+        {
+          "name": "WinterFestivalStall",
+          "position": [
+            1008.0,
+            492.0
+          ]
+        },
+        {
+          "name": "HillBench",
+          "position": [
+            867.2,
+            419.2
+          ]
+        },
+        {
+          "name": "HillSign",
+          "position": [
+            744.0,
+            467.2
+          ]
+        },
+        {
+          "name": "HillCampfire",
+          "position": [
+            752.0,
+            412.8
+          ]
+        },
+        {
+          "name": "HillCampfireFlame",
+          "position": [
+            752.0,
+            392.0
+          ]
+        },
+        {
+          "name": "HillCrystalVein",
+          "position": [
+            584.0,
+            392.0
+          ]
+        },
+        {
+          "name": "HillGoldVein",
+          "position": [
+            952.0,
+            355.2
+          ]
+        },
+        {
+          "name": "HillDigSpot",
+          "position": [
+            880.0,
+            504.0
+          ]
+        },
+        {
+          "name": "HillSpruce_1",
+          "position": [
+            568.0,
+            512.0
+          ]
+        },
+        {
+          "name": "HillSpruce_2",
+          "position": [
+            1048.0,
+            512.0
+          ]
+        },
+        {
+          "name": "HillSapling_1",
+          "position": [
+            712.0,
+            512.0
+          ]
+        },
+        {
+          "name": "HillForestOak_1",
+          "position": [
+            920.0,
+            584.0
+          ]
+        },
+        {
+          "name": "HillTree_1",
+          "position": [
+            624.0,
+            360.0
+          ]
+        },
+        {
+          "name": "HillTree_2",
+          "position": [
+            888.0,
+            328.0
+          ]
+        },
+        {
+          "name": "HillBoulder_1",
+          "position": [
+            608.0,
+            448.0
+          ]
+        },
+        {
+          "name": "HillBoulder_2",
+          "position": [
+            1056.0,
+            376.0
+          ]
+        },
+        {
+          "name": "HillBoulder_3",
+          "position": [
+            688.0,
+            576.0
+          ]
+        },
+        {
+          "name": "HillBoulder_4",
+          "position": [
+            904.0,
+            600.0
+          ]
+        },
+        {
+          "name": "HillBramble_1",
+          "position": [
+            656.0,
+            560.0
+          ]
+        },
+        {
+          "name": "HillBramble_2",
+          "position": [
+            968.0,
+            568.0
+          ]
+        },
+        {
+          "name": "hill_flower_1",
+          "position": [
+            648.0,
+            435.2
+          ]
+        },
+        {
+          "name": "hill_flower_2",
+          "position": [
+            952.0,
+            488.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            416.0,
+            128.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            704.0,
+            128.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            1184.0,
+            128.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            1408.0,
+            192.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            384.0,
+            704.0
+          ]
+        },
+        {
+          "name": "CherryTree_9",
+          "position": [
+            1120.0,
+            768.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            96.0,
+            288.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            160.0,
+            672.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            352.0,
+            800.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            640.0,
+            800.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            1088.0,
+            832.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            1408.0,
+            768.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            1472.0,
+            352.0
+          ]
+        },
+        {
+          "name": "HillSpruce_3",
+          "position": [
+            448.0,
+            288.0
+          ]
+        },
+        {
+          "name": "HillSpruce_4",
+          "position": [
+            1152.0,
+            320.0
+          ]
+        },
+        {
+          "name": "HillSapling_2",
+          "position": [
+            256.0,
+            576.0
+          ]
+        },
+        {
+          "name": "HillSapling_3",
+          "position": [
+            1376.0,
+            480.0
+          ]
+        },
+        {
+          "name": "HillForestOak_2",
+          "position": [
+            128.0,
+            832.0
+          ]
+        },
+        {
+          "name": "HillForestOak_3",
+          "position": [
+            1472.0,
+            800.0
+          ]
+        },
+        {
+          "name": "HillCrystalVein_2",
+          "position": [
+            160.0,
+            320.0
+          ]
+        },
+        {
+          "name": "HillCrystalVein_3",
+          "position": [
+            1376.0,
+            160.0
+          ]
+        },
+        {
+          "name": "HillGoldVein_2",
+          "position": [
+            544.0,
+            704.0
+          ]
+        },
+        {
+          "name": "HillGoldVein_3",
+          "position": [
+            1440.0,
+            672.0
+          ]
+        },
+        {
+          "name": "HillIronVein_1",
+          "position": [
+            288.0,
+            768.0
+          ]
+        },
+        {
+          "name": "HillIronVein_2",
+          "position": [
+            1152.0,
+            608.0
+          ]
+        },
+        {
+          "name": "HillDigSpot_2",
+          "position": [
+            352.0,
+            256.0
+          ]
+        },
+        {
+          "name": "HillDigSpot_3",
+          "position": [
+            1088.0,
+            352.0
+          ]
+        },
+        {
+          "name": "HillDigSpot_4",
+          "position": [
+            992.0,
+            736.0
+          ]
+        },
+        {
+          "name": "HillBoulder_5",
+          "position": [
+            384.0,
+            224.0
+          ]
+        },
+        {
+          "name": "HillBoulder_6",
+          "position": [
+            864.0,
+            144.0
+          ]
+        },
+        {
+          "name": "HillBoulder_7",
+          "position": [
+            1408.0,
+            288.0
+          ]
+        },
+        {
+          "name": "HillBoulder_8",
+          "position": [
+            320.0,
+            608.0
+          ]
+        },
+        {
+          "name": "HillBoulder_9",
+          "position": [
+            1216.0,
+            736.0
+          ]
+        },
+        {
+          "name": "HillBoulder_10",
+          "position": [
+            1440.0,
+            544.0
+          ]
+        },
+        {
+          "name": "HillBramble_3",
+          "position": [
+            288.0,
+            352.0
+          ]
+        },
+        {
+          "name": "HillBramble_4",
+          "position": [
+            576.0,
+            192.0
+          ]
+        },
+        {
+          "name": "HillBramble_5",
+          "position": [
+            448.0,
+            608.0
+          ]
+        },
+        {
+          "name": "HillBramble_6",
+          "position": [
+            1184.0,
+            384.0
+          ]
+        },
+        {
+          "name": "hill_flower_3",
+          "position": [
+            320.0,
+            192.0
+          ]
+        },
+        {
+          "name": "hill_flower_4",
+          "position": [
+            1120.0,
+            192.0
+          ]
+        },
+        {
+          "name": "hill_flower_5",
+          "position": [
+            480.0,
+            672.0
+          ]
+        },
+        {
+          "name": "hill_flower_6",
+          "position": [
+            1088.0,
+            672.0
+          ]
+        },
+        {
+          "name": "hill_flower_7",
+          "position": [
+            1408.0,
+            608.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            168.0,
+            168.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            288.0,
+            168.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            168.0,
+            232.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            1224.0,
+            552.0
+          ]
+        },
+        {
+          "name": "StoneLantern_5",
+          "position": [
+            1376.0,
+            552.0
+          ]
+        },
+        {
+          "name": "StoneLantern_6",
+          "position": [
+            1224.0,
+            632.0
+          ]
+        },
+        {
+          "name": "HillBench_W",
+          "position": [
+            268.8,
+            216.0
+          ]
+        },
+        {
+          "name": "HillBench_E",
+          "position": [
+            1304.0,
+            627.2
+          ]
+        },
+        {
+          "name": "WoodPavilion_HillW",
+          "position": [
+            232.0,
+            192.0
+          ]
+        },
+        {
+          "name": "Campfire_HillW",
+          "position": [
+            192.0,
+            216.0
+          ]
+        },
+        {
+          "name": "Campfire_HillW_Flame",
+          "position": [
+            192.0,
+            204.8
+          ]
+        },
+        {
+          "name": "CottageObservatory",
+          "position": [
+            1304.0,
+            568.0
+          ]
+        },
+        {
+          "name": "HeroStatue_HillE",
+          "position": [
+            1248.0,
+            616.0
+          ]
+        },
+        {
+          "name": "Campfire_HillE",
+          "position": [
+            1352.0,
+            616.0
+          ]
+        },
+        {
+          "name": "Campfire_HillE_Flame",
+          "position": [
+            1352.0,
+            604.8
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "station_path",
+      "file": "scenes/world/station_path.tscn",
+      "size_tiles": [
+        96,
+        58
+      ],
+      "portals": [
+        {
+          "name": "ToTinyCity",
+          "position": [
+            816.0,
+            920.0
+          ],
+          "target_scene_id": "tiny_city",
+          "target_spawn_name": "FromStation"
+        },
+        {
+          "name": "ToStreamValley",
+          "position": [
+            1528.0,
+            480.0
+          ],
+          "target_scene_id": null,
+          "target_spawn_name": "FromStation"
+        },
+        {
+          "name": "ToWhisperingWoods",
+          "position": [
+            816.0,
+            8.0
+          ],
+          "target_scene_id": "whispering_woods",
+          "target_spawn_name": "FromStation"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            608.0,
+            440.0
+          ]
+        },
+        {
+          "name": "FromCity",
+          "position": [
+            816.0,
+            856.0
+          ]
+        },
+        {
+          "name": "FromValley",
+          "position": [
+            1464.0,
+            480.0
+          ]
+        },
+        {
+          "name": "FromWoods",
+          "position": [
+            816.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMinecart",
+          "position": [
+            808.0,
+            464.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "StationShelter",
+          "position": [
+            600.0,
+            364.0
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            736.0,
+            368.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            896.0,
+            288.0
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            560.0,
+            544.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            832.0,
+            560.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            992.0,
+            560.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            704.0,
+            528.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            880.0,
+            416.0
+          ]
+        },
+        {
+          "name": "StationSign",
+          "position": [
+            728.0,
+            448.0
+          ]
+        },
+        {
+          "name": "CompanionNPC",
+          "position": [
+            664.0,
+            440.0
+          ]
+        },
+        {
+          "name": "VillagerStationMaster",
+          "position": [
+            696.0,
+            424.0
+          ]
+        },
+        {
+          "name": "station_flower_1",
+          "position": [
+            848.0,
+            432.0
+          ]
+        },
+        {
+          "name": "AmbientBird_1",
+          "position": [
+            784.0,
+            416.0
+          ]
+        },
+        {
+          "name": "AmbientBird_2",
+          "position": [
+            912.0,
+            520.0
+          ]
+        },
+        {
+          "name": "StationDigSpot",
+          "position": [
+            872.0,
+            544.0
+          ]
+        },
+        {
+          "name": "CommunityCenterChest",
+          "position": [
+            712.0,
+            499.2
+          ]
+        },
+        {
+          "name": "SpringFestivalStall",
+          "position": [
+            1056.0,
+            584.0
+          ]
+        },
+        {
+          "name": "MinecartStation",
+          "position": [
+            808.0,
+            440.0
+          ]
+        },
+        {
+          "name": "StationSpruce_1",
+          "position": [
+            528.0,
+            520.0
+          ]
+        },
+        {
+          "name": "StationSpruce_2",
+          "position": [
+            768.0,
+            360.0
+          ]
+        },
+        {
+          "name": "StationSapling_1",
+          "position": [
+            872.0,
+            312.0
+          ]
+        },
+        {
+          "name": "StationTree_1",
+          "position": [
+            904.0,
+            568.0
+          ]
+        },
+        {
+          "name": "StationTree_2",
+          "position": [
+            1176.0,
+            424.0
+          ]
+        },
+        {
+          "name": "StationBoulder_1",
+          "position": [
+            728.0,
+            520.0
+          ]
+        },
+        {
+          "name": "StationBoulder_2",
+          "position": [
+            848.0,
+            344.0
+          ]
+        },
+        {
+          "name": "StationBoulder_3",
+          "position": [
+            960.0,
+            520.0
+          ]
+        },
+        {
+          "name": "StationBramble_1",
+          "position": [
+            576.0,
+            576.0
+          ]
+        },
+        {
+          "name": "StationBramble_2",
+          "position": [
+            952.0,
+            440.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            128.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            320.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            640.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            1088.0,
+            144.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            1344.0,
+            192.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            128.0,
+            640.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            384.0,
+            800.0
+          ]
+        },
+        {
+          "name": "OakTree_11",
+          "position": [
+            1184.0,
+            800.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            256.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            576.0,
+            192.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            960.0,
+            192.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            1280.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            544.0,
+            768.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            896.0,
+            768.0
+          ]
+        },
+        {
+          "name": "StationSpruce_3",
+          "position": [
+            232.0,
+            352.0
+          ]
+        },
+        {
+          "name": "StationSpruce_4",
+          "position": [
+            1152.0,
+            352.0
+          ]
+        },
+        {
+          "name": "StationSapling_2",
+          "position": [
+            288.0,
+            576.0
+          ]
+        },
+        {
+          "name": "StationSapling_3",
+          "position": [
+            1376.0,
+            608.0
+          ]
+        },
+        {
+          "name": "StationTree_3",
+          "position": [
+            736.0,
+            816.0
+          ]
+        },
+        {
+          "name": "StationTree_4",
+          "position": [
+            1216.0,
+            128.0
+          ]
+        },
+        {
+          "name": "StationBoulder_4",
+          "position": [
+            192.0,
+            160.0
+          ]
+        },
+        {
+          "name": "StationBoulder_5",
+          "position": [
+            512.0,
+            96.0
+          ]
+        },
+        {
+          "name": "StationBoulder_6",
+          "position": [
+            1024.0,
+            112.0
+          ]
+        },
+        {
+          "name": "StationBoulder_7",
+          "position": [
+            1408.0,
+            272.0
+          ]
+        },
+        {
+          "name": "StationBoulder_8",
+          "position": [
+            160.0,
+            768.0
+          ]
+        },
+        {
+          "name": "StationBoulder_9",
+          "position": [
+            544.0,
+            656.0
+          ]
+        },
+        {
+          "name": "StationBoulder_10",
+          "position": [
+            1056.0,
+            784.0
+          ]
+        },
+        {
+          "name": "StationBoulder_11",
+          "position": [
+            1408.0,
+            736.0
+          ]
+        },
+        {
+          "name": "StationBramble_3",
+          "position": [
+            224.0,
+            384.0
+          ]
+        },
+        {
+          "name": "StationBramble_4",
+          "position": [
+            688.0,
+            224.0
+          ]
+        },
+        {
+          "name": "StationBramble_5",
+          "position": [
+            1248.0,
+            256.0
+          ]
+        },
+        {
+          "name": "StationBramble_6",
+          "position": [
+            352.0,
+            640.0
+          ]
+        },
+        {
+          "name": "StationBramble_7",
+          "position": [
+            864.0,
+            656.0
+          ]
+        },
+        {
+          "name": "StationBramble_8",
+          "position": [
+            1216.0,
+            672.0
+          ]
+        },
+        {
+          "name": "StationDigSpot_2",
+          "position": [
+            304.0,
+            192.0
+          ]
+        },
+        {
+          "name": "StationDigSpot_3",
+          "position": [
+            1200.0,
+            320.0
+          ]
+        },
+        {
+          "name": "StationDigSpot_4",
+          "position": [
+            768.0,
+            768.0
+          ]
+        },
+        {
+          "name": "station_flower_2",
+          "position": [
+            288.0,
+            288.0
+          ]
+        },
+        {
+          "name": "station_flower_3",
+          "position": [
+            1024.0,
+            256.0
+          ]
+        },
+        {
+          "name": "station_flower_4",
+          "position": [
+            448.0,
+            672.0
+          ]
+        },
+        {
+          "name": "station_flower_5",
+          "position": [
+            1088.0,
+            672.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            264.0,
+            688.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            1272.0,
+            688.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            424.0,
+            208.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            776.0,
+            352.0
+          ]
+        },
+        {
+          "name": "StationParkBench_1",
+          "position": [
+            736.0,
+            691.2
+          ]
+        },
+        {
+          "name": "StationParkBench_2",
+          "position": [
+            320.0,
+            211.2
+          ]
+        },
+        {
+          "name": "AmbientBird_3",
+          "position": [
+            384.0,
+            320.0
+          ]
+        },
+        {
+          "name": "AmbientBird_4",
+          "position": [
+            1120.0,
+            608.0
+          ]
+        },
+        {
+          "name": "CottageStationMaster",
+          "position": [
+            344.0,
+            328.0
+          ]
+        },
+        {
+          "name": "DecoWell_Stn",
+          "position": [
+            403.2,
+            368.0
+          ]
+        },
+        {
+          "name": "StationShelter_Depot",
+          "position": [
+            1008.0,
+            368.0
+          ]
+        },
+        {
+          "name": "ProduceBin_Stn1",
+          "position": [
+            944.0,
+            376.0
+          ]
+        },
+        {
+          "name": "ProduceBin_Stn2",
+          "position": [
+            1008.0,
+            426.0
+          ]
+        },
+        {
+          "name": "MarketStall_Stn",
+          "position": [
+            1072.0,
+            376.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_Park",
+          "position": [
+            768.0,
+            595.2
+          ]
+        },
+        {
+          "name": "HeroStatue_Park",
+          "position": [
+            708.0,
+            595.2
+          ]
+        },
+        {
+          "name": "MarketStall_Park",
+          "position": [
+            850.0,
+            610.0
+          ]
+        },
+        {
+          "name": "MealSlip",
+          "position": [
+            476.0,
+            404.0
+          ]
+        },
+        {
+          "name": "DepotShelf",
+          "position": [
+            977.0,
+            400.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "stream_valley",
+      "file": "scenes/world/stream_valley.tscn",
+      "size_tiles": [
+        106,
+        64
+      ],
+      "portals": [
+        {
+          "name": "ToStationPath",
+          "position": [
+            8.0,
+            512.0
+          ],
+          "target_scene_id": "station_path",
+          "target_spawn_name": "FromValley"
+        },
+        {
+          "name": "ToWindmillMarket",
+          "position": [
+            1688.0,
+            512.0
+          ],
+          "target_scene_id": "windmill_market",
+          "target_spawn_name": "FromValley"
+        },
+        {
+          "name": "ToMirrorLake",
+          "position": [
+            776.0,
+            1016.0
+          ],
+          "target_scene_id": "mirror_lake",
+          "target_spawn_name": "FromValley"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            592.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromStation",
+          "position": [
+            72.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromYard",
+          "position": [
+            1624.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromLake",
+          "position": [
+            776.0,
+            952.0
+          ]
+        },
+        {
+          "name": "FromMarket",
+          "position": [
+            1624.0,
+            512.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "OakTree_1",
+          "position": [
+            624.0,
+            400.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            736.0,
+            608.0
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            976.0,
+            400.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            1072.0,
+            624.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            688.0,
+            448.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            928.0,
+            624.0
+          ]
+        },
+        {
+          "name": "ValleySign",
+          "position": [
+            768.0,
+            480.0
+          ]
+        },
+        {
+          "name": "valley_flower_1",
+          "position": [
+            952.0,
+            440.0
+          ]
+        },
+        {
+          "name": "valley_flower_2",
+          "position": [
+            1032.0,
+            568.0
+          ]
+        },
+        {
+          "name": "valley_flower_3",
+          "position": [
+            920.0,
+            608.0
+          ]
+        },
+        {
+          "name": "VillagerPainter",
+          "position": [
+            748.0,
+            433.0
+          ]
+        },
+        {
+          "name": "VillagerFlorist",
+          "position": [
+            1000.0,
+            480.0
+          ]
+        },
+        {
+          "name": "AnglerNPC",
+          "position": [
+            787.2,
+            467.2
+          ]
+        },
+        {
+          "name": "ValleyFishSpot",
+          "position": [
+            803.0,
+            608.0
+          ]
+        },
+        {
+          "name": "ValleyBerryBush",
+          "position": [
+            904.0,
+            424.0
+          ]
+        },
+        {
+          "name": "ValleySpruce_1",
+          "position": [
+            592.0,
+            576.0
+          ]
+        },
+        {
+          "name": "ValleySpruce_2",
+          "position": [
+            912.0,
+            392.0
+          ]
+        },
+        {
+          "name": "ValleyForestOak_1",
+          "position": [
+            664.0,
+            632.0
+          ]
+        },
+        {
+          "name": "ValleySapling_1",
+          "position": [
+            1096.0,
+            416.0
+          ]
+        },
+        {
+          "name": "ValleyTree_1",
+          "position": [
+            1120.0,
+            584.0
+          ]
+        },
+        {
+          "name": "ValleyTree_2",
+          "position": [
+            680.0,
+            408.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_1",
+          "position": [
+            752.0,
+            552.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_2",
+          "position": [
+            640.0,
+            552.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_3",
+          "position": [
+            896.0,
+            568.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_4",
+          "position": [
+            1056.0,
+            456.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_1",
+          "position": [
+            616.0,
+            456.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_2",
+          "position": [
+            976.0,
+            616.0
+          ]
+        },
+        {
+          "name": "AmbientBird_1",
+          "position": [
+            720.0,
+            424.0
+          ]
+        },
+        {
+          "name": "AmbientBird_2",
+          "position": [
+            1024.0,
+            592.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            128.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            416.0,
+            112.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            640.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            1088.0,
+            112.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            1536.0,
+            144.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            144.0,
+            896.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            480.0,
+            928.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            1216.0,
+            928.0
+          ]
+        },
+        {
+          "name": "OakTree_11",
+          "position": [
+            1552.0,
+            880.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            352.0,
+            288.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            608.0,
+            352.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            1016.0,
+            304.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            1312.0,
+            256.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            384.0,
+            736.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            1296.0,
+            752.0
+          ]
+        },
+        {
+          "name": "CherryTree_9",
+          "position": [
+            1344.0,
+            896.0
+          ]
+        },
+        {
+          "name": "ValleySpruce_3",
+          "position": [
+            320.0,
+            416.0
+          ]
+        },
+        {
+          "name": "ValleySpruce_4",
+          "position": [
+            1336.0,
+            400.0
+          ]
+        },
+        {
+          "name": "ValleySapling_2",
+          "position": [
+            320.0,
+            608.0
+          ]
+        },
+        {
+          "name": "ValleySapling_3",
+          "position": [
+            1344.0,
+            608.0
+          ]
+        },
+        {
+          "name": "ValleyTree_3",
+          "position": [
+            672.0,
+            912.0
+          ]
+        },
+        {
+          "name": "ValleyTree_4",
+          "position": [
+            992.0,
+            912.0
+          ]
+        },
+        {
+          "name": "ValleyForestOak_2",
+          "position": [
+            1536.0,
+            416.0
+          ]
+        },
+        {
+          "name": "ValleyForestOak_3",
+          "position": [
+            1536.0,
+            640.0
+          ]
+        },
+        {
+          "name": "ValleyFishSpot_2",
+          "position": [
+            808.0,
+            264.0
+          ]
+        },
+        {
+          "name": "ValleyFishSpot_3",
+          "position": [
+            872.0,
+            728.0
+          ]
+        },
+        {
+          "name": "ValleyFishSpot_4",
+          "position": [
+            872.0,
+            312.0
+          ]
+        },
+        {
+          "name": "ValleyBerryBush_2",
+          "position": [
+            576.0,
+            264.0
+          ]
+        },
+        {
+          "name": "ValleyBerryBush_3",
+          "position": [
+            1216.0,
+            352.0
+          ]
+        },
+        {
+          "name": "ValleyBerryBush_4",
+          "position": [
+            480.0,
+            768.0
+          ]
+        },
+        {
+          "name": "ValleyDigSpot_1",
+          "position": [
+            416.0,
+            320.0
+          ]
+        },
+        {
+          "name": "ValleyDigSpot_2",
+          "position": [
+            1248.0,
+            736.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_5",
+          "position": [
+            288.0,
+            144.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_6",
+          "position": [
+            704.0,
+            112.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_7",
+          "position": [
+            1024.0,
+            272.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_8",
+          "position": [
+            1536.0,
+            240.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_9",
+          "position": [
+            160.0,
+            608.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_10",
+          "position": [
+            576.0,
+            896.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_11",
+          "position": [
+            1088.0,
+            768.0
+          ]
+        },
+        {
+          "name": "ValleyBoulder_12",
+          "position": [
+            1504.0,
+            784.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_3",
+          "position": [
+            448.0,
+            256.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_4",
+          "position": [
+            1024.0,
+            352.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_5",
+          "position": [
+            384.0,
+            608.0
+          ]
+        },
+        {
+          "name": "ValleyBramble_6",
+          "position": [
+            1312.0,
+            672.0
+          ]
+        },
+        {
+          "name": "valley_flower_4",
+          "position": [
+            352.0,
+            352.0
+          ]
+        },
+        {
+          "name": "valley_flower_5",
+          "position": [
+            1184.0,
+            256.0
+          ]
+        },
+        {
+          "name": "valley_flower_6",
+          "position": [
+            512.0,
+            704.0
+          ]
+        },
+        {
+          "name": "valley_flower_7",
+          "position": [
+            1184.0,
+            704.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            776.0,
+            176.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            904.0,
+            176.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            776.0,
+            800.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            904.0,
+            800.0
+          ]
+        },
+        {
+          "name": "ValleyBench_1",
+          "position": [
+            672.0,
+            163.2
+          ]
+        },
+        {
+          "name": "ValleyBench_2",
+          "position": [
+            1024.0,
+            787.2
+          ]
+        },
+        {
+          "name": "AmbientBird_3",
+          "position": [
+            384.0,
+            256.0
+          ]
+        },
+        {
+          "name": "AmbientBird_4",
+          "position": [
+            1248.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CabinAngler",
+          "position": [
+            456.0,
+            316.8
+          ]
+        },
+        {
+          "name": "DecoWell_ValW",
+          "position": [
+            536.0,
+            348.8
+          ]
+        },
+        {
+          "name": "Campfire_ValW",
+          "position": [
+            384.0,
+            368.0
+          ]
+        },
+        {
+          "name": "Campfire_ValW_Flame",
+          "position": [
+            384.0,
+            356.8
+          ]
+        },
+        {
+          "name": "WoodPavilion_ValSW",
+          "position": [
+            528.0,
+            720.0
+          ]
+        },
+        {
+          "name": "CottageFlorist",
+          "position": [
+            1152.0,
+            328.0
+          ]
+        },
+        {
+          "name": "MarketStall_Florist",
+          "position": [
+            1256.0,
+            360.0
+          ]
+        },
+        {
+          "name": "ProduceBin_Val",
+          "position": [
+            1176.0,
+            382.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_ValSE",
+          "position": [
+            1168.0,
+            720.0
+          ]
+        },
+        {
+          "name": "WaterMark",
+          "position": [
+            825.0,
+            432.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "tiny_city",
+      "file": "scenes/world/tiny_city.tscn",
+      "size_tiles": [
+        100,
+        58
+      ],
+      "portals": [
+        {
+          "name": "ToWindmillMarket",
+          "position": [
+            1592.0,
+            472.0
+          ],
+          "target_scene_id": "windmill_market",
+          "target_spawn_name": "FromCity"
+        },
+        {
+          "name": "ToStationPath",
+          "position": [
+            800.0,
+            8.0
+          ],
+          "target_scene_id": "station_path",
+          "target_spawn_name": "FromCity"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            792.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromMarket",
+          "position": [
+            1528.0,
+            472.0
+          ]
+        },
+        {
+          "name": "FromStation",
+          "position": [
+            800.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMinecart",
+          "position": [
+            928.0,
+            457.6
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "CityGrocerNPC",
+          "position": [
+            568.0,
+            412.8
+          ]
+        },
+        {
+          "name": "CityCourierNPC",
+          "position": [
+            840.0,
+            412.8
+          ]
+        },
+        {
+          "name": "MinecartStation",
+          "position": [
+            928.0,
+            435.2
+          ]
+        },
+        {
+          "name": "CityStrollingBoy",
+          "position": [
+            728.0,
+            520.0
+          ]
+        },
+        {
+          "name": "CityStrollingBoy_2",
+          "position": [
+            352.0,
+            528.0
+          ]
+        },
+        {
+          "name": "CityStrollingBoy_3",
+          "position": [
+            1248.0,
+            528.0
+          ]
+        },
+        {
+          "name": "CityBench",
+          "position": [
+            662.0,
+            540.8
+          ]
+        },
+        {
+          "name": "CityBench_W",
+          "position": [
+            320.0,
+            544.0
+          ]
+        },
+        {
+          "name": "CityBench_E",
+          "position": [
+            1280.0,
+            544.0
+          ]
+        },
+        {
+          "name": "CityBench_N",
+          "position": [
+            640.0,
+            224.0
+          ]
+        },
+        {
+          "name": "CityBench_NE",
+          "position": [
+            960.0,
+            224.0
+          ]
+        },
+        {
+          "name": "CityBench_S1",
+          "position": [
+            576.0,
+            816.0
+          ]
+        },
+        {
+          "name": "CityBench_S2",
+          "position": [
+            1024.0,
+            816.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_CityN",
+          "position": [
+            608.0,
+            136.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_CityNE",
+          "position": [
+            992.0,
+            136.0
+          ]
+        },
+        {
+          "name": "HeroStatue_CityN",
+          "position": [
+            728.0,
+            152.0
+          ]
+        },
+        {
+          "name": "MarketStall_CityN",
+          "position": [
+            872.0,
+            152.0
+          ]
+        },
+        {
+          "name": "CottageCity_NW",
+          "position": [
+            224.0,
+            136.0
+          ]
+        },
+        {
+          "name": "CottageCity_NE",
+          "position": [
+            1376.0,
+            136.0
+          ]
+        },
+        {
+          "name": "CitySign",
+          "position": [
+            680.0,
+            435.2
+          ]
+        },
+        {
+          "name": "StampShop0",
+          "position": [
+            600.0,
+            398.0
+          ]
+        },
+        {
+          "name": "StampShop1",
+          "position": [
+            728.0,
+            398.0
+          ]
+        },
+        {
+          "name": "StampShop2",
+          "position": [
+            874.0,
+            398.0
+          ]
+        },
+        {
+          "name": "StampShop3",
+          "position": [
+            1001.0,
+            398.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "tiny_ski",
+      "file": "scenes/world/tiny_ski.tscn",
+      "size_tiles": [
+        100,
+        68
+      ],
+      "portals": [
+        {
+          "name": "ToStarlightHill",
+          "position": [
+            1000.0,
+            1080.0
+          ],
+          "target_scene_id": "starlight_hill",
+          "target_spawn_name": "FromSki"
+        },
+        {
+          "name": "ToWhisperingWoods",
+          "position": [
+            8.0,
+            648.0
+          ],
+          "target_scene_id": "whispering_woods",
+          "target_spawn_name": "FromSki"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            792.0,
+            1016.0
+          ]
+        },
+        {
+          "name": "FromHill",
+          "position": [
+            1000.0,
+            1016.0
+          ]
+        },
+        {
+          "name": "FromWoods",
+          "position": [
+            72.0,
+            648.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "SkiGondola",
+          "position": [
+            592.0,
+            960.0
+          ]
+        },
+        {
+          "name": "SkiSlalomController",
+          "position": [
+            792.0,
+            128.0
+          ]
+        },
+        {
+          "name": "YetiCoachNPC",
+          "position": [
+            752.0,
+            124.8
+          ]
+        },
+        {
+          "name": "SkierGreen",
+          "position": [
+            672.0,
+            984.0
+          ]
+        },
+        {
+          "name": "SkierPink",
+          "position": [
+            920.0,
+            984.0
+          ]
+        },
+        {
+          "name": "SkierGreen_2",
+          "position": [
+            320.0,
+            576.0
+          ]
+        },
+        {
+          "name": "SkierPink_2",
+          "position": [
+            1216.0,
+            576.0
+          ]
+        },
+        {
+          "name": "Snowman",
+          "position": [
+            904.0,
+            1000.0
+          ]
+        },
+        {
+          "name": "SkiSummitChest",
+          "position": [
+            664.0,
+            131.2
+          ]
+        },
+        {
+          "name": "SkiBench",
+          "position": [
+            960.0,
+            968.0
+          ]
+        },
+        {
+          "name": "SkiBench_W",
+          "position": [
+            288.0,
+            416.0
+          ]
+        },
+        {
+          "name": "SkiBench_E",
+          "position": [
+            1248.0,
+            416.0
+          ]
+        },
+        {
+          "name": "LodgeSummit",
+          "position": [
+            496.0,
+            152.0
+          ]
+        },
+        {
+          "name": "StationShelter_LiftTop",
+          "position": [
+            592.0,
+            83.2
+          ]
+        },
+        {
+          "name": "Campfire_Summit",
+          "position": [
+            552.0,
+            192.0
+          ]
+        },
+        {
+          "name": "Campfire_Summit_Flame",
+          "position": [
+            552.0,
+            180.8
+          ]
+        },
+        {
+          "name": "LodgeBaseW",
+          "position": [
+            416.0,
+            952.0
+          ]
+        },
+        {
+          "name": "StationShelter_LiftBot",
+          "position": [
+            520.0,
+            984.0
+          ]
+        },
+        {
+          "name": "Campfire_BaseW",
+          "position": [
+            472.0,
+            1000.0
+          ]
+        },
+        {
+          "name": "Campfire_BaseW_Flame",
+          "position": [
+            472.0,
+            988.8
+          ]
+        },
+        {
+          "name": "LodgeBaseE",
+          "position": [
+            1120.0,
+            952.0
+          ]
+        },
+        {
+          "name": "Campfire_BaseE",
+          "position": [
+            1056.0,
+            1000.0
+          ]
+        },
+        {
+          "name": "Campfire_BaseE_Flame",
+          "position": [
+            1056.0,
+            988.8
+          ]
+        },
+        {
+          "name": "WoodPavilion_SkiE",
+          "position": [
+            1280.0,
+            928.0
+          ]
+        },
+        {
+          "name": "SkiSign",
+          "position": [
+            944.0,
+            1016.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "whispering_woods",
+      "file": "scenes/world/whispering_woods.tscn",
+      "size_tiles": [
+        100,
+        64
+      ],
+      "portals": [
+        {
+          "name": "ToMine",
+          "position": [
+            624.0,
+            403.2
+          ],
+          "target_scene_id": "mine",
+          "target_spawn_name": null
+        },
+        {
+          "name": "ToStationPath",
+          "position": [
+            808.0,
+            1016.0
+          ],
+          "target_scene_id": "station_path",
+          "target_spawn_name": "FromWoods"
+        },
+        {
+          "name": "ToStarlightHill",
+          "position": [
+            1592.0,
+            512.0
+          ],
+          "target_scene_id": "starlight_hill",
+          "target_spawn_name": "FromWoods"
+        },
+        {
+          "name": "ToTinySki",
+          "position": [
+            792.0,
+            8.0
+          ],
+          "target_scene_id": "tiny_ski",
+          "target_spawn_name": "FromWoods"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            808.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromStation",
+          "position": [
+            808.0,
+            952.0
+          ]
+        },
+        {
+          "name": "FromHill",
+          "position": [
+            1528.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromSki",
+          "position": [
+            792.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromMine",
+          "position": [
+            624.0,
+            467.2
+          ]
+        },
+        {
+          "name": "FromMinecart",
+          "position": [
+            664.0,
+            489.6
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            744.0,
+            460.8
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            872.0,
+            460.8
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            744.0,
+            547.2
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            872.0,
+            547.2
+          ]
+        },
+        {
+          "name": "StoneLantern_5",
+          "position": [
+            200.0,
+            456.0
+          ]
+        },
+        {
+          "name": "StoneLantern_6",
+          "position": [
+            280.0,
+            552.0
+          ]
+        },
+        {
+          "name": "StoneLantern_7",
+          "position": [
+            1320.0,
+            456.0
+          ]
+        },
+        {
+          "name": "StoneLantern_8",
+          "position": [
+            1400.0,
+            552.0
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            568.0,
+            400.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            600.0,
+            544.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            584.0,
+            632.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            704.0,
+            384.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            888.0,
+            392.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            1008.0,
+            408.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            944.0,
+            616.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            1032.0,
+            608.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            688.0,
+            640.0
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            712.0,
+            552.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            848.0,
+            416.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            680.0,
+            584.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            904.0,
+            584.0
+          ]
+        },
+        {
+          "name": "WoodsBench",
+          "position": [
+            808.0,
+            476.8
+          ]
+        },
+        {
+          "name": "WoodsSign",
+          "position": [
+            771.2,
+            563.2
+          ]
+        },
+        {
+          "name": "MineEntrance",
+          "position": [
+            624.0,
+            380.8
+          ]
+        },
+        {
+          "name": "Minecart",
+          "position": [
+            708.0,
+            386.0
+          ]
+        },
+        {
+          "name": "SkeletonNPC",
+          "position": [
+            624.0,
+            409.6
+          ]
+        },
+        {
+          "name": "WoodsMineChest",
+          "position": [
+            595.2,
+            403.2
+          ]
+        },
+        {
+          "name": "MinecartStation",
+          "position": [
+            664.0,
+            467.2
+          ]
+        },
+        {
+          "name": "OreVeinStone",
+          "position": [
+            579.2,
+            435.2
+          ]
+        },
+        {
+          "name": "OreVeinIron",
+          "position": [
+            608.0,
+            451.2
+          ]
+        },
+        {
+          "name": "OreVeinCrystal",
+          "position": [
+            681.6,
+            406.4
+          ]
+        },
+        {
+          "name": "OreVeinGold",
+          "position": [
+            691.2,
+            438.4
+          ]
+        },
+        {
+          "name": "GoblinNPC",
+          "position": [
+            952.0,
+            472.0
+          ]
+        },
+        {
+          "name": "LumberjackNPC",
+          "position": [
+            968.0,
+            536.0
+          ]
+        },
+        {
+          "name": "WoodsTree_1",
+          "position": [
+            904.0,
+            496.0
+          ]
+        },
+        {
+          "name": "WoodsTree_2",
+          "position": [
+            1000.0,
+            560.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_1",
+          "position": [
+            872.0,
+            440.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_2",
+          "position": [
+            912.0,
+            608.0
+          ]
+        },
+        {
+          "name": "MushroomRed_1",
+          "position": [
+            728.0,
+            584.0
+          ]
+        },
+        {
+          "name": "MushroomRed_2",
+          "position": [
+            976.0,
+            448.0
+          ]
+        },
+        {
+          "name": "WoodsCampfire",
+          "position": [
+            840.0,
+            552.0
+          ]
+        },
+        {
+          "name": "WoodsCampfireFlame",
+          "position": [
+            840.0,
+            531.2
+          ]
+        },
+        {
+          "name": "SunnysideForestOak_1",
+          "position": [
+            560.0,
+            488.0
+          ]
+        },
+        {
+          "name": "SunnysideForestOak_2",
+          "position": [
+            1040.0,
+            440.0
+          ]
+        },
+        {
+          "name": "WoodsSpruce_1",
+          "position": [
+            552.0,
+            584.0
+          ]
+        },
+        {
+          "name": "WoodsSpruce_2",
+          "position": [
+            1048.0,
+            544.0
+          ]
+        },
+        {
+          "name": "WoodsSapling_1",
+          "position": [
+            856.0,
+            384.0
+          ]
+        },
+        {
+          "name": "WoodsSapling_2",
+          "position": [
+            744.0,
+            624.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_1",
+          "position": [
+            568.0,
+            472.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_2",
+          "position": [
+            728.0,
+            408.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_3",
+          "position": [
+            728.0,
+            488.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_4",
+          "position": [
+            888.0,
+            544.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_5",
+          "position": [
+            1040.0,
+            552.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_1",
+          "position": [
+            632.0,
+            584.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_2",
+          "position": [
+            856.0,
+            608.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_3",
+          "position": [
+            1000.0,
+            472.0
+          ]
+        },
+        {
+          "name": "BlinkingBushEyes_1",
+          "position": [
+            680.0,
+            576.0
+          ]
+        },
+        {
+          "name": "BlinkingBushEyes_2",
+          "position": [
+            904.0,
+            576.0
+          ]
+        },
+        {
+          "name": "woods_flower_1",
+          "position": [
+            696.0,
+            467.2
+          ]
+        },
+        {
+          "name": "woods_flower_2",
+          "position": [
+            920.0,
+            552.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            164.0,
+            174.0
+          ]
+        },
+        {
+          "name": "OakTree_11",
+          "position": [
+            238.0,
+            192.0
+          ]
+        },
+        {
+          "name": "OakTree_12",
+          "position": [
+            304.0,
+            147.0
+          ]
+        },
+        {
+          "name": "OakTree_13",
+          "position": [
+            1120.0,
+            177.0
+          ]
+        },
+        {
+          "name": "OakTree_14",
+          "position": [
+            1190.0,
+            211.0
+          ]
+        },
+        {
+          "name": "OakTree_15",
+          "position": [
+            1300.0,
+            162.0
+          ]
+        },
+        {
+          "name": "OakTree_16",
+          "position": [
+            176.0,
+            380.0
+          ]
+        },
+        {
+          "name": "OakTree_17",
+          "position": [
+            214.0,
+            734.0
+          ]
+        },
+        {
+          "name": "OakTree_18",
+          "position": [
+            172.0,
+            840.0
+          ]
+        },
+        {
+          "name": "OakTree_19",
+          "position": [
+            478.0,
+            858.0
+          ]
+        },
+        {
+          "name": "OakTree_20",
+          "position": [
+            1177.0,
+            856.0
+          ]
+        },
+        {
+          "name": "OakTree_21",
+          "position": [
+            1390.0,
+            832.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_1",
+          "position": [
+            384.0,
+            352.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_2",
+          "position": [
+            416.0,
+            640.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_3",
+          "position": [
+            1056.0,
+            320.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_4",
+          "position": [
+            1280.0,
+            320.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_5",
+          "position": [
+            1472.0,
+            352.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_6",
+          "position": [
+            1472.0,
+            672.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_7",
+          "position": [
+            320.0,
+            704.0
+          ]
+        },
+        {
+          "name": "WoodsTallPine_8",
+          "position": [
+            1056.0,
+            704.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_1",
+          "position": [
+            160.0,
+            288.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_2",
+          "position": [
+            512.0,
+            160.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_3",
+          "position": [
+            1120.0,
+            144.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_4",
+          "position": [
+            1504.0,
+            768.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_5",
+          "position": [
+            608.0,
+            896.0
+          ]
+        },
+        {
+          "name": "WoodsBroadleaf_6",
+          "position": [
+            960.0,
+            896.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            384.0,
+            544.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            1264.0,
+            416.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            1280.0,
+            704.0
+          ]
+        },
+        {
+          "name": "WoodsSpruce_3",
+          "position": [
+            352.0,
+            864.0
+          ]
+        },
+        {
+          "name": "WoodsSpruce_4",
+          "position": [
+            1408.0,
+            192.0
+          ]
+        },
+        {
+          "name": "WoodsSapling_3",
+          "position": [
+            448.0,
+            352.0
+          ]
+        },
+        {
+          "name": "WoodsSapling_4",
+          "position": [
+            992.0,
+            864.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_1",
+          "position": [
+            160.0,
+            448.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_2",
+          "position": [
+            160.0,
+            608.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_3",
+          "position": [
+            352.0,
+            160.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_4",
+          "position": [
+            1440.0,
+            416.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_5",
+          "position": [
+            1440.0,
+            608.0
+          ]
+        },
+        {
+          "name": "OreVeinExt_6",
+          "position": [
+            1248.0,
+            160.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_3",
+          "position": [
+            320.0,
+            384.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_4",
+          "position": [
+            384.0,
+            736.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_5",
+          "position": [
+            1120.0,
+            352.0
+          ]
+        },
+        {
+          "name": "MushroomBlue_6",
+          "position": [
+            1312.0,
+            640.0
+          ]
+        },
+        {
+          "name": "MushroomRed_3",
+          "position": [
+            288.0,
+            672.0
+          ]
+        },
+        {
+          "name": "MushroomRed_4",
+          "position": [
+            576.0,
+            160.0
+          ]
+        },
+        {
+          "name": "MushroomRed_5",
+          "position": [
+            1152.0,
+            736.0
+          ]
+        },
+        {
+          "name": "MushroomRed_6",
+          "position": [
+            1472.0,
+            256.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_6",
+          "position": [
+            304.0,
+            320.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_7",
+          "position": [
+            192.0,
+            736.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_8",
+          "position": [
+            640.0,
+            832.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_9",
+          "position": [
+            960.0,
+            160.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_10",
+          "position": [
+            1312.0,
+            288.0
+          ]
+        },
+        {
+          "name": "WoodsBoulder_11",
+          "position": [
+            1472.0,
+            736.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_4",
+          "position": [
+            320.0,
+            608.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_5",
+          "position": [
+            512.0,
+            736.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_6",
+          "position": [
+            1088.0,
+            288.0
+          ]
+        },
+        {
+          "name": "WoodsBramble_7",
+          "position": [
+            1280.0,
+            608.0
+          ]
+        },
+        {
+          "name": "WoodsDigSpot_1",
+          "position": [
+            352.0,
+            448.0
+          ]
+        },
+        {
+          "name": "WoodsDigSpot_2",
+          "position": [
+            1280.0,
+            352.0
+          ]
+        },
+        {
+          "name": "WoodsDigSpot_3",
+          "position": [
+            1088.0,
+            832.0
+          ]
+        },
+        {
+          "name": "woods_flower_3",
+          "position": [
+            288.0,
+            416.0
+          ]
+        },
+        {
+          "name": "woods_flower_4",
+          "position": [
+            384.0,
+            704.0
+          ]
+        },
+        {
+          "name": "woods_flower_5",
+          "position": [
+            1248.0,
+            288.0
+          ]
+        },
+        {
+          "name": "woods_flower_6",
+          "position": [
+            1120.0,
+            768.0
+          ]
+        },
+        {
+          "name": "WoodsBench_W",
+          "position": [
+            316.0,
+            531.0
+          ]
+        },
+        {
+          "name": "WoodsBench_E",
+          "position": [
+            1360.0,
+            483.2
+          ]
+        },
+        {
+          "name": "BlinkingBushEyes_3",
+          "position": [
+            288.0,
+            320.0
+          ]
+        },
+        {
+          "name": "BlinkingBushEyes_4",
+          "position": [
+            1312.0,
+            704.0
+          ]
+        },
+        {
+          "name": "WoodPavilion_WoodsW",
+          "position": [
+            240.0,
+            499.2
+          ]
+        },
+        {
+          "name": "Campfire_WoodsW",
+          "position": [
+            328.0,
+            504.0
+          ]
+        },
+        {
+          "name": "Campfire_WoodsW_Flame",
+          "position": [
+            328.0,
+            492.8
+          ]
+        },
+        {
+          "name": "RuinPillar_W1",
+          "position": [
+            200.0,
+            520.0
+          ]
+        },
+        {
+          "name": "RuinPillar_W2",
+          "position": [
+            280.0,
+            520.0
+          ]
+        },
+        {
+          "name": "CabinWoodsE",
+          "position": [
+            1360.0,
+            424.0
+          ]
+        },
+        {
+          "name": "StationShelter_WoodsE",
+          "position": [
+            1360.0,
+            584.0
+          ]
+        },
+        {
+          "name": "Campfire_WoodsE",
+          "position": [
+            1272.0,
+            504.0
+          ]
+        },
+        {
+          "name": "Campfire_WoodsE_Flame",
+          "position": [
+            1272.0,
+            492.8
+          ]
+        },
+        {
+          "name": "StationShelter_Mine",
+          "position": [
+            552.0,
+            312.0
+          ]
+        },
+        {
+          "name": "Minecart_2",
+          "position": [
+            712.0,
+            368.0
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "windmill_market",
+      "file": "scenes/world/windmill_market.tscn",
+      "size_tiles": [
+        106,
+        64
+      ],
+      "portals": [
+        {
+          "name": "ToCottageYard",
+          "position": [
+            1104.0,
+            232.0
+          ],
+          "target_scene_id": "cottage_yard",
+          "target_spawn_name": "FromMarket"
+        },
+        {
+          "name": "ToMirrorLake",
+          "position": [
+            8.0,
+            512.0
+          ],
+          "target_scene_id": "mirror_lake",
+          "target_spawn_name": "FromMarket"
+        },
+        {
+          "name": "ToTinyCity",
+          "position": [
+            760.0,
+            1016.0
+          ],
+          "target_scene_id": "tiny_city",
+          "target_spawn_name": "FromMarket"
+        },
+        {
+          "name": "ToStreamValley",
+          "position": [
+            8.0,
+            232.0
+          ],
+          "target_scene_id": null,
+          "target_spawn_name": "FromMarket"
+        },
+        {
+          "name": "ToStarlightHill",
+          "position": [
+            760.0,
+            8.0
+          ],
+          "target_scene_id": "starlight_hill",
+          "target_spawn_name": "FromMarket"
+        }
+      ],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            856.0,
+            524.8
+          ]
+        },
+        {
+          "name": "FromYard",
+          "position": [
+            1040.0,
+            240.0
+          ]
+        },
+        {
+          "name": "FromLake",
+          "position": [
+            72.0,
+            512.0
+          ]
+        },
+        {
+          "name": "FromCity",
+          "position": [
+            760.0,
+            952.0
+          ]
+        },
+        {
+          "name": "FromMinecart",
+          "position": [
+            992.0,
+            515.2
+          ]
+        },
+        {
+          "name": "FromHill",
+          "position": [
+            760.0,
+            72.0
+          ]
+        },
+        {
+          "name": "FromValley",
+          "position": [
+            72.0,
+            232.0
+          ]
+        }
+      ],
+      "fixed_objects": [
+        {
+          "name": "Windmill",
+          "position": [
+            856.0,
+            451.2
+          ]
+        },
+        {
+          "name": "WindmillSails",
+          "position": [
+            856.0,
+            396.8
+          ]
+        },
+        {
+          "name": "MarketStall_1",
+          "position": [
+            800.0,
+            492.8
+          ]
+        },
+        {
+          "name": "MarketSeedShop",
+          "position": [
+            800.0,
+            576.0
+          ]
+        },
+        {
+          "name": "MarketStall_2",
+          "position": [
+            936.0,
+            492.8
+          ]
+        },
+        {
+          "name": "MinecartStation",
+          "position": [
+            992.0,
+            492.8
+          ]
+        },
+        {
+          "name": "BlacksmithNPC",
+          "position": [
+            728.0,
+            467.2
+          ]
+        },
+        {
+          "name": "Furnace",
+          "position": [
+            648.0,
+            456.0
+          ]
+        },
+        {
+          "name": "FurnaceFire",
+          "position": [
+            648.0,
+            444.8
+          ]
+        },
+        {
+          "name": "Anvil",
+          "position": [
+            680.0,
+            451.2
+          ]
+        },
+        {
+          "name": "WaterTrough",
+          "position": [
+            712.0,
+            451.2
+          ]
+        },
+        {
+          "name": "RoofedWell",
+          "position": [
+            692.0,
+            562.0
+          ]
+        },
+        {
+          "name": "HeroStatue",
+          "position": [
+            976.0,
+            451.2
+          ]
+        },
+        {
+          "name": "MarketPlotBeetroot",
+          "position": [
+            800.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotCauliflower",
+          "position": [
+            824.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotKale",
+          "position": [
+            848.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotParsnip",
+          "position": [
+            872.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotPotato",
+          "position": [
+            896.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotRadish",
+          "position": [
+            920.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketPlotWheat",
+          "position": [
+            944.0,
+            616.0
+          ]
+        },
+        {
+          "name": "MarketShippingCrate",
+          "position": [
+            988.0,
+            556.0
+          ]
+        },
+        {
+          "name": "AutumnFestivalStall",
+          "position": [
+            1080.0,
+            566.0
+          ]
+        },
+        {
+          "name": "MarketBench",
+          "position": [
+            856.0,
+            552.0
+          ]
+        },
+        {
+          "name": "MarketQuestBoard",
+          "position": [
+            896.0,
+            528.0
+          ]
+        },
+        {
+          "name": "MarketTradeBoard",
+          "position": [
+            812.0,
+            528.0
+          ]
+        },
+        {
+          "name": "PlayerStall_0",
+          "position": [
+            768.0,
+            668.0
+          ]
+        },
+        {
+          "name": "PlayerStall_1",
+          "position": [
+            828.0,
+            668.0
+          ]
+        },
+        {
+          "name": "PlayerStall_2",
+          "position": [
+            888.0,
+            668.0
+          ]
+        },
+        {
+          "name": "PlayerStall_3",
+          "position": [
+            948.0,
+            668.0
+          ]
+        },
+        {
+          "name": "PlayerStall_4",
+          "position": [
+            768.0,
+            720.0
+          ]
+        },
+        {
+          "name": "PlayerStall_5",
+          "position": [
+            828.0,
+            720.0
+          ]
+        },
+        {
+          "name": "PlayerStall_6",
+          "position": [
+            888.0,
+            720.0
+          ]
+        },
+        {
+          "name": "PlayerStall_7",
+          "position": [
+            948.0,
+            720.0
+          ]
+        },
+        {
+          "name": "MarketSign",
+          "position": [
+            712.0,
+            480.0
+          ]
+        },
+        {
+          "name": "OakTree_1",
+          "position": [
+            632.0,
+            424.0
+          ]
+        },
+        {
+          "name": "OakTree_2",
+          "position": [
+            656.0,
+            616.0
+          ]
+        },
+        {
+          "name": "CherryTree_1",
+          "position": [
+            1032.0,
+            424.0
+          ]
+        },
+        {
+          "name": "CherryTree_2",
+          "position": [
+            744.0,
+            664.0
+          ]
+        },
+        {
+          "name": "BushLarge_1",
+          "position": [
+            696.0,
+            424.0
+          ]
+        },
+        {
+          "name": "BushLarge_2",
+          "position": [
+            1000.0,
+            464.0
+          ]
+        },
+        {
+          "name": "MarketSpruce_1",
+          "position": [
+            592.0,
+            408.0
+          ]
+        },
+        {
+          "name": "MarketSapling_1",
+          "position": [
+            1104.0,
+            424.0
+          ]
+        },
+        {
+          "name": "MarketForestOak_1",
+          "position": [
+            592.0,
+            600.0
+          ]
+        },
+        {
+          "name": "MarketTree_1",
+          "position": [
+            696.0,
+            632.0
+          ]
+        },
+        {
+          "name": "MarketTree_2",
+          "position": [
+            1080.0,
+            464.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_1",
+          "position": [
+            616.0,
+            560.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_2",
+          "position": [
+            1128.0,
+            560.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_3",
+          "position": [
+            584.0,
+            464.0
+          ]
+        },
+        {
+          "name": "MarketBramble_1",
+          "position": [
+            616.0,
+            632.0
+          ]
+        },
+        {
+          "name": "MarketBramble_2",
+          "position": [
+            1128.0,
+            616.0
+          ]
+        },
+        {
+          "name": "market_flower_1",
+          "position": [
+            680.0,
+            552.0
+          ]
+        },
+        {
+          "name": "market_flower_2",
+          "position": [
+            968.0,
+            652.8
+          ]
+        },
+        {
+          "name": "MarketSouthPavilion",
+          "position": [
+            384.0,
+            704.0
+          ]
+        },
+        {
+          "name": "OakTree_3",
+          "position": [
+            128.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_4",
+          "position": [
+            448.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_5",
+          "position": [
+            1024.0,
+            128.0
+          ]
+        },
+        {
+          "name": "OakTree_6",
+          "position": [
+            1536.0,
+            144.0
+          ]
+        },
+        {
+          "name": "OakTree_7",
+          "position": [
+            128.0,
+            912.0
+          ]
+        },
+        {
+          "name": "OakTree_8",
+          "position": [
+            448.0,
+            928.0
+          ]
+        },
+        {
+          "name": "OakTree_9",
+          "position": [
+            1216.0,
+            928.0
+          ]
+        },
+        {
+          "name": "OakTree_10",
+          "position": [
+            1552.0,
+            896.0
+          ]
+        },
+        {
+          "name": "CherryTree_3",
+          "position": [
+            352.0,
+            352.0
+          ]
+        },
+        {
+          "name": "CherryTree_4",
+          "position": [
+            576.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_5",
+          "position": [
+            1088.0,
+            320.0
+          ]
+        },
+        {
+          "name": "CherryTree_6",
+          "position": [
+            1408.0,
+            328.0
+          ]
+        },
+        {
+          "name": "CherryTree_7",
+          "position": [
+            1376.0,
+            416.0
+          ]
+        },
+        {
+          "name": "CherryTree_8",
+          "position": [
+            320.0,
+            608.0
+          ]
+        },
+        {
+          "name": "MarketSpruce_2",
+          "position": [
+            416.0,
+            416.0
+          ]
+        },
+        {
+          "name": "MarketSpruce_3",
+          "position": [
+            1568.0,
+            384.0
+          ]
+        },
+        {
+          "name": "MarketSapling_2",
+          "position": [
+            480.0,
+            608.0
+          ]
+        },
+        {
+          "name": "MarketSapling_3",
+          "position": [
+            1536.0,
+            640.0
+          ]
+        },
+        {
+          "name": "MarketTree_3",
+          "position": [
+            1152.0,
+            432.0
+          ]
+        },
+        {
+          "name": "MarketTree_4",
+          "position": [
+            1392.0,
+            440.0
+          ]
+        },
+        {
+          "name": "MarketForestOak_2",
+          "position": [
+            128.0,
+            416.0
+          ]
+        },
+        {
+          "name": "MarketForestOak_3",
+          "position": [
+            1568.0,
+            736.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_4",
+          "position": [
+            288.0,
+            144.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_5",
+          "position": [
+            608.0,
+            160.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_6",
+          "position": [
+            960.0,
+            160.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_7",
+          "position": [
+            1536.0,
+            240.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_8",
+          "position": [
+            128.0,
+            704.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_9",
+          "position": [
+            544.0,
+            896.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_10",
+          "position": [
+            1056.0,
+            896.0
+          ]
+        },
+        {
+          "name": "MarketBoulder_11",
+          "position": [
+            1536.0,
+            800.0
+          ]
+        },
+        {
+          "name": "MarketBramble_3",
+          "position": [
+            320.0,
+            416.0
+          ]
+        },
+        {
+          "name": "MarketBramble_4",
+          "position": [
+            992.0,
+            288.0
+          ]
+        },
+        {
+          "name": "MarketBramble_5",
+          "position": [
+            448.0,
+            768.0
+          ]
+        },
+        {
+          "name": "MarketBramble_6",
+          "position": [
+            1376.0,
+            640.0
+          ]
+        },
+        {
+          "name": "MarketDigSpot_1",
+          "position": [
+            416.0,
+            352.0
+          ]
+        },
+        {
+          "name": "MarketDigSpot_2",
+          "position": [
+            1216.0,
+            288.0
+          ]
+        },
+        {
+          "name": "MarketDigSpot_3",
+          "position": [
+            416.0,
+            768.0
+          ]
+        },
+        {
+          "name": "MarketDigSpot_4",
+          "position": [
+            960.0,
+            768.0
+          ]
+        },
+        {
+          "name": "market_flower_3",
+          "position": [
+            448.0,
+            288.0
+          ]
+        },
+        {
+          "name": "market_flower_4",
+          "position": [
+            1152.0,
+            256.0
+          ]
+        },
+        {
+          "name": "market_flower_5",
+          "position": [
+            384.0,
+            608.0
+          ]
+        },
+        {
+          "name": "market_flower_6",
+          "position": [
+            576.0,
+            672.0
+          ]
+        },
+        {
+          "name": "market_flower_7",
+          "position": [
+            1344.0,
+            608.0
+          ]
+        },
+        {
+          "name": "StoneLantern_1",
+          "position": [
+            288.0,
+            656.0
+          ]
+        },
+        {
+          "name": "StoneLantern_2",
+          "position": [
+            480.0,
+            656.0
+          ]
+        },
+        {
+          "name": "StoneLantern_3",
+          "position": [
+            208.0,
+            208.0
+          ]
+        },
+        {
+          "name": "StoneLantern_4",
+          "position": [
+            1488.0,
+            208.0
+          ]
+        },
+        {
+          "name": "StoneLantern_5",
+          "position": [
+            208.0,
+            816.0
+          ]
+        },
+        {
+          "name": "StoneLantern_6",
+          "position": [
+            1488.0,
+            816.0
+          ]
+        },
+        {
+          "name": "MarketBench_SW",
+          "position": [
+            384.0,
+            768.0
+          ]
+        },
+        {
+          "name": "MarketBench_NE",
+          "position": [
+            1216.0,
+            352.0
+          ]
+        },
+        {
+          "name": "MarketBench_SE",
+          "position": [
+            992.0,
+            704.0
+          ]
+        },
+        {
+          "name": "CottageVillage_NW",
+          "position": [
+            448.0,
+            344.0
+          ]
+        },
+        {
+          "name": "CottageVillage_NE",
+          "position": [
+            1008.0,
+            376.0
+          ]
+        },
+        {
+          "name": "DecoWell_North",
+          "position": [
+            1200.0,
+            360.0
+          ]
+        },
+        {
+          "name": "Windmill_East",
+          "position": [
+            1312.0,
+            344.0
+          ]
+        },
+        {
+          "name": "WindmillSails_East",
+          "position": [
+            1312.0,
+            289.6
+          ]
+        },
+        {
+          "name": "CabinArtisan",
+          "position": [
+            384.0,
+            440.0
+          ]
+        },
+        {
+          "name": "RootCellar_Market",
+          "position": [
+            512.0,
+            440.0
+          ]
+        },
+        {
+          "name": "Campfire_MarketW",
+          "position": [
+            448.0,
+            568.0
+          ]
+        },
+        {
+          "name": "Campfire_MarketW_Flame",
+          "position": [
+            448.0,
+            556.8
+          ]
+        },
+        {
+          "name": "GreenhouseMarket",
+          "position": [
+            1264.0,
+            592.0
+          ]
+        },
+        {
+          "name": "MarketStall_East1",
+          "position": [
+            1152.0,
+            600.0
+          ]
+        },
+        {
+          "name": "MarketStall_East2",
+          "position": [
+            1368.0,
+            600.0
+          ]
+        },
+        {
+          "name": "ProduceBin_Mkt",
+          "position": [
+            1200.0,
+            616.0
+          ]
+        },
+        {
+          "name": "DecoWell_SW",
+          "position": [
+            448.0,
+            736.0
+          ]
+        }
+      ]
+    }
+  ]
+}

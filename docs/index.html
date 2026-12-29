@@ -14,9 +14,9 @@
   <meta property="og:image" content="https://miatxxx.github.io/cozy-zone/og-cover.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png">
-  <link rel="stylesheet" href="styles.css?v=panorama-1">
-  <script defer src="app.js?v=panorama-1"></script>
-  <script defer src="scenery.js?v=panorama-1"></script>
+  <link rel="stylesheet" href="styles.css?v=valley-3">
+  <script defer src="app.js?v=valley-2"></script>
+  <script defer src="scenery.js?v=valley-2"></script>
 </head>
 <body data-page="index">
   <header class="site-header"><a href="index.html">Cozy Zone · 温柔田园</a></header>
@@ -32,16 +32,16 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1><img src="art/title_logo.png" alt="Cozy Zone"><span>温柔田园</span></h1>
-          <p id="invitation">在微风山谷，和好友一起种田收菜</p>
+          <p id="invitation">各自一座农场，一起过山谷的四季</p>
           <div class="actions">
             <a class="btn primary" href="download.html" data-icon="download">免费下载</a>
-            <a class="btn" id="watch" href="trailer.mp4?v=2" data-icon="play">观看宣传片</a>
+            <a class="btn" id="watch" href="preview/trailer.mp4" data-icon="play">看开发预告</a>
           </div>
           <div class="platform" data-icon="windows">Windows 64 位　·　v0.7.1　·　单人 / 联机</div>
         </div>
         <div class="season-controls">
           <div class="season-switch" role="group" aria-label="切换四季景色和音乐">
-            <button type="button" data-choice="spring" aria-pressed="true" title="春 · 橡树小屋" data-line="在微风山谷，和好友一起种田收菜">春</button>
+            <button type="button" data-choice="spring" aria-pressed="true" title="春 · 橡树小屋" data-line="各自一座农场，一起过山谷的四季">春</button>
             <button type="button" data-choice="summer" aria-pressed="false" title="夏 · 镜湖浅滩" data-line="等镜湖亮起灯，和好友去划船">夏</button>
             <button type="button" data-choice="autumn" aria-pressed="false" title="秋 · 风车集市" data-line="带上刚摘的南瓜，去风车集市摆摊">秋</button>
             <button type="button" data-choice="winter" aria-pressed="false" title="冬 · 林间小站" data-line="下了这趟车，一起去山顶滑雪">冬</button>
@@ -59,59 +59,127 @@
 
     <section class="container home-section" id="life">
       <div class="heading">
-        <h2>山谷生活初体验</h2>
-        <p>播下第一颗种子，等朋友来收菜，再一起听场雨。点开短片，看看这一天。</p>
+        <h2>在山谷过一天</h2>
+        <p><span class="tag">开发预览</span> 六段实机短片，展示正在制作的新地图。当前下载版为 v0.7.1。</p>
       </div>
-      <div class="features">
-        <article class="feature">
-          <div class="clip">
-            <video controls playsinline preload="none" poster="clips/grow.webp" src="clips/grow.mp4?v=2" aria-label="玩法演示，花圃里四种作物从种子长到成熟，生长过程已加速"></video>
-            <button type="button" class="clip-start" hidden aria-label="播放花圃里四种作物从种子长到成熟，生长过程已加速"><span data-icon="play">播放 · 6 秒</span></button>
+      <div class="cinema">
+        <div class="screen" aria-live="polite">
+          <article class="feature" id="film-cottage_yard">
+            <div class="clip">
+            <video controls playsinline preload="none" poster="preview/cottage_yard.webp" src="preview/cottage_yard.mp4" aria-label="开发预览 · 清晨的农场，播下一袋种子，给菜苗浇水。把几天的生长压进六秒，看看南瓜什么时候悄悄冒出来。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放清晨的农场"><span data-icon="play">播放 · 6 秒</span></button>
           </div>
-          <h3><img src="art/flower_bouquet.png" alt="">等第一茬菜成熟</h3>
-          <p>在庭院的四季苗床里，胡萝卜和南瓜能挨着长。短片把几天的生长压缩到了六秒。</p>
-          <a href="guide.html">新手七日指南 →</a>
+            <h3>等第一茬菜成熟</h3>
+            <p>播下一袋种子，给菜苗浇水。把几天的生长压进六秒，看看南瓜什么时候悄悄冒出来。</p>
+            <a href="explore.html?edition=preview&amp;place=cottage_yard">去看庭院 →</a>
+          </article>
+          <article class="feature" id="film-friends" hidden>
+            <div class="clip">
+            <video controls playsinline preload="none" data-poster="preview/friends.webp" src="preview/friends.mp4" aria-label="开发预览 · 朋友来串门，阿云来小满家帮忙，从胡萝卜浇到卷心菜。水落下时，小满也能看见泥土慢慢变深。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放朋友来串门"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+            <h3>这排我来浇！</h3>
+            <p>阿云来小满家帮忙，从胡萝卜浇到卷心菜。水落下时，小满也能看见泥土慢慢变深。</p>
+            <a href="multiplayer.html#visit">邀请好友 →</a>
+          </article>
+          <article class="feature" id="film-mirror_lake" hidden>
+            <div class="clip">
+            <video controls playsinline preload="none" data-poster="preview/mirror_lake.webp" src="preview/mirror_lake.mp4" aria-label="开发预览 · 镜湖泛舟，趁太阳还没落山，去浅滩转一圈。要是赶上夏季第 11 天，记得留下来过灯会。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放镜湖泛舟"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+            <h3>把小船划出栈桥</h3>
+            <p>趁太阳还没落山，去浅滩转一圈。要是赶上夏季第 11 天，记得留下来过灯会。</p>
+            <a href="explore.html?edition=preview&amp;place=mirror_lake">去看镜湖 →</a>
+          </article>
+          <article class="feature" id="film-whispering_woods" hidden>
+            <div class="clip">
+            <video controls playsinline preload="none" data-poster="preview/whispering_woods.webp" src="preview/whispering_woods.mp4" aria-label="开发预览 · 松林采集，顺着木屋旁的小路钻进松林，采一朵蓝蘑菇。路过阿木身边时，别忘了打个招呼。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放松林采集"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+            <h3>树下有一抹蓝</h3>
+            <p>顺着木屋旁的小路钻进松林，采一朵蓝蘑菇。路过阿木身边时，别忘了打个招呼。</p>
+            <a href="explore.html?edition=preview&amp;place=whispering_woods">走进松林 →</a>
+          </article>
+          <article class="feature" id="film-mine" hidden>
+            <div class="clip">
+            <video controls playsinline preload="none" data-poster="preview/mine.webp" src="preview/mine.mp4" aria-label="开发预览 · 矿洞交锋，提灯照亮了矿洞，也照见一团跳动的绿影。等翠岩史莱姆王靠近，挥剑，再退开一步。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放矿洞交锋"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+            <h3>第五层的守门人</h3>
+            <p>提灯照亮了矿洞，也照见一团跳动的绿影。等翠岩史莱姆王靠近，挥剑，再退开一步。</p>
+            <a href="explore.html?edition=preview&amp;place=mine">探访矿洞 →</a>
+          </article>
+          <article class="feature" id="film-tiny_ski" hidden>
+            <div class="clip">
+            <video controls playsinline preload="none" data-poster="preview/tiny_ski.webp" src="preview/tiny_ski.mp4" aria-label="开发预览 · 雪山回转赛，从山顶出发，顺着蓝色雪道左右转弯。六道旗门交替排开，漏掉一道就要加时。"></video>
+            <button type="button" class="clip-start" hidden aria-label="播放雪山回转赛"><span data-icon="play">播放 · 6 秒</span></button>
+          </div>
+            <h3>赶在雪停前冲下山坡</h3>
+            <p>从山顶出发，顺着蓝色雪道左右转弯。六道旗门交替排开，漏掉一道就要加时。</p>
+            <a href="explore.html?edition=preview&amp;place=tiny_ski">前往雪场 →</a>
+          </article>
+        </div>
+        <div class="reels" role="group" aria-label="选择实机短片">
+          <button aria-controls="film-cottage_yard" aria-pressed="true"><img src="preview/cottage_yard-small.webp" loading="lazy" alt=""><span>清晨的农场</span></button>
+          <button aria-controls="film-friends" aria-pressed="false"><img src="preview/friends-small.webp" loading="lazy" alt=""><span>朋友来串门</span></button>
+          <button aria-controls="film-mirror_lake" aria-pressed="false"><img src="preview/mirror_lake-small.webp" loading="lazy" alt=""><span>镜湖泛舟</span></button>
+          <button aria-controls="film-whispering_woods" aria-pressed="false"><img src="preview/whispering_woods-small.webp" loading="lazy" alt=""><span>松林采集</span></button>
+          <button aria-controls="film-mine" aria-pressed="false"><img src="preview/mine-small.webp" loading="lazy" alt=""><span>矿洞交锋</span></button>
+          <button aria-controls="film-tiny_ski" aria-pressed="false"><img src="preview/tiny_ski-small.webp" loading="lazy" alt=""><span>雪山回转赛</span></button>
+        </div>
+      </div>
+      <p class="film-credit">脚本控制角色与镜头，作物生长已加速。串门使用两个联机客户端，矿洞按第五层首领数据演示。配乐与音效后期混入。</p>
+    </section>
+
+    <section class="container home-section" id="journal">
+      <div class="heading"><h2>外公的四季手账</h2><a href="explore.html#story">拆开外公的信 →</a></div>
+      <div class="journal">
+        <div class="pills" role="group" aria-label="翻到另一季，同步切换首页风景和配乐"><button type="button" data-valley-choice="spring">春</button><button type="button" data-valley-choice="summer">夏</button><button type="button" data-valley-choice="autumn">秋</button><button type="button" data-valley-choice="winter">冬</button></div>
+        <article data-journal="spring">
+          <img src="art/journal-spring.webp" loading="lazy" alt="春季剧情插画 · 屋檐下多了一张长凳">
+          <div><small>春 · 第 01 页</small><h3>屋檐下多了一张长凳</h3>
+            <p>第一顿饭还没开，长凳先晃了。找阿木修好凳脚，还是去梅婶家搬一张旧的？她说，碎花布垫子也一并拿去吧。</p><a href="villagers.html?who=station_master">认识老站长周伯 →</a>
+          </div>
         </article>
-        <article class="feature">
-          <div class="clip">
-            <video controls playsinline preload="none" poster="clips/harvest.webp" src="clips/harvest.mp4?v=2" aria-label="玩法演示，两名玩家在庭院浇水、收获的模拟演示"></video>
-            <button type="button" class="clip-start" hidden aria-label="播放两名玩家在庭院浇水、收获的模拟演示"><span data-icon="play">播放 · 6 秒</span></button>
+        <article data-journal="summer" hidden>
+          <img src="art/journal-summer.webp" loading="lazy" alt="夏季剧情插画 · 灯亮以前，雨先到了">
+          <div><small>夏 · 第 02 页</small><h3>灯亮以前，雨先到了</h3>
+            <p>屋檐在漏雨，排水沟也堵了。你和周伯得商量先修哪一处。忙过这一阵，再去镜湖看灯火落进水里。</p><a href="villagers.html?who=angler">听柳叔说说镜湖 →</a>
           </div>
-          <h3><img src="art/apple_berry.png" alt="">留一篮给朋友</h3>
-          <p>先开放浇水和收获权限，再约好怎么分。演示中由模拟访客帮忙收向日葵。</p>
-          <a href="multiplayer.html">好友联机指南 →</a>
         </article>
-        <article class="feature">
-          <div class="clip">
-            <video controls playsinline preload="none" poster="clips/dusk.webp" src="clips/dusk.mp4?v=2" aria-label="玩法演示，庭院从午后到入夜，雨中村民撑起伞，屋里亮起灯"></video>
-            <button type="button" class="clip-start" hidden aria-label="播放庭院从午后到入夜，雨中村民撑起伞，屋里亮起灯"><span data-icon="play">播放 · 6 秒</span></button>
+        <article data-journal="autumn" hidden>
+          <img src="art/journal-autumn.webp" loading="lazy" alt="秋季剧情插画 · 第一张送往小镇的订单">
+          <div><small>秋 · 第 03 页</small><h3>第一张送往小镇的订单</h3>
+            <p>把最后一颗南瓜放进木箱，还是差了一点。拿加工品补上，还是让阿速捎个信，等下一班车再送？</p><a href="villagers.html?who=city_courier">认识快递员阿速 →</a>
           </div>
-          <h3><img src="art/bed_red.png" alt="">赶在天黑前回家</h3>
-          <p>雨点落下，邻居们撑起了伞。沿着樱树旁的小路走，看见亮灯的窗户就到家了。</p>
-          <a href="explore.html">探索山谷地图 →</a>
+        </article>
+        <article data-journal="winter" hidden>
+          <img src="art/journal-winter.webp" loading="lazy" alt="冬季剧情插画 · 这一次，谁来送站？">
+          <div><small>冬 · 第 04 页</small><h3>这一次，谁来送站？</h3>
+            <p>周伯又把挂钟上好了发条。试行班车快要进站，守了这么多年站台的人，这次能不能也当一回乘客？</p><a href="villagers.html?who=station_master">再听周伯讲讲小站 →</a>
+          </div>
         </article>
       </div>
     </section>
 
-    <section class="container neighbors" aria-labelledby="welcome-title">
-      <img class="station" loading="lazy" src="screenshots/cg_05_valley.webp" alt="晨光里的林间小站">
+    <section class="container neighbors" id="wenjing" aria-labelledby="welcome-title">
+      <img class="starlight" loading="lazy" src="art/wenjing-starlight.webp" alt="文静捧着奶茶坐在长椅上，身后是月光下的山谷">
       <div class="welcome-note">
-        <div class="faces" aria-hidden="true">
-          <img loading="lazy" src="portraits/station_master_portrait.png" alt="">
-          <img loading="lazy" src="portraits/girl_portrait.png" alt="">
-          <img loading="lazy" src="portraits/florist_portrait.png" alt="">
+        <div class="faces">
+          <img loading="lazy" src="portraits/wenjing_portrait.png" alt="">
+          手账旅人 · 文静　/　开发预览
         </div>
-        <h2 id="welcome-title">站台上，还有人在等你</h2>
-        <p>外公的信把你带回了山谷。站台那头，周伯给老挂钟上好发条，抬头冲你笑了笑。</p>
+        <h2 id="welcome-title">和文静一起看星星</h2>
+        <p>“我把今天遇到的可爱小事都写进手账啦，不过最喜欢的一页，还是留给傍晚的星光山丘。”</p>
         <div class="actions">
-          <a class="btn" href="explore.html#story">拆开外公的信</a>
-          <a href="villagers.html">认识 14 位邻居 →</a>
+          <a class="btn" href="villagers.html?who=wenjing">遇见文静</a>
+          <a href="villagers.html#roster">认识 15 位邻居 →</a>
         </div>
       </div>
     </section>
 
     <section class="container home-section" aria-labelledby="gallery-title">
-      <div class="section-line"><h2 id="gallery-title">山谷实景</h2><a href="explore.html#gallery">全部 18 张 →</a></div>
+      <div class="section-line"><h2 id="gallery-title">正式版实景</h2><a href="explore.html#gallery">全部 18 张 →</a></div>
       <div class="highlights">
         <button data-lightbox="screenshots/world_cottage_interior.webp" data-group="home"><img loading="lazy" src="screenshots/world_cottage_interior.webp" alt="橡树小屋室内"></button>
         <button data-lightbox="screenshots/world_mine.webp" data-group="home"><img loading="lazy" src="screenshots/world_mine.webp" alt="松林矿洞"></button>
@@ -130,9 +198,10 @@
       <h2>下一站，微风山谷</h2>
       <a class="btn primary" data-icon="download" href="download.html">下载 Windows 版</a>
     </section>
-    <dialog id="trailer" aria-label="游戏实机宣传片">
+    <dialog id="trailer" aria-label="新地图开发预告">
       <button class="close" aria-label="关闭宣传片" data-icon="close"></button>
-      <video controls playsinline preload="none" aria-label="配乐实机游览，从樱花庭院到云顶滑雪场" src="trailer.mp4?v=2"></video>
+      <p>新地图开发预览 · 24 秒 · 当前下载版为 v0.7.1</p>
+      <video controls playsinline preload="none" aria-label="开发预览 · 从庭院种植、双人浇水，到划船、采集、战斗和滑雪" src="preview/trailer.mp4"></video>
     </dialog>
   </main>
   <footer class="site-footer"><a href="download.html">下载游戏</a></footer>

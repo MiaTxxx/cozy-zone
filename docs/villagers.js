@@ -11,8 +11,14 @@
   }
   function show() {
     const person = find(new URLSearchParams(location.search).get("who"));
-    document.querySelector("#face").src = person.portrait;
-    for (const key of ["role", "name", "quote", "story", "spot", "birthday", "gifts"]) {
+    const face = document.querySelector("#face");
+    face.src = person.portrait;
+    face.alt = person.name;
+    document.querySelector("#role").textContent = person.role + (person.preview ? " · 开发预览" : "");
+    document.querySelector("#birthday").textContent = person.birthday || "";
+    document.querySelector("#birthday").hidden = document.querySelector("#birthday-label").hidden = !person.birthday;
+    document.querySelectorAll(".wenjing-sprite,.wenjing-photo,#wenjing-route").forEach(el => el.hidden = person.id !== "wenjing");
+    for (const key of ["name", "quote", "story", "spot", "gifts"]) {
       document.getElementById(key).textContent = person[key];
     }
     related.href = "?who=" + person.next;

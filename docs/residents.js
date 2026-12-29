@@ -1,6 +1,12 @@
 // Shared by the field guide and the village album. Stories adapt the in-game daily dialogue.
 const RESIDENTS = [
   {
+    id: "wenjing", name: "文静", role: "手账旅人", preview: true,
+    spot: "镜湖浅滩 · 风车集市 · 星光山丘", gifts: "桂花珍珠奶茶、暖心蜂蜜茶点、草莓、清香花草茶、山野花", portrait: "portraits/wenjing_portrait.png",
+    quote: "“我把今天遇到的可爱小事都写进手账啦，不过最喜欢的一页，还是留给傍晚的星光山丘。”",
+    story: "初次在镜湖遇见，文静就分给你一杯温热的桂花奶茶。她的手账里夹着一枚梧桐叶书签。要是好奇它的来历，傍晚去山丘的长椅上，陪她坐一会儿吧。", next: "painter"
+  },
+  {
     id: "companion", name: "苏晴", role: "山谷伙伴", spot: "橡树小屋庭院 · 林间小站", birthday: "春 21 日", gifts: "山野花、暖心蜂蜜茶点、清香花草茶", portrait: "portraits/girl_portrait.png",
     quote: "“早安！今天的山谷空气里有一股刚割过青草的甜味。”",
     story: "苏晴还记得外公在樱树下修剪枝叶的样子。你回到山谷后，她发现周伯每天擦站牌时，又开始哼小曲了。", next: "station_master"

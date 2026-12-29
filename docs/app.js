@@ -151,6 +151,11 @@
   const toggle = document.querySelector("#music-toggle");
   const seasons = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
   const choices = [...document.querySelectorAll(".hero [data-choice]")];
+  const valleyChoices = [...document.querySelectorAll("[data-valley-choice]")];
+  valleyChoices.forEach(b => b.onclick = () => {
+    needsGesture = false;
+    selectSeason(b.dataset.valleyChoice);
+  });
   const track = document.querySelector(".season-switch");
   const videos = [...document.querySelectorAll("video")];
   let season = "spring", enabled = false, needsGesture = false, position = 0;
@@ -184,6 +189,10 @@
     }
     season = next;
     document.body.dataset.valley = season;
+    valleyChoices.forEach(b => b.setAttribute("aria-pressed", b.dataset.valleyChoice === season));
+    document.querySelectorAll("[data-journal]").forEach(page => {
+      page.hidden = page.dataset.journal !== season;
+    });
     if (choices.length) {
       const selected = choices.find(b => b.dataset.choice === season);
       document.querySelector("#invitation").textContent = selected.dataset.line;
@@ -246,66 +255,77 @@
   window.addEventListener("pageshow", e => { if (e.persisted) restoreMusic(); });
   restoreMusic();
 
-  if (page !== "index") return;
-
-  // Move the lens during a drag, but change the music and landscape only on release.
-  let drag, suppressClick = false;
-  track.addEventListener("pointerdown", e => {
-    const button = e.target.closest("[data-choice]");
-    if (!button || !e.isPrimary || e.button !== 0) return;
-    drag = { id: e.pointerId, x: e.clientX };
-    suppressClick = false;
-    button.setPointerCapture(e.pointerId);
-  });
-  function dragPosition(x) {
-    const rect = track.getBoundingClientRect();
-    return Math.min(choices.length - 1, Math.max(0, (x - rect.left) / rect.width * choices.length - .5));
-  }
-  track.addEventListener("pointermove", e => {
-    if (drag?.id !== e.pointerId || (!drag.moving && Math.abs(e.clientX - drag.x) < 5)) return;
-    drag.moving = true;
-    track.classList.add("dragging");
-    const slot = dragPosition(e.clientX);
-    track.style.setProperty("--slot", slot);
-    choices.forEach((b, i) => b.classList.toggle("preview", i === Math.round(slot)));
-  });
-  function endDrag(e) {
-    if (drag?.id !== e.pointerId) return;
-    const commit = drag.moving && e.type === "pointerup";
-    drag = null;
-    track.classList.remove("dragging");
-    choices.forEach(b => b.classList.remove("preview"));
-    track.style.removeProperty("--slot");
-    // Touch swipes may end without a click. Commit now and ignore a trailing
-    // pointer click on the captured button, while preserving keyboard clicks.
-    if (commit) {
-      suppressClick = true;
-      const button = choices[Math.round(dragPosition(e.clientX))];
-      if (e.pointerType !== "touch") button.focus({ preventScroll: true });
-      needsGesture = false;
-      selectSeason(button.dataset.choice);
+  if (track) {
+    // Move the lens during a drag, but change the music and landscape only on release.
+    let drag, suppressClick = false;
+    track.addEventListener("pointerdown", e => {
+      const button = e.target.closest("[data-choice]");
+      if (!button || !e.isPrimary || e.button !== 0) return;
+      drag = { id: e.pointerId, x: e.clientX };
+      suppressClick = false;
+      button.setPointerCapture(e.pointerId);
+    });
+    function dragPosition(x) {
+      const rect = track.getBoundingClientRect();
+      return Math.min(choices.length - 1, Math.max(0, (x - rect.left) / rect.width * choices.length - .5));
     }
+    track.addEventListener("pointermove", e => {
+      if (drag?.id !== e.pointerId || (!drag.moving && Math.abs(e.clientX - drag.x) < 5)) return;
+      drag.moving = true;
+      track.classList.add("dragging");
+      const slot = dragPosition(e.clientX);
+      track.style.setProperty("--slot", slot);
+      choices.forEach((b, i) => b.classList.toggle("preview", i === Math.round(slot)));
+    });
+    function endDrag(e) {
+      if (drag?.id !== e.pointerId) return;
+      const commit = drag.moving && e.type === "pointerup";
+      drag = null;
+      track.classList.remove("dragging");
+      choices.forEach(b => b.classList.remove("preview"));
+      track.style.removeProperty("--slot");
+      // Touch swipes may end without a click. Commit now and ignore a trailing
+      // pointer click on the captured button, while preserving keyboard clicks.
+      if (commit) {
+        suppressClick = true;
+        const button = choices[Math.round(dragPosition(e.clientX))];
+        if (e.pointerType !== "touch") button.focus({ preventScroll: true });
+        needsGesture = false;
+        selectSeason(button.dataset.choice);
+      }
+    }
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) track.addEventListener(type, endDrag);
+    choices.forEach(b => b.onclick = e => {
+      if (e.detail && suppressClick) return;
+      needsGesture = false;
+      selectSeason(b.dataset.choice);
+    });
+    track.addEventListener("keydown", e => {
+      const i = choices.indexOf(e.target);
+      const target = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: choices.length - 1 }[e.key];
+      if (target === undefined || i < 0) return;
+      e.preventDefault();
+      const button = choices[(target + choices.length) % choices.length];
+      button.focus({ preventScroll: true });
+      button.click();
+    });
   }
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) track.addEventListener(type, endDrag);
-  choices.forEach(b => b.onclick = e => {
-    if (e.detail && suppressClick) return;
-    needsGesture = false;
-    selectSeason(b.dataset.choice);
-  });
-  track.addEventListener("keydown", e => {
-    const i = choices.indexOf(e.target);
-    const target = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: choices.length - 1 }[e.key];
-    if (target === undefined || i < 0) return;
-    e.preventDefault();
-    const button = choices[(target + choices.length) % choices.length];
-    button.focus({ preventScroll: true });
-    button.click();
-  });
 
-  const clips = document.querySelectorAll(".feature video");
+  const clips = document.querySelectorAll(".clip video");
   function pauseClips(except) {
     clips.forEach(clip => { if (clip !== except) clip.pause(); });
   }
+  const reels = document.querySelectorAll(".reels button");
+  reels.forEach(button => button.onclick = () => {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    pauseClips();
+    const video = document.getElementById(button.getAttribute("aria-controls")).querySelector("video");
+    if (!video.poster && video.dataset.poster) video.poster = video.dataset.poster;
+    reels.forEach(other => {
+      other.setAttribute("aria-pressed", other === button);
+      document.getElementById(other.getAttribute("aria-controls")).hidden = other !== button;
+    });
+  });
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) if (!entry.isIntersecting) entry.target.pause();
   });
@@ -338,6 +358,7 @@
     if (document.hidden) pauseClips();
   });
 
+  if (page !== "index") return;
   const trailer = document.querySelector("#trailer");
   const video = trailer.querySelector("video");
   document.querySelector("#watch").onclick = e => {

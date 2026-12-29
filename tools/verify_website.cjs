@@ -40,7 +40,7 @@ async function run(browser) {
     const links = await page.locator("a[href]").evaluateAll(anchors => anchors.map(a => a.href));
     for (const url of links.filter(url => url.startsWith(site))) {
       const [target, fragment] = url.slice(site.length).replace(/\?[^#]*/, "").split("#");
-      assert.ok(pages.includes(target) || target === "trailer.mp4", url);
+      assert.ok(pages.includes(target) || ["trailer.mp4", "preview/trailer.mp4"].includes(target), url);
       if (fragment) assert.ok(fs.readFileSync(path.join(root, target), "utf8").includes('id="' + fragment + '"'), url);
     }
     // Long commands and paths must scroll within their own boxes.
@@ -141,7 +141,20 @@ async function run(browser) {
   await page.click(".motion");
   assert.equal(await canvasMoves(), false);
   const videos = page.locator(".clip video, #trailer video");
-  assert.equal(await videos.count(), 4);
+  assert.equal(await videos.count(), 7);
+  for (const reel of await page.locator(".reels button").all()) {
+    await reel.click();
+    assert.equal(await page.locator(".feature:visible").count(), 1);
+    const poster = await page.getAttribute(".feature:visible video", "poster");
+    assert.ok(poster && fs.existsSync(path.join(root, poster)), "missing preview poster");
+    assert.equal(await page.locator(".feature:visible").getAttribute("id"), await reel.getAttribute("aria-controls"));
+  }
+  await page.locator(".reels button").first().click();
+  for (const season of ["summer", "autumn", "winter", "spring"]) {
+    await page.click('[data-valley-choice="' + season + '"]');
+    assert.equal(await page.locator("[data-journal]:visible").getAttribute("data-journal"), season);
+    assert.equal(await page.getAttribute(".hero", "data-season"), season);
+  }
   for (const video of await videos.all()) {
     const src = (await video.getAttribute("src")).split("?")[0];
     assert.equal(await video.getAttribute("preload"), "none");
@@ -223,12 +236,29 @@ async function run(browser) {
   assert.equal(await page.getAttribute(".hero", "data-season"), "winter");
   await toggle.click();
   console.log("PASS seasonal music, video interruptions and opt-out");
-  await page.goto(site + "villagers.html");
+  await page.goto(site + "index.html#wenjing");
+  await page.click('#wenjing a[href$="who=wenjing"]');
+  assert.equal(await page.textContent("#name"), "文静");
+  assert.ok(await page.isHidden("#birthday"));
+  assert.match(await page.textContent("#gifts"), /桂花珍珠奶茶/);
+  assert.equal(await page.locator("#wenjing-route a").count(), 3);
+  await page.click(".wenjing-photo");
+  assert.match(await page.getAttribute("#viewer img", "src"), /wenjing-starlight/);
+  await page.keyboard.press("Escape");
+  for (const [sitePath, source] of [
+    ["portraits/wenjing_portrait.png", "characters/wenjing_portrait.png"],
+    ["portraits/wenjing_sheet.png", "characters/wenjing_sheet.png"]
+  ]) {
+    assert.ok(fs.readFileSync(path.join(root, sitePath)).equals(fs.readFileSync(path.join(root, "../assets/sprites", source))), sitePath);
+  }
   assert.equal(await page.getAttribute("body", "data-valley"), "winter");
   const roster = page.locator("#roster a");
-  assert.equal(await roster.count(), 14);
+  assert.equal(await roster.count(), 15);
   for (const link of await roster.all()) {
     await link.click();
+    const isWenjing = await link.textContent() === "文静";
+    assert.equal(await page.isVisible(".wenjing-photo"), isWenjing);
+    assert.equal(await page.isVisible("#birthday"), !isWenjing);
     assert.equal(await page.textContent("#name"), await link.textContent());
     assert.equal(await link.getAttribute("aria-current"), "true");
     assert.ok(await page.locator("#face").evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
@@ -248,9 +278,31 @@ async function run(browser) {
   assert.equal(await page.locator(".terrain button").count(), 11);
   for (const button of await page.locator(".terrain button").all()) {
     await button.click();
+    assert.equal(await page.locator('.meet a[href$="who=wenjing"]').count(), 0);
     assert.equal(await page.textContent(".place h2"), await button.getAttribute("aria-label"));
     assert.ok(await page.locator(".connections button").first().evaluate(b => b.offsetHeight < 60));
   }
+  const exits = () => page.locator(".connections button").evaluateAll(nodes => nodes.map(node => node.dataset.place));
+  await page.click('.terrain [data-place="whispering_woods"]');
+  assert.ok((await exits()).includes("starlight_hill"));
+  await page.click('.terrain [data-place="stream_valley"]');
+  assert.ok((await exits()).includes("cottage_yard"));
+  await page.click('[data-edition="preview"]');
+  assert.ok(!(await exits()).includes("cottage_yard"));
+  assert.ok((await exits()).includes("windmill_market"));
+  const baseline = JSON.parse(fs.readFileSync(path.join(root, "../resources/world_layout_baseline.json")));
+  for (const {scene, portals} of baseline.maps) {
+    await page.click('.terrain [data-place="' + scene + '"]');
+    const visits = ["mirror_lake", "windmill_market", "starlight_hill"].includes(scene);
+    assert.equal(await page.locator('.meet a[href$="who=wenjing"]').count(), Number(visits), scene);
+    // PackedScene omits the PortalZone default when the target is the valley.
+    const expected = new Set(portals.map(p => p.target_scene_id ?? "stream_valley"));
+    if (scene === "mine") expected.add("whispering_woods");
+    assert.deepEqual((await exits()).sort(), [...expected].sort(), scene);
+    assert.equal(await page.locator(".roads path").count(), expected.size);
+    assert.equal(await page.getAttribute(".place [data-lightbox]", "data-lightbox"), "preview/" + scene + ".webp");
+  }
+  await page.click('[data-edition="release"]');
   for (const button of await page.locator("#world-tabs button").all()) {
     await button.click();
     assert.equal(await page.locator(".map-card").count(), Number((await button.innerText()).match(/\d+/)[0]));
@@ -281,7 +333,8 @@ async function run(browser) {
   await page.waitForSelector('#story-main-img[src*="cg_04_train"]');
 
   await page.goto(site + "atlas.html");
-  assert.equal(await page.locator(".gifts").count(), 14);
+  assert.equal(await page.locator(".gifts").count(), 15);
+  assert.match(await page.locator(".resident-card").filter({hasText: "文静"}).innerText(), /开发预览/);
   for (const button of await page.locator("#guide-tabs button").all()) {
     await button.click();
     await checkWidth(await button.innerText());
@@ -299,6 +352,8 @@ async function run(browser) {
   await page.click("#backup summary");
   assert.match(await page.innerText("#backup"), /player_identity\.json/);
   await page.goto(site + "multiplayer.html");
+  assert.ok(await page.isVisible("#visit .clip-start"));
+  assert.equal(await page.getAttribute("#visit video", "src"), "preview/friends.mp4");
   assert.doesNotMatch(await page.innerText("#state"), /在线运行中/);
   for (const button of await page.locator("#mp-tabs button").all()) {
     await button.click();

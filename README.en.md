@@ -1,16 +1,16 @@
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://miatxxx.github.io/cozy-zone/">Website</a></p>
 
 <p align="center">
-  <a href="https://miatxxx.github.io/cozy-zone/"><picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/cover.jpg"><img width="100%" src=".github/readme/seasons.webp" alt="Cozy Zone · Four seasons in Breeze Valley"></picture></a>
+  <a href="https://miatxxx.github.io/cozy-zone/"><picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/breeze.jpg"><img width="100%" src=".github/readme/breeze.webp" alt="Cozy Zone · Four seasons in Breeze Valley"></picture></a>
 </p>
 
 <p align="center">
-  <strong>Save a little of your first harvest for the station supper.</strong><br>
-  <sub>Windows x64 · Solo or online co-op · Game text in Simplified Chinese</sub>
+  <strong>One valley, a farm of your own, and friends just down the road.</strong><br>
+  <sub>Windows x64 · Solo or online co-op · Simplified Chinese · v0.7.1</sub>
 </p>
 
 <p align="center">
-  <a href="#download-and-save-files"><strong>Free download</strong></a> · <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2">Watch trailer (24s)</a>
+  <a href="#download-and-save-files"><strong>Free download</strong></a> · <a href="https://miatxxx.github.io/cozy-zone/trailer.mp4?v=2">Watch the v0.7.1 trailer (24s)</a>
 </p>
 
 **Cozy Zone** is a pixel art farming RPG. Your grandfather left you a cottage and a journal with a few seasons still to write. Take the morning train back to Breeze Valley, plant your first crop and help your neighbors restore the old hall. Each friend has a farm of their own. Bring a watering can when you visit.
@@ -33,20 +33,17 @@ Uninstalling leaves the save directory in place. Only saves with a format versio
 
 </details>
 
-## A day in the valley
+## A neighbor drops by
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><a href="https://miatxxx.github.io/cozy-zone/#life"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/clips/harvest.webp"><img width="100%" src=".github/readme/valley.webp" alt="Farming"></picture></a><br><strong>Farming</strong><br>Sow, water and harvest your first crop.</td>
-    <td width="50%" valign="top"><a href="docs/screenshots/world_mirror_lake.webp"><img src="docs/screenshots/world_mirror_lake.webp" width="100%" alt="Fishing"></a><br><strong>Fishing</strong><br>Look for ripples after your rod arrives.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><a href="docs/screenshots/world_mine.webp"><img src="docs/screenshots/world_mine.webp" width="100%" alt="Mining"></a><br><strong>Mining</strong><br>Bring a pick and sword for ore and bosses.</td>
-    <td width="50%" valign="top"><a href=".github/readme/market.webp"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/mp_windmill_stalls.webp"><img width="100%" src=".github/readme/market.webp" alt="Multiplayer"></picture></a><br><strong>Multiplayer</strong><br>Meet at the market and open a stall.</td>
-  </tr>
-</table>
+“I’ll water this row!” A friend gets to work on the carrots. Watch the soil darken on the owner’s screen, first under the carrots, then under the cabbages.
 
-<sub>The farm clip speeds up crop growth and features a simulated guest. The market clip shows two game clients on a local dedicated server with scripted movement and chat. <a href="https://miatxxx.github.io/cozy-zone/#life">Watch with sound ↗</a> · <a href="https://miatxxx.github.io/cozy-zone/explore.html#gallery">Browse 18 screenshots</a></sub>
+<p align="center">
+  <a href="https://miatxxx.github.io/cozy-zone/multiplayer.html#visit"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/friends.webp"><img width="100%" src=".github/readme/neighbors.webp" alt="A visiting player waters two crops on a friend’s farm"></picture></a>
+</p>
+
+<sub>Development preview · The new yard is not in v0.7.1. Two game clients connected to one dedicated server. Movement, chat and watering were scripted.</sub>
+
+[Six gameplay clips](https://miatxxx.github.io/cozy-zone/#life) · [24-second preview](https://miatxxx.github.io/cozy-zone/preview/trailer.mp4) · [Explore the new maps](https://miatxxx.github.io/cozy-zone/explore.html?edition=preview) · [Released game screenshots](https://miatxxx.github.io/cozy-zone/explore.html#gallery)
 
 ## Four seasons in Breeze Valley
 
@@ -54,7 +51,7 @@ Uninstalling leaves the save directory in place. Only saves with a format versio
 >
 > — Stationmaster Zhou
 
-[![Spring story illustration of neighbors sharing supper at the station](assets/sprites/cutscenes/story_spring_eaves_meal.png)](https://miatxxx.github.io/cozy-zone/explore.html#story)
+[![Spring story illustration of neighbors sharing supper at the station](docs/art/journal-spring.webp)](https://miatxxx.github.io/cozy-zone/explore.html#story)
 
 In spring, the station bench needs fixing. Bring eight pieces of wood to [the woodcutter](https://miatxxx.github.io/cozy-zone/villagers.html?who=lumberjack) or borrow a spare bench from Grandma Mei. After that first supper, neighbors gather under the station roof every Sunday evening.
 
@@ -68,15 +65,22 @@ Each season lasts 28 days. Explore 11 maps and try growing 20 crops. Save the ye
 
 <sub>On the website, select the expand icon at the right of the season switcher. Drag to pan and tap the music note to hear each season’s theme.</sub>
 
+### Wenjing on Starlight Hill
+
+**Development preview** · At Mirror Lake, Wenjing offers you her spare cup of warm osmanthus milk tea. Come evening, find her on the hill with a pressed leaf marking her place in her journal.
+
+[![Wenjing holding her milk tea on a moonlit bench](docs/art/wenjing-starlight.webp)](https://miatxxx.github.io/cozy-zone/villagers.html?who=wenjing)
+
 <p align="center">
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=station_master"><img width="13%" src="docs/portraits/station_master_portrait.png" alt="周伯"></a>
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=companion"><img width="13%" src="docs/portraits/girl_portrait.png" alt="苏晴"></a>
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=florist"><img width="13%" src="docs/portraits/florist_portrait.png" alt="杏儿"></a>
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=blacksmith"><img width="13%" src="docs/portraits/blacksmith_portrait.png" alt="阿锻"></a>
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=goblin"><img width="13%" src="docs/portraits/goblin_portrait.png" alt="咕噜"></a>
-  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=yeti"><img width="13%" src="docs/portraits/ski_yeti_portrait.png" alt="白团"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=wenjing"><img width="12%" src="docs/portraits/wenjing_portrait.png" alt="文静"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=station_master"><img width="12%" src="docs/portraits/station_master_portrait.png" alt="周伯"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=companion"><img width="12%" src="docs/portraits/girl_portrait.png" alt="苏晴"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=florist"><img width="12%" src="docs/portraits/florist_portrait.png" alt="杏儿"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=blacksmith"><img width="12%" src="docs/portraits/blacksmith_portrait.png" alt="阿锻"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=goblin"><img width="12%" src="docs/portraits/goblin_portrait.png" alt="咕噜"></a>
+  <a href="https://miatxxx.github.io/cozy-zone/villagers.html?who=yeti"><img width="12%" src="docs/portraits/ski_yeti_portrait.png" alt="白团"></a>
   <br>
-  <sub>Select a portrait to read a story in Chinese · <a href="https://miatxxx.github.io/cozy-zone/villagers.html">Meet all 14 neighbors</a></sub>
+  <sub>Select a portrait to read a story in Chinese · <a href="https://miatxxx.github.io/cozy-zone/villagers.html">Meet all 15 neighbors</a></sub>
 </p>
 
 ## Play together
@@ -99,12 +103,12 @@ When everyone leaves, the calendar advances by one game day per real hour for up
 
 ## Your first spring
 
-Choose **新的故事** in an empty slot. Walk east from the station through the valley to your cottage. Press `E` by the red mailbox and select **收取随信附赠** for 50 coins and five bags of parsnip seeds.
+Choose **新的故事** in an empty slot. In v0.7.1, head east from the station through Stream Valley to your yard. In the [development preview](https://miatxxx.github.io/cozy-zone/explore.html?edition=preview&place=stream_valley), the route goes through Windmill Market before reaching your yard. Press `E` by the red mailbox and select **收取随信附赠** for 50 coins and five bags of parsnip seeds.
 
 <details>
 <summary><strong>Plant your first crop and unlock the greenhouse</strong></summary>
 
-Face an empty bed. Press `Q` to pick a seed, then `1` and `F` to sow it. Switch to the watering can with `2` and press `F`. Refill at the market well. Sleep to start the next day. Use the basket (`3`) when the crop ripens and place produce in the shipping bin for overnight payment.
+Face an empty garden plot. Press `Q` to pick a seed, then `1` and `F` to sow it. Switch to the watering can with `2` and press `F`. Refill at the market well. Sleep to start the next day. Use the basket (`3`) when the crop ripens and place produce in the shipping bin for overnight payment.
 
 Check your mail for a fishing rod on day 2, a recipe on day 3, a wooden sword on day 4 and a key on day 5. Keep one carrot, cabbage, cauliflower and parsnip for the community center’s spring bundle to unlock the greenhouse.
 
@@ -121,7 +125,19 @@ Check your mail for a fishing rod on day 2, a recipe on day 3, a wooden sword on
 
 </details>
 
-## Development and community
+## Running the project
+
+The Godot 4.7.2 client starts at the [title screen](scenes/ui/title_screen.tscn). [World scenes](scenes/world/) pair with [map scripts](scripts/world/). The [Go 1.24+ server](server/go/) synchronizes players, farms and public areas over WebSocket.
+
+Run these commands from the repository root.
+
+- **Import and start** with `godot --headless --path . --import`, then `godot --path .`.
+- **Core regression suite** · `godot --headless --max-fps 60 --path . -s res://tools/verify_game.gd`
+- **Server tests** · `go -C server/go test ./...`
+
+[Map verification notes](tools/world_quality.md) · [Build and test guide](CONTRIBUTING.md) · [Website source](docs/)
+
+## Releases and community
 
 **[v0.7.1](https://miatxxx.github.io/cozy-zone/updates.html)** fixes interactions with the station table, album, pickup cubbies and duty board. Dates and weather now refresh after an online day change. The update also fixes story material costs and cutscene skipping and pausing.
 
@@ -132,7 +148,4 @@ Check your mail for a fishing rod on day 2, a recipe on day 3, a wooden sword on
 
 Thanks to [Godot](https://godotengine.org/), [Gorilla WebSocket](https://github.com/gorilla/websocket) and [LXGW WenKai](https://github.com/lxgw/LxgwWenKai). No repository-wide license is specified. Contact the maintainer before reusing code, art or music.
 
-<p align="center">
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases/latest"><img src="https://img.shields.io/github/v/release/MiaTxxx/cozy-zone?style=flat&amp;color=337654" alt="Release"></a>
-  <a href="https://github.com/MiaTxxx/cozy-zone/releases"><img src="https://img.shields.io/github/downloads/MiaTxxx/cozy-zone/total?style=flat&amp;color=86522a" alt="Downloads"></a>
-</p>
+<p align="center"><a href="https://github.com/MiaTxxx/cozy-zone/releases/latest">Latest release</a> · <a href="https://miatxxx.github.io/cozy-zone/">Back to Breeze Valley</a></p>

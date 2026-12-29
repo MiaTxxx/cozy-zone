@@ -36,6 +36,7 @@
   ];
 
   const RECIPES = [
+    { name: "桂花珍珠奶茶", src: "开发预览 · 牛奶和山野花各 1 份", energy: "+75", buff: "文静最爱的半糖奶茶" },
     { name: "香煎太阳蛋", src: "初始解锁", energy: "+60", buff: "基础回复" },
     { name: "鲜菇奶香浓汤", src: "初始解锁", energy: "+90", buff: "基础回复" },
     { name: "暖心蜂蜜茶点", src: "初始解锁（开局赠 ×3）", energy: "+45", buff: "基础回复" },
@@ -67,10 +68,10 @@
               <div class="resident-info">
                 <div class="resident-top">
                   <h4>${r.name}</h4>
-                  <span class="tag tag-private">${r.role}</span>
+                  <span class="tag tag-private">${r.role}${r.preview ? " · 开发预览" : ""}</span>
                 </div>
                 <div class="resident-spot">${r.spot}</div>
-                <div class="gifts"><b>生日</b> ${r.birthday}　<b>喜爱</b> ${r.gifts}</div>
+                <div class="gifts">${r.birthday ? `<b>生日</b> ${r.birthday}　` : ""}<b>喜爱</b> ${r.gifts}</div>
                 <a href="villagers.html?who=${r.id}">读读${r.name}的故事 →</a>
               </div>
             </article>`

@@ -48,13 +48,13 @@
   // ---------------- Unified World & System Gallery (18 Unique WebP Shots) ----------------
   const WORLD_SHOTS = [
     { name: "橡树小屋庭院", id: "cottage_yard", cats: ["private", "refresh"], tag: "私人农场", img: "screenshots/world_cottage_yard.webp", desc: "照料樱树下的田地和牧场动物。联机时，每个人都拥有独立的庭院。" },
-    { name: "橡树小屋室内", id: "cottage_interior", cats: ["private", "refresh"], tag: "私人室内", img: "screenshots/world_cottage_interior.webp", desc: "全新手绘原木地板、石砌壁炉与阳光窗景；内置灶台料理、电视与衣橱换装。" },
-    { name: "松林矿洞", id: "mine", cats: ["public", "refresh"], tag: "组队副本", img: "screenshots/world_mine.webp", desc: "全新手绘岩壁、木梁与摇曳火把光晕；土岩/冰晶/熔岩矿层与每 5 层首领掉落。" },
-    { name: "风车集市", id: "windmill_market", cats: ["public"], tag: "商业 / 丰收祭", img: "screenshots/mp_windmill_stalls.webp", desc: "去铁匠铺升级工具，看看委托板，或在八个摊位中挑一个摆摊。秋 16 日记得来参加丰收祭。" },
+    { name: "橡树小屋室内", id: "cottage_interior", cats: ["private", "refresh"], tag: "私人室内", img: "screenshots/world_cottage_interior.webp", desc: "打开电视学一道新菜，再用自家种的蔬菜做一顿晚餐。" },
+    { name: "松林矿洞", id: "mine", cats: ["public", "refresh"], tag: "组队副本", img: "screenshots/world_mine.webp", desc: "沿木梯深入土岩、冰晶和熔岩矿层。联机时每五层有一位首领。" },
+    { name: "风车集市", id: "windmill_market", cats: ["public"], tag: "商业 / 丰收祭", img: "screenshots/mp_windmill_stalls.webp", desc: "去铁匠铺升级工具，看看委托板，或和朋友在风车下碰头。秋 16 日记得来参加丰收祭。" },
     { name: "镜湖浅滩", id: "mirror_lake", cats: ["public"], tag: "水域 / 灯会", img: "screenshots/world_mirror_lake.webp", desc: "沿着北岸找宝箱，乘圆舟探一探湖面。夏 11 日的夏夜灯会也在这里举行。" },
     { name: "林间小站", id: "station_path", cats: ["public"], tag: "枢纽 / 花祭", img: "screenshots/world_station_path.webp", desc: "和老站长周伯打声招呼，去社区中心了解旧礼堂的故事。春 13 日，这里会举办花祭。" },
     { name: "云顶滑雪场", id: "tiny_ski", cats: ["public"], tag: "雪山 / 排行榜", img: "screenshots/world_tiny_ski.webp", desc: "坐缆车上山，和雪怪白团打个招呼。穿过六道红蓝旗门，试着挤进滑雪榜前二十名。" },
-    { name: "微风松林", id: "whispering_woods", cats: ["public"], tag: "公共森林", img: "screenshots/world_whispering_woods.webp", desc: "采蘑菇、砍木材，和朋友一起开采稀有矿脉。林子北边就是矿洞。" },
+    { name: "微风松林", id: "whispering_woods", cats: ["public"], tag: "公共森林", img: "screenshots/world_whispering_woods.webp", desc: "采蘑菇、砍木材，和朋友一起开采稀有矿脉。从林子也能直接登上星光山丘。" },
     { name: "溪流花谷", id: "stream_valley", cats: ["public"], tag: "公共野外", img: "screenshots/world_stream_valley.webp", desc: "跟着柳叔在溪边垂钓，或找找正在写生的沈墨。向东走就能回到橡树小屋。" },
     { name: "星光山丘", id: "starlight_hill", cats: ["public"], tag: "高地 / 星光夜", img: "screenshots/world_starlight_hill.webp", desc: "登高看秋色，在山坡找水晶。冬 8 日，来这里和邻居们一起过星光夜。" },
     { name: "晴空微缩小镇", id: "tiny_city", cats: ["public"], tag: "公共小镇", img: "screenshots/world_tiny_city.webp", desc: "到小城的杂货铺买杯手冲咖啡，再去找阿速接一份鲜食快递订单。" },
@@ -66,59 +66,89 @@
     { name: "全服交易市场", id: "market_board", cats: ["ui"], tag: "混合联机", img: "screenshots/mp_market_board.webp", desc: "与集市实体摊位共用托管库存，标注最新出货参考价（南瓜 48 G）。" },
     { name: "面对面安全交易", id: "face_trade", cats: ["ui"], tag: "混合联机", img: "screenshots/mp_face_trade.webp", desc: "双方核对金币和物品，报价一变，双方都要重新确认。" },
   ];
-  // Same connections as WORLD_MAP_EDGES in backpack_modal.gd.
+  // Each edition draws the same connections it lists in the location card.
   const places = {
-    mine: [11, 17, "矿洞", "mine_entrance"],
-    whispering_woods: [30, 17, "松林", "tall_pine"],
-    tiny_ski: [51, 14, "滑雪场", "tree_spruce_winter"],
-    starlight_hill: [72, 17, "山丘", "crystal_gem"],
-    tiny_city: [10, 49, "小镇", "seed_shop"],
-    station_path: [30, 49, "小站", "station_shelter"],
-    stream_valley: [50, 49, "花谷", "cherry_tree"],
-    cottage_yard: [70, 49, "庭院", "cottage"],
-    cottage_interior: [90, 49, "小屋", "bed_red"],
-    mirror_lake: [50, 81, "镜湖", "fish"],
-    windmill_market: [70, 81, "集市", "windmill"]
+    mine: [10, 25, "矿洞"], whispering_woods: [32, 26, "松林"],
+    tiny_ski: [64, 24, "滑雪场"], starlight_hill: [89, 19, "山丘"],
+    tiny_city: [10, 54, "小镇"], station_path: [31, 53, "小站"],
+    stream_valley: [55, 54, "花谷"], cottage_yard: [74, 58, "庭院"],
+    cottage_interior: [91, 53, "小屋"], mirror_lake: [36, 85, "镜湖"],
+    windmill_market: [72, 86, "集市"]
   };
-  const edges = [
+  const paths = [
     ["mine", "whispering_woods"], ["whispering_woods", "tiny_ski"],
+    ["whispering_woods", "starlight_hill", "Q58 -8"],
     ["whispering_woods", "station_path"], ["tiny_ski", "starlight_hill"],
-    ["starlight_hill", "cottage_yard"], ["tiny_city", "station_path"],
-    ["station_path", "stream_valley"], ["stream_valley", "cottage_yard"],
+    ["tiny_city", "station_path"], ["station_path", "stream_valley"],
     ["cottage_yard", "cottage_interior"], ["stream_valley", "mirror_lake"],
     ["mirror_lake", "windmill_market"], ["windmill_market", "cottage_yard"],
-    ["tiny_city", "windmill_market"]
+    ["tiny_city", "windmill_market", "C8 95 20 97 45 95 Q63 94"]
   ];
   const shots = Object.fromEntries(WORLD_SHOTS.map(shot => [shot.id, shot]));
   const terrain = document.querySelector(".terrain");
   const card = document.querySelector(".place");
-  for (const [id, [x, y, name, art]] of Object.entries(places)) {
+  const versions = document.querySelectorAll("[data-edition]");
+  const params = new URLSearchParams(location.search);
+  let preview = params.get("edition") === "preview";
+  let current = Object.hasOwn(places, params.get("place")) ? params.get("place") : "station_path";
+
+  for (const [id, [x, y, name]] of Object.entries(places)) {
     const button = document.createElement("button");
     button.style.left = x + "%";
     button.style.top = y + "%";
     button.setAttribute("aria-label", shots[id].name);
-    button.innerHTML = `<img src="art/${art}.png" alt=""><span>${name}</span>`;
+    button.innerHTML = `<span>${name}</span>`;
     button.dataset.place = id;
     terrain.append(button);
   }
   function selectPlace(id) {
+    current = id;
     const shot = shots[id];
+    versions.forEach(b => b.setAttribute("aria-pressed", (b.dataset.edition === "preview") === preview));
     terrain.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.place === id));
+    const text = preview && id === "stream_valley" ? "沿溪边找柳叔钓鱼。回家时先去风车集市，再从公共村道走进自家庭院。" : shot.desc;
+    const edition = preview ? "开发预览 · 尚未发布" : "正式版 v0.7.1";
+    const open = card.querySelector("[data-lightbox]");
     card.querySelector("h2").textContent = shot.name;
-    card.querySelector("p").textContent = shot.desc;
-    card.querySelector("img").src = card.querySelector("button").dataset.lightbox = shot.img;
-    card.querySelector("img").alt = shot.name;
-    const neighbors = edges.filter(pair => pair.includes(id)).flat().filter(other => other !== id);
-    card.querySelector(".connections").innerHTML = "可前往 " + neighbors.map(other =>
-      `<button data-place="${other}">${shots[other].name}</button>`).join("");
+    card.querySelector("p").textContent = text;
+    card.querySelector(".edition-name").textContent = edition;
+    open.dataset.caption = shot.name + " · " + edition;
+    open.dataset.description = text;
+    open.querySelector("img").src = open.dataset.lightbox = preview ? `preview/${id}.webp` : shot.img;
+    open.querySelector("img").alt = shot.name;
+    const neighbors = RESIDENTS.filter(person => (preview || !person.preview) &&
+      (person.spot.includes(shot.name) || (id === "mine" && person.id === "skeleton")));
+    card.querySelector(".meet").innerHTML = neighbors.map(person =>
+      `<a href="villagers.html?who=${person.id}"><img src="${person.portrait}" alt="">${person.name}</a>`).join("");
+    const junction = preview ? "windmill_market" : "cottage_yard";
+    const routes = [...paths, ["stream_valley", junction], ["starlight_hill", junction, preview ? "C101 37 100 78" : "Q80 30"]];
+    const exits = routes.filter(([a,b]) => a === id || b === id);
+    terrain.querySelector(".roads").innerHTML = exits.map(([a,b,curve = "L"]) =>
+      `<path d="M${places[a][0]} ${places[a][1]}${curve} ${places[b][0]} ${places[b][1]}"/>`).join("");
+    card.querySelector(".connections").innerHTML = "可前往 " + exits.map(([a,b]) => {
+      const next = a === id ? b : a;
+      return `<button data-place="${next}">${shots[next].name}</button>`;
+    }).join("");
   }
+  function navigate(id) {
+    selectPlace(id);
+    const url = new URL(location.href);
+    url.searchParams.set("place", id);
+    if (preview) url.searchParams.set("edition", "preview");
+    else url.searchParams.delete("edition");
+    history.replaceState(null, "", url);
+  }
+  versions.forEach(b => b.onclick = () => {
+    preview = b.dataset.edition === "preview";
+    navigate(current);
+  });
   document.querySelector(".atlas-map").onclick = e => {
     const button = e.target.closest("[data-place]");
     if (!button) return;
-    selectPlace(button.dataset.place);
+    navigate(button.dataset.place);
     if (!terrain.contains(button)) terrain.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
   };
-  selectPlace("station_path");
+  selectPlace(current);
 
   const storyMainImg = document.getElementById("story-main-img");
   const storyLabel = document.getElementById("story-beat-label");
