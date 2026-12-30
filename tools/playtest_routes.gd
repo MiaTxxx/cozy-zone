@@ -2,9 +2,9 @@ extends SceneTree
 
 # -- 0 repeats until stopped. Use portal destinations and actual spawn markers
 # without fades or autosaves. Interactions call game logic, not walking input.
-const ROUTE := ["station_path","stream_valley","cottage_yard","cottage_interior",
+const ROUTE := ["station_path","stream_valley","windmill_market","cottage_yard","cottage_interior",
 	"cottage_yard","windmill_market","mirror_lake","stream_valley","station_path",
-	"tiny_city","windmill_market","cottage_yard","starlight_hill","tiny_ski",
+	"tiny_city","windmill_market","cottage_yard","windmill_market","starlight_hill","tiny_ski",
 	"whispering_woods","mine","whispering_woods","mine","whispering_woods","station_path"]
 var gs
 var dm
@@ -74,7 +74,8 @@ func visit(id: String, repeat_visit: bool) -> bool:
 				player.exit_seat(true)
 				check(not player.is_sitting,"stand")
 		"windmill_market":
-			if not repeat_visit:
+			if not dm.is_active and not gs.get_flag("route_market_visited",false):
+				gs.set_flag("route_market_visited",true)
 				at("MarketStall_1").interact(player)
 				var pot=world.get_node_or_null("CookingPot")
 				check(pot!=null and pot.visible,"bakery")
@@ -93,7 +94,7 @@ func visit(id: String, repeat_visit: bool) -> bool:
 				var stock=gs.get_seed_shop_stock()[0]
 				var money=gs.coins
 				check(gs.buy_seed(stock.seed_id,stock.price) and gs.coins==money-stock.price,"seed price")
-			else:
+			elif gs.get_flag("route_delivered",false):
 				check(at("MarketStall_2")._catch_tip().contains("已交单"),"delivery hint stale")
 		"mirror_lake":
 			var boat=at("CoracleBoat")
@@ -119,6 +120,7 @@ func visit(id: String, repeat_visit: bool) -> bool:
 					dm._on_box_choice_selected(index)
 					selected=true
 					break
+			gs.set_flag("route_delivered",true)
 			check(selected and gs.coins==coins+35,"delivery reward")
 			check(gs.get_item_count("wheat")==wheat-1 and gs.get_item_count("fish")==fish-1,"delivery cost")
 			dm.force_close()

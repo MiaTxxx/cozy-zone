@@ -237,7 +237,12 @@ func _run() -> void:
 		await _wait(0.8)
 		_report["machines"] = (_gs.placed_machines as Array).size()
 		_nm.request_sleep_ready(true)
-		await _wait(3.5)
+		# Scene loading can delay a network frame. Observe the day-start event
+		# rather than sampling an arbitrary 3.5-second instant before settlement.
+		var settle_wait := 0.0
+		while not _day_received and settle_wait < 15.0:
+			await _wait(0.1)
+			settle_wait += 0.1
 		var s1_after: Dictionary = _gs.get_farm_plot("yard_plot_carrot")
 		_report["day"] = int(_gs.get("current_day"))
 		_report["farm_after"] = bool(s1_after.get("watered", false))

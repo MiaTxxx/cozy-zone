@@ -47,6 +47,15 @@ func _ready() -> void:
 	_refresh_marker()
 
 
+func set_work_post(pos: Vector2) -> void:
+	if _home_position.is_equal_approx(pos):
+		return
+	_home_position = pos
+	_target_cache.clear()
+	position = pos
+	velocity = Vector2.ZERO
+
+
 func get_schedule_target() -> Vector2:
 	if not schedule_enabled or actor_id == "skeleton":
 		return _home_position
@@ -63,7 +72,8 @@ func get_schedule_target() -> Vector2:
 	var raw := _home_position
 	match actor_id:
 		"blacksmith":
-			raw = [_home_position, _home_position + Vector2(-24, 0), _home_position + Vector2(40, 28), _home_position][phase]
+			# Keep the evening shop queue and north road clear.
+			raw = _home_position + Vector2(-24, 0) if phase == 1 else _home_position
 		"angler":
 			raw = [_home_position, _home_position + Vector2(0, 16), _home_position + Vector2(-24, 0), _home_position][phase]
 		"lumberjack":

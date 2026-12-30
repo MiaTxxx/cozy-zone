@@ -149,6 +149,19 @@ func _run_all() -> void:
 		var src := FileAccess.get_file_as_string(npc_script)
 		_check(src.contains('"item_id": chosen_item_id'), "%s passes item_id on MP gift" % npc_script.get_file())
 
+	# 7. Regression: trigger_impact_juice preserves player BASE_SPRITE_SCALE (0.4, 0.4)
+	var test_player := (load("res://scenes/entities/player.tscn") as PackedScene).instantiate()
+	root.add_child(test_player)
+	await process_frame
+	var p_sp := test_player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	_check(p_sp != null and p_sp.scale.is_equal_approx(Vector2(0.4, 0.4)), "Player starts at BASE_SPRITE_SCALE (0.4, 0.4)")
+	test_player.call("trigger_impact_juice", 2.0, 0.0)
+	test_player.call("trigger_impact_juice", 2.0, 0.0)
+	await create_timer(0.18).timeout
+	_check(p_sp != null and p_sp.scale.is_equal_approx(Vector2(0.4, 0.4)), "trigger_impact_juice preserves (0.4, 0.4) instead of scaling to (1, 1)")
+	test_player.queue_free()
+	await process_frame
+
 	# Clean exit with zero resource/ObjectDB leaks
 	dm.force_close()
 	root.get_node("AudioManager").stop_all()

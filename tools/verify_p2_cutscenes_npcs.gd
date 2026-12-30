@@ -116,7 +116,7 @@ func _run_all() -> void:
 	_check(all_pairs_ok, "All 10 NPC pair chatters return non-empty 2-line exchanges")
 
 	var dir: Array = gs.get_valley_npc_directory()
-	_check(dir.size() == 14, "Valley NPC directory lists all 14 residents (got %d)" % dir.size())
+	_check(dir.size() == 15, "Valley NPC directory lists all 15 residents (got %d)" % dir.size())
 
 	# 6. Overworld pair chatter bubble spawning in stream_valley (Painter + Florist)
 	gs.current_weather = "sunny"

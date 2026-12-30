@@ -82,16 +82,16 @@ func _run() -> void:
 	var mb_str := JSON.stringify(mb_story)
 	_check(not ("凌晨两点的晚安" in mb_str) and not ("手机" in mb_str), "facility_mailbox no longer references modern smartphone essay")
 
-	# 6. NpcDialogueBank: 14 NPCs >= 8 unique lines + unique 4-tier gift reactions
+	# 6. NpcDialogueBank: 15 NPCs >= 8 unique lines + unique 4-tier gift reactions
 	var bank := load("res://scripts/utils/npc_dialogue_bank.gd") as Script
-	var all_npcs := ["companion", "station_master", "florist", "painter", "grandma", "farmer", "blacksmith", "angler", "lumberjack", "goblin", "skeleton", "city_grocer", "city_courier", "yeti"]
+	var all_npcs := ["companion", "station_master", "florist", "painter", "grandma", "farmer", "blacksmith", "angler", "lumberjack", "goblin", "skeleton", "city_grocer", "city_courier", "yeti", "wenjing"]
 	var loved_lines := {}
 	for nid in all_npcs:
 		var lines: Array = (bank.get("DAILY_LINES") as Dictionary).get(nid, [])
 		_check(lines.size() >= 8, "NPC %s has >= 8 daily lines (got %d)" % [nid, lines.size()])
 		var r_love: String = bank.call("get_gift_line", nid, "loved")
 		loved_lines[r_love] = true
-	_check(loved_lines.size() == 14, "All 14 NPCs have unique loved gift reactions (got %d unique)" % loved_lines.size())
+	_check(loved_lines.size() == 15, "All 15 NPCs have unique loved gift reactions (got %d unique)" % loved_lines.size())
 
 	# 7. Fast-grow crop cadence (parsnip gains +2 per watered day)
 	gs.reset_new_game("作物测试", "boy", "spring", "sunny", true)

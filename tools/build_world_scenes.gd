@@ -395,6 +395,16 @@ func _add_cherry(ysort: Node2D, root: Node2D, idx: int, tile_pos: Vector2) -> vo
 func _add_bush(ysort: Node2D, root: Node2D, idx: int, tile_pos: Vector2) -> void:
 	_add_prop_obstacle(ysort, root, "BushLarge_%d" % idx, TEX_BUSH, tile_pos * 16.0, Vector2(0, -12), Vector2(22, 8), Vector2(0, 2), Vector2(0.5, 0.5))
 
+func _add_valley_stop(ysort: Node2D, root: Node2D, stop_name: String, pos: Vector2) -> void:
+	var stop = load("res://scripts/entities/valley_stop.gd").new()
+	stop.name = stop_name
+	stop.position = pos
+	stop.collision_layer = 4
+	stop.collision_mask = 0
+	ysort.add_child(stop)
+	stop.owner = root
+
+
 func _add_sign(ysort: Node2D, root: Node2D, s_name: String, tile_pos: Vector2, text: String) -> void:
 	var sign := SIGN_SCENE.instantiate()
 	sign.name = s_name
@@ -913,6 +923,8 @@ func _separate_spawns_from_portals(root: Node) -> void:
 
 func _add_terrain_art(root: Node) -> void:
 	var path := "res://assets/maps/%s.png" % root.get("scene_id")
+	if root.get("scene_id") == "starlight_hill":
+		path = "res://assets/maps/starlight_hill_quality_v1.png"
 	if not ResourceLoader.exists(path):
 		return
 	var art := TextureRect.new()
@@ -945,6 +957,7 @@ func _paint_dirt_rect_off(ground: TileMapLayer, x0: int, y0: int, x1: int, y1: i
 func _save_scene(root: Node, path: String) -> void:
 	_separate_spawns_from_portals(root)
 	_add_terrain_art(root)
+	load("res://scripts/world/map_composition.gd").configure(root)
 	var packed := PackedScene.new()
 	var err := packed.pack(root)
 	if err != OK:
@@ -1045,7 +1058,7 @@ func _build_station_path() -> void:
 	_add_bush(ysort, root, 1, _sv(Vector2(14, 15), ox, oy))
 	_add_bush(ysort, root, 2, _sv(Vector2(25, 8), ox, oy))
 
-	_add_sign(ysort, root, "StationSign", _sv(Vector2(15.5, 10.0), ox, oy), "林间小站\n← 晴空微缩小镇 | 北行 ↑ 微风松林 | 东行 → 溪流花谷")
+	_add_sign(ysort, root, "StationSign", _sv(Vector2(15.5, 10.0), ox, oy), "林间小站\n↓ 晴空微缩小镇 | 北行 ↑ 微风松林 | 东行 → 溪流花谷")
 
 	var npc := COMPANION_SCENE.instantiate()
 	npc.name = "CompanionNPC"
@@ -1063,7 +1076,7 @@ func _build_station_path() -> void:
 	_add_farm_animal(ysort, root, "AmbientBird_2", tex_bird, _sv(Vector2(27.0, 14.5), ox, oy), 18.0, 4, "", "", "小雀")
 	_add_gatherable(ysort, root, "StationDigSpot", "station_dig_1", "dig", "", "iron_ore", _sv(Vector2(24.5, 16.0), ox, oy), 1, 40.0, "", "挖掘小站闪光点")
 	_add_gatherable(ysort, root, "CommunityCenterChest", "station_community_center", "facility", "community_chest", "", _sv(Vector2(14.5, 13.2), ox, oy), 1, 0.0, "facility_community_center", "向社区中心捐赠收集包")
-	_add_gatherable(ysort, root, "SpringFestivalStall", "station_festival_stall", "facility", "festival_stall", "", _sv(Vector2(18.0, 8.6), ox, oy), 1, 0.0, "facility_festival_stall", "春季花祭摊位", Vector2(0.85, 0.85))
+	_add_gatherable(ysort, root, "SpringFestivalStall", "station_festival_stall", "facility", "festival_stall", "", Vector2(66.0, 36.5), 1, 0.0, "facility_festival_stall", "春季花祭摊位", Vector2(0.85, 0.85))
 	_add_gatherable(ysort, root, "MinecartStation", "station_minecart", "facility", "minecart", "", _sv(Vector2(20.5, 9.5), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 	_add_tree_variant(ysort, root, "StationSpruce_1", "station_spruce_1", "tree_spruce", _sv(Vector2(3.0, 14.5), ox, oy), "砍伐云杉松")
 	_add_tree_variant(ysort, root, "StationSpruce_2", "station_spruce_2", "tree_spruce", _sv(Vector2(18.0, 4.5), ox, oy), "砍伐云杉松")
@@ -1126,7 +1139,7 @@ func _build_station_path() -> void:
 	_add_stone_pad(ground, 57, 20, 69, 25)
 	_add_deco_shelter(ysort, root, "StationShelter_Depot", Vector2(63.0, 23.0))
 	_add_deco_bin(ysort, root, "ProduceBin_Stn1", Vector2(59.0, 23.5))
-	_add_deco_bin(ysort, root, "ProduceBin_Stn2", Vector2(60.8, 23.5))
+	_add_deco_bin(ysort, root, "ProduceBin_Stn2", Vector2(63.0, 26.625))
 	_add_deco_stall(ysort, root, "MarketStall_Stn", Vector2(67.0, 23.5))
 	_add_stone_pad(ground, 38, 34, 58, 40)
 	_add_pavilion(ysort, root, "WoodPavilion_Park", Vector2(48.0, 37.2))
@@ -1134,13 +1147,15 @@ func _build_station_path() -> void:
 	_add_deco_stall(ysort, root, "MarketStall_Park", Vector2(54.5, 37.5))
 
 	_add_spawn(m["spawns"], root, "DefaultSpawn", _sv(Vector2(8.0, 9.5), ox, oy) * 16.0)
-	_add_spawn(m["spawns"], root, "FromCity", Vector2(4.5 * 16.0, 30.0 * 16.0))
+	_add_spawn(m["spawns"], root, "FromCity", Vector2(816, 856))
 	_add_spawn(m["spawns"], root, "FromValley", Vector2(91.5 * 16.0, 30.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromWoods", Vector2(51.0 * 16.0, 4.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(20.5, 11.0), ox, oy) * 16.0)
-	_add_portal(m["portals"], root, "ToTinyCity", Vector2(0.5 * 16.0, 30.0 * 16.0), "tiny_city", "FromStation")
+	_add_portal(m["portals"], root, "ToTinyCity", Vector2(816, 920), "tiny_city", "FromStation", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToStreamValley", Vector2(95.5 * 16.0, 30.0 * 16.0), "stream_valley", "FromStation")
 	_add_portal(m["portals"], root, "ToWhisperingWoods", Vector2(51.0 * 16.0, 0.5 * 16.0), "whispering_woods", "FromStation", Vector2(56, 16))
+	_add_valley_stop(ysort, root, "MealSlip", Vector2(476, 404))
+	_add_valley_stop(ysort, root, "DepotShelf", Vector2(977, 400))
 	_save_scene(root, "res://scenes/world/station_path.tscn")
 
 
@@ -1205,19 +1220,19 @@ func _build_stream_valley() -> void:
 	_add_bush(ysort, root, 1, _sv(Vector2(10, 8), ox, oy))
 	_add_bush(ysort, root, 2, _sv(Vector2(25, 19), ox, oy))
 
-	_add_sign(ysort, root, "ValleySign", _sv(Vector2(15.0, 10.0), ox, oy), "溪流花谷\n← 林间小站 | 南下 ↓ 镜湖浅滩 | 东行 → 橡树小屋庭院")
+	_add_sign(ysort, root, "ValleySign", _sv(Vector2(15.0, 10.0), ox, oy), "溪流花谷\n← 林间小站 | 南下 ↓ 镜湖浅滩 | 东行 → 村口老树与院门")
 
 	_add_flower(ysort, root, "valley_flower_1", _sv(Vector2(26.5, 7.5), ox, oy))
 	_add_flower(ysort, root, "valley_flower_2", _sv(Vector2(31.5, 15.5), ox, oy))
 	_add_flower(ysort, root, "valley_flower_3", _sv(Vector2(24.5, 18.0), ox, oy))
 
-	_add_villager(ysort, root, "VillagerPainter", "painter", _sv(Vector2(15.0, 7.5), ox, oy), Vector2(0, 22))
+	_add_villager(ysort, root, "VillagerPainter", "painter", Vector2(748, 433) / 16.0, Vector2(0, 22))
 	_add_villager(ysort, root, "VillagerFlorist", "florist", _sv(Vector2(29.5, 10.0), ox, oy), Vector2(26, 0))
 	_add_sunnyside_actor(
 		ysort, root, "AnglerNPC", "angler", "npc_angler_hub", "和钓客柳叔聊聊",
 		_sv(Vector2(16.2, 9.2), ox, oy), "met_angler"
 	)
-	_add_gatherable(ysort, root, "ValleyFishSpot", "valley_fish_1", "fish_spot", "", "fish", _sv(Vector2(17.5, 14.5), ox, oy), 1, 12.0, "", "在溪边抛竿垂钓")
+	_add_gatherable(ysort, root, "ValleyFishSpot", "valley_fish_1", "fish_spot", "", "fish", Vector2(803, 608) / 16.0, 1, 12.0, "", "在溪边抛竿垂钓")
 	_add_gatherable(ysort, root, "ValleyBerryBush", "valley_berry_1", "forage", "apple_bush", "apple_berry", _sv(Vector2(23.5, 6.5), ox, oy), 1, 35.0, "", "采摘果香红莓", Vector2(0.8, 0.8))
 	_add_tree_variant(ysort, root, "ValleySpruce_1", "valley_spruce_1", "tree_spruce", _sv(Vector2(4.0, 16.0), ox, oy), "砍伐云杉松")
 	_add_tree_variant(ysort, root, "ValleySpruce_2", "valley_spruce_2", "tree_spruce", _sv(Vector2(24.0, 4.5), ox, oy), "砍伐云杉松")
@@ -1293,17 +1308,19 @@ func _build_stream_valley() -> void:
 	_add_fence_rect(decor, 67, 17, 81, 25, 73, 76, "south")
 	_add_deco_cottage(ysort, root, "CottageFlorist", Vector2(72.0, 20.5))
 	_add_deco_stall(ysort, root, "MarketStall_Florist", Vector2(78.5, 22.5))
-	_add_deco_bin(ysort, root, "ProduceBin_Val", Vector2(76.0, 23.2))
+	_add_deco_bin(ysort, root, "ProduceBin_Val", Vector2(73.5, 23.875))
 	_add_stone_pad(ground, 68, 42, 78, 48)
 	_add_pavilion(ysort, root, "WoodPavilion_ValSE", Vector2(73.0, 45.0))
 
 	_add_spawn(m["spawns"], root, "DefaultSpawn", _sv(Vector2(4.0, 12.0), ox, oy) * 16.0)
+	_add_spawn(m["spawns"], root, "FromMarket", Vector2(1624, 512))
 	_add_spawn(m["spawns"], root, "FromStation", Vector2(4.5 * 16.0, 32.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromYard", Vector2(101.5 * 16.0, 32.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromLake", Vector2(48.5 * 16.0, 59.5 * 16.0))
 	_add_portal(m["portals"], root, "ToStationPath", Vector2(0.5 * 16.0, 32.0 * 16.0), "station_path", "FromValley")
-	_add_portal(m["portals"], root, "ToCottageYard", Vector2(105.5 * 16.0, 32.0 * 16.0), "cottage_yard", "FromValley")
+	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(1688, 512), "windmill_market", "FromValley", Vector2(16, 56))
 	_add_portal(m["portals"], root, "ToMirrorLake", Vector2(48.5 * 16.0, 63.5 * 16.0), "mirror_lake", "FromValley", Vector2(56, 16))
+	_add_valley_stop(ysort, root, "WaterMark", Vector2(825, 432))
 	_save_scene(root, "res://scenes/world/stream_valley.tscn")
 
 
@@ -1423,7 +1440,7 @@ func _build_cottage_yard() -> void:
 	_add_cherry(ysort, root, 2, _sv(Vector2(7.0, 17.0), ox, oy))
 	_add_bush(ysort, root, 1, _sv(Vector2(28.0, 16.0), ox, oy))
 
-	_add_sign(ysort, root, "YardSign", _sv(Vector2(9.0, 9.0), ox, oy), "橡树小屋庭院\n北上 ↑ 星光山丘 | 南下 ↓ 风车集市 | 东行 → 四季农场")
+	_add_sign(ysort, root, "YardSign", _sv(Vector2(9.0, 9.0), ox, oy), "橡树小屋庭院\n南出院门 ↓ 公共村道、集市、花谷与山丘 | 东行 → 四季农场")
 	_add_sign(ysort, root, "FarmSign", _sv(Vector2(31.5, 13.0), ox, oy), "阿禾的四季农场\nE 播种 / 浇水 / 收获")
 
 	var farmer := FARMER_NPC_SCENE.instantiate()
@@ -1441,8 +1458,8 @@ func _build_cottage_yard() -> void:
 	_add_farm_animal(ysort, root, "FarmChickenA", TEX_CHICKEN, _sv(Vector2(35.5, 16.0), ox, oy), 20.0, 4, "yard_chicken_a", "egg", "小花鸡")
 	_add_farm_animal(ysort, root, "FarmChickenB", TEX_CHICKEN, _sv(Vector2(40.0, 17.0), ox, oy), 16.0, 4, "yard_chicken_b", "egg", "小黄鸡")
 	_add_farm_animal(ysort, root, "FarmDuck", TEX_DUCK, _sv(Vector2(35.0, 17.5), ox, oy), 8.0, 4, "yard_duck", "egg", "小水鸭")
-	_add_farm_animal(ysort, root, "FarmSheep", TEX_SHEEP, _sv(Vector2(37.5, 18.0), ox, oy), 14.0, 4, "yard_sheep", "wool", "绵绵羊")
-	_add_farm_animal(ysort, root, "FarmCow", TEX_COW, _sv(Vector2(39.5, 15.5), ox, oy), 18.0, 4, "yard_cow", "milk", "花奶牛")
+	_add_farm_animal(ysort, root, "FarmSheep", TEX_SHEEP, Vector2(112, 52), 14.0, 4, "yard_sheep", "wool", "绵绵羊")
+	_add_farm_animal(ysort, root, "FarmCow", TEX_COW, Vector2(117, 49), 18.0, 4, "yard_cow", "milk", "花奶牛")
 	_add_farm_animal(ysort, root, "FarmPig", tex_pig, _sv(Vector2(36.0, 15.5), ox, oy), 14.0, 4, "yard_pig", "mushroom_red", "小粉猪")
 
 	_add_shipping_crate(ysort, root, "YardShippingCrate", _sv(Vector2(46.375, 10.0), ox, oy))
@@ -1574,7 +1591,7 @@ func _build_cottage_yard() -> void:
 	_add_sheet4_building(ysort, root, "GreenhouseOrchard", 0, Vector2(115.0, 22.0), 82.0)
 	_add_deco_well(ysort, root, "DecoWell_NE", Vector2(106.0, 22.0))
 	_add_deco_bin(ysort, root, "ProduceBin_NE1", Vector2(119.5, 22.5))
-	_add_deco_bin(ysort, root, "ProduceBin_NE2", Vector2(121.5, 22.5))
+	_add_deco_bin(ysort, root, "ProduceBin_NE2", Vector2(124.0, 22.5))
 	_add_deco_stall(ysort, root, "MarketStall_Orchard", Vector2(125.0, 21.8))
 	# 2. NW Timber & Workshop Yard
 	_add_fence_rect(decor, 19, 18, 41, 31, 29, 32, "south")
@@ -1586,10 +1603,6 @@ func _build_cottage_yard() -> void:
 	_add_fence_rect(decor, 98, 44, 127, 54, 48, 51, "west")
 	_add_deco_cottage(ysort, root, "CottageBarn", Vector2(106.0, 45.8))
 	_add_deco_well(ysort, root, "DecoWell_SE", Vector2(113.0, 46.5))
-	_add_farm_animal(ysort, root, "PastureCow_1", TEX_COW, Vector2(117.0, 49.0), 20.0, 4, "", "", "花奶牛")
-	_add_farm_animal(ysort, root, "PastureCow_2", TEX_COW, Vector2(122.0, 51.0), 18.0, 4, "", "", "花奶牛")
-	_add_farm_animal(ysort, root, "PastureSheep_1", TEX_SHEEP, Vector2(104.0, 51.0), 16.0, 4, "", "", "绵绵羊")
-	_add_farm_animal(ysort, root, "PastureSheep_2", TEX_SHEEP, Vector2(112.0, 52.0), 16.0, 4, "", "", "绵绵羊")
 	# 4. SW Garden Pavilion Terrace
 	_add_stone_pad(ground, 28, 44, 42, 50)
 	_add_pavilion(ysort, root, "WoodPavilion_SW", Vector2(35.0, 47.0))
@@ -1602,8 +1615,6 @@ func _build_cottage_yard() -> void:
 	_add_spawn(m["spawns"], root, "FromInterior", _sv(Vector2(20.5, 9.8), ox, oy) * 16.0)
 	_add_spawn(m["spawns"], root, "FromInteriorFarm", _sv(Vector2(31.8, 11.2), ox, oy) * 16.0)
 
-	_add_portal(m["portals"], root, "ToStreamValley", Vector2(0.5 * 16.0, 37.0 * 16.0), "stream_valley", "FromYard")
-	_add_portal(m["portals"], root, "ToStarlightHill", Vector2(70.5 * 16.0, 0.5 * 16.0), "starlight_hill", "FromYard", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(67.5 * 16.0, 79.5 * 16.0), "windmill_market", "FromYard", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToCottageInterior", _sv(Vector2(20.5, 8.5), ox, oy) * 16.0, "cottage_interior", "FromYard", Vector2(28, 12))
 	_add_portal(m["portals"], root, "ToCottageSunroom", _sv(Vector2(30.8, 8.5), ox, oy) * 16.0, "cottage_interior", "FromFarm", Vector2(20, 16))
@@ -1734,7 +1745,7 @@ func _build_whispering_woods() -> void:
 
 	# NW Mine Glade & Skeleton sparring (shifted)
 	_add_prop_obstacle(ysort, root, "MineEntrance", load("res://assets/sprites/props/sunnyside/mine_entrance.png"), _sv(Vector2(8.0, 3.8), ox, oy) * 16.0, Vector2(0, -16), Vector2(40, 20), Vector2(0, -2))
-	_add_prop_obstacle(ysort, root, "Minecart", load("res://assets/sprites/props/sunnyside/minecart.png"), _sv(Vector2(10.2, 4.5), ox, oy) * 16.0, Vector2(0, -10), Vector2(14, 12), Vector2(0, -2))
+	_add_prop_obstacle(ysort, root, "Minecart", load("res://assets/sprites/props/sunnyside/minecart.png"), Vector2(44.25, 24.125) * 16.0, Vector2(0, -10), Vector2(14, 12), Vector2(0, -2))
 	_add_sunnyside_actor(
 		ysort, root, "SkeletonNPC", "skeleton", "npc_skeleton_hub", "和矿洞小骷髅咔咔切磋",
 		_sv(Vector2(8.0, 5.6), ox, oy), "won_skeleton_spar"
@@ -1839,7 +1850,7 @@ func _build_whispering_woods() -> void:
 	_add_flower(ysort, root, "woods_flower_4", Vector2(24.0, 44.0))
 	_add_flower(ysort, root, "woods_flower_5", Vector2(78.0, 18.0))
 	_add_flower(ysort, root, "woods_flower_6", Vector2(70.0, 48.0))
-	_add_scenic_bench(ysort, root, "WoodsBench_W", Vector2(15.0, 30.2), "bench_woods_glade")
+	_add_scenic_bench(ysort, root, "WoodsBench_W", Vector2(19.75, 33.1875), "bench_woods_glade")
 	_add_scenic_bench(ysort, root, "WoodsBench_E", Vector2(85.0, 30.2), "bench_woods_glade")
 	_add_farm_animal(ysort, root, "BlinkingBushEyes_3", tex_blink, Vector2(18.0, 20.0), 0.0, 12, "", "", "树丛微光")
 	_add_farm_animal(ysort, root, "BlinkingBushEyes_4", tex_blink, Vector2(82.0, 44.0), 0.0, 12, "", "", "树丛微光")
@@ -1925,9 +1936,9 @@ func _build_starlight_hill() -> void:
 	_add_bush(ysort, root, 1, _sv(Vector2(11.5, 15.5), ox, oy))
 	_add_bush(ysort, root, 2, _sv(Vector2(27.0, 15.5), ox, oy))
 
-	_add_gatherable(ysort, root, "WinterFestivalStall", "hill_festival_stall", "facility", "festival_stall", "", _sv(Vector2(22.0, 7.0), ox, oy), 1, 0.0, "facility_festival_stall", "星光夜摊位", Vector2(0.85, 0.85))
+	_add_gatherable(ysort, root, "WinterFestivalStall", "hill_festival_stall", "facility", "festival_stall", "", Vector2(63.0, 30.75), 1, 0.0, "facility_festival_stall", "星光夜摊位", Vector2(0.85, 0.85))
 	_add_scenic_bench(ysort, root, "HillBench", _sv(Vector2(23.2, 8.2), ox, oy), "bench_starlight_hill")
-	_add_sign(ysort, root, "HillSign", _sv(Vector2(15.5, 11.2), ox, oy), "星光山丘\n← 微风松林 | 东北 ↑ 云顶滑雪场 | 南下 ↓ 橡树小屋庭院")
+	_add_sign(ysort, root, "HillSign", _sv(Vector2(15.5, 11.2), ox, oy), "星光山丘\n← 微风松林 | 东北 ↑ 云顶滑雪场 | 南下 ↓ 村口老树与集市")
 
 	_add_gatherable(ysort, root, "HillCampfire", "hill_campfire", "facility", "campfire", "", _sv(Vector2(16.0, 7.8), ox, oy), 1, 0.0, "facility_campfire", "在山丘篝火旁取暖", Vector2(0.75, 0.75))
 	_add_animated_prop(ysort, root, "HillCampfireFlame", "res://assets/sprites/vfx/fire_02_strip4.png", 4, 8.0, _sv(Vector2(16.0, 6.5), ox, oy), Vector2(1.2, 1.2), 4)
@@ -2002,12 +2013,13 @@ func _build_starlight_hill() -> void:
 	_add_deco_campfire(ysort, root, "Campfire_HillE", Vector2(84.5, 38.5))
 
 	_add_spawn(m["spawns"], root, "DefaultSpawn", _sv(Vector2(19.5, 11.5), ox, oy) * 16.0)
+	_add_spawn(m["spawns"], root, "FromMarket", Vector2(808, 856))
 	_add_spawn(m["spawns"], root, "FromWoods", Vector2(4.5 * 16.0, 30.0 * 16.0))
 	_add_spawn(m["spawns"], root, "FromYard", Vector2(50.5 * 16.0, 53.5 * 16.0))
 	_add_spawn(m["spawns"], root, "FromSki", Vector2(62.5 * 16.0, 4.5 * 16.0))
 
 	_add_portal(m["portals"], root, "ToWhisperingWoods", Vector2(0.5 * 16.0, 30.0 * 16.0), "whispering_woods", "FromHill")
-	_add_portal(m["portals"], root, "ToCottageYard", Vector2(50.5 * 16.0, 57.5 * 16.0), "cottage_yard", "FromHill", Vector2(56, 16))
+	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(808, 920), "windmill_market", "FromHill", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToTinySki", Vector2(62.5 * 16.0, 0.5 * 16.0), "tiny_ski", "FromHill", Vector2(56, 16))
 
 	_save_scene(root, "res://scenes/world/starlight_hill.tscn")
@@ -2110,7 +2122,7 @@ func _build_mirror_lake() -> void:
 	_add_scenic_bench(ysort, root, "LakeBench", _sv(Vector2(19.2, 6.0), ox, oy), "bench_mirror_lake")
 	_add_sign(ysort, root, "LakeSign", _sv(Vector2(13.2, 6.5), ox, oy), "镜湖浅滩\n北返 ↑ 溪流花谷 | 东行 → 风车集市")
 
-	_add_gatherable(ysort, root, "SummerFestivalStall", "lake_festival_stall", "facility", "festival_stall", "", _sv(Vector2(20.5, 7.2), ox, oy), 1, 0.0, "facility_festival_stall", "夏夜灯会摊位", Vector2(0.85, 0.85))
+	_add_gatherable(ysort, root, "SummerFestivalStall", "lake_festival_stall", "facility", "festival_stall", "", Vector2(67.0, 26.0), 1, 0.0, "facility_festival_stall", "夏夜灯会摊位", Vector2(0.85, 0.85))
 	_add_cherry(ysort, root, 1, _sv(Vector2(9.5, 4.8), ox, oy))
 	_add_cherry(ysort, root, 2, _sv(Vector2(30.5, 5.2), ox, oy))
 	_add_oak(ysort, root, 1, _sv(Vector2(4.0, 11.5), ox, oy))
@@ -2129,7 +2141,7 @@ func _build_mirror_lake() -> void:
 	ysort.add_child(boat)
 	boat.owner = root
 
-	_add_gatherable(ysort, root, "LakeIsletChest", "lake_islet_chest", "chest", "water_chest", "crystal_gem", _sv(Vector2(24.0, 12.0), ox, oy), 1, 0.0, "", "开启湖心沉箱")
+	_add_gatherable(ysort, root, "LakeIsletChest", "lake_islet_chest", "chest", "water_chest", "crystal_gem", Vector2(57.5, 36.0), 1, 0.0, "", "开启湖心沉箱")
 	_add_gatherable(ysort, root, "LakeFishSpot_1", "lake_fish_1", "fish_spot", "", "fish", _sv(Vector2(11.5, 10.5), ox, oy), 1, 12.0, "", "在北岸浅滩垂钓")
 	_add_gatherable(ysort, root, "LakeFishSpot_2", "lake_fish_2", "fish_spot", "", "fish", _sv(Vector2(27.0, 20.75), ox, oy), 1, 12.0, "", "在南岸浅滩垂钓")
 	_add_gatherable(ysort, root, "LakeFishSpot_3", "lake_fish_3", "fish_spot", "", "fish", _sv(Vector2(20.0, 10.5), ox, oy), 1, 12.0, "", "在湖堤边抛竿垂钓")
@@ -2288,8 +2300,8 @@ func _build_windmill_market() -> void:
 	# Core windmill, stalls, blacksmith & 7 market plots (shifted)
 	_add_windmill(ysort, root, "Windmill", _sv(Vector2(20.5, 8.2), ox, oy))
 	_add_animated_prop(ysort, root, "WindmillSails", "res://assets/sprites/props/sunnyside/windmill_sails_strip9.png", 9, 8.0, _sv(Vector2(20.5, 4.8), ox, oy), Vector2(0.78, 0.78), 4)
-	_add_gatherable(ysort, root, "MarketStall_1", "market_bakery", "facility", "bakery", "", _sv(Vector2(15.5, 10.8), ox, oy), 1, 0.0, "facility_stove", "面包坊 · 使用料理台")
-	_add_gatherable(ysort, root, "MarketSeedShop", "market_seed_shop", "facility", "seed_shop", "", _sv(Vector2(15.5, 14.6), ox, oy), 1, 0.0, "facility_seed_shop", "在种子铺选购当季种子")
+	_add_gatherable(ysort, root, "MarketStall_1", "market_bakery", "facility", "bakery", "", _sv(Vector2(17.0, 10.8), ox, oy), 1, 0.0, "facility_stove", "面包坊 · 使用料理台")
+	_add_gatherable(ysort, root, "MarketSeedShop", "market_seed_shop", "facility", "seed_shop", "", _sv(Vector2(17.0, 16.0), ox, oy), 1, 0.0, "facility_seed_shop", "在种子铺选购当季种子")
 	_add_gatherable(ysort, root, "MarketStall_2", "market_fish_market", "facility", "fish_market", "", _sv(Vector2(25.5, 10.8), ox, oy), 1, 0.0, "facility_fish_market", "鱼市 · 查询渔获估价")
 	_add_gatherable(ysort, root, "MinecartStation", "market_minecart", "facility", "minecart", "", _sv(Vector2(29.0, 10.8), ox, oy), 1, 0.0, "facility_minecart", "乘坐山谷矿车快线")
 
@@ -2310,10 +2322,10 @@ func _build_windmill_market() -> void:
 		_add_market_plot(ysort, root, "market_plot_" + cid, cid, _sv(Vector2(17.0 + float(i) * 1.5, 18.5), ox, oy))
 	_add_shipping_crate(ysort, root, "MarketShippingCrate", _sv(Vector2(28.75, 14.75), ox, oy))
 
-	_add_gatherable(ysort, root, "AutumnFestivalStall", "market_festival_stall", "facility", "festival_stall", "", _sv(Vector2(25.5, 14.6), ox, oy), 1, 0.0, "facility_festival_stall", "丰收祭摊位", Vector2(0.85, 0.85))
+	_add_gatherable(ysort, root, "AutumnFestivalStall", "market_festival_stall", "facility", "festival_stall", "", Vector2(67.5, 35.375), 1, 0.0, "facility_festival_stall", "丰收祭摊位", Vector2(0.85, 0.85))
 	_add_scenic_bench(ysort, root, "MarketBench", _sv(Vector2(20.5, 14.5), ox, oy), "bench_windmill_market")
 	_add_gatherable(ysort, root, "MarketQuestBoard", "market_quest_board", "facility", "quest_board", "", _sv(Vector2(23.0, 13.0), ox, oy), 1, 0.0, "facility_quest_board", "查看今日委托板")
-	_add_sign(ysort, root, "MarketSign", _sv(Vector2(11.5, 10.0), ox, oy), "风车集市\n← 镜湖浅滩 | 北返 ↑ 橡树小屋庭院 | 东行 → 晴空微缩小镇")
+	_add_sign(ysort, root, "MarketSign", _sv(Vector2(11.5, 10.0), ox, oy), "风车集市\n← 镜湖 | 北 ↑ 村口、庭院与山丘 | 南 ↓ 小镇货运路")
 
 	_add_oak(ysort, root, 1, _sv(Vector2(6.5, 6.5), ox, oy))
 	_add_oak(ysort, root, 2, _sv(Vector2(8.0, 18.5), ox, oy))
@@ -2384,7 +2396,7 @@ func _build_windmill_market() -> void:
 
 	# Full pastoral market village architecture
 	_add_deco_cottage(ysort, root, "CottageVillage_NW", Vector2(28.0, 21.5))
-	_add_deco_cottage(ysort, root, "CottageVillage_NE", Vector2(68.0, 21.5))
+	_add_deco_cottage(ysort, root, "CottageVillage_NE", Vector2(63.0, 23.5))
 	_add_deco_well(ysort, root, "DecoWell_North", Vector2(75.0, 22.5))
 	_add_windmill(ysort, root, "Windmill_East", Vector2(82.0, 21.5))
 	_add_animated_prop(ysort, root, "WindmillSails_East", "res://assets/sprites/props/sunnyside/windmill_sails_strip9.png", 9, 8.0, Vector2(82.0, 18.1), Vector2(0.78, 0.78), 4)
@@ -2393,20 +2405,32 @@ func _build_windmill_market() -> void:
 	_add_deco_campfire(ysort, root, "Campfire_MarketW", Vector2(28.0, 35.5))
 	_add_sheet4_building(ysort, root, "GreenhouseMarket", 0, Vector2(79.0, 37.0), 82.0)
 	_add_deco_stall(ysort, root, "MarketStall_East1", Vector2(72.0, 37.5))
+	ysort.get_node("MarketStall_East1").set_script(preload("res://scripts/entities/market_tea_stall.gd"))
 	_add_deco_stall(ysort, root, "MarketStall_East2", Vector2(85.5, 37.5))
 	_add_deco_bin(ysort, root, "ProduceBin_Mkt", Vector2(75.0, 38.5))
 	_add_stone_pad(ground, 19, 42, 29, 48)
 	_add_deco_well(ysort, root, "DecoWell_SW", Vector2(28.0, 46.0))
 
 	_add_spawn(m["spawns"], root, "DefaultSpawn", _sv(Vector2(20.5, 12.8), ox, oy) * 16.0)
-	_add_spawn(m["spawns"], root, "FromYard", Vector2(47.5 * 16.0, 4.5 * 16.0))
+	_add_spawn(m["spawns"], root, "FromValley", Vector2(72, 232))
+	_add_spawn(m["spawns"], root, "FromHill", Vector2(760, 72))
+	_add_spawn(m["spawns"], root, "FromYard", Vector2(1040, 240))
+	_add_spawn(m["spawns"], root, "FromMill", Vector2(856, 478))
+	_add_spawn(m["spawns"], root, "FromBakery", Vector2(826, 507))
+	# The two market interiors are authored separately. Keep the street counter.
+	var bakery_door = load("res://scenes/entities/bakery_door.tscn").instantiate()
+	bakery_door.position = Vector2(826, 490)
+	ysort.add_child(bakery_door)
+	bakery_door.owner = root
 	_add_spawn(m["spawns"], root, "FromLake", Vector2(4.5 * 16.0, 32.0 * 16.0))
-	_add_spawn(m["spawns"], root, "FromCity", Vector2(101.5 * 16.0, 32.0 * 16.0))
+	_add_spawn(m["spawns"], root, "FromCity", Vector2(760, 952))
 	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(29.0, 12.2), ox, oy) * 16.0)
 
-	_add_portal(m["portals"], root, "ToCottageYard", Vector2(47.5 * 16.0, 0.5 * 16.0), "cottage_yard", "FromMarket", Vector2(56, 16))
+	_add_portal(m["portals"], root, "ToCottageYard", Vector2(1104, 232), "cottage_yard", "FromMarket", Vector2(32, 38))
 	_add_portal(m["portals"], root, "ToMirrorLake", Vector2(0.5 * 16.0, 32.0 * 16.0), "mirror_lake", "FromMarket")
-	_add_portal(m["portals"], root, "ToTinyCity", Vector2(105.5 * 16.0, 32.0 * 16.0), "tiny_city", "FromMarket")
+	_add_portal(m["portals"], root, "ToTinyCity", Vector2(760, 1016), "tiny_city", "FromMarket", Vector2(56, 16))
+	_add_portal(m["portals"], root, "ToStreamValley", Vector2(8, 232), "stream_valley", "FromMarket", Vector2(16, 56))
+	_add_portal(m["portals"], root, "ToStarlightHill", Vector2(760, 8), "starlight_hill", "FromMarket", Vector2(56, 16))
 
 	_save_scene(root, "res://scenes/world/windmill_market.tscn")
 
@@ -2660,8 +2684,8 @@ func _build_tiny_city() -> void:
 	van.name = "CityShuttleVan"
 	van.set_script(CITY_VEHICLE_SCRIPT)
 	van.set("vehicle_texture", load("res://assets/sprites/city/city_van.png"))
-	van.set("start_pos", Vector2(4.0 * 16.0, (11.4 + oy) * 16.0))
-	van.set("end_pos", Vector2(95.5 * 16.0, (11.4 + oy) * 16.0))
+	van.set("start_pos", Vector2(4.0 * 16.0, (11.0 + oy) * 16.0))
+	van.set("end_pos", Vector2(91.0 * 16.0, (11.0 + oy) * 16.0))
 	van.set("speed", 36.0)
 	ysort.add_child(van)
 	van.owner = root
@@ -2670,8 +2694,8 @@ func _build_tiny_city() -> void:
 	truck.name = "CityDeliveryTruck"
 	truck.set_script(CITY_VEHICLE_SCRIPT)
 	truck.set("vehicle_texture", load("res://assets/sprites/city/city_truck.png"))
-	truck.set("start_pos", Vector2(95.5 * 16.0, (12.2 + oy) * 16.0))
-	truck.set("end_pos", Vector2(4.0 * 16.0, (12.2 + oy) * 16.0))
+	truck.set("start_pos", Vector2(91.0 * 16.0, (13.0 + oy) * 16.0))
+	truck.set("end_pos", Vector2(4.0 * 16.0, (13.0 + oy) * 16.0))
 	truck.set("speed", 30.0)
 	ysort.add_child(truck)
 	truck.owner = root
@@ -2703,15 +2727,15 @@ func _build_tiny_city() -> void:
 	_add_deco_stall(ysort, root, "MarketStall_CityN", Vector2(54.5, 9.5))
 	_add_deco_cottage(ysort, root, "CottageCity_NW", Vector2(14.0, 8.5))
 	_add_deco_cottage(ysort, root, "CottageCity_NE", Vector2(86.0, 8.5))
-	_add_sign(ysort, root, "CitySign", _sv(Vector2(11.5, 9.2), ox, oy), "晴空微缩小镇\n← 西门返 风车集市 | 东门通 → 林间小站")
+	_add_sign(ysort, root, "CitySign", _sv(Vector2(11.5, 9.2), ox, oy), "晴空微缩小镇\n↑ 北行 林间小站 | 东侧货运路 → 风车集市")
 
 	_add_spawn(m["spawns"], root, "DefaultSpawn", Vector2(49.5 * 16.0, 32.0 * 16.0))
-	_add_spawn(m["spawns"], root, "FromMarket", Vector2(4.5 * 16.0, 29.5 * 16.0))
-	_add_spawn(m["spawns"], root, "FromStation", Vector2(95.5 * 16.0, 29.5 * 16.0))
+	_add_spawn(m["spawns"], root, "FromMarket", Vector2(1528, 472))
+	_add_spawn(m["spawns"], root, "FromStation", Vector2(800, 72))
 	_add_spawn(m["spawns"], root, "FromMinecart", _sv(Vector2(27.0, 10.6), ox, oy) * 16.0)
 
-	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(0.5 * 16.0, 29.5 * 16.0), "windmill_market", "FromCity")
-	_add_portal(m["portals"], root, "ToStationPath", Vector2(99.5 * 16.0, 29.5 * 16.0), "station_path", "FromCity")
+	_add_portal(m["portals"], root, "ToWindmillMarket", Vector2(1592, 472), "windmill_market", "FromCity", Vector2(16, 56))
+	_add_portal(m["portals"], root, "ToStationPath", Vector2(800, 8), "station_path", "FromCity", Vector2(56, 16))
 
 	_save_scene(root, "res://scenes/world/tiny_city.tscn")
 

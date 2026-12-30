@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Journal := preload("res://scripts/world/valley_journal.gd")
 const Places := preload("res://scripts/world/secret_places.gd")
 const SHEETS := [
 	preload("res://assets/secret/sheet0.png"), preload("res://assets/secret/sheet1.png"),
@@ -170,7 +171,12 @@ func _refresh() -> void:
 	else:
 		status.text = "已收藏这枚印章"
 		hint.text = "旅行手册\n"+Places.next_hint()
-		if Places.bonus(index)>=0:
+		if index in [5, 6, 7]:
+			hint.text = Places.trail_hint(index)
+			if Places.trail_exit(index) >= 0:
+				tags[1].text = "走隐径"
+				status.text = "暗门通往" + Places.ROOMS[Places.trail_exit(index)][3]
+		elif Places.bonus(index)>=0:
 			tags[1].text = Places.ROOMS[Places.bonus(index)][3]
 			status.text = "暗门打开了！到房间中央调查新入口。"
 		elif index==Places.TRAIN:
@@ -180,10 +186,26 @@ func _refresh() -> void:
 			status.text = "小镇印章  %d / 4\n集齐四枚，寻找茶室。" % Places.count(Places.CITY)
 		elif index==Places.TEA:
 			status.text = "花茶的香气留在了旅行手册里。"
-	if step==3 and (Places.bonus(index)>=0 or index==Places.TRAIN):
+	if step==3 and (Places.bonus(index)>=0 or index==Places.TRAIN or Places.trail_exit(index)>=0):
 		icons[1].hide()
 		var center := tags[1].get_theme_stylebox("normal") as StyleBoxFlat
 		center.content_margin_left = 0
+	if step == 3 and Journal.available(index):
+		var row_note: Array = Journal.NOTES[index]
+		var blank := Journal.entry(index).is_empty()
+		status.text = str(row_note[0]) + "\n" + ("选左右物件留下心意" if blank else "已记在个人手账")
+		if Places.bonus(index) >= 0 or Places.trail_exit(index) >= 0:
+			status.text += "\n中央 · " + str(tags[1].text)
+		story.text = Journal.reading(index)
+		if index == 2:
+			tags[3].text = "离开磨盘"
+			if not GameState.is_story_event_completed("bakery_first_taste"):
+				hint.text = "粉已送到面包坊。八点到五点，从摊位右侧进店试吃。"
+		for i in [0, 2]:
+			icons[i].hide()
+			var box := tags[i].get_theme_stylebox("normal") as StyleBoxFlat
+			box.content_margin_left = 0
+			tags[i].text = row_note[2 + i / 2] if blank else ("重读手账" if i == 0 else "印章回忆")
 	_paint_tags()
 
 func _paint_tags() -> void:
@@ -265,8 +287,21 @@ func _use() -> void:
 		_close()
 		return
 	if step==3:
+		if target in [0, 2] and Journal.available(index):
+			if Journal.entry(index).is_empty():
+				Journal.record(index, target)
+				_refresh()
+			else:
+				story.text = Journal.reading(index) if target == 0 else Places.ROOMS[index][7]
+			return
 		var bonus := Places.bonus(index)
-		if target==1 and bonus>=0:
+		var link := Places.trail_exit(index)
+		if target == 1 and link >= 0 and not SceneManager.is_transitioning:
+			var row: Array = Places.ROOMS[link]
+			_close()
+			GameState.pending_saved_pos = Vector2(row[1], row[2] + 24)
+			SceneManager.transition_to(row[0], "DefaultSpawn", true)
+		elif target==1 and bonus>=0:
 			_load_room(bonus)
 		elif target==1 and index==Places.TRAIN:
 			GameState.set_flag("travel_star",not GameState.get_flag("travel_star",true))

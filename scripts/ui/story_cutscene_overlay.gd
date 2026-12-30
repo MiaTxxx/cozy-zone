@@ -32,6 +32,14 @@ const CUTSCENES := {
 		"mood": "snow",
 		"open_photo_after": true,
 	},
+	"wenjing_starlight": {
+		"cg": "res://assets/sprites/cutscenes/story_wenjing_starlight.png",
+		"title": "星光山丘 · 写给文静的那一页",
+		"bgm": "winter",
+		"mood": "fireflies",
+		"open_photo_after": false,
+		"open_wenjing_epilogue_after": true,
+	},
 }
 
 var _cutscene_id: String = ""
@@ -41,6 +49,7 @@ var _typed_chars: float = 0.0
 var _typing_done: bool = false
 var _elapsed: float = 0.0
 var _open_photo_after: bool = false
+var _open_wenjing_epilogue_after: bool = false
 var _closing: bool = false
 var _paused_world: bool = false
 var _tree: SceneTree = null
@@ -104,6 +113,11 @@ static func get_rendered_lines(cutscene_id: String, gs: Node = null) -> Array[St
 			else:
 				out.append("周伯第一次提着小包袱以乘客身份登车，而你坐在他身旁一起看窗外的雪山。")
 			out.append("有人安心出发，也有人愿意回来——这一站，往后一直有人接着呢。")
+		"wenjing_starlight":
+			out.append("晚风轻拂过星光山丘的草坡，裙摆微微扬起，手心里的桂花珍珠奶茶还留着刚刚好的温度。")
+			out.append("山脚下的灯火连成一条温柔的河，让人忽然想起从前并肩走过的长长梧桐树荫，和傍晚微甜的风。")
+			out.append("萤火虫绕着木长椅慢慢打转，她弯起眼睛笑着说：且行且珍惜。")
+			out.append("整座微风山谷都替这一刻留了一盏灯，把所有没说出口的温柔，悄悄收进了星光里。")
 	return out
 
 
@@ -216,6 +230,7 @@ func play_cutscene(cutscene_id: String, open_photo_override: Variant = null) -> 
 		return false
 	_cutscene_id = cutscene_id
 	_open_photo_after = bool(meta.get("open_photo_after", false)) if open_photo_override == null else bool(open_photo_override)
+	_open_wenjing_epilogue_after = bool(meta.get("open_wenjing_epilogue_after", false))
 	_lines = get_rendered_lines(cutscene_id, GameState)
 	_line_idx = 0
 	_elapsed = 0.0
@@ -322,12 +337,17 @@ func _finish() -> void:
 	_closing = true
 	var cid := _cutscene_id
 	var want_photo := _open_photo_after
+	var want_wenjing := _open_wenjing_epilogue_after
 	if _paused_world:
 		_paused_world = false
 		if is_instance_valid(_tree):
 			_tree.paused = false
 	finished.emit(cid)
-	if want_photo and DisplayServer.get_name() != "headless":
+	if want_wenjing and DisplayServer.get_name() != "headless":
+		var wm := preload("res://scripts/ui/wenjing_epilogue_modal.gd").new()
+		get_tree().root.add_child(wm)
+		wm.call("open_modal")
+	elif want_photo and DisplayServer.get_name() != "headless":
 		var pm := preload("res://scripts/ui/year_photo_modal.gd").new()
 		get_tree().root.add_child(pm)
 		pm.call("open_modal")

@@ -1088,15 +1088,29 @@ func _check_terrain_art(map: Node, id: String, space: PhysicsDirectSpaceState2D)
 		return
 	var ground := map.get_node("GroundLayer") as TileMapLayer
 	var bounds := Vector2(map.get("map_width_tiles"), map.get("map_height_tiles")) * 16
-	_assert_eq(art.texture.resource_path, "res://assets/maps/%s.png" % id, id + " uses its own terrain")
+	var composition = load("res://scripts/world/map_composition.gd")
+	var district: bool = id in composition.District.SCENES
+	if district:
+		_assert_true(map.has_node("DistrictSurface"), id + " uses layered district geometry")
+		_assert_eq(art.visible, id in ["tiny_city", "tiny_ski"], id + " shows only the retained architectural backdrop")
+		if id == "cottage_interior":
+			_assert_true(map.has_node("VisibleArchitecture"), id + " displays authored walls and openings")
+	elif id in composition.SCENES:
+		_assert_eq(art.texture, composition.GROUND, id + " uses shared meadow material")
+		var surface := map.get_node_or_null("ComposedSurface")
+		_assert_true(surface != null and not surface.routes.is_empty(), id + " has authored path geometry")
+		if id == "stream_valley" and surface != null:
+			_assert_true(surface.get_instance_shader_parameter("flowing_water") == true, "Composed river retains flowing water")
+	else:
+		_assert_eq(art.texture.resource_path, "res://assets/maps/%s.png" % id, id + " uses its own terrain")
 	_assert_eq(art.get_rect(), Rect2(Vector2.ZERO, bounds), id + " terrain covers the map")
-	_assert_true(art.visible and art.mouse_filter == Control.MOUSE_FILTER_IGNORE, id + " terrain leaves input to players")
-	_assert_true(not ground.visible and not map.get_node("DecorLayer").visible, id + " avoids drawing duplicate tiles")
+	_assert_true((district or art.visible) and art.mouse_filter == Control.MOUSE_FILTER_IGNORE, id + " terrain leaves input to players")
+	_assert_true(not ground.visible, id + " avoids drawing duplicate floor tiles")
 	if map.get("_season_shader_live"):
 		_assert_true(art.material != null and art.material == ground.material, id + " terrain follows the seasons")
 	if id == "cottage_yard":
 		var mailbox := map.get_node("YSortRoot/YardMailbox") as Area2D
-		_assert_true(mailbox.visible and not mailbox.get_node("MainSprite").visible, "Only the painted mailbox is drawn")
+		_assert_true(mailbox.visible and mailbox.get_node("MainSprite").visible, "The yard mailbox is a single live sprite")
 		_assert_true(mailbox.monitorable and not mailbox.get_node("CollisionShape2D").disabled, "Mailbox remains interactive")
 	if id in ["stream_valley", "mirror_lake"]:
 		# A hidden TileMapLayer must still block water and leave the crossing open.
@@ -1107,7 +1121,7 @@ func _check_terrain_art(map: Node, id: String, space: PhysicsDirectSpaceState2D)
 			query.position = ground.to_global(ground.map_to_local(cell))
 			var blocked := false
 			for hit in space.intersect_point(query):
-				if hit.collider == ground:
+				if hit.collider == ground or hit.collider == map.get_node_or_null("LakeWaterCollision"):
 					blocked = true
 			_assert_eq(blocked, cell != crossing, "%s water collision at %s" % [id, cell])
 
@@ -3718,7 +3732,7 @@ func _test_shop_flow_guards() -> void:
 	seed_shop.call("open_shop")
 	var seed_grid: GridContainer = seed_shop.get_node("Root/Panel/Margin/VBox/Scroll/Grid")
 	var seed_stock: Array = gs.get_seed_shop_stock()
-	_assert_eq(seed_grid.get_child_count(), seed_stock.size() + gs.FERTILIZER_DEFS.size(), "Seed shop renders one row per stock entry")
+	_assert_eq(seed_grid.get_child_count(), seed_stock.size() + gs.FERTILIZER_DEFS.size() + 2, "Seed shop renders one row per stock entry")
 	var first_seed := str((seed_stock[0] as Dictionary)["seed_id"])
 	var first_price := int((seed_stock[0] as Dictionary)["price"])
 	_assert_true((seed_grid.get_child(0) as Button).text.contains("%d金币" % first_price),
@@ -6509,6 +6523,8 @@ func _test_vehicle_portal_guards() -> void:
 	# exit_seat(), the only place that clears the MP sleep-ready vote).
 	var scene_mgr := root.get_node("SceneManager")
 	_reset_ui_state()
+	var was_curated := bool(gs.get("curated_core_mode"))
+	gs.set("curated_core_mode", false)
 	gs.set_flag("intro_seen", true)
 	scene_mgr.call("transition_to", "cottage_yard", "FromValley")
 	var t0 := Time.get_ticks_msec()
@@ -6592,6 +6608,7 @@ func _test_vehicle_portal_guards() -> void:
 		_assert_true(van_before.distance_to(van.global_position) > 5.0, "The shuttle resumes once the road is clear")
 	if scene_mgr.scene_changed.is_connected(counter):
 		scene_mgr.scene_changed.disconnect(counter)
+	gs.set("curated_core_mode", was_curated)
 	_reset_ui_state()
 	scene_mgr.set("is_transitioning", false)
 	unload_current_scene()
@@ -10604,7 +10621,7 @@ func _test_camera_bounds_guards() -> void:
 		if scene_id == "cottage_interior":
 			_assert_true(is_equal_approx(cam.zoom.x, 4.0), "cottage_interior fits comfortably at its authored 4x zoom")
 		if scene_id == "cottage_yard":
-			_assert_true(is_equal_approx(cam.zoom.x, 3.0), "cottage_yard keeps its 3x camera")
+			_assert_true(is_equal_approx(cam.zoom.x, 2.65), "cottage_yard keeps its 2.65x camera")
 		map.queue_free()
 		await process_frame
 
@@ -11976,8 +11993,8 @@ func _test_overlay_layer_guards() -> void:
 	hud.call("_play_toast", "普通提示")
 	await create_timer(0.25).timeout
 	var normal := (hud.get_node("ToastLayer/ToastPill") as Control).get_global_rect()
-	_assert_true(normal.end.y > lifted.end.y,
-		"Normal toasts return to the lower lane (normal=%s lifted=%s)" % [str(normal), str(lifted)])
+	_assert_true(is_equal_approx(normal.position.y, 14.0) and normal.end.y <= dlg_panel.get_global_rect().position.y + 0.5,
+		"Normal toasts stay in the sleek top-center lane (normal=%s lifted=%s)" % [str(normal), str(lifted)])
 	dlg.queue_free()
 	dm_hud.set("is_active", was_active)
 	await process_frame
@@ -13332,7 +13349,9 @@ func _test_seven_maps_and_weather_system() -> void:
 		"whispering_woods", "starlight_hill", "mirror_lake", "windmill_market",
 		"cottage_interior", "tiny_city", "tiny_ski",
 	]
-	_assert_eq(scene_mgr.SCENES.size(), 11, "SceneManager.SCENES registers 11 world maps including the mine")
+	_assert_eq(scene_mgr.SCENES.size(), 13, "11 maps plus the two walkable market interiors")
+	for room_id in ["market_mill", "market_bakery", "mine"]:
+		_assert_true(scene_mgr.SCENES.has(room_id), "SceneManager has scene_id: " + room_id)
 	var map_nodes: Dictionary = {}
 	for sid in expected_map_ids:
 		_assert_true(scene_mgr.SCENES.has(sid), "SceneManager has scene_id: " + sid)
@@ -15119,7 +15138,7 @@ func _test_calendar_snow_and_ecology() -> void:
 	(dbl_grid.get_child(0) as Button).emit_signal("pressed")
 	_assert_eq(gs.get_item_count(dbl_sid) - dbl_owned, 1, "A double-click on a seed slot buys exactly one pack")
 	_assert_eq(dbl_coins - gs.coins, dbl_price, "A double-click on a seed slot charges exactly one price")
-	_assert_eq(dbl_grid.get_child_count(), dbl_stock.size() + gs.FERTILIZER_DEFS.size(), "A seed purchase leaves no stale buttons in the grid")
+	_assert_eq(dbl_grid.get_child_count(), dbl_stock.size() + gs.FERTILIZER_DEFS.size() + 2, "A seed purchase leaves no stale buttons in the grid")
 	dbl_shop.call("_close")
 	await process_frame
 
@@ -15392,13 +15411,13 @@ func _test_visual_polish() -> void:
 	root.add_child(yard)
 	await process_frame
 	var yard_camera := yard.get_node_or_null("YSortRoot/Player/Camera2D") as Camera2D
-	_assert_true(yard_camera != null and yard_camera.zoom == Vector2(3, 3), "cottage_yard uses a 3x camera")
+	_assert_true(yard_camera != null and is_equal_approx(yard_camera.zoom.x, 2.65) and is_equal_approx(yard_camera.zoom.y, 2.65), "cottage_yard uses a 2.65x camera")
 	_assert_true(yard.get_node_or_null("WorldGradeLayer") != null, "Outdoor world adds the WorldGradeLayer")
 	var yard_tree := yard.get_node_or_null("YSortRoot/OakTree_1")
 	_assert_true(yard_tree != null and yard_tree.get_node_or_null("Shadow") != null, "Yard trees cast a soft shadow")
 	var yard_npc := yard.get_node_or_null("YSortRoot/CompanionNPC")
 	var npc_marker := yard_npc.get_node_or_null("MarkerLabel") as Label if yard_npc != null else null
-	_assert_true(npc_marker != null and is_equal_approx(npc_marker.scale.x, 1.0 / 3.0), "NPC marker label compensates the 3x camera")
+	_assert_true(npc_marker != null and is_equal_approx(npc_marker.scale.x, 1.0 / 2.65), "NPC marker label compensates the 2.65x camera")
 	var yard_bench := yard.get_node_or_null("YSortRoot/BenchInteractable") as Node2D
 	_assert_true(yard_bench != null and is_equal_approx(yard_bench.position.x, 73.5 * 16.0) and is_equal_approx(yard_bench.position.y, 35.0 * 16.0), "Yard bench moved beside the main road")
 	yard.queue_free()

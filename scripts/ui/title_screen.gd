@@ -162,6 +162,7 @@ func _ready() -> void:
 	settings_sign_btn.pressed.connect(_open_settings_modal)
 	quit_sign_btn.pressed.connect(_on_quit_pressed)
 	multiplayer_sign_btn.pressed.connect(open_multiplayer_modal)
+	multiplayer_sign_btn.modulate = Color(1.0, 1.0, 1.0, 0.78)
 	mp_cancel_btn.pressed.connect(_close_multiplayer_modal)
 	mp_connect_btn.pressed.connect(_on_mp_connect_pressed)
 	mp_reveal_btn.pressed.connect(_on_mp_reveal_pressed)
@@ -653,12 +654,12 @@ func _on_start_pressed() -> void:
 	GameState.reset_new_game(player_name_input.text, _selected_gender, GameState.current_season, "", true)
 	GameState.set_player_appearance(_selected_outfit_style, _selected_hair_style)
 	if DisplayServer.get_name() == "headless":
-		SceneManager.transition_to("station_path", "DefaultSpawn", false)
+		SceneManager.transition_to("cottage_yard", "FromInterior", false)
 		return
 	var cutscene := preload("res://scripts/ui/intro_cutscene.gd").new()
 	get_tree().root.add_child(cutscene)
 	cutscene.finished.connect(func() -> void:
-		SceneManager.transition_to("station_path", "DefaultSpawn", false)
+		SceneManager.transition_to("cottage_yard", "FromInterior", false)
 	)
 
 

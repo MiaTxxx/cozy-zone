@@ -77,6 +77,8 @@ func get_schedule_target() -> Vector2:
 	# Three visible stops per day so villagers read as people with a routine:
 	# morning at their post, afternoon at their stroll spot, evening back near home.
 	# Bad weather sends them home (under shelter) instead of standing in the rain.
+	if npc_id == "painter" and GameState.current_weather == "rainy" and GameState.get_npc_current_location(npc_id).scene == "stream_valley":
+		return _origin + Vector2(22, -18)
 	if _is_bad_weather() or not _is_daytime():
 		return _origin
 	if stroll_offset.length_squared() < 1.0:

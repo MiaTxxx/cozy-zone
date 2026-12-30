@@ -73,6 +73,11 @@ const NPC_META := {
 		"portrait": "res://assets/sprites/ski/ski_yeti_portrait.png",
 		"voice": "elder_m",
 	},
+	"wenjing": {
+		"name": "文静",
+		"portrait": "res://assets/sprites/characters/wenjing_portrait.png",
+		"voice": "girl",
+	},
 }
 
 var is_active: bool = false
@@ -445,6 +450,12 @@ func _apply_effects_dict(d: Dictionary) -> void:
 		if not bool(bench_res.get("ok", false)):
 			_last_choice_action_ok = false
 			return
+	if bool(d.get("wenjing_sit_together", false)):
+		GameState.sit_beside_wenjing()
+	if bool(d.get("open_wenjing_epilogue", false)) and DisplayServer.get_name() != "headless":
+		var wm := preload("res://scripts/ui/wenjing_epilogue_modal.gd").new()
+		get_tree().root.add_child(wm)
+		wm.call("open_modal")
 	if d.has("routine_action"):
 		var vr := preload("res://scripts/utils/valley_routines_service.gd")
 		var r_act := str(d["routine_action"])

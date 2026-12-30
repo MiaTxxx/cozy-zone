@@ -140,6 +140,7 @@ func save_game(player_pos: Vector2, path: String = "") -> bool:
 		"festival_reward_claims": GameState.festival_reward_claims.duplicate(true),
 		"rewarded_events": GameState.rewarded_events.duplicate(true),
 		"story_events": GameState.story_events.duplicate(true),
+		"map_layout_version": preload("res://scripts/world/map_layout.gd").VERSION,
 		"public_facilities": GameState.public_facilities.duplicate(true),
 		"greenhouse_plots": GameState.greenhouse_plots.duplicate(),
 		"greenhouse_bonus_slots": GameState.greenhouse_bonus_slots,
@@ -1128,6 +1129,7 @@ func serialize_world_state() -> Dictionary:
 		"festival_reward_claims": GameState.festival_reward_claims.duplicate(true),
 		"rewarded_events": GameState.rewarded_events.duplicate(true),
 		"story_events": GameState.story_events.duplicate(true),
+		"map_layout_version": preload("res://scripts/world/map_layout.gd").VERSION,
 		"public_facilities": GameState.public_facilities.duplicate(true),
 		"greenhouse_plots": GameState.greenhouse_plots.duplicate(),
 		"greenhouse_bonus_slots": GameState.greenhouse_bonus_slots,
@@ -1732,6 +1734,13 @@ func load_mp_world(save_dir: String) -> bool:
 		_quarantine_corrupt(path)
 		return false
 	apply_world_state(world, true)
+	# Only the dedicated host loads the world file. Do not replace a client's
+	# personal greenhouse list when it receives a shared world snapshot.
+	if world.get("greenhouse_plots") is Array:
+		GameState.greenhouse_plots.clear()
+		for id in world.greenhouse_plots:
+			if id is String and not id.is_empty() and id not in GameState.greenhouse_plots:
+				GameState.greenhouse_plots.append(id)
 	return true
 
 

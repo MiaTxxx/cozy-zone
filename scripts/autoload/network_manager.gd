@@ -1603,6 +1603,7 @@ func rpc_enter_zone(scene_id: String, zone_key: String, spawn_pos: Vector2, floo
 			rpc_private_farm_sync.rpc_id(sender_id, target_owner, _build_farm_client_view(target_farm, sender_uid), false)
 	else:
 		peer_farm_owner.erase(sender_id)
+		rec["current_farm_owner_uid"] = sender_uid
 		farm_service.cancel_eviction(sender_id)
 	peer_zones[sender_id] = zone_key
 	var snapshot := _collect_zone_peers_snapshot(zone_key, sender_id)
@@ -1726,6 +1727,11 @@ func rpc_remote_player_state(peer_id: int, pos: Vector2, dir_idx: int, anim_idx:
 
 func send_tool_swing(tool_id: String, facing: Vector2) -> void:
 	if mode != NetMode.CLIENT or not client_welcome_received:
+		return
+	if _ws_active:
+		if not facing.is_finite():
+			facing = Vector2.RIGHT
+		_ws_send("tool_swing", {"tool_id": tool_id, "x": facing.x, "y": facing.y})
 		return
 	rpc_tool_swing.rpc_id(1, tool_id, facing)
 
@@ -2632,6 +2638,9 @@ func req_place_machine(machine_id: String, scene_id: String, pos: Vector2) -> vo
 	if not pos.is_finite():
 		return
 	pos = pos.clamp(Vector2.ONE * -MAX_WORLD_POS, Vector2.ONE * MAX_WORLD_POS)
+	if GameState.on_village_road(scene_id, pos):
+		_send_player_delta(sender_id, {}, "请留出公共村道")
+		return
 	if scene_id == "cottage_yard" and machine_id in ["sprinkler", "quality_sprinkler"]:
 		_place_private_sprinkler(sender_id, machine_id, pos)
 		return
@@ -3599,8 +3608,19 @@ func _apply_player_action(sender_id: int, action_type: String, payload: Dictiona
 			var fkey := str(payload.get("key", ""))
 			if fkey.is_empty():
 				return
+			var task := str({"station_bench_style": "spring_s03_bench", "communal_table_fixture": "spring_s08_table_future", "gulu_mushroom_stall": "short_gulu_mushroom_stall"}.get(fkey, ""))
+			if fkey == "communal_table_stage":
+				if not payload.get("value") in [1, 2]:
+					return
+				task = "spring_s04_first_harvest" if payload.value == 1 else "spring_s06_eaves_meal"
+			if not task.is_empty():
+				var event: Dictionary = rec.get("story_events", {}).get(task, {})
+				if not bool(event.get("completed", false)):
+					return
+				if fkey in ["station_bench_style", "gulu_mushroom_stall"] and event.get("choice") != payload.get("value"):
+					return
 			GameState._applying_remote_story_sync = true
-			GameState.public_facilities[fkey] = payload.get("value")
+			GameState.merge_facility(fkey, payload.get("value"), true)
 			GameState._applying_remote_story_sync = false
 			var pf_copy: Dictionary = GameState.public_facilities.duplicate(true)
 			for pid in peers_by_id.keys():
@@ -4356,7 +4376,7 @@ func rpc_private_farm_sync(owner_uid: String, farm_view: Dictionary, switch_scen
 	GameState.farm_changed.emit()
 	private_farm_synced.emit(owner_uid, farm_view)
 	if switch_scene and GameState.current_scene_id != "cottage_yard":
-		SceneManager.change_scene("cottage_yard", "DefaultSpawn")
+		SceneManager.transition_to("cottage_yard", "DefaultSpawn")
 
 
 @rpc("any_peer", "reliable")
@@ -5061,6 +5081,11 @@ func _handle_ws_message(env: Dictionary) -> void:
 				int(d.get("dir_idx", 0)),
 				int(d.get("anim_idx", 0)),
 				int(d.get("state_bits", 0))
+			)
+		"remote_tool_swing":
+			rpc_remote_tool_swing(
+				int(d.get("peer_id", -1)), str(d.get("tool_id", "")),
+				Vector2(float(d.get("x", 1.0)), float(d.get("y", 0.0)))
 			)
 		"online_count":
 			rpc_sync_online_count(int(d.get("count", 1)))

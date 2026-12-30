@@ -142,6 +142,7 @@ map_width_tiles = 106
 map_height_tiles = 64
 
 [node name="TerrainArt" type="TextureRect" parent="." unique_id=786153501]
+visible = false
 z_index = -2
 offset_right = 1696.0
 offset_bottom = 1024.0
@@ -207,7 +208,7 @@ sign_text = "镜湖浅滩
 
 [node name="SummerFestivalStall" type="Area2D" parent="YSortRoot" unique_id=65850590 instance=ExtResource("12_ukyvk")]
 y_sort_enabled = true
-position = Vector2(856, 435.2)
+position = Vector2(1072, 416)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("13_cispt")
@@ -363,7 +364,7 @@ script = ExtResource("16_fhfc0")
 
 [node name="LakeIsletChest" type="Area2D" parent="YSortRoot" unique_id=318347813 instance=ExtResource("12_ukyvk")]
 y_sort_enabled = true
-position = Vector2(904, 434)
+position = Vector2(920, 576)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("13_cispt")

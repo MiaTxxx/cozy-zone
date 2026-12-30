@@ -3,7 +3,7 @@ extends CharacterBody2D
 const Motion := preload("res://scripts/utils/character_motion.gd")
 const SpriteHelper := preload("res://scripts/utils/character_sprite_helper.gd")
 
-const MOVE_SPEED := 108.0
+const MOVE_SPEED := 126.0
 const BOAT_MOVE_SPEED := 116.0
 const SKI_MOVE_SPEED := 136.0
 const SKI_DOWNHILL_VEL := Vector2(0.0, 38.0)
@@ -36,6 +36,8 @@ var _f_tool_held: bool = false
 var _mouse_tool_held: bool = false
 var _invincible_timer: float = 0.0
 var _last_tired_notice_msec: int = 0
+const BASE_SPRITE_SCALE := Vector2(0.4, 0.4)
+var _impact_scale_tween: Tween = null
 var _hold_repeat_guard_msec: int = 0
 const NET_SYNC_INTERVAL := 1.0 / 15.0
 var _net_sync_accum: float = 0.0
@@ -60,15 +62,30 @@ var _hit_tween: Tween = null
 var _tool_tex_cache: Dictionary = {}
 var _dust_tex: Texture2D = null
 
+func _update_prompt_position() -> void:
+	if prompt_label == null:
+		return
+	var resting := is_sitting or is_lying_in_bed
+	var place_below := false
+	if not resting and _active_target != null and is_instance_valid(_active_target) and _active_target is Node2D:
+		var target_y := (_active_target as Node2D).global_position.y
+		if target_y < global_position.y - 4.0:
+			place_below = true
+	prompt_label.position.y = 10.0 if place_below else -36.0
+	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
+
 func _center_hint() -> void:
 	prompt_label.reset_size()
-	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
+	_update_prompt_position()
 
 func _ready() -> void:
 	var hint := preload("res://scripts/ui/harvest_skin.gd").box(Color("3b2419d8"),Color("e6b97a"),7,1)
-	hint.content_margin_left = 8
-	hint.content_margin_right = 8
+	hint.content_margin_left = 7
+	hint.content_margin_right = 7
+	hint.content_margin_top = 2
+	hint.content_margin_bottom = 2
 	prompt_label.add_theme_stylebox_override("normal",hint)
+	prompt_label.add_theme_font_size_override("font_size", 17)
 	prompt_label.add_theme_constant_override("outline_size",1)
 	prompt_label.minimum_size_changed.connect(_center_hint)
 	_center_hint()
@@ -107,7 +124,7 @@ func _apply_camera_scale() -> void:
 	var z := maxf(0.01, camera.zoom.x)
 	var resting := is_sitting or is_lying_in_bed
 	prompt_label.scale = Vector2.ONE * ((0.78 if resting else 1.0) / z)
-	prompt_label.position.x = -prompt_label.size.x * prompt_label.scale.x * 0.5
+	_update_prompt_position()
 	prompt_icon.scale = Vector2(2.4 / z, 2.4 / z)
 	if target_reticle != null:
 		target_reticle.set_size_scale(4.0 / z)
@@ -265,6 +282,7 @@ func _physics_process(delta: float) -> void:
 			held_tool_sprite.visible = false
 		prompt_label.text = "[A] 起身" if GameState.using_pad else "[E] 起身"
 		prompt_label.visible = true
+		_update_prompt_position()
 		_rest_energy_accum += delta * (4.0 if is_lying_in_bed else 2.5) * (0.75 if GameState.fullness <= 0 else 1.0)
 		if _rest_energy_accum >= 1.0:
 			var gain := floorf(_rest_energy_accum)
@@ -525,7 +543,7 @@ func exit_seat(instant: bool = false) -> void:
 		sh.visible = true
 	if sprite != null:
 		sprite.offset = Vector2(0.0, -24.0)
-		sprite.scale = Vector2(0.4, 0.4)
+		sprite.scale = BASE_SPRITE_SCALE
 		sprite.position = Vector2.ZERO
 		sprite.rotation = 0.0
 		sprite.play("idle_" + facing_dir_name)
@@ -617,6 +635,11 @@ func _detect_surface() -> String:
 	var ysort := get_parent()
 	if ysort == null or ysort.get_parent() == null:
 		return "grass"
+	var district := ysort.get_parent().get_node_or_null("DistrictSurface")
+	if district != null:
+		var surface: String = district.surface_at(global_position)
+		if not surface.is_empty():
+			return "snow" if GameState.current_season == "winter" and surface != "wood_stone" else surface
 	var ground := ysort.get_parent().get_node_or_null("GroundLayer") as TileMapLayer
 	if ground == null:
 		return "grass"
@@ -736,6 +759,7 @@ func _refresh_interactable() -> void:
 	else:
 		prompt_label.text = ("[A] " if GameState.using_pad else "[E] ") + prompt_text
 
+	_center_hint()
 	_update_farm_reticle()
 
 	var hide_icon: bool = (not show_prompt) or (_active_target.get("hide_prompt_icon") == true) or t_kind == "facility" or t_kind == "chest"
@@ -770,7 +794,7 @@ func _should_show_overhead_prompt(target: Node) -> bool:
 	var scr: Script = target.get_script() as Script
 	if scr != null:
 		var sp := scr.resource_path
-		if sp.ends_with("secret_door.gd") or sp.ends_with("mine_elevator.gd") or sp.ends_with("mine_ladder.gd") or sp.ends_with("portal_zone.gd"):
+		if sp.get_file() in ["secret_door.gd", "mine_elevator.gd", "mine_ladder.gd", "portal_zone.gd", "market_service.gd", "mill_keeper.gd", "kitchen_range.gd"]:
 			return true
 	var nm := str(target.name)
 	if "Door" in nm or "Elevator" in nm or "Ladder" in nm:
@@ -964,10 +988,12 @@ func trigger_impact_juice(shake_px: float = 2.0, hitstop_sec: float = 0.028) -> 
 		cam_tw.tween_property(camera, "offset", Vector2(shake_px, -shake_px * 0.6), 0.035)
 		cam_tw.tween_property(camera, "offset", Vector2(-shake_px * 0.8, shake_px * 0.5), 0.04)
 		cam_tw.tween_property(camera, "offset", Vector2.ZERO, 0.055)
-	if sprite != null:
-		var sp_tw := create_tween()
-		sp_tw.tween_property(sprite, "scale", Vector2(1.06, 0.94), 0.04)
-		sp_tw.tween_property(sprite, "scale", Vector2.ONE, 0.07)
+	if sprite != null and not is_sitting and not is_lying_in_bed:
+		if _impact_scale_tween != null and _impact_scale_tween.is_valid():
+			_impact_scale_tween.kill()
+		_impact_scale_tween = create_tween()
+		_impact_scale_tween.tween_property(sprite, "scale", Vector2(BASE_SPRITE_SCALE.x * 1.06, BASE_SPRITE_SCALE.y * 0.94), 0.04)
+		_impact_scale_tween.tween_property(sprite, "scale", BASE_SPRITE_SCALE, 0.07)
 	if hitstop_sec > 0.0 and DisplayServer.get_name() != "headless" and is_inside_tree():
 		var prev_scale := Engine.time_scale
 		if prev_scale >= 0.95:
@@ -1362,6 +1388,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			if Time.get_ticks_msec() - _last_dialogue_end_msec < 160:
 				return
+			# Auto-face toward clicked world point so clicks hit what the player aims at.
+			var click_world := get_global_mouse_position()
+			var delta_m := click_world - global_position
+			if delta_m.length() > 6.0:
+				if absf(delta_m.x) > absf(delta_m.y):
+					facing = Vector2.RIGHT if delta_m.x > 0.0 else Vector2.LEFT
+					facing_dir_name = "right" if delta_m.x > 0.0 else "left"
+				else:
+					facing = Vector2.DOWN if delta_m.y > 0.0 else Vector2.UP
+					facing_dir_name = "down" if delta_m.y > 0.0 else "up"
+				interaction_finder.position = facing * 10.0
 			_mouse_tool_held = true
 			use_active_tool_in_front()
 		else:

@@ -496,15 +496,15 @@
         {
           "name": "FarmSheep",
           "position": [
-            1336.0,
-            688.0
+            1792.0,
+            832.0
           ]
         },
         {
           "name": "FarmCow",
           "position": [
-            1368.0,
-            686.0
+            1872.0,
+            784.0
           ]
         },
         {
@@ -1292,34 +1292,6 @@
           ]
         },
         {
-          "name": "PastureCow_1",
-          "position": [
-            1872.0,
-            784.0
-          ]
-        },
-        {
-          "name": "PastureCow_2",
-          "position": [
-            1952.0,
-            816.0
-          ]
-        },
-        {
-          "name": "PastureSheep_1",
-          "position": [
-            1664.0,
-            816.0
-          ]
-        },
-        {
-          "name": "PastureSheep_2",
-          "position": [
-            1792.0,
-            832.0
-          ]
-        },
-        {
           "name": "WoodPavilion_SW",
           "position": [
             560.0,
@@ -1334,6 +1306,44 @@
           ]
         }
       ]
+    },
+    {
+      "scene": "market_bakery",
+      "file": "scenes/world/market_bakery.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
+    },
+    {
+      "scene": "market_mill",
+      "file": "scenes/world/market_mill.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
     },
     {
       "scene": "mine",
@@ -5828,6 +5838,20 @@
             72.0,
             232.0
           ]
+        },
+        {
+          "name": "FromMill",
+          "position": [
+            856.0,
+            478.0
+          ]
+        },
+        {
+          "name": "FromBakery",
+          "position": [
+            826.0,
+            507.0
+          ]
         }
       ],
       "fixed_objects": [
@@ -6662,6 +6686,13 @@
           "position": [
             448.0,
             736.0
+          ]
+        },
+        {
+          "name": "BakeryDoor",
+          "position": [
+            826.0,
+            490.0
           ]
         }
       ]

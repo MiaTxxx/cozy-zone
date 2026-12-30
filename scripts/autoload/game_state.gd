@@ -2,6 +2,7 @@ extends Node
 
 signal state_changed
 signal affection_changed(new_value: int)
+signal wenjing_moment_requested
 signal inventory_changed(item_id: String, count: int)
 signal toast_requested(text: String)
 signal season_changed(new_season: String)
@@ -70,6 +71,7 @@ const NPC_DISPLAY_NAMES := {
 	# 晴空小镇与滑雪场的三位可赠礼 NPC：缺了这三项时 get_npc_name() 会把英文
 	# actor_id 直接写进送礼弹条（「把喜欢的山野花送给city_grocer」）。
 	"city_grocer": "杂货店长小城", "city_courier": "快递员阿速", "yeti": "雪怪白团",
+	"wenjing": "手账旅人文静",
 }
 const NPC_LOVED_GIFTS := {
 	"blacksmith": ["iron_ore", "gold_ore", "crystal_gem"],
@@ -86,6 +88,7 @@ const NPC_LOVED_GIFTS := {
 	"city_grocer": ["city_coffee", "wheat", "pumpkin"],
 	"city_courier": ["town_crate_gift", "city_coffee", "valley_postcard"],
 	"yeti": ["ski_medal", "apple_berry", "mushroom_stew"],
+	"wenjing": ["milk_tea", "honey_pastry", "strawberry", "floral_tea", "wildflower"],
 }
 # Completed commissions kept as journal history (oldest dropped first).
 const MAX_QUEST_HISTORY := 24
@@ -195,12 +198,13 @@ static func get_festival_info(season: String) -> Dictionary:
 static func get_festival_day(season: String) -> int:
 	var info: Dictionary = FESTIVALS.get(season, {})
 	return int(info.get("day", 0))
-const STARTER_COOK_RECIPES: Array[String] = ["fried_egg", "mushroom_stew", "honey_pastry", "floral_tea", "triple_espresso", "spicy_eel", "seafoam_pudding", "miners_treat"]
+const STARTER_COOK_RECIPES: Array[String] = ["fried_egg", "mushroom_stew", "honey_pastry", "floral_tea", "milk_tea", "triple_espresso", "spicy_eel", "seafoam_pudding", "miners_treat"]
 const COOK_RECIPES := [
 	{"id": "fried_egg", "name": "香煎太阳蛋", "cost": {"egg": 1, "milk": 1}, "energy": 60},
 	{"id": "mushroom_stew", "name": "鲜菇奶香浓汤", "cost": {"mushroom_red": 1, "mushroom_blue": 1, "milk": 1}, "energy": 90},
 	{"id": "honey_pastry", "name": "暖心蜂蜜茶点", "cost": {"wheat": 1, "egg": 1, "apple_berry": 1}, "energy": 45},
 	{"id": "floral_tea", "name": "清香花草茶", "cost": {"wildflower": 2, "wheat": 1}, "energy": 35},
+	{"id": "milk_tea", "name": "桂花珍珠奶茶", "cost": {"milk": 1, "wildflower": 1}, "energy": 75, "desc": "半糖温热的桂花珍珠奶茶，文静最爱的味道"},
 	{"id": "pumpkin_soup", "name": "金秋南瓜浓汤", "cost": {"pumpkin": 1, "milk": 1}, "energy": 110, "tv_unlock": true},
 	{"id": "glazed_carrot", "name": "蜜汁烤胡萝卜", "cost": {"carrot": 2, "apple_berry": 1}, "energy": 75, "tv_unlock": true},
 	{"id": "fish_chowder", "name": "鲜鱼奶油烩汤", "cost": {"fish": 1, "potato": 1, "milk": 1}, "energy": 125, "tv_unlock": true},
@@ -305,8 +309,15 @@ const NPC_SCHEDULES := {
 		"morning_scene": "stream_valley", "morning_end": 720,
 		"morning_act": "溪边晨钓", "afternoon_act": "湖畔垂钓", "evening_act": "收竿看晚霞",
 	},
+	"wenjing": {
+		"home": "mirror_lake",
+		"morning_scene": "mirror_lake", "morning_end": 720,
+		"afternoon_scene": "windmill_market", "afternoon_start": 720, "afternoon_end": 1020,
+		"evening_scene": "starlight_hill", "evening_start": 1020, "evening_end": 1440,
+		"morning_act": "湖畔写手账", "afternoon_act": "逛街寻奶茶", "evening_act": "长椅看星光",
+	},
 	"grandma": {
-		"home": "station_path",
+		"home": "cottage_yard",
 		"afternoon_scene": "windmill_market", "afternoon_start": 780, "afternoon_end": 1020,
 		"morning_act": "烘焙茶点", "afternoon_act": "集市采购", "evening_act": "庭前摇扇",
 	},
@@ -340,6 +351,7 @@ const ENERGY_FOOD_RESTORE := {
 	"mushroom_red": 12,
 	"mushroom_blue": 12,
 	"floral_tea": 35,
+	"milk_tea": 75,
 	"pumpkin_soup": 110,
 	"glazed_carrot": 75,
 	"fish_chowder": 125,
@@ -446,6 +458,7 @@ const DEFAULT_INVENTORY := {
 	"mayo_machine": 0, "cheese_press": 0, "loom": 0, "bee_house": 0, "seed_maker": 0, "quality_sprinkler": 0,
 	"mayonnaise": 0, "cheese": 0, "cloth": 0, "wild_honey": 0,
 	"flower_bouquet": 0, "starlight_ring": 0, "hot_cocoa": 0, "festival_trophy": 0,
+	"milk_tea": 0, "wutong_bookmark": 0, "starlight_musicbox": 0,
 	"decor_bookshelf": 0, "decor_plant_fern": 0, "decor_fireplace": 0, "decor_plush_bear": 0,
 	"decor_lamp_warm": 0, "decor_rug_floral": 0, "decor_painting_valley": 0, "decor_aquarium": 0,
 }
@@ -530,6 +543,7 @@ const ITEM_NAMES := {
 	"mayo_machine": "蛋黄酱机", "cheese_press": "奶酪压机", "loom": "织布机", "bee_house": "蜂箱", "seed_maker": "种子制造机", "quality_sprinkler": "高级洒水器",
 	"mayonnaise": "蛋黄酱", "cheese": "奶酪", "cloth": "布匹", "wild_honey": "野蜂蜜",
 	"flower_bouquet": "心意花束", "starlight_ring": "星光求婚戒", "hot_cocoa": "暖冬热可可", "festival_trophy": "丰收祭金杯",
+	"milk_tea": "桂花珍珠奶茶", "wutong_bookmark": "梧桐叶书签", "starlight_musicbox": "星光录音盒",
 	"decor_bookshelf": "橡木书架", "decor_plant_fern": "翠蕨盆栽", "decor_fireplace": "暖炉壁炉", "decor_plush_bear": "软绒小熊",
 	"decor_lamp_warm": "暖光落地灯", "decor_rug_floral": "碎花织毯", "decor_painting_valley": "溪谷油画", "decor_aquarium": "迷你鱼缸",
 }
@@ -669,6 +683,9 @@ const ITEM_ICONS := {
 	"starlight_ring": "res://assets/sprites/items/starlight_ring.png",
 	"hot_cocoa": "res://assets/sprites/items/hot_cocoa.png",
 	"festival_trophy": "res://assets/sprites/items/festival_trophy.png",
+	"milk_tea": "res://assets/ui/meal_milk_tea.png",
+	"wutong_bookmark": "res://assets/ui/items/wutong_bookmark.png",
+	"starlight_musicbox": "res://assets/ui/items/starlight_musicbox.png",
 	"decor_bookshelf": "res://assets/sprites/interior/furniture/decor_bookshelf.png",
 	"decor_plant_fern": "res://assets/sprites/interior/furniture/decor_plant_fern.png",
 	"decor_fireplace": "res://assets/sprites/interior/furniture/decor_fireplace.png",
@@ -727,6 +744,7 @@ const ITEM_SELL_PRICES := {
 	"strawberry": 54, "garlic": 30, "blueberry": 46, "melon": 64, "tomato": 36, "corn": 38, "cranberry": 50, "eggplant": 36, "yam": 40,
 	"mayonnaise": 65, "cheese": 85, "cloth": 110, "wild_honey": 85,
 	"hot_cocoa": 36, "festival_trophy": 180,
+	"milk_tea": 18,
 }
 const KEEPSAKE_SHORT_NAMES := {
 	"valley_postcard": "明信片",
@@ -737,6 +755,8 @@ const KEEPSAKE_SHORT_NAMES := {
 	"artisan_toolset": "工匠徽章",
 	"starlight_lantern": "星辉提灯",
 	"alpine_ski_medal": "雪绒奖章",
+	"wutong_bookmark": "梧桐书签",
+	"starlight_musicbox": "星光录音盒",
 }
 const TOOL_ORDER: Array[String] = ["seed", "water", "harvest", "axe", "pickaxe", "shovel", "rod", "sword"]
 const TOOL_META := {
@@ -944,7 +964,7 @@ const FOOD_FULLNESS := {
 	"mushroom_stew":50, "fried_egg":35, "city_coffee":5, "floral_tea":8,
 	"pumpkin_soup":55, "glazed_carrot":40, "fish_chowder":60, "sunflower_tart":45,
 	"triple_espresso":10, "spicy_eel":55, "seafoam_pudding":45, "miners_treat":50,
-	"hot_cocoa":28,
+	"hot_cocoa":28, "milk_tea":35,
 }
 const HUNGER_PER_TICK := 1.5 * CLOCK_TICK_MINUTES / 60.0
 var fullness := 100.0:
@@ -1023,6 +1043,7 @@ var available_quests: Array[Dictionary] = []
 var active_quests: Array[Dictionary] = []
 var bundles_completed: Array[String] = []
 var bundle_donations: Dictionary = {}
+var curated_core_mode: bool = true
 var companion_dating: bool = false
 var companion_married: bool = false
 var farmhouse_level: int = 1
@@ -1135,6 +1156,8 @@ func reset_new_game(p_name: String, gender: String, start_season: String = curre
 		inventory["parsnip_seed"] = 10
 		inventory["wood"] = 10
 		inventory["honey_pastry"] = 3
+		inventory["milk"] = 2
+		inventory["wildflower"] = 2
 	inventory_order.sort_custom(func(a: String, b: String) -> bool:
 		var ca := int(inventory.get(a, 0)) > 0
 		var cb := int(inventory.get(b, 0)) > 0
@@ -1513,7 +1536,13 @@ func make_free_plot_id(scene_id: String, snapped_pos: Vector2) -> String:
 	]
 
 
+func on_village_road(scene_id: String, pos: Vector2) -> bool:
+	return scene_id == "windmill_market" and (absf(pos.y - 236) < 28 or absf(pos.x - 760) < 24)
+
+
 func till_ground(scene_id: String, world_pos: Vector2) -> String:
+	if on_village_road(scene_id, snap_farm_pos(world_pos)):
+		return ""
 	if not (scene_id in ["cottage_yard", "windmill_market"]):
 		return ""
 	if tilled_plots.size() >= MAX_FREE_TILLED_PLOTS:
@@ -3125,6 +3154,16 @@ func get_tv_sauce_broadcast() -> Dictionary:
 
 
 func get_onboarding_status() -> Dictionary:
+	if curated_core_mode:
+		if tilled_plots.is_empty() and farm_plots.is_empty():
+			return {"done": false, "step_index": 1, "total": 4, "title": "① 橡树小屋清晨", "hint": "在门前种下第一批作物（[1] 播种 · [2] 浇水）"}
+		if not bool(get_flag("met_wenjing", false)):
+			return {"done": false, "step_index": 2, "total": 4, "title": "② 遇见文静", "hint": "上午去镜湖、午后去集市、傍晚去星光山丘找她聊聊"}
+		if total_shipped_gold <= 0 and shipping_bin.is_empty():
+			return {"done": false, "step_index": 3, "total": 4, "title": "③ 甜点与收成", "hint": "回屋灶台做杯桂花珍珠奶茶，或把收成放进出货箱睡觉日结"}
+		if not bool(get_flag("wenjing_m4_done", false)):
+			return {"done": false, "step_index": 4, "total": 4, "title": "④ 星光山丘的约定", "hint": "常陪文静并肩坐坐、送她热奶茶，解锁星光长椅的秘密页"}
+		return {"done": true, "step_index": 4, "total": 4, "title": "星光回忆已解锁", "hint": ""}
 	if not bool(get_flag("met_companion", false)):
 		return {"done": false, "step_index": 1, "total": 5, "title": "① 初抵山谷", "hint": "在林间小站与等候的伙伴打招呼"}
 	if tilled_plots.is_empty() and farm_plots.is_empty():
@@ -3252,6 +3291,9 @@ func get_machine_def(machine_id: String) -> Dictionary:
 
 
 func place_machine(machine_id: String, scene_id: String, pos: Vector2) -> String:
+	if on_village_road(scene_id, pos):
+		toast_requested.emit("请留出公共村道")
+		return ""
 	if not is_machine_item(machine_id):
 		return ""
 	machine_counter += 1
@@ -4025,7 +4067,7 @@ func get_items_for_category(cat: String) -> Array[String]:
 				if not rid.is_empty():
 					out.append(rid)
 		"warm_drink":
-			out.assign(["floral_tea", "hot_cocoa", "city_coffee", "triple_espresso", "pumpkin_soup", "mushroom_stew", "fish_chowder", "crystal_gem"])
+			out.assign(["floral_tea", "milk_tea", "hot_cocoa", "city_coffee", "triple_espresso", "pumpkin_soup", "mushroom_stew", "fish_chowder", "crystal_gem"])
 	return out
 
 
@@ -4074,8 +4116,45 @@ func advance_story_event(event_id: String, step: String, choice: String = "", ma
 	state_changed.emit()
 
 
-func set_public_facility(key: String, value: Variant) -> void:
+const FACILITY_CHOICES := {
+	"station_bench_style": ["wood_repair", "mei_bench"],
+	"communal_table_fixture": ["tea_corner", "seed_swap"],
+	"gulu_mushroom_stall": ["quiet_edge", "market_corner"],
+}
+
+
+func merge_facility(key: String, value: Variant, shared: bool) -> void:
+	if key in ["gulu_rotate_day", "gulu_first_site"]:
+		return
+	if key == "communal_table_stage":
+		value = maxi(int(public_facilities.get(key, 0)), clampi(int(value), 0, 2))
+	if shared and FACILITY_CHOICES.has(key):
+		var prior := str(public_facilities.get(key, ""))
+		if not value in FACILITY_CHOICES[key] or prior == "both":
+			return
+		if prior in FACILITY_CHOICES[key] and prior != value:
+			if key == "gulu_mushroom_stall":
+				public_facilities["gulu_rotate_day"] = get_absolute_day() + 1
+				public_facilities["gulu_first_site"] = prior
+			value = "both"
 	public_facilities[key] = value
+
+
+func has_table_service(service: String) -> bool:
+	return str(public_facilities.get("communal_table_fixture", "")) in [service, "both"]
+
+
+func mushroom_site() -> String:
+	var site := str(public_facilities.get("gulu_mushroom_stall", ""))
+	if site != "both":
+		return site
+	if get_absolute_day() < int(public_facilities.get("gulu_rotate_day", 0)):
+		return str(public_facilities.get("gulu_first_site", "quiet_edge"))
+	return "market_corner" if current_day % 7 == 6 else "quiet_edge"
+
+
+func set_public_facility(key: String, value: Variant) -> void:
+	merge_facility(key, value, NetworkManager.is_multiplayer())
 	if not _applying_remote_story_sync and NetworkManager.is_client() and NetworkManager.client_welcome_received:
 		NetworkManager.send_player_action("set_public_facility", {
 			"key": key,
@@ -4126,7 +4205,7 @@ func complete_spring_bench(branch: String) -> Dictionary:
 		var ev_synced := get_story_event_state("spring_s03_bench")
 		ev_synced["rewarded"] = true
 		story_events["spring_s03_bench"] = ev_synced
-	if str(public_facilities.get("station_bench_style", "")).is_empty():
+	if NetworkManager.is_multiplayer() or str(public_facilities.get("station_bench_style", "")).is_empty():
 		set_public_facility("station_bench_style", chosen)
 	else:
 		state_changed.emit()
@@ -4254,6 +4333,36 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 		}
 	var bad_w := current_weather in ["rainy", "thunderstorm", "light_snow", "heavy_snow"]
 	var m := clock_minutes
+	if npc_id == "grandma" and m >= 480 and m < 620:
+		var post := "desk"
+		var task := "分装早茶点心"
+		if m >= 610:
+			post = "handover"
+			task = "和磨坊掌柜交班"
+		elif m >= 550 and m < 570:
+			post = "shelf"
+			task = "整理面包架"
+		elif m >= 500 and m < 520:
+			post = "oven"
+			task = "照看第一炉面包"
+		return {"npc_id": npc_id, "scene": "market_bakery", "home": home, "activity": task, "post": post, "is_visiting": true, "is_festival": false}
+	if npc_id == "goblin" and mushroom_site() == "market_corner":
+		return {"npc_id": npc_id, "scene": "windmill_market", "home": home, "activity": "在街角摆蘑菇摊", "is_visiting": true, "is_festival": false}
+	if npc_id == "wenjing":
+		if m < 720:
+			return {"npc_id": npc_id, "scene": "mirror_lake", "home": home, "activity": "湖畔写手账", "is_visiting": true, "is_festival": false}
+		if m < 1020:
+			if curated_core_mode:
+				var act_cur := "集市屋檐听雨" if current_weather in ["rainy", "thunderstorm"] else "逛街寻奶茶"
+				return {"npc_id": npc_id, "scene": "windmill_market", "home": home, "activity": act_cur, "is_visiting": true, "is_festival": false}
+			if current_weather in ["rainy", "thunderstorm"]:
+				return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "屋檐听雨", "is_visiting": true, "is_festival": false}
+			if posmod(current_day, 2) == 0:
+				return {"npc_id": npc_id, "scene": "windmill_market", "home": home, "activity": "逛街寻奶茶", "is_visiting": true, "is_festival": false}
+			return {"npc_id": npc_id, "scene": "stream_valley", "home": home, "activity": "溪边看花", "is_visiting": true, "is_festival": false}
+		return {"npc_id": npc_id, "scene": "starlight_hill", "home": home, "activity": "长椅看星光", "is_visiting": true, "is_festival": false}
+	if npc_id == "painter" and current_weather == "rainy" and 480 <= m and m < 1020:
+		return {"npc_id": npc_id, "scene": "stream_valley", "home": home, "activity": "对照旧石阶画水位", "is_visiting": true, "is_festival": false}
 	if bad_w:
 		if int(public_facilities.get("communal_table_stage", 0)) >= 2 and npc_id in ["grandma", "station_master"] and m >= 780 and m < 1020:
 			return {"npc_id": npc_id, "scene": "station_path", "home": home, "activity": "屋檐下避雨喝热茶", "is_visiting": home != "station_path", "is_festival": false}
@@ -4301,6 +4410,24 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 		"is_visiting": target != home,
 		"is_festival": false,
 	}
+
+
+func sit_beside_wenjing() -> Dictionary:
+	var today := get_absolute_day()
+	var prev_day := int(get_flag("wenjing_sit_day", -1))
+	var first_today := prev_day != today
+	var energy_gain := 25.0
+	energy = minf(max_energy, energy + energy_gain)
+	energy_changed.emit(energy, max_energy)
+	var fr_gain := 0
+	if first_today:
+		set_flag("wenjing_sit_day", today)
+		fr_gain = 25
+		add_npc_friendship("wenjing", fr_gain)
+	state_changed.emit()
+	wenjing_moment_requested.emit()
+	toast_requested.emit("和文静并肩坐了一会儿 · 体力 +25" + (" · 好感 +25" if first_today else ""))
+	return {"ok": true, "first_today": first_today, "energy_gain": energy_gain, "friendship_gain": fr_gain}
 
 
 func get_npcs_in_scene(scene_id: String) -> Array[Dictionary]:

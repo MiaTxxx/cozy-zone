@@ -145,6 +145,16 @@ const DAILY_LINES := {
 		"我堆了个胡萝卜鼻子的小雪人，如果你替它扶正帽子，它也会冲你眨眼哦！",
 		"下次来滑雪记得多穿一件毛衣，要是冻着了，白团可以把大毛爪借你捂手！",
 	],
+	"wenjing": [
+		"早安呀！我刚把裙摆理好，镜湖今天的水光亮得像撒了一把碎星星。",
+		"秘密告诉你哦，今天的心情刻度——半杯温热的桂花珍珠奶茶就够满分啦！",
+		"风吹过来的时候带着一点桂花香，忽然让人想起从前走过的那条长长的梧桐树荫。",
+		"嘿嘿，你是不是又忙着照顾田地？偶尔也停下来吹吹风嘛，云跑得可慢了。",
+		"我把今天遇到的可爱小事都写进手账啦，不过最喜欢的一页，还是留给傍晚的星光山丘。",
+		"雨天躲在屋檐下听雨其实挺舒服的，裙摆不会沾泥，还能顺便偷一会儿懒。",
+		"有人说过，再普通的一天，只要慢慢走、好好看，都会变得很值得珍惜呢。",
+		"如果晚上天晴，来星光山丘长椅找我吧？我给你留了一边最看得到月亮的位置。",
+	],
 }
 
 const GIFT_LINES := {
@@ -231,6 +241,12 @@ const GIFT_LINES := {
 		"liked": "好好闻呀，谢谢你爬这么高的雪山来看白团。",
 		"neutral": "白团会小心藏在雪洞里的，谢谢！",
 		"disliked": "呜……这个有点奇怪，白团不太敢碰呢。",
+	},
+	"wenjing": {
+		"loved": "哇——！是刚刚好半糖的温度！你连我最喜欢的味道都记得这么清楚，今天开心到裙摆都要转圈啦！",
+		"liked": "好甜好温柔的小礼物呀，谢谢你特地想到我！",
+		"neutral": "收进我的小口袋啦，{player_name} 有空再来陪我聊聊天嘛。",
+		"disliked": "唔……这个有点不太合我的口味呢，不过还是谢谢你呀！",
 	},
 }
 
@@ -349,6 +365,23 @@ static func get_context_daily_line(npc_id: String, gs: Node, seed_num: int) -> S
 		pool.append("慢行雪道旁边煮好了热腾腾的暖汤，不管滑得多慢，来到雪山都开心！")
 
 	var base_list: Array = DAILY_LINES.get(npc_id, DAILY_LINES["companion"])
+	if npc_id == "wenjing" and gs != null:
+		var s := str(gs.current_season)
+		var w := str(gs.current_weather)
+		var m := int(gs.clock_minutes)
+		if w in ["rainy", "thunderstorm"]:
+			pool.append("雨滴落在屋檐上噼里啪啦的，幸好今天没有把新裙子弄湿呀。")
+		elif m >= 1020:
+			pool.append("星光山丘的晚风好轻，坐在长椅上看月亮，整个人都软绵绵的。")
+		match s:
+			"spring":
+				pool.append("春风一吹，裙摆和花瓣一块儿飘起来，简直像住进了画里！")
+			"summer":
+				pool.append("夏天的镜湖亮晶晶的，要是再来一杯冰奶茶就更完美啦。")
+			"autumn":
+				pool.append("秋天的风里好像有桂花香，让人忍不住想起长长的梧桐树荫。")
+			"winter":
+				pool.append("冷飕飕的冬天最适合捧着温热的奶茶啦，快暖暖手吧！")
 	for raw in base_list:
 		var line := str(raw)
 		# Keep baseline lines neutral about unfinished story milestones.
@@ -375,6 +408,7 @@ const NPC_RELATIONSHIP_NOTES := {
 	"city_grocer": "与阿速合作运行城乡小订单，常向阿禾询问当季新收成。",
 	"city_courier": "和周伯约好在候车亭设代收格，每天下午总算能歇一口气。",
 	"yeti": "听说咔咔护矿很辛苦，总想邀请大家冬天上山喝碗暖汤。",
+	"wenjing": "爱穿裙子、爱喝奶茶的手账旅人，总爱在镜湖写字、去星光山丘看星星。",
 }
 
 const PAIR_CHATTER := {

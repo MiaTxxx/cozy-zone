@@ -1,11 +1,11 @@
 [gd_scene format=4]
 
 [ext_resource type="Script" path="res://scripts/world/world_map_base.gd" id="1_vqsor"]
-[ext_resource type="Texture2D" path="res://assets/maps/station_path.png" id="2_tpsmg"]
+[ext_resource type="Texture2D" path="res://assets/maps/starlight_hill_quality_v1.png" id="2_6jexg"]
 [ext_resource type="TileSet" path="res://assets/tilesets/pastoral_tileset.tres" id="3_6jexg"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="4_nyx8p"]
 [ext_resource type="Script" path="res://scripts/entities/player.gd" id="5_6myon"]
-[ext_resource type="Texture2D" path="res://assets/sprites/props/station_shelter.png" id="6_xkj2d"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/world_quality/waiting_house_v2.tres" id="6_nyx8p"]
 [ext_resource type="Script" path="res://scripts/utils/soft_shadow.gd" id="7_si70j"]
 [ext_resource type="PackedScene" path="res://scenes/entities/gatherable_node.tscn" id="8_uy7x5"]
 [ext_resource type="Script" path="res://scripts/entities/gatherable_node.gd" id="9_3753j"]
@@ -27,15 +27,23 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/props/cottage.png" id="25_2uqcq"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/sunnyside/well_roofed.png" id="26_8p7hv"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/produce_bin.png" id="27_5ucat"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/world_quality/cargo_house_v2.tres" id="27_6myon"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/market_stall.png" id="28_s7hde"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/wood_pavilion.png" id="29_7wxbb"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/sunnyside/hero_statue.png" id="30_xawp3"]
 [ext_resource type="PackedScene" path="res://scenes/entities/portal_zone.tscn" id="31_yy3kh"]
 [ext_resource type="Script" path="res://scripts/entities/portal_zone.gd" id="32_yl052"]
 [ext_resource type="Texture2D" path="res://assets/sprites/props/petal_particle.png" id="33_3yd26"]
+[ext_resource type="Script" path="res://scripts/entities/valley_stop.gd" id="valley_stop"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_h0exa"]
-size = Vector2(52, 20)
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_6jexg"]
+size = Vector2(101, 18)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_nyx8p"]
+size = Vector2(4, 7)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_6myon"]
+size = Vector2(4, 7)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_8tsxi"]
 size = Vector2(22, 8)
@@ -61,8 +69,14 @@ size = Vector2(58, 28)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_5nqoi"]
 size = Vector2(22, 14)
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_islec"]
-size = Vector2(52, 20)
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_xkj2d"]
+size = Vector2(94, 18)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_si70j"]
+size = Vector2(4, 7)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_uy7x5"]
+size = Vector2(4, 7)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_5f1iw"]
 size = Vector2(26, 12)
@@ -114,7 +128,7 @@ z_index = -2
 offset_right = 1536.0
 offset_bottom = 928.0
 mouse_filter = 2
-texture = ExtResource("2_tpsmg")
+texture = ExtResource("2_6jexg")
 expand_mode = 1
 
 [node name="GroundLayer" type="TileMapLayer" parent="." unique_id=1743124987]
@@ -126,7 +140,7 @@ tile_set = ExtResource("3_6jexg")
 [node name="DecorLayer" type="TileMapLayer" parent="." unique_id=389122025]
 visible = false
 scale = Vector2(0.5, 0.5)
-tile_map_data = PackedByteArray("AAAhABgAAAADAAQAAAAqABgAAAAFAAQAAAAqABcAAAAGAAQAAAAkABkAAAADAAUAAAAgABkAAAADAAUAAAAqABkAAAADAAUAAAAvACEAAAAAAAQAAAAwACEAAAAAAAQAAAA3ACEAAAAAAAQAAAA4ACEAAAAAAAQAAAA7ACEAAAAAAAQAAAAvABkAAAAAAAQAAAAwABkAAAABAAQAAAA8ABkAAAABAAQAAAA9ABkAAAABAAQAAAAtABMAAAAHAAMAAAAuABMAAAAHAAMAAAAwABMAAAAHAAMAAAA1ABMAAAAHAAMAAAA8ABMAAAAHAAMAAAA9ABMAAAAHAAMAAAAsACYAAAAHAAMAAAAtACYAAAAHAAMAAAA8ACYAAAAHAAMAAAA9ACYAAAAHAAMAAAAlAB8AAAAAAAQAAAAtAB8AAAAAAAQAAAA3AB8AAAAAAAQAAAA9AB8AAAAAAAQAAAAhABwAAAABAAQAAAAtABwAAAABAAQAAAA3ABwAAAABAAQAAAA9ABwAAAABAAQAAAA2ACEAAAABAAQAAAA7ACAAAAABAAQAAAA8ACAAAAAAAAQAAAAiABwAAAAFAAQAAAAiABsAAAAGAAQAAAA5ABwAAAAFAAQAAAA5ABsAAAAGAAQAAAAKABwAAAAFAAQAAAAKABsAAAAGAAQAAAAWABwAAAAFAAQAAAAWABsAAAAGAAQAAABKABwAAAAFAAQAAABKABsAAAAGAAQAAABWABwAAAAFAAQAAABWABsAAAAGAAQAAAAxAAgAAAAFAAQAAAAxAAcAAAAGAAQAAAAxABAAAAAFAAQAAAAxAA8AAAAGAAQAAAAIABQAAAAAAAQAAAAQAAwAAAAAAAQAAAAWAAoAAAAAAAQAAAAkAAgAAAAAAAQAAAA+AAoAAAAAAAQAAABKAA4AAAAAAAQAAABUABYAAAAAAAQAAAASACQAAAAAAAQAAAAgACoAAAAAAAQAAAAwACoAAAAAAAQAAAA+ACoAAAAAAAQAAABMACQAAAAAAAQAAAAYADEAAAABAAQAAAAsADMAAAABAAQAAABEADIAAAAAAAQAAABUADAAAAAAAAQAAAAGAAYAAAAHAAMAAAAUAAYAAAAHAAMAAAAmAAQAAAAHAAMAAABCAAUAAAAHAAMAAABYAAcAAAAHAAMAAAAHADQAAAAHAAMAAAAiADUAAAAHAAMAAAA8ADUAAAAHAAMAAABZADMAAAAHAAMAAAARABEAAAABAAgAAAARABkAAAADAAMAAAASABEAAAAEAAMAAAASABkAAAAEAAMAAAATABEAAAAEAAMAAAATABkAAAADAAMAAAAUABEAAAAEAAMAAAAVABEAAAAEAAMAAAAWABEAAAAEAAMAAAAXABEAAAAEAAMAAAAYABEAAAAEAAMAAAAYABkAAAADAAMAAAAZABEAAAAEAAMAAAAZABkAAAAEAAMAAAAaABEAAAAEAAMAAAAaABkAAAAEAAMAAAAbABEAAAACAAgAAAAbABkAAAADAAMAAAARABIAAAAFAAMAAAAbABIAAAAFAAMAAAARABMAAAAFAAMAAAAbABMAAAAFAAMAAAARABQAAAAFAAMAAAAbABQAAAAFAAMAAAARABUAAAAFAAMAAAAbABUAAAAFAAMAAAARABYAAAAFAAMAAAAbABYAAAAFAAMAAAARABcAAAAFAAMAAAAbABcAAAAFAAMAAAARABgAAAAFAAMAAAAbABgAAAAFAAMAAAA=")
+tile_map_data = PackedByteArray("AAAhABgAAAADAAQAAAAqABgAAAAFAAQAAAAqABcAAAAGAAQAAAAkABkA//////////8gABkA//////////8qABkAAAADAAUAAAAvACEAAAAAAAQAAAAwACEAAAAAAAQAAAA3ACEAAAAAAAQAAAA4ACEAAAAAAAQAAAA7ACEAAAAAAAQAAAAvABkAAAAAAAQAAAAwABkAAAABAAQAAAA8ABkAAAABAAQAAAA9ABkAAAABAAQAAAAtABMAAAAHAAMAAAAuABMAAAAHAAMAAAAwABMAAAAHAAMAAAA1ABMAAAAHAAMAAAA8ABMAAAAHAAMAAAA9ABMAAAAHAAMAAAAsACYAAAAHAAMAAAAtACYAAAAHAAMAAAA8ACYA//////////89ACYA//////////8lAB8AAAAAAAQAAAAtAB8A//////////83AB8A//////////89AB8A//////////8hABwA//////////8tABwAAAABAAQAAAA3ABwAAAABAAQAAAA9ABwAAAABAAQAAAA2ACEAAAABAAQAAAA7ACAAAAABAAQAAAA8ACAAAAAAAAQAAAAiABwA//////////8iABsA//////////85ABwAAAAFAAQAAAA5ABsAAAAGAAQAAAAKABwAAAAFAAQAAAAKABsAAAAGAAQAAAAWABwA//////////8WABsA//////////9KABwAAAAFAAQAAABKABsAAAAGAAQAAABWABwA//////////9WABsAAAAGAAQAAAAxAAgA//////////8xAAcA//////////8xABAAAAAFAAQAAAAxAA8AAAAGAAQAAAAIABQAAAAAAAQAAAAQAAwAAAAAAAQAAAAWAAoAAAAAAAQAAAAkAAgAAAAAAAQAAAA+AAoAAAAAAAQAAABKAA4AAAAAAAQAAABUABYAAAAAAAQAAAASACQAAAAAAAQAAAAgACoAAAAAAAQAAAAwACoA//////////8+ACoAAAAAAAQAAABMACQAAAAAAAQAAAAYADEAAAABAAQAAAAsADMAAAABAAQAAABEADIAAAAAAAQAAABUADAAAAAAAAQAAAAGAAYAAAAHAAMAAAAUAAYAAAAHAAMAAAAmAAQAAAAHAAMAAABCAAUAAAAHAAMAAABYAAcAAAAHAAMAAAAHADQAAAAHAAMAAAAiADUAAAAHAAMAAAA8ADUAAAAHAAMAAABZADMAAAAHAAMAAAARABEAAAABAAgAAAARABkAAAADAAMAAAASABEAAAAEAAMAAAASABkAAAAEAAMAAAATABEAAAAEAAMAAAATABkAAAADAAMAAAAUABEAAAAEAAMAAAAVABEAAAAEAAMAAAAWABEAAAAEAAMAAAAXABEAAAAEAAMAAAAYABEAAAAEAAMAAAAYABkAAAADAAMAAAAZABEAAAAEAAMAAAAZABkAAAAEAAMAAAAaABEAAAAEAAMAAAAaABkAAAAEAAMAAAAbABEAAAACAAgAAAAbABkAAAADAAMAAAARABIAAAAFAAMAAAAbABIAAAAFAAMAAAARABMAAAAFAAMAAAAbABMAAAAFAAMAAAARABQAAAAFAAMAAAAbABQAAAAFAAMAAAARABUAAAAFAAMAAAAbABUAAAAFAAMAAAARABYAAAAFAAMAAAAbABYAAAAFAAMAAAARABcAAAAFAAMAAAAbABcAAAAFAAMAAAARABgAAAAFAAMAAAAbABgAAAAFAAMAAAA=")
 tile_set = ExtResource("3_6jexg")
 collision_enabled = false
 
@@ -144,19 +158,29 @@ position = Vector2(600, 364)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StationShelter" unique_id=1796036654]
-scale = Vector2(0.5, 0.5)
-texture = ExtResource("6_xkj2d")
-offset = Vector2(0, -36)
+texture_filter = 1
+position = Vector2(0, 4)
+scale = Vector2(0.15675676, 0.15675676)
+texture = ExtResource("6_nyx8p")
+offset = Vector2(0, -251.5)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StationShelter" unique_id=1815275518]
-position = Vector2(0, -2)
-shape = SubResource("RectangleShape2D_h0exa")
+position = Vector2(0, -30)
+shape = SubResource("RectangleShape2D_6jexg")
 
 [node name="Shadow" type="Node2D" parent="YSortRoot/StationShelter" unique_id=1968715256]
 z_index = -2
 position = Vector2(0, 1)
 script = ExtResource("7_si70j")
 radius = Vector2(28.6, 7)
+
+[node name="VerandaPostLeft" type="CollisionShape2D" parent="YSortRoot/StationShelter" unique_id=1975595457]
+position = Vector2(-48.72, -2)
+shape = SubResource("RectangleShape2D_nyx8p")
+
+[node name="VerandaPostRight" type="CollisionShape2D" parent="YSortRoot/StationShelter" unique_id=689705368]
+position = Vector2(48.72, -2)
+shape = SubResource("RectangleShape2D_6myon")
 
 [node name="CherryTree_1" type="Area2D" parent="YSortRoot" unique_id=236214575 instance=ExtResource("8_uy7x5")]
 y_sort_enabled = true
@@ -284,7 +308,7 @@ position = Vector2(728, 448)
 collision_mask = 0
 script = ExtResource("12_dqm3i")
 sign_text = "林间小站
-← 晴空微缩小镇 | 北行 ↑ 微风松林 | 东行 → 溪流花谷"
+↓ 晴空微缩小镇 | 北行 ↑ 微风松林 | 东行 → 溪流花谷"
 
 [node name="CompanionNPC" type="CharacterBody2D" parent="YSortRoot" unique_id=1051174366 instance=ExtResource("13_0hd1s")]
 y_sort_enabled = true
@@ -353,7 +377,7 @@ prompt_title = "向社区中心捐赠收集包"
 
 [node name="SpringFestivalStall" type="Area2D" parent="YSortRoot" unique_id=1675006957 instance=ExtResource("8_uy7x5")]
 y_sort_enabled = true
-position = Vector2(768, 425.6)
+position = Vector2(1056, 584)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_3753j")
@@ -1253,19 +1277,29 @@ position = Vector2(1008, 368)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/StationShelter_Depot" unique_id=2081766854]
-scale = Vector2(0.5, 0.5)
-texture = ExtResource("6_xkj2d")
-offset = Vector2(0, -36)
+texture_filter = 1
+position = Vector2(0, 4)
+scale = Vector2(0.14634146, 0.14634146)
+texture = ExtResource("27_6myon")
+offset = Vector2(0, -203)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="YSortRoot/StationShelter_Depot" unique_id=1957517299]
-position = Vector2(0, -2)
-shape = SubResource("RectangleShape2D_islec")
+position = Vector2(0, -23)
+shape = SubResource("RectangleShape2D_xkj2d")
 
 [node name="Shadow" type="Node2D" parent="YSortRoot/StationShelter_Depot" unique_id=2106388013]
 z_index = -2
 position = Vector2(0, 1)
 script = ExtResource("7_si70j")
 radius = Vector2(28.6, 7)
+
+[node name="VerandaPostLeft" type="CollisionShape2D" parent="YSortRoot/StationShelter_Depot" unique_id=71764863]
+position = Vector2(-45.36, -2)
+shape = SubResource("RectangleShape2D_si70j")
+
+[node name="VerandaPostRight" type="CollisionShape2D" parent="YSortRoot/StationShelter_Depot" unique_id=389455336]
+position = Vector2(45.36, -2)
+shape = SubResource("RectangleShape2D_uy7x5")
 
 [node name="ProduceBin_Stn1" type="StaticBody2D" parent="YSortRoot" unique_id=2109034220]
 y_sort_enabled = true
@@ -1288,7 +1322,7 @@ radius = Vector2(14.3, 4.2)
 
 [node name="ProduceBin_Stn2" type="StaticBody2D" parent="YSortRoot" unique_id=1093338833]
 y_sort_enabled = true
-position = Vector2(972.8, 376)
+position = Vector2(1008, 426)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/ProduceBin_Stn2" unique_id=1188044544]
@@ -1347,7 +1381,7 @@ radius = Vector2(24.2, 6.3)
 
 [node name="HeroStatue_Park" type="StaticBody2D" parent="YSortRoot" unique_id=798198558]
 y_sort_enabled = true
-position = Vector2(664, 595.2)
+position = Vector2(708, 595.2)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/HeroStatue_Park" unique_id=548776555]
@@ -1367,7 +1401,7 @@ radius = Vector2(11, 4.9)
 
 [node name="MarketStall_Park" type="StaticBody2D" parent="YSortRoot" unique_id=388083544]
 y_sort_enabled = true
-position = Vector2(872, 600)
+position = Vector2(850, 610)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/MarketStall_Park" unique_id=995671036]
@@ -1385,13 +1419,25 @@ position = Vector2(0, 1)
 script = ExtResource("7_si70j")
 radius = Vector2(24.2, 6.3)
 
+[node name="MealSlip" type="Area2D" parent="YSortRoot" unique_id=172047895]
+position = Vector2(476, 404)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("valley_stop")
+
+[node name="DepotShelf" type="Area2D" parent="YSortRoot" unique_id=1822457118]
+position = Vector2(977, 400)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("valley_stop")
+
 [node name="Spawns" type="Node2D" parent="." unique_id=940913894]
 
 [node name="DefaultSpawn" type="Marker2D" parent="Spawns" unique_id=541925671]
 position = Vector2(608, 440)
 
 [node name="FromCity" type="Marker2D" parent="Spawns" unique_id=624085402]
-position = Vector2(72, 480)
+position = Vector2(816, 856)
 
 [node name="FromValley" type="Marker2D" parent="Spawns" unique_id=1437289761]
 position = Vector2(1464, 480)
@@ -1405,12 +1451,13 @@ position = Vector2(808, 464)
 [node name="Portals" type="Node2D" parent="." unique_id=780980238]
 
 [node name="ToTinyCity" type="Area2D" parent="Portals" unique_id=963588857 instance=ExtResource("31_yy3kh")]
-position = Vector2(8, 480)
+position = Vector2(816, 920)
 collision_layer = 0
 collision_mask = 2
 script = ExtResource("32_yl052")
 target_scene_id = "tiny_city"
 target_spawn_name = "FromStation"
+portal_size = Vector2(56, 16)
 
 [node name="ToStreamValley" type="Area2D" parent="Portals" unique_id=339594946 instance=ExtResource("31_yy3kh")]
 position = Vector2(1528, 480)

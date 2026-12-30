@@ -1,0 +1,3 @@
+Built-in ImageGen tool. Original generated PNG copied intact into this folder.
+Prompt
+One seamless game texture of a cave FLOOR only, viewed directly overhead, detailed crisp pixel art for a warm cozy mining RPG. Muted grey brown packed stone dust, scattered small shale chips, flat worn patches, subtle tiny cracks. Even moderate values, low contrast, fine stable pixel clusters, upper left soft ambient illumination. Flat floor must tile edge to edge, no walls, boulders, objects, ores, crystals, tracks, wood, torches, scenery, darkness vignettes, perspective, text, labels or borders. Material intended to repeat every 128 world pixels beside a 20 world pixel character. No photographic noise, no giant rock slabs. Single texture fills complete square image.

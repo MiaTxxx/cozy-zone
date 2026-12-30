@@ -694,17 +694,17 @@ const SOCIAL_NPC_ORDER: Array[String] = [
 ]
 
 const WORLD_MAP_NODES := {
-	"whispering_woods": {"name": "微风松林", "pos": Vector2(220, 96), "desc": "砍伐木材、采集蘑菇 · 樵夫阿木 / 蘑菇商咕噜 / 守矿咔咔"},
-	"mine": {"name": "松林矿洞", "pos": Vector2(72, 96), "desc": "多层矿洞探索 · 采掘矿脉与史莱姆战斗"},
-	"tiny_ski": {"name": "云顶滑雪场", "pos": Vector2(455, 58), "desc": "冬季雪坡 · 雪怪白团回转赛与山巅宝箱"},
-	"starlight_hill": {"name": "星光山丘", "pos": Vector2(695, 96), "desc": "观景高地与天文小屋 · 冬 8 日星光夜会场"},
-	"tiny_city": {"name": "晴空微缩小镇", "pos": Vector2(78, 224), "desc": "杂货店长小城 · 快递员阿速 · 市民公园"},
-	"station_path": {"name": "林间小站", "pos": Vector2(280, 224), "desc": "启程站台 · 老站长周伯 · 社区中心修复区 · 春 13 花祭"},
-	"stream_valley": {"name": "溪流花谷", "pos": Vector2(495, 224), "desc": "沿河垂钓点与花甸 · 钓客柳叔 / 花匠杏儿 / 画师沈墨"},
-	"cottage_yard": {"name": "橡树小屋庭院", "pos": Vector2(710, 224), "desc": "家园温室、牧场动物与出货箱 · 阿禾 / 梅婶 / 同伴"},
-	"cottage_interior": {"name": "小屋室内", "pos": Vector2(822, 162), "desc": "暖床休息存档 · 料理灶台 · 换装衣橱"},
-	"mirror_lake": {"name": "镜湖浅滩", "pos": Vector2(495, 344), "desc": "湖畔垂钓、拾贝与圆舟探索 · 夏 11 灯会"},
-	"windmill_market": {"name": "风车集市", "pos": Vector2(710, 344), "desc": "铁匠铺、种子铺、委托板、季节农地 · 秋 16 丰收祭"},
+	"whispering_woods": {"name": "微风松林", "pos": Vector2(244, 113), "desc": "砍伐木材、采集蘑菇 · 樵夫阿木 / 蘑菇商咕噜 / 守矿咔咔"},
+	"mine": {"name": "松林矿洞", "pos": Vector2(76, 113), "desc": "多层矿洞探索 · 采掘矿脉与史莱姆战斗"},
+	"tiny_ski": {"name": "云顶滑雪场", "pos": Vector2(426, 41), "desc": "四季雪坡 · 雪怪白团回转赛与山巅宝箱"},
+	"starlight_hill": {"name": "星光山丘", "pos": Vector2(598, 113), "desc": "观景高地与天文小屋 · 冬 8 日星光夜会场"},
+	"tiny_city": {"name": "晴空微缩小镇", "pos": Vector2(244, 321), "desc": "杂货店长小城 · 快递员阿速 · 市民公园"},
+	"station_path": {"name": "林间小站", "pos": Vector2(244, 222), "desc": "启程站台 · 老站长周伯 · 社区中心修复区 · 春 13 花祭"},
+	"stream_valley": {"name": "溪流花谷", "pos": Vector2(426, 222), "desc": "沿河垂钓点与花甸 · 钓客柳叔 / 花匠杏儿 / 画师沈墨"},
+	"cottage_yard": {"name": "橡树小屋庭院", "pos": Vector2(776, 218), "desc": "家园温室、牧场动物与出货箱 · 阿禾 / 梅婶 / 同伴"},
+	"cottage_interior": {"name": "小屋室内", "pos": Vector2(820, 116), "desc": "暖床休息存档 · 料理灶台 · 换装衣橱"},
+	"mirror_lake": {"name": "镜湖浅滩", "pos": Vector2(426, 320), "desc": "湖畔垂钓、拾贝与圆舟探索 · 夏 11 灯会"},
+	"windmill_market": {"name": "风车集市", "pos": Vector2(598, 264), "desc": "北侧村口通往庭院、花谷与山丘 · 铁匠铺、种子铺 · 秋 16 丰收祭"},
 }
 
 const WORLD_MAP_EDGES := [
@@ -713,16 +713,33 @@ const WORLD_MAP_EDGES := [
 	["whispering_woods", "starlight_hill"],
 	["whispering_woods", "station_path"],
 	["tiny_ski", "starlight_hill"],
-	["starlight_hill", "cottage_yard"],
+	["starlight_hill", "windmill_market"],
 	["tiny_city", "station_path"],
 	["station_path", "stream_valley"],
-	["stream_valley", "cottage_yard"],
+	["stream_valley", "windmill_market"],
 	["cottage_yard", "cottage_interior"],
 	["stream_valley", "mirror_lake"],
 	["mirror_lake", "windmill_market"],
 	["cottage_yard", "windmill_market"],
 	["tiny_city", "windmill_market"],
 ]
+
+
+static func next_stop(origin: String, destination: String) -> String:
+	var queue := [origin]
+	var first := {origin: ""}
+	while not queue.is_empty():
+		var here: String = queue.pop_front()
+		if here == destination:
+			return first[here]
+		for edge in WORLD_MAP_EDGES:
+			if here not in edge:
+				continue
+			var other: String = edge[1] if edge[0] == here else edge[0]
+			if not first.has(other):
+				first[other] = other if here == origin else first[here]
+				queue.append(other)
+	return ""
 
 
 func _build_slot_tooltip(item_id: String, unlocked: bool, cnt: int) -> String:
@@ -890,10 +907,11 @@ func _build_tabs() -> void:
 	ic_st.set_corner_radius_all(8)
 	ic_st.content_margin_left = 18
 	ic_st.content_margin_right = 18
-	ic_st.content_margin_top = 12
-	ic_st.content_margin_bottom = 12
+	ic_st.content_margin_top = 8
+	ic_st.content_margin_bottom = 8
 	info_card.add_theme_stylebox_override("panel", ic_st)
 	_map_info_label = Label.new()
+	_map_info_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_map_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_map_info_label.add_theme_font_size_override("font_size", 15)
 	_map_info_label.add_theme_color_override("font_color", Color(0.28, 0.16, 0.08, 1.0))
@@ -927,7 +945,7 @@ func _switch_tab(tab_id: String) -> void:
 	elif tab_id == "social":
 		_rebuild_social_tab()
 	elif tab_id == "map":
-		_map_selected_id = GameState.current_scene_id if WORLD_MAP_NODES.has(GameState.current_scene_id) else "station_path"
+		_map_selected_id = _map_location()
 		_refresh_map_tab()
 
 
@@ -1091,7 +1109,7 @@ func _rebuild_social_tab() -> void:
 		col.add_child(hdr)
 		var loc_info := GameState.get_npc_current_location(npc_id)
 		var loc_sid := str(loc_info.get("scene", "station_path"))
-		var loc_name := str(WORLD_MAP_NODES.get(loc_sid, {}).get("name", loc_sid))
+		var loc_name := SceneManager.get_scene_title(loc_sid)
 		var loc_lbl := Label.new()
 		loc_lbl.add_theme_font_size_override("font_size", 11)
 		loc_lbl.add_theme_color_override("font_color", Color(0.24, 0.44, 0.24, 1.0))
@@ -1133,8 +1151,15 @@ func _on_select_map_region(scene_id: String) -> void:
 	_refresh_map_tab()
 
 
+func _map_location() -> String:
+	var id := GameState.current_scene_id
+	if id in ["market_mill", "market_bakery"]:
+		return "windmill_market"
+	return id if WORLD_MAP_NODES.has(id) else "station_path"
+
+
 func _refresh_map_tab() -> void:
-	var cur := GameState.current_scene_id
+	var cur := _map_location()
 	for sid in _map_node_buttons.keys():
 		var mb := _map_node_buttons[sid] as Button
 		var is_cur: bool = (sid == cur)
@@ -1165,11 +1190,28 @@ func _refresh_map_tab() -> void:
 	if _map_info_label != null and WORLD_MAP_NODES.has(_map_selected_id):
 		var sel: Dictionary = WORLD_MAP_NODES[_map_selected_id]
 		var loc_tag := "  （你目前在这里）" if _map_selected_id == cur else ""
+		var via := next_stop(cur, _map_selected_id)
+		if WORLD_MAP_NODES.has(via):
+			loc_tag = "  ·  下一站 " + str(WORLD_MAP_NODES[via]["name"])
+		loc_tag += preload("res://scripts/world/seasonal_sightings.gd").hint(_map_selected_id)
 		var npcs_here := GameState.get_npcs_in_scene(_map_selected_id)
 		var npc_txt := ""
-		if not npcs_here.is_empty():
-			var parts: Array[String] = []
-			for ni in npcs_here:
-				parts.append("%s（%s）" % [GameState.get_npc_name(str(ni["npc_id"])), str(ni["activity"])])
-			npc_txt = "\n在场村民：" + " · ".join(parts)
+		var activities := {}
+		var names: Array[String] = []
+		for ni in npcs_here:
+			var activity := str(ni["activity"])
+			var npc_name := GameState.get_npc_name(str(ni["npc_id"]))
+			names.append(npc_name)
+			if not activities.has(activity):
+				activities[activity] = []
+			activities[activity].append(npc_name)
+		var parts: Array[String] = []
+		for activity in activities:
+			parts.append("%s（%s）" % ["、".join(activities[activity]), activity])
+		_map_info_label.tooltip_text = "\n".join(parts)
+		if not parts.is_empty():
+			var details := " · ".join(parts)
+			if details.length() > 48:
+				details = "、".join(names)
+			npc_txt = "\n在场村民：" + details
 		_map_info_label.text = "%s%s\n%s%s" % [str(sel["name"]), loc_tag, str(sel["desc"]), npc_txt]

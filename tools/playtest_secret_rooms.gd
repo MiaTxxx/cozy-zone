@@ -1,6 +1,6 @@
 extends SceneTree
 
-const OUT := "res://tools/_preview/secrets/"
+const OUT := "res://.godot/map-check/secrets/"
 var gs
 var places
 var failures := 0
@@ -54,10 +54,10 @@ func solve(id: int):
 			click.button_index=MOUSE_BUTTON_LEFT
 			click.position=tag.get_global_transform_with_canvas()*(tag.size*0.5)
 			click.pressed=true
-			Input.parse_input_event(click)
+			root.push_input(click, true)
 			await process_frame
 			click.pressed=false
-			Input.parse_input_event(click)
+			root.push_input(click, true)
 			await process_frame
 			for k in 26:
 				if room.destination<0:
@@ -91,7 +91,7 @@ func run():
 	var route=places.STOPS.duplicate()
 	route.append(0)
 	for id in route:
-		var area=places.ROOMS[id][0]
+		var area="market_mill" if id == 2 else places.ROOMS[id][0]
 		var world=load("res://scenes/world/"+area+".tscn").instantiate()
 		root.add_child(world)
 		current_scene=world
@@ -126,6 +126,11 @@ func run():
 			await solve(id)
 		else:
 			check(room.step==3,"remember room")
+		var journal=load("res://scripts/world/valley_journal.gd")
+		if journal.available(id) and journal.entry(id).is_empty():
+			await walk(0)
+			check(journal.entry(id).get("choice") == "0", "journal " + str(id))
+			check(room.story.get_line_count() <= 6, "journal overflow " + str(id))
 		var bonus=places.bonus(id)
 		if bonus>=0:
 			await walk(1)
@@ -152,6 +157,7 @@ func run():
 	check(places.count()==0,"new game clear")
 	sm.load_game(file)
 	check(places.count()==14 and places.stamped(places.TEA) and places.stamped(places.TRAIN),"reload collection")
+	check(gs.story_events.has("valley_note_6"), "reload boat note")
 	sm.delete_save(file)
 	print("SECRET END stamps=",places.count()," bonus=",places.count([11,15])," failures=",failures)
 	quit(1 if failures else 0)

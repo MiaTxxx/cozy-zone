@@ -236,6 +236,7 @@ map_width_tiles = 100
 map_height_tiles = 64
 
 [node name="TerrainArt" type="TextureRect" parent="." unique_id=954062319]
+visible = false
 z_index = -2
 offset_right = 1600.0
 offset_bottom = 1024.0
@@ -252,7 +253,7 @@ tile_set = ExtResource("3_3nyck")
 [node name="DecorLayer" type="TileMapLayer" parent="." unique_id=917008202]
 visible = false
 scale = Vector2(0.5, 0.5)
-tile_map_data = PackedByteArray("AAArABwAAAABAAQAAAAtACMAAAAAAAQAAAA4ABwAAAAAAAQAAAA6ACMAAAABAAQAAAA9ABwAAAABAAQAAAAsACYAAAAAAAQAAAAiABUAAAAHAAMAAAAiACoAAAAHAAMAAAAmABUAAAAHAAMAAAAmACoAAAAHAAMAAAAqABUAAAAHAAMAAAAqACoAAAAHAAMAAAAuABUAAAAHAAMAAAAuACoAAAAHAAMAAAA2ABUAAAAHAAMAAAA2ACoAAAAHAAMAAAA6ABUAAAAHAAMAAAA6ACoAAAAHAAMAAAA+ABUAAAAHAAMAAAA+ACoAAAAHAAMAAAAWABYAAAABAAQAAAAcACgAAAABAAQAAABCABYAAAABAAQAAABQACoAAAABAAQAAAAKAAwAAAABAAQAAABaADQAAAABAAQAAAAGAAIAAAAHAAMAAAAGAD0AAAAHAAMAAAAMAAIAAAAHAAMAAAAMAD0AAAAHAAMAAAASAAIAAAAHAAMAAAASAD0AAAAHAAMAAAAYAAIAAAAHAAMAAAAYAD0AAAAHAAMAAAAeAAIAAAAHAAMAAAAeAD0AAAAHAAMAAAAkAAIAAAAHAAMAAAAkAD0AAAAHAAMAAAAqAAIAAAAHAAMAAAAqAD0AAAAHAAMAAAA8AAIAAAAHAAMAAAA8AD0AAAAHAAMAAABCAAIAAAAHAAMAAABCAD0AAAAHAAMAAABIAAIAAAAHAAMAAABIAD0AAAAHAAMAAABOAAIAAAAHAAMAAABOAD0AAAAHAAMAAABUAAIAAAAHAAMAAABUAD0AAAAHAAMAAABaAAIAAAAHAAMAAABaAD0AAAAHAAMAAAA=")
+tile_map_data = PackedByteArray("AAArABwAAAABAAQAAAAtACMAAAAAAAQAAAA4ABwAAAAAAAQAAAA6ACMAAAABAAQAAAA9ABwAAAABAAQAAAAsACYA//////////8iABUAAAAHAAMAAAAiACoA//////////8mABUAAAAHAAMAAAAmACoA//////////8qABUAAAAHAAMAAAAqACoA//////////8uABUAAAAHAAMAAAAuACoAAAAHAAMAAAA2ABUAAAAHAAMAAAA2ACoAAAAHAAMAAAA6ABUAAAAHAAMAAAA6ACoAAAAHAAMAAAA+ABUAAAAHAAMAAAA+ACoAAAAHAAMAAAAWABYAAAABAAQAAAAcACgAAAABAAQAAABCABYAAAABAAQAAABQACoAAAABAAQAAAAKAAwAAAABAAQAAABaADQAAAABAAQAAAAGAAIAAAAHAAMAAAAGAD0AAAAHAAMAAAAMAAIAAAAHAAMAAAAMAD0AAAAHAAMAAAASAAIAAAAHAAMAAAASAD0AAAAHAAMAAAAYAAIAAAAHAAMAAAAYAD0AAAAHAAMAAAAeAAIAAAAHAAMAAAAeAD0AAAAHAAMAAAAkAAIAAAAHAAMAAAAkAD0AAAAHAAMAAAAqAAIAAAAHAAMAAAAqAD0AAAAHAAMAAAA8AAIAAAAHAAMAAAA8AD0AAAAHAAMAAABCAAIAAAAHAAMAAABCAD0AAAAHAAMAAABIAAIAAAAHAAMAAABIAD0AAAAHAAMAAABOAAIAAAAHAAMAAABOAD0AAAAHAAMAAABUAAIAAAAHAAMAAABUAD0AAAAHAAMAAABaAAIAAAAHAAMAAABaAD0AAAAHAAMAAAA=")
 tile_set = ExtResource("3_3nyck")
 collision_enabled = false
 
@@ -676,7 +677,7 @@ radius = Vector2(22, 7)
 
 [node name="Minecart" type="StaticBody2D" parent="YSortRoot" unique_id=1824942782]
 y_sort_enabled = true
-position = Vector2(659.2, 392)
+position = Vector2(708, 386)
 collision_mask = 0
 
 [node name="Sprite2D" type="Sprite2D" parent="YSortRoot/Minecart" unique_id=844277771]
@@ -1149,7 +1150,7 @@ flower_id = "woods_flower_2"
 
 [node name="OakTree_10" type="Area2D" parent="YSortRoot" unique_id=1303152296 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(96, 128)
+position = Vector2(164, 174)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1165,7 +1166,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_11" type="Area2D" parent="YSortRoot" unique_id=197071875 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(288, 128)
+position = Vector2(238, 192)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1181,7 +1182,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_12" type="Area2D" parent="YSortRoot" unique_id=1176466062 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(576, 112)
+position = Vector2(304, 147)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1197,7 +1198,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_13" type="Area2D" parent="YSortRoot" unique_id=1678909358 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(992, 112)
+position = Vector2(1120, 177)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1213,7 +1214,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_14" type="Area2D" parent="YSortRoot" unique_id=263737529 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(1312, 128)
+position = Vector2(1190, 211)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1229,7 +1230,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_15" type="Area2D" parent="YSortRoot" unique_id=1633381187 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(1488, 160)
+position = Vector2(1300, 162)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1245,7 +1246,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_16" type="Area2D" parent="YSortRoot" unique_id=173839866 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(96, 384)
+position = Vector2(176, 380)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1261,7 +1262,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_17" type="Area2D" parent="YSortRoot" unique_id=1419044374 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(112, 672)
+position = Vector2(214, 734)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1277,7 +1278,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_18" type="Area2D" parent="YSortRoot" unique_id=253868578 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(128, 896)
+position = Vector2(172, 840)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1293,7 +1294,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_19" type="Area2D" parent="YSortRoot" unique_id=1995472161 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(416, 896)
+position = Vector2(478, 858)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1309,7 +1310,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_20" type="Area2D" parent="YSortRoot" unique_id=1024551659 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(1152, 896)
+position = Vector2(1177, 856)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -1325,7 +1326,7 @@ custom_scale = Vector2(0.66, 0.66)
 
 [node name="OakTree_21" type="Area2D" parent="YSortRoot" unique_id=1420286838 instance=ExtResource("8_3ro54")]
 y_sort_enabled = true
-position = Vector2(1472, 880)
+position = Vector2(1390, 832)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_36kar")
@@ -2055,7 +2056,7 @@ flower_id = "woods_flower_6"
 
 [node name="WoodsBench_W" type="StaticBody2D" parent="YSortRoot" unique_id=1627196898 instance=ExtResource("11_kecuw")]
 y_sort_enabled = true
-position = Vector2(240, 483.2)
+position = Vector2(316, 531)
 collision_mask = 0
 script = ExtResource("12_x8vm6")
 custom_story_id = "bench_woods_glade"

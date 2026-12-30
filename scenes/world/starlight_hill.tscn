@@ -1,7 +1,7 @@
 [gd_scene format=4]
 
 [ext_resource type="Script" path="res://scripts/world/world_map_base.gd" id="1_0ysmt"]
-[ext_resource type="Texture2D" path="res://assets/maps/starlight_hill.png" id="2_2mcyk"]
+[ext_resource type="Texture2D" path="res://assets/maps/starlight_hill_quality_v1.png" id="2_2mcyk"]
 [ext_resource type="TileSet" path="res://assets/tilesets/pastoral_tileset.tres" id="3_duy7i"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="4_tj2u3"]
 [ext_resource type="Script" path="res://scripts/entities/player.gd" id="5_g3pah"]
@@ -220,7 +220,7 @@ tile_set = ExtResource("3_duy7i")
 [node name="DecorLayer" type="TileMapLayer" parent="." unique_id=1824215662]
 visible = false
 scale = Vector2(0.5, 0.5)
-tile_map_data = PackedByteArray("AAAsABsAAAAFAAQAAAAsABoAAAAGAAQAAAA4ABsAAAAFAAQAAAA4ABoAAAAGAAQAAAAvABsAAAADAAUAAAA1ABsAAAADAAUAAAAmABoAAAABAAQAAAAoACEAAAABAAQAAAA7ABkAAAAAAAQAAAA9AB8AAAAAAAQAAAA4ACIAAAABAAQAAAAtACIAAAAAAAQAAAAIABYAAAAAAAQAAAAUABIAAAAAAAQAAAAYACgAAAAAAAQAAAAmAC4AAAAAAAQAAABCACwAAAAAAAQAAABOADAAAAAAAAQAAABYABYAAAAAAAQAAABaACQAAAAAAAQAAAA=")
+tile_map_data = PackedByteArray("AAAsABsAAAAFAAQAAAAsABoAAAAGAAQAAAA4ABsA//////////84ABoAAAAGAAQAAAAvABsAAAADAAUAAAA1ABsAAAADAAUAAAAmABoAAAABAAQAAAAoACEAAAABAAQAAAA7ABkAAAAAAAQAAAA9AB8AAAAAAAQAAAA4ACIAAAABAAQAAAAtACIAAAAAAAQAAAAIABYAAAAAAAQAAAAUABIAAAAAAAQAAAAYACgAAAAAAAQAAAAmAC4AAAAAAAQAAABCACwAAAAAAAQAAABOADAAAAAAAAQAAABYABYAAAAAAAQAAABaACQAAAAAAAQAAAA=")
 tile_set = ExtResource("3_duy7i")
 collision_enabled = false
 
@@ -374,7 +374,7 @@ radius = Vector2(12.1, 4)
 
 [node name="WinterFestivalStall" type="Area2D" parent="YSortRoot" unique_id=748567584 instance=ExtResource("8_ui3w5")]
 y_sort_enabled = true
-position = Vector2(848, 400)
+position = Vector2(1008, 492)
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("9_bjw0y")
@@ -400,7 +400,7 @@ position = Vector2(744, 467.2)
 collision_mask = 0
 script = ExtResource("14_qpc8d")
 sign_text = "星光山丘
-← 微风松林 | 东北 ↑ 云顶滑雪场 | 南下 ↓ 橡树小屋庭院"
+← 微风松林 | 东北 ↑ 云顶滑雪场 | 南下 ↓ 村口老树与集市"
 
 [node name="HillCampfire" type="Area2D" parent="YSortRoot" unique_id=1461896805 instance=ExtResource("8_ui3w5")]
 y_sort_enabled = true
@@ -1509,6 +1509,9 @@ position = Vector2(808, 856)
 [node name="FromSki" type="Marker2D" parent="Spawns" unique_id=24251135]
 position = Vector2(1000, 72)
 
+[node name="FromMarket" type="Marker2D" parent="Spawns" unique_id=985420932]
+position = Vector2(808, 856)
+
 [node name="Portals" type="Node2D" parent="." unique_id=823038870]
 
 [node name="ToWhisperingWoods" type="Area2D" parent="Portals" unique_id=1339341530 instance=ExtResource("23_1ggnh")]
@@ -1519,12 +1522,12 @@ script = ExtResource("24_l4ui7")
 target_scene_id = "whispering_woods"
 target_spawn_name = "FromHill"
 
-[node name="ToCottageYard" type="Area2D" parent="Portals" unique_id=386272705 instance=ExtResource("23_1ggnh")]
+[node name="ToWindmillMarket" type="Area2D" parent="Portals" unique_id=386272705 instance=ExtResource("23_1ggnh")]
 position = Vector2(808, 920)
 collision_layer = 0
 collision_mask = 2
 script = ExtResource("24_l4ui7")
-target_scene_id = "cottage_yard"
+target_scene_id = "windmill_market"
 target_spawn_name = "FromHill"
 portal_size = Vector2(56, 16)
 

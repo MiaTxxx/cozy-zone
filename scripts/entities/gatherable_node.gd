@@ -767,6 +767,31 @@ func _show_hit_bar() -> void:
 	)
 
 
+func _spawn_world_float_text(text: String, col: Color = Color(1.0, 0.96, 0.82, 1.0)) -> void:
+	if text.is_empty() or not is_inside_tree():
+		return
+	var host: Node = get_parent() if get_parent() != null else self
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.z_index = 40
+	lbl.top_level = true
+	lbl.global_position = global_position + Vector2(-28.0, -26.0)
+	lbl.custom_minimum_size = Vector2(56.0, 14.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.scale = Vector2(0.42, 0.42)
+	lbl.pivot_offset = Vector2(28.0, 7.0)
+	lbl.add_theme_font_size_override("font_size", 18)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.11, 0.06, 0.95))
+	lbl.add_theme_constant_override("outline_size", 4)
+	host.add_child(lbl)
+	var tw := lbl.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "global_position:y", lbl.global_position.y - 18.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.65).set_delay(0.18)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
 func _play_hit_shake(sway_rad: float, shake_px: float, hit_dir: float) -> void:
 	if main_sprite == null:
 		return
@@ -1313,14 +1338,14 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 					# online the branch wood is not banked here (it would be paid twice).
 					if not NetworkManager.is_client():
 						GameState.add_item("wood", 1)
-						GameState.toast_requested.emit("砍下枝干：木材 (+1) · 剩余 %d/%d 击" % [hits_left, max_hits])
+						_spawn_world_float_text("木材 +1", Color(1.0, 0.92, 0.72, 1.0))
 						# Only a granted log counts as paid. Online the server settles the
 						# tree once at the fall, so counting these locally made it grant
 						# only total-minus-branches: the player silently lost the branches.
 						_wood_given_so_far += 1
 					ToolVfxHelper.spawn_bouncing_pickup(vfx_p, TEX_LOG_PIECE, global_position + Vector2(0, -10), player_node)
 				else:
-					GameState.toast_requested.emit("树枝与落叶飘落！继续挥斧 (%d/%d)" % [hits_left, max_hits])
+					_spawn_world_float_text("%d/%d" % [hits_left, max_hits], Color(0.95, 0.95, 0.85, 0.95))
 			else:
 				hits_left = 0
 				# Mark the tree busy BEFORE any state_changed emit: _refresh_state()
@@ -1342,7 +1367,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 					player_node.trigger_impact_juice(2.0, 0.026)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -10), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
-				GameState.toast_requested.emit("敲击矿脉：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
+				_spawn_world_float_text("%d/%d" % [hits_left, max_hits], Color(0.92, 0.95, 1.0, 0.95))
 			else:
 				hits_left = 0
 				# Hold the busy flag until the cooldown is armed: add_item() below
@@ -1371,7 +1396,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(reward_item), global_position + Vector2(0, -10), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 50.0)
 				if not NetworkManager.is_client():
-					GameState.toast_requested.emit("采掘矿脉：%s (+%d)" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), ore_amt])
+					_spawn_world_float_text("%s +%d" % [str(GameState.ITEM_NAMES.get(reward_item, reward_item)), ore_amt], Color(1.0, 0.92, 0.64, 1.0))
 				is_busy = false
 				_refresh_state()
 				_finish_one_shot()
@@ -1387,7 +1412,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 					player_node.trigger_impact_juice(1.9, 0.024)
 				_play_hit_shake(0.0, 2.5, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_STONE_CHIP, global_position + Vector2(0, -8), 5, 20.0, 16.0, 18.0, 0.40, Color.WHITE, 6.0)
-				GameState.toast_requested.emit("锤击石块：碎石飞溅 (%d/%d)" % [hits_left, max_hits])
+				_spawn_world_float_text("%d/%d" % [hits_left, max_hits], Color(0.96, 0.96, 0.92, 0.95))
 			else:
 				hits_left = 0
 				is_busy = true
@@ -1412,13 +1437,13 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 						GameState.add_item("iron_ore", 1)
 					ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture("iron_ore"), global_position + Vector2(6, -10), player_node)
 					if solo_loot:
-						GameState.toast_requested.emit("砸碎含铁巨石：石材 (+%d) · 黑铁矿 (+1)" % rock_amt)
+						_spawn_world_float_text("石+%d 铁+1" % rock_amt, Color(1.0, 0.92, 0.68, 1.0))
 				elif variant == "stone_ruin_pillar":
 					if solo_loot:
 						GameState.add_coins(4)
-						GameState.toast_requested.emit("清理古石柱：石材 (+%d) · 金币 (+4)" % rock_amt)
+						_spawn_world_float_text("石+%d +4G" % rock_amt, Color(1.0, 0.92, 0.54, 1.0))
 				elif solo_loot:
-					GameState.toast_requested.emit("砸碎乱石：石材 (+%d)" % rock_amt)
+					_spawn_world_float_text("石材 +%d" % rock_amt, Color(0.96, 0.94, 0.86, 1.0))
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 45.0)
 				is_busy = false
 				_refresh_state()
@@ -1435,7 +1460,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				AudioManager.play_sfx("sword_swing", 0.96, 1.14)
 				_play_hit_shake(0.08, 2.0, hit_dir)
 				ToolVfxHelper.spawn_arc_debris(vfx_p, TEX_LEAF_CLUSTER, global_position + Vector2(0, -8), 4, 20.0, 14.0, 16.0, 0.48, Color(0.46, 0.80, 0.42, 0.96), 4.5)
-				GameState.toast_requested.emit("劈砍枝蔓：残叶飞散 (%d/%d)" % [hits_left, max_hits])
+				_spawn_world_float_text("%d/%d" % [hits_left, max_hits], Color(0.84, 1.0, 0.78, 0.95))
 			else:
 				hits_left = 0
 				is_busy = true
@@ -1449,7 +1474,7 @@ func apply_tool_hit(player_node: Node2D, _tool_id: String = "") -> void:
 				if not NetworkManager.is_client():
 					GameState.add_item(drop_id, 1)
 					GameState.add_coins(2)
-					GameState.toast_requested.emit("木剑清理荆棘：%s (+1) · 金币 (+2)" % str(GameState.ITEM_NAMES.get(drop_id, drop_id)))
+					_spawn_world_float_text("%s +1" % str(GameState.ITEM_NAMES.get(drop_id, drop_id)), Color(0.88, 1.0, 0.74, 1.0))
 				GameState.add_skill_xp("combat", 5)
 				ToolVfxHelper.spawn_bouncing_pickup(vfx_p, _item_icon_texture(drop_id), global_position + Vector2(0, -8), player_node)
 				GameState.set_gather_cooldown(eff_id, cooldown_sec if cooldown_sec > 0.0 else 40.0)

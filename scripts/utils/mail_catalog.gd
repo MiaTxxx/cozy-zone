@@ -369,6 +369,46 @@ const LETTERS: Array[Dictionary] = [
 		"min_hearts": 2,
 		"reward_items": {"hot_cocoa": 2},
 	},
+	{
+		"id": "mail_wenjing_1",
+		"sender_id": "wenjing",
+		"sender_name": "手账旅人·文静",
+		"title": "镜湖边刚写下的第一页",
+		"body": "{player_name}：\n\n嗨！我背着小本子逛到镜湖浅滩啦，今天水光亮晶晶的，裙摆被风吹起来像一朵晃动的云。\n\n顺手塞了两瓶鲜牛奶和野花给你——要是你在灶台边试出桂花珍珠奶茶，记得留我半杯呀！\n\n—— 文静",
+		"min_day": 2,
+		"reward_items": {"milk": 2, "wildflower": 2},
+	},
+	{
+		"id": "mail_wenjing_2",
+		"sender_id": "wenjing",
+		"sender_name": "手账旅人·文静",
+		"title": "风里的梧桐和桂花香",
+		"body": "{player_name}：\n\n下午经过花谷，风忽然带着一点甜甜的桂花香，让我一下子想起以前走过的那条长长的梧桐树荫。\n\n傍晚河面亮起一盏盏暖黄灯火的时候，总觉得走慢一点也没关系。\n\n—— 文静",
+		"npc_id": "wenjing",
+		"min_hearts": 2,
+		"reward_items": {"wildflower": 2},
+	},
+	{
+		"id": "mail_wenjing_3",
+		"sender_id": "wenjing",
+		"sender_name": "手账旅人·文静",
+		"title": "甜度刚好的备忘录",
+		"body": "{player_name}：\n\n偷偷记了一笔：今天的好心情，一半是奶茶给的，一半是你给的。\n\n手账这页的页脚我只写了五个字——且行且珍惜。希望我们一直都这么轻松又开心。\n\n—— 文静",
+		"npc_id": "wenjing",
+		"min_hearts": 4,
+		"reward_items": {"milk_tea": 1},
+	},
+	{
+		"id": "mail_wenjing_4",
+		"sender_id": "wenjing",
+		"sender_name": "手账旅人·文静",
+		"title": "星光长椅一直留给你",
+		"body": "{player_name}：\n\n那天在星光山丘听风吹过草坪，我觉得整座山谷都把那一刻替我们收好了。\n\n往后不管哪一天、什么天气，只要想歇脚了，随时来长椅旁坐一会儿吧。我把那一页夹在最显眼的地方了。\n\n—— 文静",
+		"npc_id": "wenjing",
+		"min_hearts": 6,
+		"require_flag": "wenjing_m4_done",
+		"reward_items": {"honey_pastry": 1},
+	},
 ]
 
 
@@ -408,4 +448,7 @@ static func is_eligible(m: Dictionary, gs: Node) -> bool:
 	if m.has("npc_id") and m.has("min_hearts"):
 		if int(gs.get_npc_hearts(str(m["npc_id"]))) < int(m["min_hearts"]):
 			return false
+	var req_flag := str(m.get("require_flag", ""))
+	if not req_flag.is_empty() and not bool(gs.get_flag(req_flag, false)):
+		return false
 	return true

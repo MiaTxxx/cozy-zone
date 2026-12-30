@@ -15,7 +15,7 @@ var _legend_lbl: Label = null
 
 var _collapsed: bool = false
 var _expanded: bool = false
-var _user_hidden: bool = false
+var _user_hidden: bool = true
 var _accum: float = 0.0
 var _anim_t: float = 0.0
 

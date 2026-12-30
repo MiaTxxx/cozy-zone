@@ -1685,6 +1685,85 @@ static func get_story(story_id: String) -> Dictionary:
 			}
 		"npc_yeti_hub":
 			return _build_yeti_hub()
+		"npc_wenjing_hub":
+			return _build_wenjing_hub()
+		"wenjing_daily_chat":
+			return _build_wenjing_daily_chat()
+		"wenjing_sit_together_scene":
+			return _build_wenjing_sit_together_scene()
+		"wenjing_m1_mirror_lake":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "呀，你好呀！我叫文静，背着小手账刚逛到镜湖浅滩——你有没有觉得，今天的风吹得裙摆刚刚好？"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "刚才买多了一杯温热的桂花珍珠奶茶，半糖刚刚好，分你一杯呀！以后在山谷里碰见了，记得打个招呼哦。"},
+				],
+				"give_item": {"id": "milk_tea", "amount": 1},
+				"set_flags": {"met_wenjing": true, "wenjing_m1_done": true},
+				"add_npc_friendship": {"npc_id": "wenjing", "points": 45},
+				"choices": []
+			}
+		"wenjing_m2_nanjing_wutong":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "刚才风里飘过一阵甜甜的桂花香，我一下子想起以前一起走过的一条长长的梧桐树荫……"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "那天的晚风也是这样软软的，傍晚河面亮起好多暖黄的灯火，连路边买的小甜点都格外好吃。"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "这枚「梧桐叶书签」一直夹在我手账最前面，现在送给你替我收好呀。"},
+				],
+				"give_item": {"id": "wutong_bookmark", "amount": 1},
+				"set_flags": {"wenjing_m2_done": true},
+				"add_npc_friendship": {"npc_id": "wenjing", "points": 50},
+				"choices": []
+			}
+		"wenjing_m3_milk_tea_cherish":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "哇——真的还有温热的桂花珍珠奶茶！你是偷偷记住了我最爱的半糖吗？"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "捧着热乎乎的杯子坐在微风里，忽然觉得……那些平时觉得平平淡淡的下午，其实都好珍贵。"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "就像以前说过的那五个字呀——「且行且珍惜」。不用急着赶路，身边有你慢慢走就很好啦。"},
+				],
+				"set_flags": {"wenjing_m3_done": true},
+				"add_npc_friendship": {"npc_id": "wenjing", "points": 55},
+				"choices": []
+			}
+		"wenjing_m3_need_milk_tea":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "嘿嘿，嘴馋想喝「桂花珍珠奶茶」啦～家里灶台用「鲜牛奶 ×1 + 山野花 ×1」就能做，晴空小镇小城店里也有卖哦！"},
+				],
+				"choices": []
+			}
+		"wenjing_m4_starlight_page":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "你真的来星光山丘找我啦！快坐下，今晚的月亮弯弯的，风刚好把裙摆吹起来一点点。"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "其实这本手账里最藏着的一页，不是哪处风景，而是「和你一起走过的每一步」。"},
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "这只「星光录音盒」留给你——里面装着微风、河灯、梧桐落叶，还有我没说完的那句话。"},
+				],
+				"give_item": {"id": "starlight_musicbox", "amount": 1},
+				"set_flags": {"wenjing_m4_done": true},
+				"set_public_facility": {"key": "wenjing_starlight_keepsake", "value": true},
+				"add_npc_friendship": {"npc_id": "wenjing", "points": 60},
+				"play_cutscene": "wenjing_starlight",
+				"choices": []
+			}
+		"wenjing_m4_invite_hill":
+			return {
+				"pages": [
+					{"speaker": "wenjing", "portrait": "wenjing", "text": "哎呀，这里人有点多，我想把最藏着的那一页留到安静一点的地方给你看～傍晚来「星光山丘」的长椅找我吧，我等你哦！"},
+				],
+				"choices": []
+			}
+		"facility_wenjing_epilogue":
+			return {
+				"pages": [
+					{"speaker": "narrator", "portrait": "", "text": "星光长椅旁的小木牌被月色照得暖暖的，背面夹着一张摺得整整齐齐的手账页。"},
+				],
+				"choices": [
+					{"text": "翻开给文静的星光信笺", "open_wenjing_epilogue": true, "next_id": ""},
+					{"text": "重看星光山丘过场演出", "play_cutscene": "wenjing_starlight", "next_id": ""},
+					{"text": "先轻轻放回去", "next_id": ""},
+				]
+			}
 		"npc_yeti_race_go":
 			return {
 				"pages": [{"speaker": "yeti", "portrait": "yeti", "text": "呼噜噜——雪板打好蜡啦！顺着红蓝回转旗门一路滑向山脚终点，25 秒内冲线就有雪绒奖章拿！"}],
@@ -1962,11 +2041,11 @@ static func _build_facility_communal_table() -> Dictionary:
 		else:
 			intro = "这周的屋檐聚餐已经吃过啦！大伙儿都在盼着下周日呢。"
 	var fixture := str(GameState.public_facilities.get("communal_table_fixture", ""))
-	if fixture == "tea_corner":
+	if GameState.has_table_service("tea_corner"):
 		choices.append({"text": "在「公共茶角」喝杯热茶（每日一次，体力+35）", "routine_action": "tea_corner", "next_id": ""})
-	elif fixture == "seed_swap":
+	if GameState.has_table_service("seed_swap"):
 		choices.append({"text": "使用「种子交换格」（1份作物或种子换2份当季种子）", "routine_action": "seed_swap", "next_id": ""})
-	if GameState.is_story_event_completed("spring_s08_table_future"):
+	if fixture != "both" and GameState.is_story_event_completed("spring_s08_table_future"):
 		choices.append({"text": "调整长桌常设用途（茶角 / 种子交换格）", "next_id": "spring_s08_switch_fixture"})
 	choices.append({"text": "起身走走", "next_id": ""})
 	return {"pages": [{"speaker": "narrator", "portrait": "", "text": intro}], "choices": choices}
@@ -2024,6 +2103,8 @@ static func _build_facility_shared_album() -> Dictionary:
 		choices.append({"text": "重温「秋季 · 写满名字的丰收箱」演出", "play_cutscene": "autumn_harvest", "next_id": ""})
 	if GameState.is_story_event_completed("winter_c4_04_trial_train_finale"):
 		choices.append({"text": "重温「冬季 · 试行班车到站」演出", "play_cutscene": "winter_trial_train", "next_id": ""})
+	if bool(GameState.get_flag("wenjing_m4_done", false)):
+		choices.append({"text": "翻开「星光山丘 · 写给文静的那一页」", "open_wenjing_epilogue": true, "next_id": ""})
 	if not choices.is_empty():
 		choices.append({"text": "合上画册", "next_id": ""})
 	return {"pages": [{"speaker": "narrator", "portrait": "", "text": body}], "choices": choices}
@@ -2611,6 +2692,13 @@ static func _build_painter_hub() -> Dictionary:
 				"text": "别动——就这个角度。你站在桥头看水的时候，整个人比风景还安静。这幅我要留着，不卖。"
 			})
 
+	if GameState.current_scene_id == "stream_valley" and GameState.current_weather == "rainy":
+		var sketch := preload("res://scripts/world/valley_journal.gd").entry(1)
+		var line := "瞧，桥柱上的白漆刚好没进水里。雨停后去西岸的青石阶看看，最下面那一级也刻着一道线。我的画纸放在对岸温室里。"
+		if not sketch.is_empty():
+			line = "你画的那只燕子，涨水时飞得更高了。" if sketch.get("choice") == "0" else "你标的红线还在。今天我把画架往岸上挪了两步。"
+		pages.append({"speaker": "painter", "portrait": "painter", "text": line})
+
 	var choices: Array = []
 	if bool(GameState.get_flag("got_postcard", false)) and not bool(GameState.get_flag("got_sketch", false)):
 		choices.append({
@@ -2674,6 +2762,23 @@ static func _build_grandma_hub() -> Dictionary:
 				"text": "我给你留了块最酥的蜂蜜茶点，就放在炉边那只蓝花小碟里——别跟别人说啊，梅婶偏心你。"
 			})
 
+	if GameState.current_scene_id == "market_bakery":
+		var post := str(GameState.get_npc_current_location("grandma").get("post", ""))
+		var greeting := "第一炉刚好。你听，面包凉下来的时候，外皮还会噼噼啪啪地响。"
+		var memory := GameState.get_story_event_state("bakery_first_taste")
+		if post == "handover":
+			greeting = "掌柜，手上的粉先拍干净！上回你一接班，连取货单上都是白手印。"
+		elif not memory.is_empty() and int(memory.get("step", 0)) < GameState.get_absolute_day():
+			greeting = "左边那包是你的。趁还脆，先咬一口再跟我说话。" if memory.get("choice") == "crust" else "你那只碗我拿热水烫过了。面包掰小些，等汤浸到一半就捞起来。"
+		elif GameState.current_weather in ["rainy", "thunderstorm"]:
+			greeting = "袖口都湿了。过来，离炉子近些，等雨小了再走。"
+		elif post == "shelf":
+			greeting = "最底下一层给孩子们留着。他们踮起脚也够不到上面那排。"
+		elif post == "oven":
+			greeting = "再等一小会儿。面包底敲着空空响，才算烤透了。"
+		pages[0 if met else 1].text = greeting
+	elif met and GameState.current_scene_id != "cottage_yard":
+		pages[0].text = "来得巧，{player_name}。帮我尝尝这壶茶，配蜂蜜点心会不会太甜？"
 	var choices: Array = []
 	if GameState.get_item_count("floral_tea") >= 1 and not bool(GameState.get_flag("got_pastry", false)):
 		choices.append({
@@ -2885,11 +2990,15 @@ static func _build_scenic_bench_story(story_id: String) -> Dictionary:
 			"text": solo_line,
 		})
 
+	var bench_choices: Array = []
+	if story_id == "bench_starlight_hill" and bool(GameState.get_flag("wenjing_m4_done", false)):
+		bench_choices.append({"text": "翻开星光山丘的隐藏信笺", "open_wenjing_epilogue": true, "next_id": ""})
+		bench_choices.append({"text": "就静静坐一会儿", "next_id": ""})
 	return {
 		"pages": pages,
 		"set_flags": {flag_name: true},
 		"affection_delta": 1,
-		"choices": [],
+		"choices": bench_choices,
 	}
 
 
@@ -3197,6 +3306,13 @@ static func _build_city_grocer_hub() -> Dictionary:
 			"next_id": "npc_city_grocer_bought"
 		},
 		{
+			# Above ITEM_SELL_PRICES["milk_tea"] (18) to prevent arbitrage.
+			"text": "购买「桂花珍珠奶茶」×1（55 金币）",
+			"spend_coins": 55,
+			"give_item": {"id": "milk_tea", "amount": 1},
+			"next_id": "npc_city_grocer_bought"
+		},
+		{
 			"text": "购买「小麦+甜菜+土豆种子组合」（10 金币）",
 			"spend_coins": 10,
 			"give_items": [
@@ -3489,6 +3605,80 @@ static func _build_farmer_heart_4() -> Dictionary:
 		],
 		"give_item": {"id": "strawberry_seed", "amount": 2},
 		"set_flags": {"farmer_heart_4_seen": true},
+		"choices": []
+	}
+
+
+static func _build_wenjing_hub() -> Dictionary:
+	var bank := preload("res://scripts/utils/npc_dialogue_bank.gd")
+	var seed_n := int(GameState.current_day) + int(GameState.get_npc_hearts("wenjing")) * 3
+	var greet: String = bank.get_context_daily_line("wenjing", GameState, seed_n)
+	var hearts: int = GameState.get_npc_hearts("wenjing")
+	var m1 := bool(GameState.get_flag("wenjing_m1_done", false))
+	var m2 := bool(GameState.get_flag("wenjing_m2_done", false))
+	var m3 := bool(GameState.get_flag("wenjing_m3_done", false))
+	var m4 := bool(GameState.get_flag("wenjing_m4_done", false))
+	var choices: Array = []
+
+	if not m1:
+		choices.append({"text": "和穿裙子的她打个招呼（初遇）", "next_id": "wenjing_m1_mirror_lake"})
+	elif not m2 and hearts >= 2:
+		choices.append({"text": "听她聊聊风里的桂花与梧桐", "next_id": "wenjing_m2_nanjing_wutong"})
+	elif not m3 and hearts >= 4:
+		if GameState.get_item_count("milk_tea") >= 1:
+			choices.append({
+				"text": "递给她一杯温热的桂花珍珠奶茶",
+				"consume_item": {"id": "milk_tea", "amount": 1},
+				"next_id": "wenjing_m3_milk_tea_cherish",
+			})
+		else:
+			choices.append({"text": "问她今天想喝点什么甜的", "next_id": "wenjing_m3_need_milk_tea"})
+	elif not m4 and hearts >= 6:
+		if GameState.current_scene_id == "starlight_hill":
+			choices.append({"text": "和她一起翻开手账最藏着的那一页", "next_id": "wenjing_m4_starlight_page"})
+		else:
+			choices.append({"text": "问她晚上要去哪里看星星", "next_id": "wenjing_m4_invite_hill"})
+
+	if GameState.current_scene_id in ["mirror_lake", "starlight_hill"]:
+		choices.append({
+			"text": "陪她并肩坐一会儿（不耗时间 · 体力 +25）",
+			"wenjing_sit_together": true,
+			"next_id": "wenjing_sit_together_scene",
+		})
+	if m4:
+		choices.append({"text": "翻开给文静的星光尾声", "open_wenjing_epilogue": true, "next_id": ""})
+		choices.append({"text": "重看星光山丘过场演出", "play_cutscene": "wenjing_starlight", "next_id": ""})
+	choices.append({"text": "随便聊聊今天的小事", "next_id": "wenjing_daily_chat"})
+	choices.append({"text": "待会儿再来陪你（按 G 可送礼物）", "next_id": ""})
+	return {
+		"pages": [{"speaker": "wenjing", "portrait": "wenjing", "text": greet}],
+		"set_flags": {"met_wenjing": true},
+		"choices": choices,
+	}
+
+
+static func _build_wenjing_daily_chat() -> Dictionary:
+	var lines: Array[String] = [
+		"我最喜欢裙摆转起来的声音啦，还有吸管戳开珍珠奶茶封膜的那一声「噗」——超治愈！",
+		"如果以后有机会，我想再沿着种满梧桐的长街慢慢走一次，不看地图、也不赶时间。",
+		"有人总笑我挑甜度挑得认真，可半糖去冰温热——刚刚好就像刚刚好的日子呀。",
+		"今天有没有遇到什么让你嘴角上扬的小事？讲给我听，我记在手账背面！",
+	]
+	var pick := lines[posmod(int(GameState.current_day) + int(GameState.clock_minutes / 60), lines.size())]
+	return {
+		"pages": [{"speaker": "wenjing", "portrait": "wenjing", "text": pick}],
+		"choices": []
+	}
+
+
+static func _build_wenjing_sit_together_scene() -> Dictionary:
+	var on_hill := GameState.current_scene_id == "starlight_hill"
+	var text := "星光山丘的草坪很安静，她轻轻把裙摆收拢在身旁，和你并肩数着山谷里亮起的灯火。时间好像真的停了一小会儿。" if on_hill else "镜湖浅滩的风带着淡淡水汽，两人并肩坐着看波光晃动，谁也没有催着起身，只觉得整个人都轻盈了下来。"
+	return {
+		"pages": [
+			{"speaker": "narrator", "portrait": "", "text": text},
+			{"speaker": "wenjing", "portrait": "wenjing", "text": "呼……什么都不做、就这么吹一会儿风，也很开心呀。且行且珍惜嘛！"},
+		],
 		"choices": []
 	}
 

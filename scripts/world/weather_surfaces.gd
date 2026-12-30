@@ -1,5 +1,6 @@
 extends Node2D
 
+const Art := preload("res://scripts/world/world_art.gd")
 const SNOW := preload("res://scripts/world/eave_snow.gd")
 const POOL := preload("res://resources/shaders/rain_pool.gdshader")
 # Depression centres and full bounding sizes. Keep them off rivers, bridges,
@@ -31,10 +32,13 @@ var water := 0.0
 var frost := 0.0
 var area: String
 var player: Node2D
+var tea_stall: Node2D
 var step_cooldown := 0.0
 var last_step := Vector2.INF
 
 func register_walker(actor: Node2D) -> void:
+	if actor.has_node("Umbrella"):
+		return
 	var walker := preload("res://scripts/world/weather_walker.gd").new()
 	walker.attach(actor,actor==player)
 	walkers.append(walker)
@@ -42,6 +46,7 @@ func register_walker(actor: Node2D) -> void:
 
 func setup(world: Node2D) -> void:
 	area = world.scene_id
+	tea_stall = world.get_node_or_null("YSortRoot/MarketStall_East1") as Node2D
 	player = world.get_node_or_null("YSortRoot/Player")
 	z_index = -1
 	season = world._season_material
@@ -102,7 +107,10 @@ func update_weather(weather: String, delta: float, immediate := false) -> void:
 	var depth := maxf(frost,0.65 if area=="tiny_ski" or (GameState.current_season=="winter" and area!="tiny_city") else 0.0)
 	tracks.advance(delta,depth)
 	for walker in walkers:
-		walker.advance(delta,rain>0,depth,tracks,immediate)
+		var under_awning := false
+		if rain > 0 and is_instance_valid(tea_stall):
+			under_awning = preload("res://scripts/entities/market_tea_stall.gd").DRY.has_point(tea_stall.to_local(walker.actor.global_position))
+		walker.advance(delta, rain > 0 and not under_awning, depth, tracks, immediate)
 	if not immediate and water==0 and old_water==0:
 		return
 	step_cooldown -= delta
@@ -147,13 +155,6 @@ func _draw() -> void:
 			pos.x += (i%2)*4-2
 			_stone(pos-Vector2(5,2),Vector2(rng.randi_range(8,13),5),rng)
 
-func _stone(pos: Vector2, size: Vector2, rng: RandomNumberGenerator) -> void:
-	var base := Color("ad9572").lightened(rng.randf_range(0.04,0.27))
-	if area=="tiny_ski":
-		base = Color("abb9cd")
-	base = base.lerp(Color("dae7f5"),frost*0.84)
-	draw_rect(Rect2(pos+Vector2(0,1),size),Color("65523d"))
-	draw_rect(Rect2(pos+Vector2(1,-1),size-Vector2(2,0)),base.lightened(0.25))
-	draw_rect(Rect2(pos,size-Vector2(0,1)),base)
-	draw_rect(Rect2(pos+Vector2(2,1),Vector2(2,1)),base.darkened(0.12))
-
+func _stone(pos: Vector2, size: Vector2, _rng: RandomNumberGenerator) -> void:
+	var tint := Color.WHITE.lerp(Color("c6d9e7"), frost * 0.7)
+	draw_texture_rect(Art.texture("steps"), Rect2(pos - Vector2(1, 1), size + Vector2(3, 2)), false, tint)

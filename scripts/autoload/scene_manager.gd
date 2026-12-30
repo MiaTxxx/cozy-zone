@@ -33,6 +33,14 @@ const SCENES := {
 		"path": "res://scenes/world/windmill_market.tscn",
 		"title": "风车集市",
 	},
+	"market_mill": {
+		"path": "res://scenes/world/market_mill.tscn",
+		"title": "风车磨坊",
+	},
+	"market_bakery": {
+		"path": "res://scenes/world/market_bakery.tscn",
+		"title": "麦香面包坊",
+	},
 	"cottage_interior": {
 		"path": "res://scenes/world/cottage_interior.tscn",
 		"title": "橡树小屋室内",

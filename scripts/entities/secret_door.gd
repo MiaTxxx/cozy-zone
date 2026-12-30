@@ -5,6 +5,7 @@ const Room := preload("res://scripts/ui/secret_room.gd")
 const FACADES := {1:0,4:1,7:2,9:3}
 const FRONT := preload("res://assets/secret/sheet4.png")
 var index: int
+var at_millstone := false
 var pulse := 0.0
 var beacon: Node2D
 
@@ -61,12 +62,17 @@ func _draw_beacon() -> void:
 	beacon.draw_circle(Vector2.ZERO,1,Color.WHITE)
 
 func get_interaction_prompt() -> String:
+	if at_millstone:
+		return "翻阅磨坊夜班手账" if Places.stamped(index) else "借麦试磨 · 风闸、磨盘与布袋"
 	return "进入"+Places.ROOMS[index][3]+(" · 已盖章" if Places.stamped(index) else "")
 
 func interact(player: Node2D) -> void:
 	if GameState.has_open_modal() or get_tree().paused or SceneManager.is_transitioning or DialogueManager.is_active:
 		return
 	if not is_instance_valid(player) or player.is_skiing or player.is_boating or player.is_sitting or player.is_lying_in_bed:
+		return
+	if index == 2 and not at_millstone:
+		SceneManager.transition_to("market_mill")
 		return
 	var room := Room.new()
 	room.name = "SecretRoom"

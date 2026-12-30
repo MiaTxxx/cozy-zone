@@ -2,13 +2,16 @@ extends SceneTree
 
 # Walk the directed edges of the entire world graph once each. Position the
 # body at each trigger, then let physics and SceneManager perform the transfer.
-const TOUR := ["station_path","tiny_city","windmill_market","cottage_yard",
-	"cottage_interior","cottage_yard","cottage_interior","cottage_yard",
-	"starlight_hill","tiny_ski","whispering_woods","mine","whispering_woods",
-	"tiny_ski","starlight_hill","whispering_woods","starlight_hill","cottage_yard",
-	"stream_valley","mirror_lake","windmill_market","tiny_city","station_path",
-	"whispering_woods","station_path","stream_valley","cottage_yard",
-	"windmill_market","mirror_lake","stream_valley","station_path"]
+const TOUR := [
+	"station_path", "tiny_city", "windmill_market", "cottage_yard",
+	"cottage_interior", "cottage_yard", "cottage_interior", "cottage_yard",
+	"windmill_market", "starlight_hill", "tiny_ski", "whispering_woods",
+	"mine", "whispering_woods", "tiny_ski", "starlight_hill",
+	"whispering_woods", "starlight_hill", "windmill_market", "stream_valley",
+	"mirror_lake", "windmill_market", "tiny_city", "station_path",
+	"whispering_woods", "station_path", "stream_valley", "windmill_market",
+	"mirror_lake", "stream_valley", "station_path",
+]
 var used := {}
 var all := {}
 
@@ -44,7 +47,21 @@ func run():
 		var edge=TOUR[i]+"/"+str(portal.name)
 		used[edge]=true
 		var spawn=portal.target_spawn_name
-		world.get_node("YSortRoot/Player").global_position=portal.global_position
+		var walker = world.get_node("YSortRoot/Player")
+		if portal._is_home_gate():
+			walker.global_position = portal.global_position + Vector2.LEFT * 27
+			walker._update_facing(Vector2.RIGHT)
+			walker._update_finder_position()
+			await physics_frame
+			await physics_frame
+			walker._refresh_interactable()
+			if walker._active_target != portal or sm.is_transitioning:
+				push_error("Home gate should require an explicit interaction")
+				quit(1)
+				return
+			portal.interact(walker)
+		else:
+			walker.global_position = portal.global_position
 		var deadline=Time.get_ticks_msec()+12000
 		while (is_instance_valid(world) or sm.is_transitioning or current_scene==null) and Time.get_ticks_msec()<deadline:
 			await process_frame

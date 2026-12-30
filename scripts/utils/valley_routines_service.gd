@@ -97,7 +97,7 @@ static func join_weekly_meal(gs: Node, donate_crop_or_dish: bool = false) -> Dic
 # ---------------- Daily Table Fixtures ----------------
 
 static func use_tea_corner(gs: Node) -> Dictionary:
-	if str(gs.public_facilities.get("communal_table_fixture", "")) != "tea_corner":
+	if not gs.has_table_service("tea_corner"):
 		return {"ok": false, "reason": "not_tea_corner"}
 	var today := get_abs_day(gs)
 	if int(gs.last_tea_corner_day) == today:
@@ -113,7 +113,7 @@ static func use_tea_corner(gs: Node) -> Dictionary:
 
 
 static func use_seed_swap(gs: Node) -> Dictionary:
-	if str(gs.public_facilities.get("communal_table_fixture", "")) != "seed_swap":
+	if not gs.has_table_service("seed_swap"):
 		return {"ok": false, "reason": "not_seed_swap"}
 	var today := get_abs_day(gs)
 	if int(gs.last_seed_swap_day) == today:

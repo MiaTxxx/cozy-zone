@@ -4,6 +4,7 @@ const HUD_SCENE_PATH := "res://scenes/ui/hud.tscn"
 const PAUSE_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
 const BACKPACK_SCENE_PATH := "res://scenes/ui/backpack_modal.tscn"
 const SEASONAL_SHADER := preload("res://resources/shaders/seasonal_world.gdshader")
+const Sightings := preload("res://scripts/world/seasonal_sightings.gd")
 const SeasonalWeatherFX := preload("res://scripts/world/seasonal_weather_fx.gd")
 const WORLD_GRADE_SHADER := preload("res://resources/shaders/world_grade.gdshader")
 const SoftShadow := preload("res://scripts/utils/soft_shadow.gd")
@@ -15,7 +16,7 @@ const TILE_PIXELS := 16
 @export var trigger_intro_if_unseen: bool = false
 @export var indoor_scene: bool = false
 @export var disable_ground_season_shader: bool = false
-@export var camera_zoom: float = 3.0
+@export var camera_zoom: float = 2.65
 
 var _hud: CanvasLayer = null
 var _cc_restore_nodes: Dictionary = {}
@@ -66,16 +67,27 @@ var _ambient_chatter_seed: int = 0
 
 func _ready() -> void:
 	GameState.current_scene_id = scene_id
+	preload("res://scripts/world/map_composition.gd").configure(self)
 	AudioManager.set_scene_audio(scene_id)
 	_player = get_node_or_null("YSortRoot/Player") as CharacterBody2D
 	_place_player()
 	_setup_decor_collisions()
 	_install_secret_places()
+	if _player != null:
+		add_child(preload("res://scripts/world/valley_landmarks.gd").new())
+		if Sightings.SPOTS.has(scene_id):
+			var sightings := Sightings.new()
+			sightings.name = "SeasonalSightings"
+			add_child(sightings)
+		if scene_id in ["station_path", "stream_valley"]:
+			var crossing := preload("res://scripts/world/river_crossing.gd").new()
+			crossing.name = "RiverCrossing"
+			add_child(crossing)
 
 	_apply_camera_bounds()
 	# The painted yard already includes the mailbox. Keep the Area2D and its
 	# obstacle active so the letter prompt and interaction still use this spot.
-	if has_node("TerrainArt") and has_node("YSortRoot/YardMailbox/MainSprite"):
+	if has_node("TerrainArt") and $TerrainArt.visible and has_node("YSortRoot/YardMailbox/MainSprite"):
 		$YSortRoot/YardMailbox/MainSprite.hide()
 	GameState.state_changed.connect(_on_story_facility_state_changed)
 	_apply_station_story_visuals()
@@ -122,17 +134,24 @@ func _ready() -> void:
 				_backpack_modal.bind_player(_player)
 
 	DialogueManager.bench_moment_triggered.connect(_on_bench_moment_triggered)
+	GameState.wenjing_moment_requested.connect(_on_wenjing_moment_requested)
 	GameState.season_changed.connect(_on_season_changed)
 	GameState.weather_changed.connect(_on_weather_changed)
 	GameState.clock_changed.connect(_on_clock_changed)
 	GameState.day_started.connect(_on_day_started)
 	_setup_day_night()
+	if not preload("res://scripts/world/map_layout.gd").recover_market(self):
+		GameState.toast_requested.emit("村道旁没有足够空地，已保留原来的耕地和设备位置。")
 	_spawn_placed_machines()
 	_spawn_tilled_plots()
 	_setup_community_restoration()
 	_setup_visiting_npcs()
 	_setup_festival_banners()
 	_setup_mailbox_badge()
+	_apply_curated_visual_polish()
+	var dressing := preload("res://scripts/world/world_dressing.gd").new()
+	dressing.name = "WorldDressing"
+	add_child(dressing)
 	_setup_singleplayer_visibility()
 	_setup_multiplayer_world()
 	call_deferred("_unstuck_player_if_embedded")
@@ -221,19 +240,136 @@ func _refresh_community_restoration() -> void:
 
 
 const VISITING_SPOTS := {
-	"station_path": [Vector2(660, 520), Vector2(730, 528), Vector2(580, 505), Vector2(780, 500), Vector2(695, 558), Vector2(615, 555)],
-	"windmill_market": [Vector2(760, 500), Vector2(820, 515), Vector2(885, 510), Vector2(730, 560), Vector2(910, 565)],
-	"mirror_lake": [Vector2(745, 445), Vector2(815, 455), Vector2(880, 440), Vector2(770, 485), Vector2(845, 480)],
+	"station_path": [Vector2(660, 520), Vector2(730, 528), Vector2(580, 505), Vector2(780, 500), Vector2(695, 558), Vector2(615, 555), Vector2(815, 542), Vector2(876, 493)],
+	"windmill_market": [Vector2(760, 500), Vector2(820, 515), Vector2(885, 510), Vector2(730, 560), Vector2(910, 565), Vector2(1012, 582), Vector2(1150, 524), Vector2(652, 514)],
+	"mirror_lake": [Vector2(745, 445), Vector2(815, 455), Vector2(880, 440), Vector2(972, 440), Vector2(1018, 448), Vector2(1100, 451), Vector2(650, 437), Vector2(518, 438)],
 	"stream_valley": [Vector2(560, 495), Vector2(620, 515), Vector2(675, 495)],
-	"starlight_hill": [Vector2(765, 445), Vector2(815, 455), Vector2(865, 440), Vector2(790, 490), Vector2(845, 485), Vector2(740, 475)],
+	"starlight_hill": [Vector2(765, 445), Vector2(815, 455), Vector2(865, 440), Vector2(790, 490), Vector2(845, 485), Vector2(740, 475), Vector2(941, 478), Vector2(1030, 462)],
 	"cottage_interior": [Vector2(384, 210)],
 }
+
+
+func _apply_curated_visual_polish() -> void:
+	if not GameState.curated_core_mode:
+		return
+	if not (scene_id in ["cottage_yard", "windmill_market", "mirror_lake", "starlight_hill"]):
+		return
+	if scene_id == "starlight_hill":
+		var decor := get_node_or_null("DecorLayer") as TileMapLayer
+		if decor != null:
+			decor.collision_enabled = false
+	var ysort := get_node_or_null("YSortRoot")
+	if ysort == null:
+		return
+	# Hide duplicated low-detail clutter clones so the hand-painted pixel map breathes.
+	for ch in ysort.get_children():
+		var nm := str(ch.name)
+		if nm.begins_with("DecoWell_") or nm.begins_with("BushLarge_"):
+			if ch is CanvasItem:
+				(ch as CanvasItem).visible = false
+			if ch is CollisionObject2D:
+				(ch as CollisionObject2D).collision_layer = 0
+				(ch as CollisionObject2D).collision_mask = 0
+			for sub in ch.get_children():
+				if sub is CollisionShape2D:
+					(sub as CollisionShape2D).set_deferred("disabled", true)
+				elif sub is Area2D:
+					(sub as Area2D).set_deferred("monitorable", false)
+					(sub as Area2D).set_deferred("monitoring", false)
+
+
+func _on_wenjing_moment_requested() -> void:
+	if _player != null:
+		var cam := _player.get_node_or_null("Camera2D") as Camera2D
+		if cam != null:
+			var orig_z := cam.zoom
+			var tw := create_tween()
+			tw.tween_property(cam, "zoom", orig_z + Vector2(0.45, 0.45), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(1.6)
+			tw.tween_property(cam, "zoom", orig_z, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var ysort := get_node_or_null("YSortRoot")
+	var wen := ysort.get_node_or_null("VisitingNPC_wenjing") as Node2D if ysort != null else null
+	var origin := wen.global_position if wen != null else (_player.global_position if _player != null else Vector2.ZERO)
+	if ysort != null and origin != Vector2.ZERO:
+		for i in range(6):
+			var sp := Label.new()
+			sp.text = "♥" if i % 2 == 0 else "✦"
+			sp.z_index = 45
+			sp.top_level = true
+			sp.global_position = origin + Vector2(randf_range(-16.0, 16.0), randf_range(-26.0, -10.0))
+			sp.scale = Vector2(0.45, 0.45)
+			sp.add_theme_font_size_override("font_size", 18)
+			sp.add_theme_color_override("font_color", Color(1.0, 0.68, 0.78, 1.0) if i % 2 == 0 else Color(1.0, 0.94, 0.62, 1.0))
+			ysort.add_child(sp)
+			var ptw := sp.create_tween()
+			ptw.set_parallel(true)
+			ptw.tween_property(sp, "global_position:y", sp.global_position.y - randf_range(18.0, 32.0), 1.6).set_delay(float(i) * 0.12)
+			ptw.tween_property(sp, "modulate:a", 0.0, 1.5).set_delay(0.25 + float(i) * 0.12)
+			ptw.chain().tween_callback(sp.queue_free)
+
+
+var _visitor_slot := ""
+var _visitor_refresh_pending := false
+
+
+func _refresh_visitors() -> void:
+	var slot := "%s/%s/%s/%s" % [GameState.get_absolute_day(), GameState.current_weather, GameState.mushroom_site(), _schedule_period()]
+	if slot == _visitor_slot or _visitor_refresh_pending:
+		return
+	if DialogueManager.is_active:
+		_visitor_refresh_pending = true
+		DialogueManager.dialogue_finished.connect(_resume_visitors, CONNECT_ONE_SHOT)
+		return
+	_setup_visiting_npcs()
+
+
+func _schedule_period() -> int:
+	var t := GameState.clock_minutes
+	return [480, 540, 620, 720, 780, 840, 960, 1020, 1050, 1080, 1140, 1200, 1260].bsearch(t, false)
+
+
+func _resume_visitors(_id: String) -> void:
+	_visitor_refresh_pending = false
+	_refresh_visitors.call_deferred()
 
 
 func _setup_visiting_npcs() -> void:
 	var ysort := get_node_or_null("YSortRoot")
 	if ysort == null:
 		return
+	_visitor_slot = "%s/%s/%s/%s" % [GameState.get_absolute_day(), GameState.current_weather, GameState.mushroom_site(), _schedule_period()]
+	var tea_stall := ysort.get_node_or_null("MarketStall_East1") as Node2D
+	for visitor in ysort.get_children():
+		# A change of weather redirects the same walker, including her umbrella.
+		if tea_stall != null and visitor.name == "VisitingNPC_wenjing":
+			var loc := GameState.get_npc_current_location("wenjing")
+			if loc.scene == scene_id:
+				visitor.activity = loc.activity
+				continue
+		if visitor.name.begins_with("VisitingNPC_") or visitor.name == "SpouseCompanion":
+			ysort.remove_child(visitor)
+			visitor.queue_free()
+	var goblin := ysort.get_node_or_null("GoblinNPC") as Node2D
+	if goblin != null:
+		if not goblin.has_meta("original_post"):
+			goblin.set_meta("original_post", goblin.position)
+		goblin.set_work_post(Vector2(524, 484) if GameState.mushroom_site() == "quiet_edge" else goblin.get_meta("original_post"))
+		goblin.visible = GameState.mushroom_site() != "market_corner"
+		goblin.process_mode = Node.PROCESS_MODE_INHERIT if goblin.visible else Node.PROCESS_MODE_DISABLED
+	var grandma := ysort.get_node_or_null("VillagerGrandma") as CharacterBody2D
+	if grandma != null:
+		var home: bool = GameState.get_npc_current_location("grandma").scene == scene_id
+		grandma.visible = home
+		grandma.process_mode = Node.PROCESS_MODE_INHERIT if home else Node.PROCESS_MODE_DISABLED
+		var note := ysort.get_node_or_null("GrandmaNote") as Area2D
+		if note == null:
+			note = preload("res://scripts/entities/market_service.gd").new()
+			note.name = "GrandmaNote"
+			note.action = "grandma_note"
+			note.position = grandma.position
+			ysort.add_child(note)
+		note.visible = not home
+		note.process_mode = Node.PROCESS_MODE_DISABLED if home else Node.PROCESS_MODE_INHERIT
 	var existing_ids: Dictionary = {}
 	for ch in ysort.get_children():
 		if ch.has_method("get_npc_id"):
@@ -247,15 +383,24 @@ func _setup_visiting_npcs() -> void:
 		var nid := str(info.get("npc_id", ""))
 		if nid.is_empty() or existing_ids.has(nid):
 			continue
-		if slot_idx >= spots.size():
-			break
+		if slot_idx >= spots.size() and not (tea_stall != null and nid == "wenjing"):
+			continue
 		var v := CharacterBody2D.new()
 		v.set_script(VisitingScript)
 		var is_sp := (scene_id == "cottage_interior" and nid == "companion" and GameState.companion_married)
 		v.name = "SpouseCompanion" if is_sp else ("VisitingNPC_" + nid)
-		v.position = spots[slot_idx] as Vector2
+		v.position = spots[slot_idx] as Vector2 if slot_idx < spots.size() else tea_stall.position
+		if nid == "goblin" and scene_id == "windmill_market":
+			v.position = Vector2(540, 590)
+		if nid == "wenjing" and tea_stall != null:
+			v.set("tea_stall", tea_stall)
+			v.position = tea_stall.position + preload("res://scripts/entities/market_tea_stall.gd").QUEUE
+		elif nid == "wenjing":
+			v.position = {"mirror_lake": Vector2(568, 454), "starlight_hill": Vector2(830, 446)}.get(scene_id, v.position)
 		v.call("setup", nid, str(info.get("activity", "散步")), is_sp)
 		ysort.add_child(v)
+		if _surfaces != null:
+			_surfaces.register_walker(v)
 		existing_ids[nid] = true
 		slot_idx += 1
 
@@ -315,32 +460,33 @@ func _setup_singleplayer_visibility() -> void:
 			if ch is CollisionObject2D:
 				(ch as CollisionObject2D).collision_layer = 0
 				(ch as CollisionObject2D).collision_mask = 0
+			var obstacle := ch.get_node_or_null("ObstacleBody/CollisionShape2D") as CollisionShape2D
+			if obstacle != null:
+				obstacle.set_deferred("disabled", true)
 
 
 func _setup_festival_banners() -> void:
-	if not GameState.is_festival_today():
-		return
-	var fest := GameState.get_today_festival()
-	if str(fest.get("scene", "")) != scene_id:
-		return
-	var ysort := get_node_or_null("YSortRoot")
-	if ysort == null:
-		return
-	var bpath := "res://assets/sprites/props/festival_banner.png"
-	if not ResourceLoader.exists(bpath):
-		return
-	var tex := load(bpath) as Texture2D
-	var stall := ysort.get_node_or_null("SpringFestivalStall") as Node2D
+	var ysort := get_node("YSortRoot")
+	var active := str(GameState.get_today_festival().get("scene", "")) == scene_id
+	var stall: Node2D
+	for child in ysort.get_children():
+		if child.has_meta("festival_banner"):
+			child.queue_free()
+		if child.name.ends_with("FestivalStall"):
+			stall = child
 	if stall == null:
-		stall = ysort.get_node_or_null("SummerFestivalStall") as Node2D
-	if stall == null:
-		stall = ysort.get_node_or_null("AutumnFestivalStall") as Node2D
-	if stall == null:
-		stall = ysort.get_node_or_null("WinterFestivalStall") as Node2D
-	var base := stall.position if stall != null else Vector2(400, 320)
+		return
+	stall.visible = active
+	stall.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	stall.set_deferred("monitorable", active)
+	stall.get_node("ObstacleBody/CollisionShape2D").set_deferred("disabled", not active)
+	if not active:
+		return
+	var tex := preload("res://assets/sprites/props/festival_banner.png")
+	var base := stall.position
 	for off in [Vector2(-46, -28), Vector2(46, -28), Vector2(0, -48)]:
 		var sp := Sprite2D.new()
-		sp.name = "FestivalBanner"
+		sp.set_meta("festival_banner", true)
 		sp.texture = tex
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sp.position = base + off
@@ -635,6 +781,8 @@ func _setup_world_lights() -> void:
 	_world_lights_root.z_index = 18
 	add_child(_world_lights_root)
 	_world_lights.clear()
+	if scene_id == "windmill_market":
+		_add_warm_glow(Vector2(1104, 209), 0.48, Color("ffb864"))
 
 	var decor := get_node_or_null("DecorLayer") as TileMapLayer
 	if decor != null:
@@ -752,6 +900,7 @@ func _get_weather_shader_targets(weather_id: String) -> Vector2:
 
 
 func _on_story_facility_state_changed() -> void:
+	_refresh_visitors()
 	_apply_station_story_visuals()
 
 
@@ -816,9 +965,11 @@ func _apply_station_story_visuals() -> void:
 		var fish_board := str(GameState.public_facilities.get("river_fish_board", ""))
 		_ensure_story_sprite(ysort, "RiverFishBoard", Vector2(549, 527), SP_DIR + "river_fish_board.png", not fish_board.is_empty())
 		return
+	if scene_id in ["whispering_woods", "windmill_market"]:
+		var site := "quiet_edge" if scene_id == "whispering_woods" else "market_corner"
+		var stall_pos := Vector2(502, 467) if site == "quiet_edge" else Vector2(522, 561)
+		_ensure_story_sprite(ysort, "GuluMushroomStall", stall_pos, SP_DIR + "gulu_mushroom_stall.png", GameState.mushroom_site() == site)
 	if scene_id == "whispering_woods":
-		var gulu_stall := str(GameState.public_facilities.get("gulu_mushroom_stall", ""))
-		_ensure_story_sprite(ysort, "GuluMushroomStall", Vector2(502, 467), SP_DIR + "gulu_mushroom_stall.png", not gulu_stall.is_empty())
 		var mine_signs := str(GameState.public_facilities.get("mine_safety_signs", ""))
 		var sign_tex := SP_DIR + ("mine_safety_signs_arrow.png" if mine_signs == "big_arrow" else "mine_safety_signs_neat.png")
 		_ensure_story_sprite(ysort, "MineSafetySigns", Vector2(570, 436), sign_tex, not mine_signs.is_empty())
@@ -834,6 +985,18 @@ func _apply_station_story_visuals() -> void:
 		var showcase_ok := (not str(GameState.public_facilities.get("autumn_harvest_showcase", "")).is_empty()) or bool(GameState.public_facilities.get("chapter3_autumn_completed", false))
 		_ensure_story_sprite(ysort, "MarketProducerSign", Vector2(749, 511), SP_DIR + "market_producer_sign.png", showcase_ok)
 		return
+	if scene_id == "starlight_hill":
+		var hill_bench := ysort.get_node_or_null("HillBench") as Node2D
+		var base_pos := hill_bench.position if hill_bench != null else Vector2(867.2, 419.2)
+		var m2 := bool(GameState.get_flag("wenjing_m2_done", false))
+		var m3 := bool(GameState.get_flag("wenjing_m3_done", false))
+		var m4 := bool(GameState.get_flag("wenjing_m4_done", false)) or bool(GameState.public_facilities.get("wenjing_starlight_keepsake", false))
+		_ensure_story_sprite(ysort, "WenjingWildflowerPatch", base_pos + Vector2(-34, 14), SP_DIR + "wenjing_wildflower_patch.png", m2 or m3 or m4)
+		_ensure_story_sprite(ysort, "WenjingStarlightLantern", base_pos + Vector2(36, 4), SP_DIR + "wenjing_starlight_lantern.png", m3 or m4, 1)
+		var plaque := _ensure_story_sprite(ysort, "WenjingMemoryPlaque", base_pos + Vector2(0, 22), SP_DIR + "wenjing_memory_plaque.png", m4, 1)
+		if plaque != null and m4:
+			_ensure_story_trigger(plaque, "facility_wenjing_epilogue", "星光纪念木牌 · 翻开那一页", 22.0)
+		return
 	if scene_id != "station_path":
 		return
 	# S01: Old station sign tilts until fixed with Zhou Bo.
@@ -846,20 +1009,22 @@ func _apply_station_story_visuals() -> void:
 	if bench != null:
 		var style := str(GameState.public_facilities.get("station_bench_style", ""))
 		bench.rotation_degrees = 0.0 if not style.is_empty() else -6.5
-		var patch_tex := SP_DIR + ("bench_wood_patch.png" if style == "wood_repair" else "bench_mei_cushion.png")
+		var patch_tex := SP_DIR + ("bench_wood_patch.png" if style in ["wood_repair", "both"] else "bench_mei_cushion.png")
 		_ensure_story_sprite(bench, "StoryBenchPatch", Vector2(0, -6), patch_tex, not style.is_empty(), 1)
+		_ensure_story_sprite(bench, "SharedCushion", Vector2(6, -9), SP_DIR + "bench_mei_cushion.png", style == "both", 2)
 	# S04/S06/S08: Communal meal table sprite beside shelter (non-blocking interactive trigger).
 	var shelter := ysort.get_node_or_null("StationShelter") as Node2D
 	if shelter != null:
 		var stage := int(GameState.public_facilities.get("communal_table_stage", 0))
 		var tbl_tex := SP_DIR + ("communal_table_stage2.png" if stage >= 2 else "communal_table_stage1.png")
-		var tbl := _ensure_story_sprite(ysort, "StationCommunalTable", shelter.position + Vector2(64, 24), tbl_tex, stage > 0)
+		var tbl := _ensure_story_sprite(ysort, "StationCommunalTable", shelter.position + Vector2(99, 21), tbl_tex, stage > 0)
 		if tbl != null and stage > 0:
-			_ensure_story_trigger(tbl, "facility_communal_table", "屋檐长桌 · 聚餐/茶角/换种", 28.0)
+			_ensure_story_trigger(tbl, "facility_communal_table", "屋檐长桌 · 聚餐/茶角/换种", 17.0)
 			# S08 fixture badge: tea_corner vs seed_swap
 			var fixture := str(GameState.public_facilities.get("communal_table_fixture", ""))
-			var f_tex := SP_DIR + ("table_tea_corner.png" if fixture == "tea_corner" else "table_seed_swap.png")
+			var f_tex := SP_DIR + ("table_tea_corner.png" if fixture in ["tea_corner", "both"] else "table_seed_swap.png")
 			_ensure_story_sprite(tbl, "FixtureBadge", Vector2(14, -10), f_tex, not fixture.is_empty(), 2)
+			_ensure_story_sprite(tbl, "SeedDrawer", Vector2(-10, 1), SP_DIR + "table_seed_swap.png", fixture == "both", 2)
 			# Mei's borrowable guest chair sprite
 			var mei_chair := bool(GameState.public_facilities.get("mei_guest_chair", false))
 			_ensure_story_sprite(tbl, "MeiGuestChair", Vector2(-30, 0), SP_DIR + "mei_guest_chair.png", mei_chair, 1)
@@ -877,21 +1042,21 @@ func _apply_station_story_visuals() -> void:
 	if shelter != null:
 		var show_shelter := s_both or not s_first.is_empty()
 		var shelter_tex := SP_DIR + ("summer_eaves_repaired.png" if (s_both or s_first == "eaves_first") else "summer_temp_awning.png")
-		_ensure_story_sprite(ysort, "SummerRainShelter", shelter.position + Vector2(-42, 21), shelter_tex, show_shelter)
+		_ensure_story_sprite(ysort, "SummerRainShelter", shelter.position + Vector2(-88, 29), shelter_tex, show_shelter)
 		var drain_tex := SP_DIR + ("summer_drainage_stone.png" if (s_both or s_first == "drainage_first") else "summer_plank_walkway.png")
-		_ensure_story_sprite(ysort, "SummerDrainageChannel", shelter.position + Vector2(-1, 37), drain_tex, show_shelter)
+		_ensure_story_sprite(ysort, "SummerDrainageChannel", shelter.position + Vector2(-96, 50), drain_tex, show_shelter)
 		# Chapter 3 — A-Su pickup cubbies beside shelter (non-blocking interactive trigger)
 		var cubbies_ok := not str(GameState.public_facilities.get("station_pickup_cubbies", "")).is_empty()
-		var cubbies := _ensure_story_sprite(ysort, "StationPickupCubbies", shelter.position + Vector2(-52, 2), SP_DIR + "station_pickup_cubbies.png", cubbies_ok)
+		var cubbies := _ensure_story_sprite(ysort, "StationPickupCubbies", shelter.position + Vector2(-40, 17), SP_DIR + "station_pickup_cubbies.png", cubbies_ok)
 		if cubbies != null and cubbies_ok:
-			_ensure_story_trigger(cubbies, "facility_pickup_cubbies", "代收格 · 持续订单", 22.0)
+			_ensure_story_trigger(cubbies, "facility_pickup_cubbies", "代收格 · 持续订单", 13.0)
 		# Chapter 4 — Zhou Bo's duty sign flipped to rest side & Trial train banner
 		var duty_rest_ok := bool(GameState.public_facilities.get("zhoubo_duty_sign_rest", false))
-		var duty_sign := _ensure_story_sprite(ysort, "ZhouboDutySignRest", shelter.position + Vector2(45, -13), SP_DIR + "zhoubo_duty_sign_rest.png", duty_rest_ok)
+		var duty_sign := _ensure_story_sprite(ysort, "ZhouboDutySignRest", shelter.position + Vector2(74, 1), SP_DIR + "zhoubo_duty_sign_rest.png", duty_rest_ok)
 		if duty_sign != null and duty_rest_ok:
-			_ensure_story_trigger(duty_sign, "facility_duty_sign", "站台值班牌 · 轮值", 22.0)
+			_ensure_story_trigger(duty_sign, "facility_duty_sign", "站台值班牌 · 轮值", 12.0)
 		var train_ok := bool(GameState.public_facilities.get("trial_train_running", false)) or bool(GameState.public_facilities.get("year_epilogue_photo", false))
-		_ensure_story_sprite(ysort, "TrialTrainBanner", shelter.position + Vector2(0, -27), SP_DIR + "trial_train_banner.png", train_ok, 2)
+		_ensure_story_sprite(ysort, "TrialTrainBanner", shelter.position + Vector2(0, -42), SP_DIR + "trial_train_banner.png", train_ok, 2)
 
 
 func _on_season_changed(new_season: String) -> void:
@@ -974,6 +1139,8 @@ func can_till_world_pos(world_pos: Vector2) -> Dictionary:
 	var px_h := float(map_height_tiles * TILE_PIXELS)
 	if sp.x < 32.0 or sp.y < 32.0 or sp.x > px_w - 32.0 or sp.y > px_h - 32.0:
 		return {"ok": false, "reason": "这里太靠近地图边缘了"}
+	if GameState.on_village_road(scene_id, sp):
+		return {"ok": false, "reason": "请留出公共村道"}
 	var ground := get_node_or_null("GroundLayer") as TileMapLayer
 	if ground != null:
 		var cell := ground.local_to_map(ground.to_local(sp))
@@ -1236,6 +1403,9 @@ func place_machine_near_player(item_id: String) -> bool:
 	if facing == Vector2.ZERO:
 		facing = Vector2.DOWN
 	var target_pos: Vector2 = _player.global_position + facing.normalized() * 20.0
+	if GameState.on_village_road(scene_id, target_pos):
+		GameState.toast_requested.emit("请留出公共村道")
+		return false
 	for raw in GameState.placed_machines:
 		var record: Dictionary = raw
 		if str(record.get("scene_id", "")) == scene_id and target_pos.distance_to(Vector2(float(record.get("x", 0.0)), float(record.get("y", 0.0)))) < 18.0:
@@ -1328,10 +1498,14 @@ func _apply_grade_params(minutes: int) -> void:
 	_grade_cloud_applied = _cloud_dim
 
 func _on_clock_changed(minutes: int) -> void:
+	_refresh_visitors()
 	_apply_clock_tint(minutes)
 
 
 func _on_day_started(report: Dictionary) -> void:
+	_setup_festival_banners()
+	_refresh_visitors()
+	_apply_station_story_visuals()
 	_apply_clock_tint(GameState.clock_minutes)
 	if DisplayServer.get_name() == "headless":
 		return
@@ -1348,11 +1522,12 @@ func _on_day_started(report: Dictionary) -> void:
 		_day_summary.connect("closed", func() -> void:
 			_day_summary = null
 			if passed_out_here and not NetworkManager.is_multiplayer() and scene_id != "cottage_interior":
-				SceneManager.change_scene("cottage_interior", "FromYard")
+				SceneManager.transition_to("cottage_interior", "FromYard")
 		)
 
 
 func _on_weather_changed(new_weather: String) -> void:
+	_refresh_visitors()
 	var w_params := _get_weather_shader_targets(new_weather)
 	_target_wetness = w_params.x
 	_target_cloud_dim = w_params.y
@@ -1564,7 +1739,16 @@ func _place_player() -> void:
 	if _player == null:
 		return
 	if GameState.use_saved_pos:
-		_player.global_position = GameState.pending_saved_pos
+		var saved := GameState.pending_saved_pos
+		var bounds := Rect2(0, 0, map_width_tiles * TILE_PIXELS, map_height_tiles * TILE_PIXELS)
+		if not saved.is_finite() or not bounds.grow(-5).has_point(saved):
+			saved = $Spawns/DefaultSpawn.global_position
+		for portal in $Portals.get_children():
+			if portal is Area2D and portal.get("portal_size") is Vector2:
+				var size: Vector2 = portal.portal_size
+				if Rect2(portal.position - size / 2, size).grow(5).has_point(saved):
+					saved = portal.position + portal.position.direction_to(bounds.get_center()) * (size.length() + 12)
+		_player.global_position = saved
 		GameState.use_saved_pos = false
 	else:
 		var spawns := get_node_or_null("Spawns")

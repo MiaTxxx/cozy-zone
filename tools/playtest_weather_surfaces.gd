@@ -43,7 +43,7 @@ func run():
 			for actor in map.get_node("YSortRoot").get_children():
 				if actor.is_in_group("giftable_npcs") or actor.name=="CityStrollingBoy":
 					check(actor.has_node("Umbrella"),"NPC "+str(actor.name))
-					if actor.visible and actor.sprite.visible and actor.sprite.animation!="work":
+					if actor.visible and actor.get_node("AnimatedSprite2D").visible and actor.get_node("AnimatedSprite2D").animation!="work":
 						check(actor.get_node("Umbrella").visible,"NPC rain "+str(actor.name))
 			player._is_performing_action=true
 			fx.update_weather("rainy",0.01)

@@ -15,6 +15,7 @@ const FOCUS_CLOSE := "#close"
 @onready var coin_label: Label = $Root/Panel/Margin/VBox/Header/CoinLabel
 @onready var status_label: Label = $Root/Panel/Margin/VBox/StatusLabel
 
+var tea_stall := false
 var _last_cook_id := ""
 var _last_cook_msec := -COOK_LOCK_MSEC
 # Every row was FOCUS_NONE and nothing grabbed focus on open, so a keyboard or
@@ -55,6 +56,8 @@ func open_shop() -> void:
 		queue_free()
 		return
 	visible = true
+	if tea_stall:
+		$Root/Panel/Margin/VBox/Header/Title.text = "东街茶摊 · 自助调饮"
 	if NetworkManager.is_multiplayer():
 		GameState.set_modal_open(name, true)
 		_modal_open = true
@@ -112,6 +115,8 @@ func _refresh() -> void:
 	for raw in GameState.COOK_RECIPES:
 		var recipe: Dictionary = raw
 		var recipe_id := str(recipe.get("id", ""))
+		if tea_stall and recipe_id != "milk_tea":
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.custom_minimum_size = Vector2(0, 58)
@@ -167,6 +172,8 @@ func _refresh() -> void:
 		row.add_child(btn)
 		rows.add_child(UiThemeHelper.wrap_row_card(row))
 	status_label.text = "料理可在背包中选中食用，恢复体力后继续干活。按 B / Esc 关闭。"
+	if tea_stall:
+		status_label.text = "带一份鲜奶、一朵野花，调一杯热奶茶。雨天可以在檐下歇一歇。"
 	if not focused_action.is_empty():
 		_focus_action(focused_action)
 

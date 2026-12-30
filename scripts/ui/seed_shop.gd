@@ -228,7 +228,56 @@ func _refresh() -> void:
 		fbtn.pressed.connect(_on_buy_fertilizer.bind(fid, fprice))
 		_buy_buttons[fid] = fbtn
 		grid.add_child(fbtn)
-	hint_label.text = "庭院耕地是四季温室；集市限当季。按住 Shift 点击可一次购入 5 份 · B / Esc 关闭。"
+	# Visual cafe shelf items (milk & milk tea) so buying for Wenjing needs no dry dialogue.
+	var cafe_items := [
+		{"id": "milk", "name": "鲜牛奶", "sub": "饮品原料", "price": 15, "tip": "做桂花珍珠奶茶与料理的鲜牛奶"},
+		{"id": "milk_tea", "name": "桂花珍珠奶茶", "sub": "暖心饮品", "price": 55, "tip": "半糖温热，文静最爱的味道"},
+	]
+	for cdef in cafe_items:
+		var cid := str(cdef["id"])
+		var cprice := int(cdef["price"])
+		var cbtn := Button.new()
+		cbtn.custom_minimum_size = Vector2(276, 66)
+		cbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cbtn.expand_icon = true
+		var cicon := GameState.get_item_icon(cid)
+		if not cicon.is_empty() and ResourceLoader.exists(cicon):
+			cbtn.icon = load(cicon) as Texture2D
+		cbtn.add_theme_constant_override("icon_max_width", 30)
+		cbtn.add_theme_constant_override("h_separation", 10)
+		cbtn.add_theme_font_size_override("font_size", 13)
+		var c_norm := StyleBoxFlat.new()
+		c_norm.bg_color = Color(1.0, 0.94, 0.91, 1.0)
+		c_norm.border_color = Color(0.76, 0.46, 0.42, 0.95)
+		c_norm.set_border_width_all(2)
+		c_norm.set_corner_radius_all(6)
+		c_norm.content_margin_left = 10
+		c_norm.content_margin_right = 8
+		c_norm.content_margin_top = 6
+		c_norm.content_margin_bottom = 6
+		var c_hov := c_norm.duplicate() as StyleBoxFlat
+		c_hov.bg_color = Color(1.0, 0.97, 0.95, 1.0)
+		c_hov.border_color = Color(0.90, 0.52, 0.46, 1.0)
+		var c_dis := c_norm.duplicate() as StyleBoxFlat
+		c_dis.bg_color = Color(0.88, 0.84, 0.76, 0.82)
+		c_dis.border_color = Color(0.64, 0.56, 0.46, 0.65)
+		cbtn.add_theme_stylebox_override("normal", c_norm)
+		cbtn.add_theme_stylebox_override("hover", c_hov)
+		cbtn.add_theme_stylebox_override("focus", c_hov)
+		cbtn.add_theme_stylebox_override("pressed", c_hov)
+		cbtn.add_theme_stylebox_override("disabled", c_dis)
+		cbtn.add_theme_color_override("font_color", Color(0.28, 0.14, 0.12, 1.0))
+		cbtn.add_theme_color_override("font_hover_color", Color(0.22, 0.10, 0.08, 1.0))
+		cbtn.add_theme_color_override("font_focus_color", Color(0.22, 0.10, 0.08, 1.0))
+		cbtn.add_theme_color_override("font_disabled_color", Color(0.50, 0.44, 0.36, 0.85))
+		cbtn.text = "%s · %s\n%d金币 · 持有 x%d" % [str(cdef["name"]), str(cdef["sub"]), cprice, GameState.get_item_count(cid)]
+		cbtn.tooltip_text = str(cdef["tip"])
+		cbtn.disabled = GameState.coins < cprice
+		cbtn.focus_mode = Control.FOCUS_NONE if cbtn.disabled else Control.FOCUS_ALL
+		cbtn.pressed.connect(_on_buy_cafe_item.bind(cid, cprice, str(cdef["name"])))
+		_buy_buttons[cid] = cbtn
+		grid.add_child(cbtn)
+	hint_label.text = "种子、肥料与饮品均可在此直接购买 · Shift+点击购买 5 份 · B / Esc 关闭。"
 	if not focused_action.is_empty():
 		_focus_action(focused_action)
 
@@ -305,6 +354,28 @@ func _on_buy_fertilizer(fert_id: String, price: int) -> void:
 	for _i in range(batch):
 		if not GameState.buy_fertilizer(fert_id, price):
 			break
+
+
+func _on_buy_cafe_item(item_id: String, price: int, label: String) -> void:
+	var now := Time.get_ticks_msec()
+	if item_id == _last_buy_seed and now - _last_buy_msec < BUY_LOCK_MSEC:
+		return
+	_last_buy_seed = item_id
+	_last_buy_msec = now
+	var batch := 5 if Input.is_key_pressed(KEY_SHIFT) else 1
+	var bought := 0
+	for _i in range(batch):
+		if GameState.coins < price:
+			if bought == 0:
+				GameState.toast_requested.emit("金币不足，需要 %d G" % price)
+			break
+		GameState.spend_coins(price)
+		GameState.add_item(item_id, 1)
+		bought += 1
+	if bought > 0:
+		AudioManager.play_sfx("pickup_flower", 1.0, 1.08)
+		GameState.toast_requested.emit("购得%s ×%d（-%d G）" % [label, bought, bought * price])
+		_refresh()
 
 
 func _unhandled_input(event: InputEvent) -> void:

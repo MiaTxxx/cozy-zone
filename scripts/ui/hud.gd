@@ -15,15 +15,14 @@ const InventorySlotScript := preload("res://scripts/ui/inventory_slot.gd")
 # menu, the bag's "吃下…" line. They live in their own CanvasLayer (ToastLayer
 # in hud.tscn, layer 90) above every overlay (<= 61) and below SceneManager's
 # fade (100); inside the HUD layer (20) a modal's Dim painted straight over them.
-const TOAST_HOLD_SEC := 1.5
+const TOAST_HOLD_SEC := 1.35
 const TOAST_QUEUE_MAX := 3
-# Default lane sits above the hotbar; while a dialogue page owns the bottom
-# third, a toast would cover the line the player is reading (choice effects
-# grant items/coins while the next page loads). Lift it above the dialogue.
-const TOAST_TOP_DEFAULT := -204.0
-const TOAST_BOTTOM_DEFAULT := -132.0
-const TOAST_TOP_DIALOGUE := -480.0
-const TOAST_BOTTOM_DIALOGUE := -408.0
+# Sleek top-center toast lane: keeps the center/bottom view clear while still
+# clearing the multiplayer chat box (x >= 360) and sleep-vote bar.
+const TOAST_TOP_DEFAULT := 14.0
+const TOAST_BOTTOM_DEFAULT := 62.0
+const TOAST_TOP_DIALOGUE := 14.0
+const TOAST_BOTTOM_DIALOGUE := 62.0
 # The chat log lives for the whole visit and is never closed, so a rolling
 # window keeps an evening of chatter from growing it without bound.
 const MP_CHAT_MAX_PARAGRAPHS := 40
@@ -101,6 +100,10 @@ var _mp_quick_bar: HBoxContainer = null
 var _mp_claim_btn: Button = null
 var _mp_farm_btn: Button = null
 func _ready() -> void:
+	if GameState.current_scene_id in ["market_mill", "market_bakery"]:
+		var clock: Control = $Root/ClockPanel
+		clock.pivot_offset = Vector2(clock.size.x, 0)
+		clock.scale = Vector2.ONE * 0.75
 	area_banner.modulate.a = 0.0
 	toast_pill.modulate.a = 0.0
 	if active_tool_banner != null:
@@ -132,9 +135,12 @@ func _ready() -> void:
 	if tool_belt_bg != null:
 		tool_belt_bg.visible = show_bottom
 	if active_tool_banner != null:
-		active_tool_banner.visible = show_bottom
+		active_tool_banner.visible = false
 	if vitality_dock != null:
 		vitality_dock.visible = show_bottom
+	var trb := get_node_or_null("Root/TopRightBar") as Control
+	if trb != null:
+		trb.visible = false
 	if tool_belt != null:
 		_build_tool_belt()
 	_refresh()
@@ -232,6 +238,7 @@ func _setup_minimap() -> void:
 	if root_ctrl == null:
 		return
 	var mm := preload("res://scripts/ui/minimap_widget.gd").new()
+	mm.visible = false
 	root_ctrl.add_child(mm)
 	_minimap = mm
 
@@ -346,7 +353,7 @@ func _setup_onboarding_pill() -> void:
 	_onboarding_pill = PanelContainer.new()
 	_onboarding_pill.name = "OnboardingPill"
 	_onboarding_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_onboarding_pill.position = Vector2(14.0, 250.0)
+	_onboarding_pill.position = Vector2(14.0, 16.0)
 	_onboarding_pill.custom_minimum_size = Vector2(308.0, 0.0)
 	_onboarding_pill.size = Vector2(308.0, 40.0)
 	var st := StyleBoxFlat.new()
@@ -410,7 +417,7 @@ func _on_dialogue_finished(_story_id: String) -> void:
 	if tool_belt_bg != null:
 		tool_belt_bg.visible = true
 	if active_tool_banner != null:
-		active_tool_banner.visible = true
+		active_tool_banner.visible = false
 	if vitality_dock != null:
 		vitality_dock.visible = true
 	if _mp_chat_panel != null:
@@ -756,18 +763,9 @@ func show_toast(msg: String) -> void:
 
 
 func _position_toast_pill() -> void:
-	var over_dialogue := DialogueManager.is_active
-	var over_modal := (not over_dialogue) and (GameState.has_open_modal() or get_tree().paused)
-	if over_modal:
-		if not is_equal_approx(toast_pill.anchor_top, 0.0):
-			toast_pill.set_anchor_and_offset(SIDE_TOP, 0.0, 12.0)
-			toast_pill.set_anchor_and_offset(SIDE_BOTTOM, 0.0, 72.0)
-	else:
-		var want_top := TOAST_TOP_DIALOGUE if over_dialogue else TOAST_TOP_DEFAULT
-		var want_bot := TOAST_BOTTOM_DIALOGUE if over_dialogue else TOAST_BOTTOM_DEFAULT
-		if not is_equal_approx(toast_pill.anchor_top, 1.0) or not is_equal_approx(toast_pill.offset_top, want_top):
-			toast_pill.set_anchor_and_offset(SIDE_TOP, 1.0, want_top)
-			toast_pill.set_anchor_and_offset(SIDE_BOTTOM, 1.0, want_bot)
+	if not is_equal_approx(toast_pill.anchor_top, 0.0) or not is_equal_approx(toast_pill.offset_top, TOAST_TOP_DEFAULT):
+		toast_pill.set_anchor_and_offset(SIDE_TOP, 0.0, TOAST_TOP_DEFAULT)
+		toast_pill.set_anchor_and_offset(SIDE_BOTTOM, 0.0, TOAST_BOTTOM_DEFAULT)
 
 
 func _play_toast(msg: String) -> void:
