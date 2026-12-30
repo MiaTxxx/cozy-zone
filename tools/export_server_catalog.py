@@ -97,6 +97,19 @@ def main():
     cook_recipes = gd_dict_to_py(extract_gd_array(src, "COOK_RECIPES"))
     story_src = open(STORY_CATALOG_PATH, encoding="utf-8").read()
     valid_story_events = sorted(set(re.findall(r'^\t"([a-z0-9_]+)":\s*\{', story_src, re.M)))
+    # Optional map stories live outside the chapter quest catalog.
+    world_dir = os.path.join(ROOT, "scripts", "world")
+    with open(os.path.join(world_dir, "valley_journal.gd"), encoding="utf-8") as file:
+        notes = re.findall(r'^\t(\d+): \[', file.read(), re.M)
+    with open(os.path.join(world_dir, "seasonal_sightings.gd"), encoding="utf-8") as file:
+        regions = re.findall(r'^\t"([a-z_]+)": \{', file.read(), re.M)
+    if not notes or not regions:
+        raise ValueError("Missing valley notes or seasonal sightings")
+    valid_story_events.extend(f"valley_note_{index}" for index in notes)
+    valid_story_events.extend(f"sighting_{region}_{season}" for region in regions
+                              for season in ("spring", "summer", "autumn", "winter"))
+    valid_story_events.extend(["station_late_delivery", "bakery_first_taste"])
+    valid_story_events.sort()
     valid_nodes = json.load(open(VALID_NODES_PATH, encoding="utf-8"))
 
     catalog = {

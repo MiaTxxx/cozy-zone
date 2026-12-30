@@ -106,14 +106,34 @@ func TestProtocolParityAndSync(t *testing.T) {
 			"coins":     999999,
 			"inventory": map[string]any{"diamond": 999},
 			"story_events": map[string]any{
-				"spring_s01_arrival": map[string]any{"step": "done", "choice": "fixed_sign", "completed": true},
+				"valley_note_6":                 map[string]any{"step": "3|春|晴", "choice": "2", "completed": true},
+				"station_late_delivery":         map[string]any{"step": "3", "choice": "soup", "completed": true},
+				"sighting_stream_valley_summer": map[string]any{"completed": true},
+				"sighting_station_path_winter":  map[string]any{"completed": true},
+				"sighting_mirror_lake_invalid":  map[string]any{"completed": true},
+				"spring_s01_arrival":            map[string]any{"step": "done", "choice": "fixed_sign", "completed": true},
 			},
 			"reserved_items":   map[string]any{"carrot": true},
 			"greenhouse_plots": []any{"yard_plot_carrot"},
 		},
 	}})
 
+	_ = c1.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "advance_story_event",
+		"payload":     map[string]any{"id": "sighting_mirror_lake_summer", "completed": true},
+	}})
+	if delta := readUntil(c1, "player_delta"); delta["story_events"] == nil {
+		t.Fatal("missing sighting receipt")
+	}
+
 	// 5. set_public_facility broadcasts to client 2 and persists across restart
+	_ = c1.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "advance_story_event",
+		"payload":     map[string]any{"id": "spring_s03_bench", "choice": "wood_repair", "completed": true},
+	}})
+	if delta := readUntil(c1, "player_delta"); delta["story_events"] == nil {
+		t.Fatalf("missing bench task receipt: %v", delta)
+	}
 	_ = c1.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
 		"action_type": "set_public_facility",
 		"payload":     map[string]any{"key": "station_bench_style", "value": "wood_repair"},
@@ -121,6 +141,20 @@ func TestProtocolParityAndSync(t *testing.T) {
 	facSync := readUntil(c2, "public_facility_sync")
 	if facSync["key"] != "station_bench_style" || facSync["value"] != "wood_repair" {
 		t.Fatalf("unexpected public_facility_sync: %v", facSync)
+	}
+
+	readUntil(c1, "public_facility_sync")
+	_ = c2.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "advance_story_event",
+		"payload":     map[string]any{"id": "spring_s03_bench", "choice": "mei_bench", "completed": true},
+	}})
+	readUntil(c2, "player_delta")
+	_ = c2.WriteJSON(server.Envelope{Type: "player_action", Payload: map[string]any{
+		"action_type": "set_public_facility",
+		"payload":     map[string]any{"key": "station_bench_style", "value": "mei_bench"},
+	}})
+	if merged := readUntil(c1, "public_facility_sync"); merged["value"] != "both" {
+		t.Fatalf("expected both bench improvements: %v", merged)
 	}
 
 	// 6. Craft, cook & player_died work authoritatively
@@ -156,13 +190,20 @@ func TestProtocolParityAndSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restart server.New: %v", err)
 	}
-	if srv2.World.PublicFacilities["station_bench_style"] != "wood_repair" {
+	if srv2.World.PublicFacilities["station_bench_style"] != "both" {
 		t.Fatalf("public_facilities did not persist across restart: %v", srv2.World.PublicFacilities)
 	}
 	var rec1 server.PlayerRecord
 	ok, _ := srv2.Store.LoadPlayer("parity_u1_0001", &rec1)
 	if !ok || rec1.StoryEvents["spring_s01_arrival"] == nil || !rec1.ReservedItems["carrot"] {
 		t.Fatalf("personal snapshot fields did not persist: ok=%v story=%v reserved=%v", ok, rec1.StoryEvents, rec1.ReservedItems)
+	}
+	if rec1.StoryEvents["station_late_delivery"]["choice"] != "soup" || rec1.StoryEvents["sighting_stream_valley_summer"]["completed"] != true || rec1.StoryEvents["sighting_station_path_winter"]["completed"] != true || rec1.StoryEvents["valley_note_6"]["choice"] != "2" || rec1.StoryEvents["sighting_mirror_lake_summer"]["completed"] != true || rec1.StoryEvents["sighting_mirror_lake_invalid"] != nil {
+		t.Fatal("map story catalog or persistence mismatch")
+	}
+	var rec2 server.PlayerRecord
+	if ok, _ := srv2.Store.LoadPlayer("parity_u2_0002", &rec2); !ok || rec2.StoryEvents["sighting_mirror_lake_summer"] != nil || rec2.StoryEvents["valley_note_6"] != nil || rec2.StoryEvents["station_late_delivery"] != nil || rec2.StoryEvents["sighting_stream_valley_summer"] != nil || rec2.StoryEvents["sighting_station_path_winter"] != nil {
+		t.Fatal("map stories must stay personal")
 	}
 	if rec1.Inventory["diamond"] > 0 {
 		t.Fatalf("inventory inflation cheat slipped through snapshot! diamond=%d", rec1.Inventory["diamond"])

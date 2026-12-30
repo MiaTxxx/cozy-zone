@@ -707,6 +707,29 @@ func (s *Server) handleMessage(cl *Client, env Envelope) {
 			}
 		}
 
+	case "tool_swing":
+		// Cosmetic only. Farm actions still require their own permission checks.
+		tool := strField(d, "tool_id")
+		switch tool {
+		case "seed", "water", "harvest", "axe", "pickaxe", "shovel", "rod", "sword", "hammer":
+		default:
+			return
+		}
+		x, y := floatField(d, "x", 1), floatField(d, "y", 0)
+		if cl.ZoneKey == "" || !(x >= -1 && x <= 1 && y >= -1 && y <= 1) {
+			return
+		}
+		if !cl.Limiter.Allow("tool_swing", nowMs, 10_000, 40) {
+			return
+		}
+		for _, other := range s.Clients {
+			if other.PeerID != cl.PeerID && s.peersShareZone(other, cl) {
+				s.sendLocked(other, "remote_tool_swing", map[string]any{
+					"peer_id": cl.PeerID, "tool_id": tool, "x": x, "y": y,
+				})
+			}
+		}
+
 	case "chat":
 		if !cl.Limiter.Allow("chat", nowMs, ChatCooldownMs, 1) {
 			s.AntiCheatBlocks.Add(1)
@@ -1650,7 +1673,10 @@ func (s *Server) handlePlayerActionLocked(cl *Client, act string, p map[string]a
 			return
 		}
 		val := p["value"]
-		s.World.PublicFacilities[key] = val
+		if !cl.Rec.canContribute(key, val) || !s.World.mergeFacility(key, val) {
+			return
+		}
+		val = s.World.PublicFacilities[key]
 		_ = s.Store.SaveWorld(&s.World)
 		msg := map[string]any{
 			"key":               key,
