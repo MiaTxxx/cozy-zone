@@ -467,7 +467,7 @@ func set_scene_audio(scene_id: String) -> void:
 			_fade_ambient_slot(_amb_water, "water", false, -40.0)
 			_fade_ambient_slot(_amb_rain_gentle, "rain_gentle", false, -40.0)
 			_fade_ambient_slot(_amb_rain_storm, "rain_storm", false, -40.0)
-		"cottage_interior", "market_mill", "market_bakery":
+		"cottage_interior", "market_mill", "market_bakery", "market_smithy", "market_seeds", "smith_loft", "mei_home", "xing_home":
 			play_bgm("cottage")
 			_fade_ambient_slot(_amb_breeze, "breeze", false, -40.0)
 			_fade_ambient_slot(_amb_winter, "winter", false, -40.0)

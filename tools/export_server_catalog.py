@@ -108,7 +108,7 @@ def main():
     valid_story_events.extend(f"valley_note_{index}" for index in notes)
     valid_story_events.extend(f"sighting_{region}_{season}" for region in regions
                               for season in ("spring", "summer", "autumn", "winter"))
-    valid_story_events.extend(["station_late_delivery", "bakery_first_taste"])
+    valid_story_events.extend(["station_late_delivery", "bakery_first_taste", "loft_ribbon", "shop_seedling", "family_tea", "family_return"])
     valid_story_events.sort()
     valid_nodes = json.load(open(VALID_NODES_PATH, encoding="utf-8"))
 

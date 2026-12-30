@@ -1153,7 +1153,7 @@ func _on_select_map_region(scene_id: String) -> void:
 
 func _map_location() -> String:
 	var id := GameState.current_scene_id
-	if id in ["market_mill", "market_bakery"]:
+	if id in ["market_mill", "market_bakery", "market_smithy", "market_seeds", "smith_loft", "mei_home", "xing_home"]:
 		return "windmill_market"
 	return id if WORLD_MAP_NODES.has(id) else "station_path"
 

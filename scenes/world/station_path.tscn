@@ -1,5 +1,6 @@
 [gd_scene format=4]
 
+[ext_resource type="Script" path="res://scripts/entities/station_horse.gd" id="window_horse"]
 [ext_resource type="Script" path="res://scripts/world/world_map_base.gd" id="1_vqsor"]
 [ext_resource type="Texture2D" path="res://assets/maps/starlight_hill_quality_v1.png" id="2_6jexg"]
 [ext_resource type="TileSet" path="res://assets/tilesets/pastoral_tileset.tres" id="3_6jexg"]
@@ -1502,3 +1503,8 @@ texture = ExtResource("33_3yd26")
 lifetime = 5.5
 preprocess = 2.0
 process_material = SubResource("ParticleProcessMaterial_aks0m")
+
+[node name="WindowHorse" type="Area2D" parent="YSortRoot"]
+position = Vector2(571, 354)
+z_index = 1
+script = ExtResource("window_horse")

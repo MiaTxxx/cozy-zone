@@ -1663,7 +1663,9 @@ func send_player_state(pos: Vector2, dir_idx: int, anim_idx: int, state_bits: in
 	if _ws_active:
 		_ws_send("player_state", {"x": pos.x, "y": pos.y, "dir_idx": dir_idx, "anim_idx": anim_idx, "state_bits": state_bits})
 		return
-	rpc_player_state.rpc_id(1, pos, dir_idx, anim_idx, state_bits)
+	# The map may tick once after the transport closes but before the welcome state resets.
+	if multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		rpc_player_state.rpc_id(1, pos, dir_idx, anim_idx, state_bits)
 
 
 @rpc("any_peer", "unreliable_ordered")

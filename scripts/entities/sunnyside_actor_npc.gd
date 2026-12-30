@@ -57,6 +57,8 @@ func set_work_post(pos: Vector2) -> void:
 
 
 func get_schedule_target() -> Vector2:
+	if has_meta("work_target"):
+		return get_meta("work_target")
 	if not schedule_enabled or actor_id == "skeleton":
 		return _home_position
 	var m := GameState.clock_minutes
@@ -73,7 +75,7 @@ func get_schedule_target() -> Vector2:
 	match actor_id:
 		"blacksmith":
 			# Keep the evening shop queue and north road clear.
-			raw = _home_position + Vector2(-24, 0) if phase == 1 else _home_position
+			raw = _home_position + Vector2(-24, 0) if visible and phase == 1 else _home_position
 		"angler":
 			raw = [_home_position, _home_position + Vector2(0, 16), _home_position + Vector2(-24, 0), _home_position][phase]
 		"lumberjack":
@@ -131,7 +133,7 @@ func _physics_process(delta: float) -> void:
 			sprite.play("idle")
 		velocity = Vector2.ZERO
 		return
-	velocity = diff.normalized() * 14.0
+	velocity = diff.normalized() * (38.0 if get_meta("walking_out", false) else 14.0)
 	move_and_slide()
 	var dir := "left" if diff.x < 0 else "right"
 	if absf(diff.y)>absf(diff.x):
@@ -140,7 +142,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if sprite == null or sprite.sprite_frames == null:
+	if has_meta("resting_at_home") or sprite == null or sprite.sprite_frames == null:
 		return
 	if sparring_hits_left > 0 or sprite.animation != "idle":
 		return

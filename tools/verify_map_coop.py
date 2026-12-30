@@ -150,10 +150,12 @@ def main():
         for role in UIDS:
             ready = wait_file(control / f"{role}-0.json", [clients[role]])
             assert ready["connected"] and not ready["failures"], ready
-        for scene in ["station_path", "stream_valley", "windmill_market", "market_mill", "market_bakery", "whispering_woods", "mirror_lake", "starlight_hill", "tiny_city", "mine", "tiny_ski"]:
+        doors = {"market_mill": "SecretDoor2", "market_bakery": "BakeryDoor",
+                 "market_smithy": "SmithDoor", "market_seeds": "SeedsDoor"}
+        for scene in ["station_path", "stream_valley", "windmill_market", "market_mill", "market_bakery", "market_smithy", "market_seeds", "whispering_woods", "mirror_lake", "starlight_hill", "tiny_city", "mine", "tiny_ski"]:
             entry = {"action": "scene", "scene": scene}
-            if scene in ("market_mill", "market_bakery"):
-                entry.update(action="door", key="SecretDoor2" if scene == "market_mill" else "BakeryDoor")
+            if scene in doors:
+                entry.update(action="door", key=doors[scene])
             phase("enter " + scene, entry, entry)
             same_zone("avatars in " + scene)
             moved = phase("move in " + scene, {"action": "move"}, {"action": "move"})
@@ -164,7 +166,10 @@ def main():
             if scene == "market_bakery":
                 taste = phase("independent bakery choices", {"action": "taste"}, {"action": "taste"})
                 assert taste["A"]["taste"] == "crust" and taste["B"]["taste"] == "soup"
-            if scene in ("market_mill", "market_bakery"):
+            if scene == "market_seeds":
+                plants = phase("personal nursery visit", a={"action": "plant"})
+                assert plants["A"]["planted"] and not plants["B"]["planted"]
+            if scene in doors:
                 leave = {"action": "door", "key": "ExitDoor", "scene": "windmill_market"}
                 phase("walk out of " + scene, leave, leave)
                 same_zone("friends meet outside " + scene)
@@ -188,22 +193,42 @@ def main():
         time.sleep(.5)
         server.terminate()
         server.wait(10)
+        # Advance only the isolated fixture clock into the evening visiting window.
+        world = read(save / "world.json")
+        world["clock_minutes"] = 1200
+        write(save / "world.json", world)
         server = start_server(2)
         phase("reconnect after Go restart", {"action": "reconnect"}, {"action": "reconnect"})
         phase("restore farm after restart", {"action": "visit", "owner": UIDS["A"]}, {"action": "visit", "owner": UIDS["A"]})
         reports = same_zone("legacy farm survives restart")
         assert all(r["plots"]["yard_plot_carrot"]["watered"] for r in reports.values())
+        lane = {"action": "scene", "scene": "windmill_market", "spawn": "FromXing"}
+        phase("meet outside the florist's house", lane, lane)
+        front = {"action": "door", "scene": "mei_home", "key": "MeiDoor"}
+        phase("walk across cherry lane and enter grandma's", front, front)
+        same_zone("both players in the same house")
+        tea = phase("independent tea recipes", {"action": "tea"}, {"action": "tea"})
+        assert tea["A"]["tea"] == "spoon" and tea["B"]["tea"] == "petals"
+        for room, key in [("windmill_market", None), ("market_smithy", "SmithDoor"), ("smith_loft", "LoftStairs")]:
+            step = {"action": "door" if key else "scene", "scene": room, "key": key}
+            phase("evening visit " + room, step, step)
+            same_zone("evening avatars in " + room)
+        ribbons = phase("independent ribbon choices", {"action": "ribbon"}, {"action": "ribbon"})
+        assert ribbons["A"]["ribbon"] == "gold" and ribbons["B"]["ribbon"] == "blue"
         phase("finish clients", {"action": "quit"}, {"action": "quit"}, allow_exit=True)
         for role, process in clients.items():
             assert process.wait(10) == 0, (role, "client exit code")
             text = (output / f"client-{role}-1.log").read_text(encoding="utf-8", errors="replace")
-            assert not any(marker in text for marker in ["SCRIPT ERROR:", "ERROR:", "ObjectDB instances leaked", "resources still in use"]), (role, "client lifecycle log", text[-1000:])
+            assert not any(marker in text for marker in ["SCRIPT ERROR:", "ERROR:", "instances were leaked", "ObjectDB instances leaked", "resources still in use"]), (role, "client lifecycle log", text[-1000:])
         time.sleep(.5)
         for role, uid in UIDS.items():
             record = read(save / "players" / f"{uid}.json")
             old = originals[f"players/{uid}.json"]
             for field in ["coins", "inventory", "greenhouse_plots", "greenhouse_bonus_slots", "personal_story_flags"]:
                 assert record[field] == old[field], (role, field, record[field], old[field])
+            assert record["story_events"]["family_tea"]["choice"] == ("spoon" if role == "A" else "petals")
+            assert record["story_events"]["loft_ribbon"]["choice"] == ("gold" if role == "A" else "blue")
+            assert ("shop_seedling" in record["story_events"]) == (role == "A")
             assert record["story_events"]["bakery_first_taste"]["choice"] == ("crust" if role == "A" else "soup")
             farm = read(save / "farms" / f"{uid}.json")
             old_farm = originals[f"farms/{uid}.json"]

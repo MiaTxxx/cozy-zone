@@ -100,7 +100,7 @@ var _mp_quick_bar: HBoxContainer = null
 var _mp_claim_btn: Button = null
 var _mp_farm_btn: Button = null
 func _ready() -> void:
-	if GameState.current_scene_id in ["market_mill", "market_bakery"]:
+	if GameState.current_scene_id in ["market_mill", "market_bakery", "market_smithy", "market_seeds", "smith_loft", "mei_home", "xing_home"]:
 		var clock: Control = $Root/ClockPanel
 		clock.pivot_offset = Vector2(clock.size.x, 0)
 		clock.scale = Vector2.ONE * 0.75

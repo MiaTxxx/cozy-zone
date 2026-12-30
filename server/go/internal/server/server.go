@@ -28,7 +28,7 @@ const (
 	SecondsPerOfflineDay = 3600
 	DefaultMaxPlayers    = 200
 	ProtocolVersion      = 1
-	ServerVersion        = "0.7.1"
+	ServerVersion        = "0.8.0"
 )
 
 type WorldState struct {

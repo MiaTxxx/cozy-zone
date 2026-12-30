@@ -1154,6 +1154,12 @@ func _build_station_path() -> void:
 	_add_portal(m["portals"], root, "ToTinyCity", Vector2(816, 920), "tiny_city", "FromStation", Vector2(56, 16))
 	_add_portal(m["portals"], root, "ToStreamValley", Vector2(95.5 * 16.0, 30.0 * 16.0), "stream_valley", "FromStation")
 	_add_portal(m["portals"], root, "ToWhisperingWoods", Vector2(51.0 * 16.0, 0.5 * 16.0), "whispering_woods", "FromStation", Vector2(56, 16))
+	var horse = load("res://scripts/entities/station_horse.gd").new()
+	horse.name = "WindowHorse"
+	horse.position = Vector2(571, 354)
+	horse.z_index = 1
+	ysort.add_child(horse)
+	horse.owner = root
 	_add_valley_stop(ysort, root, "MealSlip", Vector2(476, 404))
 	_add_valley_stop(ysort, root, "DepotShelf", Vector2(977, 400))
 	_save_scene(root, "res://scenes/world/station_path.tscn")
@@ -2395,8 +2401,14 @@ func _build_windmill_market() -> void:
 	_add_scenic_bench(ysort, root, "MarketBench_SE", Vector2(62.0, 44.0), "bench_windmill_market")
 
 	# Full pastoral market village architecture
-	_add_deco_cottage(ysort, root, "CottageVillage_NW", Vector2(28.0, 21.5))
-	_add_deco_cottage(ysort, root, "CottageVillage_NE", Vector2(63.0, 23.5))
+	for house in [["Mei", "mei_home", Vector2(498, 354)], ["Xing", "xing_home", Vector2(254, 350)]]:
+		var door = load("res://scripts/entities/house_door.gd").new()
+		door.name = house[0] + "Door"
+		door.action = house[1]
+		door.position = house[2]
+		ysort.add_child(door)
+		door.owner = root
+		_add_spawn(m["spawns"], root, "From" + house[0], house[2] + Vector2(0, 16))
 	_add_deco_well(ysort, root, "DecoWell_North", Vector2(75.0, 22.5))
 	_add_windmill(ysort, root, "Windmill_East", Vector2(82.0, 21.5))
 	_add_animated_prop(ysort, root, "WindmillSails_East", "res://assets/sprites/props/sunnyside/windmill_sails_strip9.png", 9, 8.0, Vector2(82.0, 18.1), Vector2(0.78, 0.78), 4)
@@ -2417,7 +2429,16 @@ func _build_windmill_market() -> void:
 	_add_spawn(m["spawns"], root, "FromYard", Vector2(1040, 240))
 	_add_spawn(m["spawns"], root, "FromMill", Vector2(856, 478))
 	_add_spawn(m["spawns"], root, "FromBakery", Vector2(826, 507))
-	# The two market interiors are authored separately. Keep the street counter.
+	_add_spawn(m["spawns"], root, "FromSmithy", Vector2(690, 426))
+	_add_spawn(m["spawns"], root, "FromSeeds", Vector2(826, 581))
+	for shop in [["SmithDoor", "market_smithy", Vector2(690, 410)], ["SeedsDoor", "market_seeds", Vector2(826, 565)]]:
+		var entrance = load("res://scripts/entities/trade_door.gd").new()
+		entrance.name = shop[0]
+		entrance.action = shop[1]
+		entrance.position = shop[2]
+		ysort.add_child(entrance)
+		entrance.owner = root
+	# Market interiors are authored separately. Keep the street counters.
 	var bakery_door = load("res://scenes/entities/bakery_door.tscn").instantiate()
 	bakery_door.position = Vector2(826, 490)
 	ysort.add_child(bakery_door)

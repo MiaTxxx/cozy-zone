@@ -36,7 +36,7 @@ func _run_all() -> void:
 	var cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
 	var iss := FileAccess.get_file_as_string("res://tools/installer/cozyzone.iss")
 	var go_srv := FileAccess.get_file_as_string("res://server/go/internal/server/server.go")
-	_check(proj_ver == "0.7.1", "project.godot config/version is 0.7.1 (got %s)" % proj_ver)
+	_check(proj_ver == "0.8.0", "project.godot config/version is 0.8.0 (got %s)" % proj_ver)
 	_check(cfg.contains('application/file_version="%s.0"' % proj_ver) and cfg.contains('application/product_version="%s.0"' % proj_ver), "export_presets.cfg matches %s.0" % proj_ver)
 	_check(iss.contains('#define AppVersion "%s"' % proj_ver), "cozyzone.iss AppVersion matches %s" % proj_ver)
 	_check(go_srv.contains('ServerVersion        = "%s"' % proj_ver), "Go server ServerVersion matches %s" % proj_ver)

@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/trade_room.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="2"]
+
+[node name="Loft" type="Node2D"]
+script = ExtResource("1")
+scene_id = "smith_loft"
+map_width_tiles = 20
+map_height_tiles = 12
+indoor_scene = true
+camera_zoom = 4.0
+
+[node name="YSortRoot" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Player" parent="YSortRoot" instance=ExtResource("2")]
+
+[node name="Spawns" type="Node2D" parent="."]
+
+[node name="DefaultSpawn" type="Marker2D" parent="Spawns"]
+position = Vector2(160, 142)
+
+[node name="Portals" type="Node2D" parent="."]

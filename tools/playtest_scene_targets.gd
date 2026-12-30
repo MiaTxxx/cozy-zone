@@ -9,7 +9,12 @@ const TARGETS := {
 	"cottage_interior":["YSortRoot/KitchenRange/Cook","WoodChair_1","WoodChair_2","DiningTable","BedRed","Wardrobe","Bookshelf"],
 	"market_mill":["Flour","ExitDoor"],
 	"market_bakery":["Crust","Soup","Oven","ExitDoor","TeaBook","BakeryGrandma"],
-	"windmill_market":["BakeryDoor","YSortRoot/MarketStall_East1/TeaCounter","MarketStall_1","MarketStall_2","MarketQuestBoard","MarketSeedShop","AutumnFestivalStall","Anvil","MarketShippingCrate","MarketBench","RoofedWell","WaterTrough","BlacksmithNPC","MarketPlotBeetroot","MarketPlotCauliflower","MarketPlotKale","MarketPlotParsnip","MarketPlotPotato","MarketPlotRadish","MarketPlotWheat"],
+	"market_smithy":["IndoorAnvil","LoftStairs","Firebox","Quench","ShopResident","ExitDoor"],
+	"market_seeds":["SeedCounter","PriceList","Nursery","ExitDoor"],
+	"smith_loft":["Carving","Quilt","Apron","ExitDoor"],
+	"mei_home":["FamilyTea","Album","Hearth","Resident_grandma","ExitDoor"],
+	"xing_home":["FamilyTea","Album","Cardigan","Resident_florist","ExitDoor"],
+	"windmill_market":["MeiDoor","XingDoor","SmithDoor","SeedsDoor","BakeryDoor","YSortRoot/MarketStall_East1/TeaCounter","MarketStall_1","MarketStall_2","MarketQuestBoard","MarketSeedShop","AutumnFestivalStall","Anvil","MarketShippingCrate","MarketBench","RoofedWell","WaterTrough","BlacksmithNPC","MarketPlotBeetroot","MarketPlotCauliflower","MarketPlotKale","MarketPlotParsnip","MarketPlotPotato","MarketPlotRadish","MarketPlotWheat"],
 	"whispering_woods":["WoodsBench","GoblinNPC","LumberjackNPC","SkeletonNPC","OreVeinGold","WoodsMineChest"],
 	"mine":["MineElevator"],
 	"mirror_lake":["CoracleBoat","LakeFishSpot_1","LakeFishSpot_2","LakeFishSpot_3","LakeFishSpot_4","LakeFishSpot_5","LakeFishSpot_6","LakeFishSpot_7","SummerFestivalStall","LakeBench"],
@@ -94,6 +99,7 @@ func run():
 		# Include temporary fixtures on the actual festival day for each map.
 		gs.current_season = "spring"
 		gs.current_day = 1
+		gs.set_clock(1110 if id in ["mei_home","xing_home"] else 590)
 		for season in gs.FESTIVALS:
 			if gs.FESTIVALS[season].scene == id:
 				gs.current_season = season

@@ -43,13 +43,16 @@ func _physics_process(delta: float) -> void:
 	var target := get_schedule_target()
 	var diff := target - position
 	if diff.length() <= 1.5:
+		if has_meta("family_visit"):
+			_facing_dir = get_meta("family_visit")
 		position = target
 		velocity = Vector2.ZERO
 		sprite.speed_scale = 1.0
 		sprite.play("idle_" + _facing_dir)
 		return
 
-	var step := stroll_speed * delta
+	var speed := 38.0 if get_meta("walking_out", false) else stroll_speed
+	var step := speed * delta
 	if diff.length() <= maxf(1.2, step):
 		position = target
 		velocity = Vector2.ZERO
@@ -60,7 +63,7 @@ func _physics_process(delta: float) -> void:
 
 	var dir := diff.normalized()
 	_facing_dir = _vec_to_dir_name(dir)
-	velocity = dir * stroll_speed
+	velocity = dir * speed
 	move_and_slide()
 	sprite.speed_scale = 0.65
 	sprite.play("walk_" + _facing_dir)
@@ -74,6 +77,8 @@ func _is_bad_weather() -> bool:
 
 
 func get_schedule_target() -> Vector2:
+	if has_meta("work_target"):
+		return get_meta("work_target")
 	# Three visible stops per day so villagers read as people with a routine:
 	# morning at their post, afternoon at their stroll spot, evening back near home.
 	# Bad weather sends them home (under shelter) instead of standing in the rain.
@@ -94,6 +99,8 @@ func get_schedule_target() -> Vector2:
 func _should_pause_movement() -> bool:
 	if DialogueManager.is_active or SceneManager.is_transitioning or get_tree().paused:
 		return true
+	if get_meta("walking_out", false) or has_meta("family_visit"):
+		return false
 	var players := get_tree().get_nodes_in_group("player")
 	for p in players:
 		if p is Node2D and global_position.distance_to((p as Node2D).global_position) < 26.0:

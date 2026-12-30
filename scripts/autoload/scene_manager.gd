@@ -33,6 +33,11 @@ const SCENES := {
 		"path": "res://scenes/world/windmill_market.tscn",
 		"title": "风车集市",
 	},
+	"market_smithy": {"path": "res://scenes/world/market_smithy.tscn", "title": "阿锻铁匠铺"},
+	"market_seeds": {"path": "res://scenes/world/market_seeds.tscn", "title": "青苗种子铺"},
+	"mei_home": {"path": "res://scenes/world/mei_home.tscn", "title": "梅婶的红瓦屋"},
+	"xing_home": {"path": "res://scenes/world/xing_home.tscn", "title": "杏儿的花窗屋"},
+	"smith_loft": {"path": "res://scenes/world/smith_loft.tscn", "title": "阿锻的阁楼"},
 	"market_mill": {
 		"path": "res://scenes/world/market_mill.tscn",
 		"title": "风车磨坊",

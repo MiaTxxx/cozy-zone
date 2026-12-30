@@ -105,15 +105,15 @@ func _run_all() -> void:
 	gs.clock_minutes = 840 # 14:00
 	_check(str(gs.get_npc_current_location("grandma").get("scene", "")) == "station_path", "Rainy afternoon Grandma shares eaves tea at Station Path")
 
-	# 5. All 10 NPC pair chatter definitions & live directory (14 residents)
-	_check(bank.PAIR_CHATTER.size() == 10, "NpcDialogueBank has 10 distinct NPC pair chatters")
+	# 5. All 11 NPC pair chatter definitions & live directory (15 residents)
+	_check(bank.PAIR_CHATTER.size() == 11, "NpcDialogueBank has 11 distinct NPC pair chatters")
 	var all_pairs_ok := true
 	for pk in bank.PAIR_CHATTER.keys():
 		var pts := str(pk).split("|")
 		var res: Dictionary = bank.get_pair_chatter(pts[0], pts[1], gs, 0)
 		if res.is_empty() or str(res.get("line_a", "")).is_empty() or str(res.get("line_b", "")).is_empty():
 			all_pairs_ok = false
-	_check(all_pairs_ok, "All 10 NPC pair chatters return non-empty 2-line exchanges")
+	_check(all_pairs_ok, "All 11 NPC pair chatters return non-empty 2-line exchanges")
 
 	var dir: Array = gs.get_valley_npc_directory()
 	_check(dir.size() == 15, "Valley NPC directory lists all 15 residents (got %d)" % dir.size())

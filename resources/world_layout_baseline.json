@@ -1346,6 +1346,70 @@
       "fixed_objects": []
     },
     {
+      "scene": "market_seeds",
+      "file": "scenes/world/market_seeds.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
+    },
+    {
+      "scene": "market_smithy",
+      "file": "scenes/world/market_smithy.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        },
+        {
+          "name": "FromLoft",
+          "position": [
+            296.0,
+            129.0
+          ]
+        }
+      ],
+      "fixed_objects": []
+    },
+    {
+      "scene": "mei_home",
+      "file": "scenes/world/mei_home.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
+    },
+    {
       "scene": "mine",
       "file": "scenes/world/mine.tscn",
       "size_tiles": [
@@ -2088,6 +2152,25 @@
           ]
         }
       ]
+    },
+    {
+      "scene": "smith_loft",
+      "file": "scenes/world/smith_loft.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
     },
     {
       "scene": "starlight_hill",
@@ -3469,6 +3552,13 @@
           "position": [
             977.0,
             400.0
+          ]
+        },
+        {
+          "name": "WindowHorse",
+          "position": [
+            571.0,
+            354.0
           ]
         }
       ]
@@ -5852,6 +5942,34 @@
             826.0,
             507.0
           ]
+        },
+        {
+          "name": "FromSmithy",
+          "position": [
+            690.0,
+            426.0
+          ]
+        },
+        {
+          "name": "FromSeeds",
+          "position": [
+            826.0,
+            581.0
+          ]
+        },
+        {
+          "name": "FromMei",
+          "position": [
+            498.0,
+            370.0
+          ]
+        },
+        {
+          "name": "FromXing",
+          "position": [
+            254.0,
+            366.0
+          ]
         }
       ],
       "fixed_objects": [
@@ -6591,20 +6709,6 @@
           ]
         },
         {
-          "name": "CottageVillage_NW",
-          "position": [
-            448.0,
-            344.0
-          ]
-        },
-        {
-          "name": "CottageVillage_NE",
-          "position": [
-            1008.0,
-            376.0
-          ]
-        },
-        {
           "name": "DecoWell_North",
           "position": [
             1200.0,
@@ -6694,8 +6798,55 @@
             826.0,
             490.0
           ]
+        },
+        {
+          "name": "SmithDoor",
+          "position": [
+            690.0,
+            410.0
+          ]
+        },
+        {
+          "name": "SeedsDoor",
+          "position": [
+            826.0,
+            565.0
+          ]
+        },
+        {
+          "name": "MeiDoor",
+          "position": [
+            498.0,
+            354.0
+          ]
+        },
+        {
+          "name": "XingDoor",
+          "position": [
+            254.0,
+            350.0
+          ]
         }
       ]
+    },
+    {
+      "scene": "xing_home",
+      "file": "scenes/world/xing_home.tscn",
+      "size_tiles": [
+        20,
+        12
+      ],
+      "portals": [],
+      "spawns": [
+        {
+          "name": "DefaultSpawn",
+          "position": [
+            160.0,
+            142.0
+          ]
+        }
+      ],
+      "fixed_objects": []
     }
   ]
 }

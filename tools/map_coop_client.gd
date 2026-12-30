@@ -49,7 +49,7 @@ func _snapshot() -> Dictionary:
 	if current_scene != null and current_scene.has_node("YSortRoot/Player"):
 		pos = current_scene.get_node("YSortRoot/Player").position
 		count = current_scene._remote_players.size()
-	return {"taste":gs.get_story_event_state("bakery_first_taste").get("choice", ""), "connected":connected,"scene":gs.current_scene_id,"owner":gs.current_farm_owner_uid,"remote_count":count,"peers":peers,"x":pos.x,"y":pos.y,"coins":gs.coins,"inventory":gs.inventory,"plots":gs.farm_plots,"tilled":gs.tilled_plots,"fertilizers":gs.plot_fertilizers,"machines":gs.placed_machines,"flags":gs.story_flags,"failures":failures}
+	return {"tea":gs.get_story_event_state("family_tea").get("choice", ""), "ribbon":gs.get_story_event_state("loft_ribbon").get("choice", ""), "planted":gs.is_story_event_completed("shop_seedling"), "taste":gs.get_story_event_state("bakery_first_taste").get("choice", ""), "connected":connected,"scene":gs.current_scene_id,"owner":gs.current_farm_owner_uid,"remote_count":count,"peers":peers,"x":pos.x,"y":pos.y,"coins":gs.coins,"inventory":gs.inventory,"plots":gs.farm_plots,"tilled":gs.tilled_plots,"fertilizers":gs.plot_fertilizers,"machines":gs.placed_machines,"flags":gs.story_flags,"failures":failures}
 
 
 func _publish(seq: int) -> void:
@@ -126,9 +126,14 @@ func _run() -> void:
 			var action := str(mine.get("action","inspect"))
 			if action in ["scene", "door"]:
 				if action == "scene":
-					root.get_node("SceneManager").transition_to(mine.scene)
+					root.get_node("SceneManager").transition_to(mine.scene, mine.get("spawn", "DefaultSpawn"))
 				else:
-					var via := [Vector2(856, 506)] if mine.key == "BakeryDoor" else []
+					var via: Array = {
+					"MeiDoor": [Vector2(353, 380), Vector2(472, 375)],
+					"BakeryDoor": [Vector2(856, 506)],
+					"SmithDoor": [Vector2(826, 507), Vector2(760, 513), Vector2(760, 426)],
+					"SeedsDoor": [Vector2(760, 426), Vector2(760, 523), Vector2(760, 591), Vector2(826, 591)]
+					}.get(mine.key, [])
 					var offset := Vector2(0, -15) if mine.key == "ExitDoor" else Vector2(0, 16)
 					await _walk_to(mine.key, offset, via)
 				for i in 200:
@@ -139,6 +144,29 @@ func _run() -> void:
 					failures.append("scene transition failed " + mine.scene)
 				else:
 					current_scene.get_node("YSortRoot/Player").set_physics_process(false)
+			elif action == "tea":
+				await _walk_to("FamilyTea", Vector2(0, 16), [])
+				var dialogue = root.get_node("DialogueManager")
+				if dialogue._current_story_id != "family_tea":
+					failures.append("family supper not available at %s" % gs.clock_minutes)
+				else:
+					for i in 2:
+						dialogue._on_box_advance_requested()
+					dialogue._on_box_choice_selected(0 if role == "A" else 1)
+					for i in 2:
+						dialogue._on_box_advance_requested()
+					await _wait(0.4)
+			elif action == "ribbon":
+				await _walk_to("Carving", Vector2(0, 16), [])
+				var dialogue = root.get_node("DialogueManager")
+				dialogue._on_box_advance_requested()
+				dialogue._on_box_choice_selected(0 if role == "A" else 1)
+				dialogue._on_box_advance_requested()
+				await _wait(0.4)
+			elif action == "plant":
+				await _walk_to("Nursery", Vector2(0, 16), [])
+				root.get_node("DialogueManager").force_close()
+				await _wait(0.4)
 			elif action == "taste":
 				await _walk_to("Crust" if role == "A" else "Soup", Vector2(0, 16), [])
 				root.get_node("DialogueManager").force_close()

@@ -325,7 +325,7 @@ func _refresh_visitors() -> void:
 
 func _schedule_period() -> int:
 	var t := GameState.clock_minutes
-	return [480, 540, 620, 720, 780, 840, 960, 1020, 1050, 1080, 1140, 1200, 1260].bsearch(t, false)
+	return [480, 540, 620, 720, 780, 840, 900, 960, 1020, 1050, 1080, 1140, 1200, 1260].bsearch(t, false)
 
 
 func _resume_visitors(_id: String) -> void:
@@ -356,6 +356,14 @@ func _setup_visiting_npcs() -> void:
 		goblin.set_work_post(Vector2(524, 484) if GameState.mushroom_site() == "quiet_edge" else goblin.get_meta("original_post"))
 		goblin.visible = GameState.mushroom_site() != "market_corner"
 		goblin.process_mode = Node.PROCESS_MODE_INHERIT if goblin.visible else Node.PROCESS_MODE_DISABLED
+	var smith := ysort.get_node_or_null("BlacksmithNPC") as CharacterBody2D
+	if smith != null:
+		smith.visible = GameState.get_npc_current_location("blacksmith").scene == scene_id
+		smith.process_mode = Node.PROCESS_MODE_INHERIT if smith.visible else Node.PROCESS_MODE_DISABLED
+	var florist := ysort.get_node_or_null("VillagerFlorist") as CharacterBody2D
+	if florist != null:
+		florist.visible = GameState.get_npc_current_location("florist").scene not in ["market_seeds", "mei_home", "xing_home"]
+		florist.process_mode = Node.PROCESS_MODE_INHERIT if florist.visible else Node.PROCESS_MODE_DISABLED
 	var grandma := ysort.get_node_or_null("VillagerGrandma") as CharacterBody2D
 	if grandma != null:
 		var home: bool = GameState.get_npc_current_location("grandma").scene == scene_id

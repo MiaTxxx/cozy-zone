@@ -5,7 +5,7 @@ const DETAILS := {
 	"cottage_interior": [["planters", Vector2(270, 46), 15.0]],
 	"cottage_yard": [["wildflowers", Vector2(1000, 590), 26.0], ["planters", Vector2(1112, 520), 18.0]],
 	"station_path": [["wildflowers", Vector2(492, 407), 29.0]],
-	"windmill_market": [["planters", Vector2(834, 579), 17.0]],
+	"windmill_market": [["planters", Vector2(774, 576), 17.0]],
 	"stream_valley": [["wildflowers", Vector2(925, 475), 39.0], ["wildflowers", Vector2(1014, 447), 32.0], ["reeds", Vector2(790, 590), 17.0], ["ferns", Vector2(765, 393), 19.0]],
 	"whispering_woods": [["ferns", Vector2(899, 503), 25.0], ["ferns", Vector2(931, 442), 21.0], ["shale", Vector2(575, 388), 25.0]],
 	"mirror_lake": [["reeds", Vector2(701, 523), 21.0], ["reeds", Vector2(953, 495), 19.0], ["wildflowers", Vector2(487, 628), 22.0]],

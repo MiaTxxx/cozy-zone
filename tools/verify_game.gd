@@ -10489,8 +10489,8 @@ func _test_npc_schedule_sweep_guards() -> void:
 	_reset_ui_state()
 	if bool(dm.get("is_active")):
 		dm.force_close()
-	gs.set("auto_day_cycle", false)
 	gs.reset_new_game("巡夜", "boy", "spring")
+	gs.set("auto_day_cycle", false)
 	gs.set_weather("sunny")
 	var maps := [
 		{"path": "res://scenes/world/cottage_yard.tscn", "npcs": ["VillagerGrandma"]},
@@ -10529,6 +10529,20 @@ func _test_npc_schedule_sweep_guards() -> void:
 			npc.position = npc.call("get_schedule_target") as Vector2
 			npc.set("velocity", Vector2.ZERO)
 			gs.set_clock(1320)
+			var home := str({"VillagerGrandma": "mei_home", "VillagerFlorist": "xing_home"}.get(npc_name, ""))
+			if not home.is_empty():
+				var loc: Dictionary = gs.get_npc_current_location(npc.get_npc_id())
+				_assert_eq(loc.scene, home, "%s sleeps in her own house" % npc_name)
+				_assert_true(not npc.visible, "%s absent from her daytime post after lights out" % npc_name)
+				if player != null:
+					player.global_position = npc.global_position + Vector2(0, 11)
+					await physics_frame
+					await physics_frame
+					player.call("_refresh_interactable")
+					_assert_true(player.get("_active_target") != npc, "%s cannot be targeted in two maps" % npc_name)
+				# Exercise the same return walk, interaction and dialogue at reopening.
+				gs.set_clock(360)
+				_assert_true(npc.visible, "%s returns at dawn" % npc_name)
 			if player != null:
 				player.global_position = Vector2(-4000, -4000)
 			var reached := false
@@ -10537,24 +10551,24 @@ func _test_npc_schedule_sweep_guards() -> void:
 				if npc.position.distance_to(post) <= 2.0:
 					reached = true
 					break
-			_assert_true(reached, "%s walks home at %s (stuck at %s)" % [npc_name, gs.get_clock_text(), str(npc.position)])
+			_assert_true(reached, "%s reaches the post at %s (stuck at %s)" % [npc_name, gs.get_clock_text(), str(npc.position)])
 			_assert_true(
 				npc.position.x >= 0.0 and npc.position.y >= 0.0 and npc.position.x <= map_w and npc.position.y <= map_h,
-				"%s never leaves the map on the walk home" % npc_name
+				"%s never leaves the map on the return walk" % npc_name
 			)
 			var prompt := str(npc.call("get_interaction_prompt"))
-			_assert_true(not prompt.is_empty(), "%s still offers a prompt at night" % npc_name)
+			_assert_true(not prompt.is_empty(), "%s still offers a prompt when on duty" % npc_name)
 			var marker := npc.get_node_or_null("MarkerLabel") as Label
-			_assert_true(marker != null, "%s keeps its marker node at night" % npc_name)
+			_assert_true(marker != null, "%s keeps its marker node when on duty" % npc_name)
 			if player != null:
 				player.global_position = npc.global_position + Vector2(0, 11)
 				await physics_frame
 				await physics_frame
 				player.call("_refresh_interactable")
-				_assert_true(player.get("_active_target") == npc, "%s is the interact target at night" % npc_name)
+				_assert_true(player.get("_active_target") == npc, "%s is the interact target when on duty" % npc_name)
 				if player.get("_active_target") == npc:
 					npc.call("interact", player)
-					_assert_true(bool(dm.get("is_active")), "%s dialogue opens at night" % npc_name)
+					_assert_true(bool(dm.get("is_active")), "%s dialogue opens when on duty" % npc_name)
 					dm.force_close()
 					await process_frame
 		world.queue_free()
@@ -13349,9 +13363,15 @@ func _test_seven_maps_and_weather_system() -> void:
 		"whispering_woods", "starlight_hill", "mirror_lake", "windmill_market",
 		"cottage_interior", "tiny_city", "tiny_ski",
 	]
-	_assert_eq(scene_mgr.SCENES.size(), 13, "11 maps plus the two walkable market interiors")
-	for room_id in ["market_mill", "market_bakery", "mine"]:
+	_assert_eq(scene_mgr.SCENES.size(), 18, "11 maps plus seven market interiors")
+	for room_id in ["market_mill", "market_bakery", "market_smithy", "market_seeds", "smith_loft", "mei_home", "xing_home", "mine"]:
 		_assert_true(scene_mgr.SCENES.has(room_id), "SceneManager has scene_id: " + room_id)
+	# Map previews can be freed without ever entering the scene tree.
+	var orphan_count := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for preview_id in ["windmill_market", "market_smithy", "market_seeds", "smith_loft", "mei_home", "xing_home"]:
+		var preview := (load(scene_mgr.SCENES[preview_id].path) as PackedScene).instantiate()
+		preview.free()
+	_assert_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphan_count, "Unmounted market scenes free their artwork")
 	var map_nodes: Dictionary = {}
 	for sid in expected_map_ids:
 		_assert_true(scene_mgr.SCENES.has(sid), "SceneManager has scene_id: " + sid)

@@ -287,6 +287,7 @@ const FURNITURE_CATALOG := [
 	{"id": "decor_painting_valley", "price": 180, "desc": "描绘星谷晴空的装裱油画"},
 	{"id": "decor_aquarium", "price": 240, "desc": "养着珊瑚与小金鱼的迷你鱼缸"},
 ]
+const FamilyVisits := preload("res://scripts/utils/family_visits.gd")
 const NPC_SCHEDULES := {
 	"florist": {
 		"home": "station_path",
@@ -4331,8 +4332,22 @@ func get_npc_current_location(npc_id: String) -> Dictionary:
 			"is_visiting": fscene != home,
 			"is_festival": true,
 		}
+	var visit := FamilyVisits.location(self, npc_id)
+	if not visit.is_empty():
+		return visit
 	var bad_w := current_weather in ["rainy", "thunderstorm", "light_snow", "heavy_snow"]
 	var m := clock_minutes
+	if npc_id == "blacksmith":
+		if m >= 1140 or m < 480:
+			var act := "雕刻小木马" if m >= 1140 and m < 1320 else "熄灯休息"
+			return {"npc_id": npc_id, "scene": "smith_loft", "home": home, "activity": act, "is_visiting": true, "is_festival": false}
+		if m < 720 or (m >= 780 and m < 1050):
+			var act := "修整农具" if m < 720 else "淬火试刃"
+			return {"npc_id": npc_id, "scene": "market_smithy", "home": home, "activity": act, "is_visiting": true, "is_festival": false}
+		if m >= 720 and m < 780:
+			return {"npc_id": npc_id, "scene": home, "home": home, "activity": "午休时看顾露天铁砧", "is_visiting": false, "is_festival": false}
+	if npc_id == "florist" and m >= 900 and m < 1020 and not ValleyRoutinesService.is_communal_meal_time(self):
+		return {"npc_id": npc_id, "scene": "market_seeds", "home": home, "activity": "整理种子和幼苗", "is_visiting": true, "is_festival": false}
 	if npc_id == "grandma" and m >= 480 and m < 620:
 		var post := "desk"
 		var task := "分装早茶点心"

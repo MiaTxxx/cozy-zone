@@ -1646,6 +1646,27 @@ static func get_story(story_id: String) -> Dictionary:
 		# =====================================================================
 		# 新增 8 位奇遇与工匠城镇 NPC
 		# =====================================================================
+		"family_tea", "family_spoon", "family_petals", "family_return":
+			return GameState.FamilyVisits.story(GameState, story_id)
+		"loft_horse":
+			return {
+				"pages": [
+					{"speaker": "blacksmith", "portrait": "blacksmith", "text": "我小时候一听见打雷，就钻到师父的工作台底下。第二天，台子底下多了一匹小木马。"},
+					{"speaker": "blacksmith", "portrait": "blacksmith", "text": "我试着照样刻了一匹，想放在小站的窗台上。等车的小孩子也能摸摸它。你替我挑条缎带吧？"}
+				],
+				"choices": [
+					{"text": "麦穗黄。阴天也亮堂。", "next_id": "loft_gold"},
+					{"text": "星夜蓝。像你被角上的夜空。", "next_id": "loft_blue"},
+					{"text": "我再想想。", "next_id": ""}
+				]
+			}
+		"loft_gold", "loft_blue":
+			var gold := story_id == "loft_gold"
+			var line := "像刚收下来的那捆麦子。你扶好它，我来打结。" if gold else "你看到我缝的星星啦？那我再给缎带缝上一颗。"
+			return {
+				"pages": [{"speaker": "blacksmith", "portrait": "blacksmith", "text": line}],
+				"advance_story_event": {"id": "loft_ribbon", "step": str(GameState.get_absolute_day()), "choice": "gold" if gold else "blue", "completed": true}
+			}
 		"npc_blacksmith_hub":
 			return _build_blacksmith_hub()
 		"npc_angler_hub":
@@ -2591,7 +2612,7 @@ static func _build_florist_hub() -> Dictionary:
 			{
 				"speaker": "florist",
 				"portrait": "florist",
-				"text": "呀，你好呀！你就是{companion_name}一直念叨的新朋友{player_name}吧？我是打理这片溪畔花田的花匠杏儿！"
+				"text": "呀，你好呀！你就是{companion_name}一直念叨的新朋友{player_name}吧？我是照看溪流花谷的花匠杏儿！"
 			},
 			{
 				"speaker": "florist",
@@ -2616,6 +2637,14 @@ static func _build_florist_hub() -> Dictionary:
 				"text": "对了，我留了一小束{season_name}的花在花棚里，用麻绳扎好了——就是给常来陪我说说话的人留的。别客气，拿回去吧。"
 			})
 
+	if GameState.current_scene_id in ["mei_home", "xing_home"]:
+		pages[0 if met else 1].text = GameState.FamilyVisits.greeting(GameState, "florist")
+	elif GameState.current_scene_id == "market_seeds":
+		var seedling := GameState.get_story_event_state("shop_seedling")
+		var line := "我从花谷捎来几粒向日葵籽。窗边还空着一个小盆，你来帮我浇第一遍水，好不好？晚上八点，来集市西北找我和外婆喝茶呀。"
+		if not seedling.is_empty():
+			line = "今天刚浇过，先别再浇啦。给根也留点透气的地方。" if int(seedling.step) == GameState.get_absolute_day() else "你那一盆最早探头。你不在的时候，我替它把盆转了半圈。"
+		pages[0 if met else 1].text = line
 	var choices: Array = []
 	if not bool(GameState.get_flag("got_floral_tea", false)):
 		if GameState.get_item_count("wildflower") >= 2:
@@ -2742,7 +2771,7 @@ static func _build_grandma_hub() -> Dictionary:
 			{
 				"speaker": "grandma",
 				"portrait": "grandma",
-				"text": "我就住在庭院南边照看果木和烤炉，平时最爱琢磨配茶的小点心。要是有好花茶，咱们就能凑一桌下午茶喽！"
+				"text": "我住在集市西北的红瓦屋，白天常在庭院照看果木和烤炉，平时最爱琢磨配茶的小点心。要是有好花茶，咱们就能凑一桌下午茶喽！"
 			}
 		]
 		node_flags = {"met_grandma": true}
@@ -2762,9 +2791,11 @@ static func _build_grandma_hub() -> Dictionary:
 				"text": "我给你留了块最酥的蜂蜜茶点，就放在炉边那只蓝花小碟里——别跟别人说啊，梅婶偏心你。"
 			})
 
-	if GameState.current_scene_id == "market_bakery":
+	if GameState.current_scene_id in ["mei_home", "xing_home"]:
+		pages[0 if met else 1].text = GameState.FamilyVisits.greeting(GameState, "grandma")
+	elif GameState.current_scene_id == "market_bakery":
 		var post := str(GameState.get_npc_current_location("grandma").get("post", ""))
-		var greeting := "第一炉刚好。你听，面包凉下来的时候，外皮还会噼噼啪啪地响。"
+		var greeting := "第一炉刚好。你听，面包凉下来的时候，外皮还会噼噼啪啪地响。晚上八点，来集市西北的樱桃树旁喝茶吧。"
 		var memory := GameState.get_story_event_state("bakery_first_taste")
 		if post == "handover":
 			greeting = "掌柜，手上的粉先拍干净！上回你一接班，连取货单上都是白手印。"
@@ -3165,6 +3196,13 @@ static func _build_blacksmith_hub() -> Dictionary:
 			{"text": "回见，阿锻！", "next_id": ""}
 		]
 	}
+	if GameState.current_scene_id == "smith_loft":
+		res_bs.pages[0].text = "在家里就别叫我师傅了。你看桌上那匹小马，右耳朵比左边短了一点儿。"
+		if GameState.is_story_event_completed("loft_ribbon"):
+			res_bs.pages[0].text = "有人问我，为什么不多刻几匹。哪有两块木头长着一样的纹路呢？"
+		res_bs.choices = [{"text": "早点休息，阿锻。", "next_id": ""}]
+	elif GameState.current_scene_id == "market_smithy" and met:
+		res_bs.pages[0].text = "听，锤子落下去，余音拖得长，铁里就没有裂纹。要试试左边的铁砧吗？" if GameState.clock_minutes < 720 else "一上午都盯着炉子，眼睛发花。你站远一点儿，我要淬火啦。"
 	var bs_tmp: Array = []
 	_prepend_spring_event_choice(bs_tmp, "blacksmith")
 	for ev_ch in bs_tmp:
